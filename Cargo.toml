@@ -1,0 +1,22 @@
+[workspace]
+members = ["crates/detect", "crates/motionbox"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# the detector tests push hundreds of 320x184 frames; unoptimized they are slow
+[profile.test]
+opt-level = 3
+
+[profile.dev.package.detect]
+opt-level = 3

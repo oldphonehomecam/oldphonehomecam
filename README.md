@@ -1,6 +1,6 @@
 # homecam
 
-Local 24/7 recording + motion-indexed history for the Alfred cameras.
+Local 24/7 recording, periods with movement and history for our cameras. It is being built to replace Alfred; until live view and alerts exist, the kitchen still feeds Alfred through a virtual camera.
 
 Where this is going (pipeline stages, Rust plan, phases): [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -26,15 +26,23 @@ Where this is going (pipeline stages, Rust plan, phases): [docs/ROADMAP.md](docs
 
 ## Periods with movement: motionbox
 
-The `motionbox` container (source in `motionbox/`, 4.5 MB image) watches the recordings and writes one picture per period with movement to `~/Videos/homecam/kitchen-events/YYYY-MM-DD/`. Files are named by the period, e.g. `13-19-45_to_13-20-00_16s.jpg`. The picture is the full-resolution moment with the most movement, with red boxes. Each day also has an `index.csv` with start, end, seconds, kind (`motion`, `large` or `light`), and the segment and second to open.
+The `motionbox` container (source in `crates/`, 4.5 MB image) watches the recordings and writes one picture per period with movement to `~/Videos/homecam/kitchen-events/YYYY-MM-DD/`. Files are named by the period, e.g. `13-19-45_to_13-20-00_16s.jpg`. The picture is the full-resolution moment with the most movement, with red boxes. Each day also has an `index.csv` with start, end, seconds, kind (`motion`, `large` or `light`), and the segment and second to open.
 
-It compares structure rather than brightness, so lamps, sun and auto-exposure do not count as movement. It uses about 1% of one core and under 40 MB of RAM, in a container with no network and a read-only view of the recordings. How it works and how it was tested: `motionbox/README.md`.
+It compares structure rather than brightness, so lamps, sun and auto-exposure do not count as movement. It uses about 1% of one core and under 40 MB of RAM, in a container with no network and a read-only view of the recordings. How it works and how it was tested: `crates/motionbox/README.md`.
 
 - Runs as `homecam-motionbox.service` (systemd user unit, so it starts with the session even though the Docker daemon is socket-activated). Logs: `journalctl --user -u homecam-motionbox -f`.
 - Settings: `MOTIONBOX_ARGS` in `homecam.env`, e.g. `--gap 30` to merge visits, or `--mask 0,0,0.3,0.1` to ignore an area. Then `systemctl --user restart homecam-motionbox`.
 - After changing the code: `bin/homecam-motionbox build && systemctl --user restart homecam-motionbox`.
 - Re-process a range into another folder: `docker run --rm --user "$(id -u):$(id -g)" -v ~/Videos/homecam/kitchen:/in:ro -v /tmp/out:/out motionbox --ignore .live. --from 2026-12-03 --to 2026-12-04 /in /out`.
 - Event folders follow the same `RETENTION_DAYS` as the video (`homecam-prune`).
+
+## Development
+
+Rust workspace: `crates/detect` (the detector and period grouping, no I/O) and `crates/motionbox` (the file tool plus `motionbox-eval`).
+
+- `cargo test`: synthetic scenes (lamp on/off, sunset, uneven lamp, exposure pumping, blinking, night, things walking, things left behind, burned-in clock) and date parsing. Runs in about 1 s.
+- `eval/run.sh`: runs on real kitchen footage and scores against `eval/gold-kitchen.csv` (visits and sunlight windows checked by eye), plus nine generated light-change clips. Takes about 7 minutes; fails if results drop below the baseline (27/29 visits, 0 false alarms).
+- Container: `bin/homecam-motionbox build` (uses `docker/motionbox.Dockerfile`).
 
 ## Install (one time)
 

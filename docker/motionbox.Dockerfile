@@ -1,4 +1,5 @@
 # motionbox: periods with movement + one picture each, from recorded video.
+#   docker build -t motionbox -f docker/motionbox.Dockerfile .      (from the repository root)
 # Final image = scratch + two static binaries (a minimal ffmpeg and motionbox). No shell, no libc, no OS.
 
 # 1) ffmpeg with only what motionbox uses: read video files, decode, shrink to gray, draw boxes, save JPEG
@@ -25,14 +26,13 @@ RUN ./configure \
       --enable-swscale --enable-avfilter \
  && make -j"$(nproc)" ffmpeg && strip ffmpeg && ./ffmpeg -hide_banner -version | head -1
 
-# 2) motionbox, fully static (musl)
+# 2) motionbox, fully static (musl). Build context: the repository root.
 FROM alpine:3.24 AS build
 RUN apk add --no-cache cargo
 WORKDIR /src
-COPY Cargo.toml ./
-COPY src ./src
-RUN RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked 2>/dev/null \
- || RUSTFLAGS="-C target-feature=+crt-static" cargo build --release
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+RUN RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --locked -p motionbox --bin motionbox
 
 # 3) the image
 FROM scratch

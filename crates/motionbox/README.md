@@ -8,7 +8,7 @@ A tiny container that reads recorded video from a fixed camera and keeps only wh
 ## Run
 
 ```bash
-docker build -t motionbox .
+docker build -t motionbox -f docker/motionbox.Dockerfile .   # from the repository root
 
 # keep watching a folder of recordings (new files are picked up once untouched for 60 s)
 docker run -d --name motionbox-kitchen --restart unless-stopped \

@@ -3,7 +3,7 @@
 # It watches OUT_DIR (read-only) and writes one picture per period with movement to EVENTS_DIR/YYYY-MM-DD/.
 #   homecam-motionbox          run (builds the image first if it is missing)
 #   homecam-motionbox stop     stop the container
-#   homecam-motionbox build    rebuild the image from ./motionbox
+#   homecam-motionbox build    rebuild the image (docker/motionbox.Dockerfile)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -12,12 +12,12 @@ name="homecam-motionbox-$CAM_NAME"
 
 case "${1:-run}" in
   stop)  exec docker stop -t 10 "$name" ;;
-  build) exec docker build -t "$MOTIONBOX_IMAGE" "$ROOT/motionbox" ;;
+  build) exec docker build -t "$MOTIONBOX_IMAGE" -f "$ROOT/docker/motionbox.Dockerfile" "$ROOT" ;;
   run)   ;;
   *)     echo "usage: $0 [run|stop|build]" >&2; exit 2 ;;
 esac
 
-docker image inspect "$MOTIONBOX_IMAGE" >/dev/null 2>&1 || docker build -q -t "$MOTIONBOX_IMAGE" "$ROOT/motionbox"
+docker image inspect "$MOTIONBOX_IMAGE" >/dev/null 2>&1 || "$0" build >/dev/null
 mkdir -p "$EVENTS_DIR"
 docker rm -f "$name" >/dev/null 2>&1 || true
 # shellcheck disable=SC2086  # MOTIONBOX_ARGS is a list of options
