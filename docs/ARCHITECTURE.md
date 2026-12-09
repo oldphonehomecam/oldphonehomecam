@@ -1,0 +1,213 @@
+# homecam architecture
+
+Agreed on 2026-12-09, in a question-by-question review. Every decision below was made explicitly, and the rejected options are noted where they matter. Phases and progress are tracked in [ROADMAP.md](ROADMAP.md).
+
+## Requirements
+
+- Any device with a camera, in a **browser** (later also a native app), can be a camera.
+- Recordings are saved on a machine on the **local network** (the agent) and on a **remote server**. We build both.
+- **Store and send as little video as possible, at the best quality possible.**
+- Self-hosted. Built for one household first, and installable by others. We never host other people's video.
+
+The kitchen numbers behind the design (2026-12-06 to 12-08):
+- Continuous recording at 720p, 10 fps, 0.5 Mbit/s uses **5.4 GB/day**.
+- Movement covers only **12–19 minutes a day**.
+- About 99% of continuous video therefore shows an empty room.
+
+## Roles
+
+```
+                 ┌──────────── remote server (any public Linux box, HTTPS) ────────────┐
+                 │ serves the web app · signaling · relays outside viewing ·           │
+                 │ full copy of every site · one owner account · many sites            │
+                 └──────▲───────────────────────────▲──────────────────────────────────┘
+        page + signaling│                           │ agent connects out; forwards everything
+                        │                           │
+   phone/PC browser ════╪═══ WebRTC over the LAN ══════► LAN agent (Linux) ◄── homecamd capture
+   (camera or viewer)   │     uploads + live view          store · LAN open to watch/add
+   outbox when cut off ─┘                                   owner password for changes
+```
+
+| Role | What it is | Runs on |
+|---|---|---|
+| **Camera** | Captures and detects movement. It **decides what leaves the device**, encodes once, and uploads to its agent. | Browser (v1); homecamd on Linux (the kitchen, today's capture); later native Android, Linux and RTSP cameras on the new protocol |
+| **Agent** | The store on the local network: keeps the site's recordings, serves LAN viewing, and forwards everything to the server. One per site. | Linux (static binary + systemd) |
+| **Server** | Serves the web app over HTTPS, does signaling and site discovery, relays outside viewing, keeps a full copy of every site, and holds the owner account. **Required.** | Any Linux box with a public address and a domain |
+| **Viewer** | History, periods, playback and live view. The same web app as the camera, in a different mode. | Any browser; the app can be installed to the home screen |
+
+Agent and server are **one Rust program** (`homecamd`) with different configuration.
+
+A **site** is one home: one agent and its cameras. One server serves many sites, and every record carries a site id.
+
+## What a camera records
+
+- **Periods at full quality.**
+  - When the detector opens a period, the camera sends what it buffered just before (pre-roll, default 10 s), then everything until the period ends, plus post-roll (default 5 s).
+  - The pre-roll covers the detector's ~1.5 s delay. It is kept in RAM, about 5 MB at 4 Mbit/s.
+- **Between periods:** a setting per camera.
+  - Default: **one picture a minute**, about 0.07 GB/day.
+  - Options: nothing, or low-resolution continuous video (e.g. 360p 2 fps, about 0.2–0.5 GB/day).
+- **Each period has one picture:** the peak moment, stored clean. The movement boxes are kept as data, and the viewer draws them on top.
+- **Quality:** a setting per camera. Default: the camera's resolution capped at **1080p, 15 fps**, encoded at constant quality, not constant bitrate.
+- **Codec:** the most efficient codec the camera can encode in hardware **that every viewer of the site can decode**.
+  - Viewers report what they can decode, and the site keeps that list.
+  - In practice: H.264 today, HEVC or AV1 where the whole site supports it.
+  - A new viewer that lacks a codec gets a warning, and nothing breaks.
+- **Audio:** a setting per camera, **off by default**. When on: Opus at 24–32 kbit/s, inside periods only.
+- **Encode once.** Stores never re-encode or transcode. They keep and forward the bytes.
+- **Formats:**
+  - fragmented MP4 (CMAF) for video, which plays in every browser through Media Source Extensions;
+  - JPEG for pictures.
+- **Expected volume per camera:** about 0.5–0.9 GB/day with the defaults, against 5.4 GB/day today. Each recorded second has about 8× today's bitrate.
+
+### In the browser
+
+| Step | How |
+|---|---|
+| Frames for detection | Draw the video to a 320×184 canvas twice a second; `crates/detect` compiled to WebAssembly |
+| Encoding | WebCodecs `VideoEncoder` (gives control over keyframes and quality); MediaRecorder only as a fallback |
+| MP4 writing | Rust compiled to WebAssembly, shared with the native side |
+| Outbox | Origin Private File System, with `navigator.storage.persist()` requested so the browser doesn't evict it |
+| Keeping the camera on | Screen Wake Lock; phones are documented as "plugged in, screen on". Phone browsers stop the camera when the screen locks. |
+
+### The kitchen (homecamd)
+
+- homecamd keeps its own capture: the recorder ffmpeg with the MJPEG tap.
+- It stores like the new cameras: periods cut from its segments, with pre-roll, plus one picture a minute. It writes straight into the agent store on the same laptop.
+- Capture stays at today's 720p until Linux cameras join the new protocol properly.
+
+## Moving the bytes
+
+### Camera to agent: WebRTC on the LAN
+
+The app is loaded from the server, so it runs on HTTPS. Browsers block an HTTPS page from calling the agent's plain-HTTP LAN address (mixed content). WebRTC is not covered by that rule. So:
+
+1. The page asks the server to introduce it to its site's agent (signaling over a WebSocket).
+2. The browser and the agent open an encrypted **WebRTC data channel** directly over the LAN. The agent is a WebRTC peer written in Rust.
+3. Recordings go through that channel in pieces. Live view uses the same connection (media tracks).
+
+What this means:
+- **Video never crosses the internet** on its way to the agent.
+- A connection that is already open **survives an internet outage**. Only new connections need the server.
+- **Cameras talk only to their agent.** If the agent is unreachable, recordings wait in the camera's **outbox**. When the outbox is full, it drops the oldest between-period items first, then the oldest periods. Default outbox limit: 2 GB. The viewer shows "agent offline since…".
+
+### Agent to server
+
+- The agent keeps an **outgoing** connection to the server (WebSocket over HTTPS). No router ports are opened.
+- It forwards **everything**: periods, pictures and between-period items, as soon as they are stored.
+- The same connection carries outside viewing: the server asks the agent for history or a live stream, and the agent answers through it.
+
+### The sync unit: pieces
+
+Everything that moves is a **piece**:
+- a 2-second chunk of a period clip;
+- a picture;
+- a between-period item;
+- an index record.
+
+Each piece:
+- is named by its SHA-256 (available in WebCrypto and in Rust);
+- carries site, camera, UTC time range and period id.
+
+The exchange is the same on every hop: *"I have pieces X, Y, Z. Which do you lack?"*, then send, then acknowledge.
+- **Idempotent:** sending the same piece twice is harmless.
+- **Resumable** after any interruption.
+- The sender drops its copy (outbox) only after the receiver acknowledges.
+
+Period clips are sent while they are still being recorded, chunk by chunk. A stolen or broken camera has already delivered most of the event.
+
+## Storage
+
+- **Layout per store:**
+  - files under `<root>/<site>/<camera>/YYYY/MM/DD/`, named in **UTC**;
+  - a SQLite index (periods, pieces, between-period items) that can be rebuilt by rescanning the files.
+- **Time:** stored in UTC. Each site has a time zone, and the viewer shows local time.
+- **Retention:** keep **until the disk is nearly full**.
+  - Always leave the larger of **10% of the disk and 20 GB** free.
+  - Delete oldest first: video first, period pictures and the index last.
+  - Each store applies this on its own, so the server may hold older video than the agent, or the reverse.
+- **Deletes are local:** an owner deleting something on one store does not delete it on the other.
+
+## Access
+
+| Where | Who | What |
+|---|---|---|
+| LAN | anyone on the home network | watch live and history; turn a device into a camera |
+| LAN | owner (password) | delete, change settings, remove cameras |
+| Outside | owner account only (password + optional 2FA code) | everything, through the server |
+
+- **What counts as LAN:** the agent accepts a no-login session only when the WebRTC connection actually arrives from its own subnet. Signaling through the server alone grants nothing.
+- **Owner password:** checked by the server. The agent keeps a synced verifier (an Argon2 hash), so owner changes on the LAN also work during an internet outage.
+- **Finding the agent:**
+  - By default, the server offers a LAN phone the sites whose agent shares its public IP.
+  - Per site, the owner can switch to **link or QR only**, so the site name is never offered by IP.
+  - With carrier NAT, strangers may see an offered site name, but the subnet check stops them from connecting.
+- **Device identity:**
+  - A camera creates a non-extractable key in WebCrypto on first use.
+  - The agent records that key when the camera first connects from the LAN.
+  - The owner can remove a camera.
+- **The server is trusted.** It sees plain video (TLS in transit; encrypting its disk is up to whoever runs it). Encrypting video so the server cannot read it was considered and **rejected for now**.
+
+## Viewing
+
+- **Web app only.** Written in Rust with **Leptos, rendered in the browser only.** Agent and server serve the same static files plus an API.
+- **Live view, on demand:**
+  - Nothing streams while nobody watches.
+  - When someone watches: WebRTC, adapting to the network, up to the recording quality.
+  - On the LAN: camera to viewer, with the agent handling signaling.
+  - Outside: camera to agent to server to viewer.
+- **History:** sites, cameras, days, periods (picture with boxes drawn), between-period pictures and playback.
+  - Playback streams from the agent on the LAN, and from the server outside.
+
+## Failure modes
+
+| What fails | What happens |
+|---|---|
+| Agent down (off, crashed, stolen) | Cameras keep recording into their outboxes and deliver when it returns. The server already has everything forwarded before the failure. |
+| Internet down | Open LAN connections keep uploading and viewing. The app starts from cache. New connections and outside viewing wait. The agent queues for the server. |
+| Server down | Same as internet down for new connections. The agent queues its forwarding. |
+| Camera tab closed or screen locked | The camera stops; the viewer shows it as offline. A phone browser cannot record in the background. |
+| Disk at the floor | That store deletes its oldest video. Other stores are unaffected. |
+| Browser evicts storage | Avoided by requesting persistent storage. If it happens anyway, the outbox contents are lost. |
+
+## Code
+
+```
+crates/detect     detector and period grouping           native + wasm
+crates/store      time, pieces, index, retention         native
+crates/media      fMP4 writer/reader, JPEG               native + wasm
+crates/proto      piece and signaling messages           native + wasm
+crates/homecamd   agent and server roles, kitchen capture
+crates/web        Leptos app (camera mode + viewer)      wasm
+crates/motionbox  file-mode detector (backfills)
+```
+
+Candidate libraries, settled by the proofs below:
+- `str0m` (WebRTC peer, no async runtime required);
+- `rustls` with `instant-acme` (server certificates);
+- `rusqlite` (index);
+- `leptos` in browser-only mode.
+
+## Proofs before building
+
+Each risk the design depends on is tested first:
+
+1. **The upload path:**
+   - a Rust WebRTC peer on the agent takes steady uploads from Chrome, Firefox and iPhone Safari over the LAN;
+   - the subnet check works even though browsers hide their own local address behind mDNS names.
+2. **Encoding in the browser:**
+   - WebCodecs encoding at 1080p 15 fps on a phone;
+   - the pre-roll buffer, the wasm detector and the outbox with persistent storage;
+   - heat and battery on a plugged-in phone.
+3. **Leptos download size** and first load on a phone over a slow network.
+4. **Site discovery** when the phone arrives over IPv6 and the agent over IPv4, and under carrier NAT.
+
+## Not in v1
+
+- alerts (planned: Web Push with the period picture)
+- native apps
+- Windows and macOS agents
+- Linux and RTSP cameras on the new protocol
+- encrypting video so the server cannot read it
+- re-encoding old video to save disk
+- smarter grouping (merging visits, labels)
