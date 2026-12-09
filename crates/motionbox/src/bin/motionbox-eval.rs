@@ -11,7 +11,7 @@
 use std::fs;
 use std::path::Path;
 
-use motionbox::clock::parse_datetime;
+use store::clock::parse_datetime;
 
 const SLACK: f64 = 5.0; // seconds of tolerance at both ends of a window
 

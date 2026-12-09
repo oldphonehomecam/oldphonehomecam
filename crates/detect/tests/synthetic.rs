@@ -193,3 +193,12 @@ fn burned_in_clock_is_muted() {
     let s = run(300, &steady, &[clock], 2.0, 1.0);
     assert!(s.motion.is_empty(), "{:?}", s.motion);
 }
+
+#[test]
+fn scattered_twitches_are_not_motion() {
+    // a small thing that flips between two looks every 8 s (a curtain edge, a reflection):
+    // each flip is one frame of movement, never a burst
+    let flip = Thing { at: Box::new(|i| (i / 16 % 2 == 1).then_some((200, 140))), w: 16, h: 16 };
+    let s = run(400, &steady, &[flip], 2.0, 1.0);
+    assert!(s.motion.is_empty(), "{:?}", s.motion);
+}

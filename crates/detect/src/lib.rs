@@ -42,13 +42,16 @@ pub struct Params {
     pub masks: Vec<[f32; 4]>,
     /// Quiet seconds that end a period.
     pub gap_secs: f64,
-    /// Frames with movement a period needs to count as motion.
+    /// Frames with movement a period needs to count as motion, each within `burst_secs` of the
+    /// previous one: real movement comes in bursts, flicker in scattered frames.
     pub min_moving: u32,
+    /// Largest pause between moving frames of the same burst.
+    pub burst_secs: f64,
 }
 
 impl Default for Params {
     fn default() -> Self {
-        Params { fps: 2.0, min_blocks: 2, absorb_secs: 10.0, masks: vec![], gap_secs: 15.0, min_moving: 3 }
+        Params { fps: 2.0, min_blocks: 2, absorb_secs: 10.0, masks: vec![], gap_secs: 15.0, min_moving: 3, burst_secs: 3.0 }
     }
 }
 
@@ -353,6 +356,10 @@ pub struct Period<S> {
     pub end: f64,
     /// Frames with movement.
     pub moving: u32,
+    /// Longest run of moving frames, each within `burst_secs` of the previous one.
+    pub burst: u32,
+    run: u32,
+    last_moving: f64,
     /// Largest share of the frame that changed.
     pub max_frac: f32,
     pub peak: Option<Peak<S>>,
@@ -381,22 +388,26 @@ pub enum Closed<S> {
 pub struct Grouper<S> {
     gap: f64,
     min_moving: u32,
+    burst_secs: f64,
     open: Option<Period<S>>,
 }
 
 impl<S> Grouper<S> {
     pub fn new(p: &Params) -> Self {
-        Grouper { gap: p.gap_secs, min_moving: p.min_moving, open: None }
+        Grouper { gap: p.gap_secs, min_moving: p.min_moving, burst_secs: p.burst_secs, open: None }
     }
 
     /// Add the frame seen at time `t`; `at` is only called when the frame becomes the peak.
     pub fn push(&mut self, t: f64, f: Frame, at: impl FnOnce() -> S) -> Option<Closed<S>> {
         if f.active {
-            let p = self.open.get_or_insert(Period { start: t, end: t, moving: 0, max_frac: 0.0, peak: None });
+            let p = self.open.get_or_insert(Period { start: t, end: t, moving: 0, burst: 0, run: 0, last_moving: f64::MIN, max_frac: 0.0, peak: None });
             p.end = t;
             p.max_frac = p.max_frac.max(f.frac);
             if f.moving {
                 p.moving += 1;
+                p.run = if t - p.last_moving <= self.burst_secs { p.run + 1 } else { 1 };
+                p.burst = p.burst.max(p.run);
+                p.last_moving = t;
                 if p.peak.as_ref().map(|k| f.blocks > k.blocks).unwrap_or(true) {
                     p.peak = Some(Peak { blocks: f.blocks, frac: f.frac, boxes: f.boxes, at: at() });
                 }
@@ -412,7 +423,7 @@ impl<S> Grouper<S> {
     /// Close the open period now (end of input, or a gap in the recording).
     pub fn flush(&mut self) -> Option<Closed<S>> {
         let p = self.open.take()?;
-        if p.moving >= self.min_moving && p.peak.is_some() {
+        if p.burst >= self.min_moving && p.peak.is_some() {
             Some(Closed::Motion(p))
         } else if p.max_frac > 0.3 {
             Some(Closed::Light(p))

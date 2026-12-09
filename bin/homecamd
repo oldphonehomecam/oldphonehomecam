@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs homecamd live: it starts bin/homecam-record (the recorder) and finds periods with
+# movement in the camera's own MJPEG stream as it arrives. Built by install.sh (cargo).
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+set -a; source "${HOMECAM_ENV:-$ROOT/homecam.env}"; set +a
+export HOMECAM_RECORD_CMD="$ROOT/bin/homecam-record"
+exec "${HOMECAMD_BIN:-$ROOT/target/release/homecamd}" live

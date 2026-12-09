@@ -6,13 +6,14 @@
 
 use std::collections::VecDeque;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use detect::{box_fraction, Closed, Detector, Grouper, Params, H, W};
-use motionbox::clock::{fmt_day, fmt_time, name_time};
+use store::clock::name_time;
+use store::index::{self, Row};
 
 const EXTS: &[&str] = &["mp4", "mkv", "mov", "avi", "ts", "m4v", "mts", "webm", "mjpeg", "mjpg"];
 
@@ -33,7 +34,7 @@ options:
   --mask x,y,w,h     never look at this rectangle, as fractions of the frame (repeatable)
   --fps N            analysis frames per second (default 2)
   --gap S            quiet seconds that end a period (default 15)
-  --min-moving N     frames with movement a period needs (default 3)
+  --min-moving N     frames with movement a period needs, each within 3 s of the previous (default 3)
   --min-blocks N     smallest moving area, in 8x8 blocks of the 320x184 frame (default 2)
   --absorb S         a still difference joins the background after S seconds (default 10)
   --utc-offset +HH:MM  local time zone, used only for times taken from modification time
@@ -179,32 +180,22 @@ impl Out<'_> {
     fn close(&mut self, closed: Option<Closed<At>>) {
         let Some(closed) = closed else { return };
         let (Closed::Motion(p) | Closed::Light(p)) = &closed;
-        let secs = (p.end - p.start).round().max(1.0) as i64;
-        let day = self.c.out.join(fmt_day(p.start));
-        let row = |kind: &str, pct: f32, img: &str, src: &str, off: f64| {
-            format!("{} {},{} {},{secs},{kind},{pct:.1},{},{img},{src},{off:.1}\n",
-                fmt_day(p.start), fmt_time(p.start, ':'), fmt_day(p.end), fmt_time(p.end, ':'), p.moving)
-        };
-        let _ = fs::create_dir_all(&day);
-        let line = match (&closed, &p.peak) {
+        let (kind, pct, image, source, offset) = match (&closed, &p.peak) {
             (Closed::Motion(_), Some(peak)) => {
                 let (file, off) = &peak.at;
-                let name = format!("{}_to_{}_{secs}s.jpg", fmt_time(p.start, '-'), fmt_time(p.end, '-'));
+                let name = index::picture_name(p.start, p.end);
+                let Ok(day) = index::day_dir(&self.c.out, p.start) else { return };
                 if !save_picture(self.c, file, *off, &peak.boxes, &day.join(&name)) {
                     return;
                 }
                 self.written += 1;
-                row(p.kind(), peak.frac * 100.0, &name, &file.file_name().unwrap_or_default().to_string_lossy(), *off)
+                (p.kind(), peak.frac * 100.0, name, file.file_name().unwrap_or_default().to_string_lossy().into_owned(), *off)
             }
-            _ => row("light", p.max_frac * 100.0, "", "", 0.0), // big but never moved: lighting
+            _ => ("light", p.max_frac * 100.0, String::new(), String::new(), 0.0), // big but never moved: lighting
         };
-        let idx = day.join("index.csv");
-        let new = !idx.exists();
-        if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&idx) {
-            if new {
-                let _ = f.write_all(b"start,end,seconds,kind,peak_pct,moving_frames,image,source,offset_s\n");
-            }
-            let _ = f.write_all(line.as_bytes());
+        let row = Row { start: p.start, end: p.end, kind, peak_pct: pct, moving_frames: p.moving, image: &image, source: &source, offset_s: offset };
+        if let Err(e) = index::append(&self.c.out, &row) {
+            eprintln!("motionbox: cannot write index: {e}");
         }
     }
 }

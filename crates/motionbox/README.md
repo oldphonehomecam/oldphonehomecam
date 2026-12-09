@@ -46,7 +46,7 @@ Each file's time comes from the digits in its name (`2026-12-03_14-08-21.mp4`, `
    - Textured blocks use zero-mean normalized correlation, which cannot see gain or offset.
    - Flat blocks use mean difference after a local gain: the median brightness ratio of the 5x5 neighbourhood. A lamp lighting only one corner is still "the same room".
    - The noise threshold follows the sensor noise measured live, so dark, noisy nights do not trigger.
-3. A block **changed** if it differs from the background. It **moves** if it also differs from the previous frame. A period needs `--min-moving` (3) frames with movement, so a light switching on (one jump, then still) is logged as `light`, not as a period.
+3. A block **changed** if it differs from the background. It **moves** if it also differs from the previous frame. A period needs `--min-moving` (3) frames with movement **in a burst**, each within 3 s of the previous one. So a light switching on (one jump, then still) is logged as `light`, and scattered flicker (dark areas popping in and out of black) is not a period.
 4. A difference that stops moving joins the background after `--absorb` (10) seconds, e.g. a bag left on the table.
 5. Blocks that flicker on their own (burned-in clocks, LEDs) are muted automatically. So are blocks busy most of a 2-hour window (a TV, trees in a window). `--mask x,y,w,h` mutes an area by hand.
 6. Changes less than `--gap` (15) seconds apart form one period. Its picture is the full-resolution frame with the most moving area, cut from the original video.

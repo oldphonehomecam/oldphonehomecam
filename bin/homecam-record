@@ -4,6 +4,7 @@
 #   2. 10-minute fragmented-MP4 segments (*.live.mp4, crash-safe) with a burned-in timestamp;
 #      homecam-finalize remuxes closed ones into seekable *.mp4
 #   3. a motion log motion-<start epoch>.log (scene score, pts_time relative to that start)
+#   4. with HOMECAM_TAP=1: the camera's MJPEG frames on stdout, for homecamd (see below)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -25,12 +26,12 @@ if [[ -n $vaapi_dev ]] && ffmpeg -hide_banner -loglevel error -init_hw_device "v
   hw_args=(-init_hw_device "vaapi=va:$vaapi_dev" -filter_hw_device va)
   rec_tail="format=nv12,hwupload"
   enc_args=(-c:v h264_vaapi -b:v "$BITRATE" -maxrate "$BITRATE")
-  echo "homecam: encoding with h264_vaapi on $vaapi_dev"
+  echo "homecam: encoding with h264_vaapi on $vaapi_dev" >&2
 else
   hw_args=()
   rec_tail="format=yuv420p"
   enc_args=(-c:v libx264 -preset veryfast -crf 28 -maxrate 600k -bufsize 1200k)
-  echo "homecam: VAAPI unavailable, encoding with libx264"
+  echo "homecam: VAAPI unavailable, encoding with libx264" >&2
 fi
 
 motion_log="$OUT_DIR/motion-$(date +%s).log"
@@ -43,9 +44,14 @@ filter="[0:v]split=3[feed][rec][mot];\
 
 input_args=(-f v4l2 -input_format mjpeg -video_size "$SIZE" -framerate 30 -i "$INPUT_DEV")
 feed_args=(-c:v rawvideo -f v4l2 "$LOOPBACK_DEV")
+# HOMECAM_TAP=1 (set by homecamd): also write the camera's own MJPEG frames to stdout, a stream
+# copy that costs nothing; homecamd analyzes them live. stdout is reserved for this stream.
+tap_args=()
+[[ ${HOMECAM_TAP:-} == 1 ]] && tap_args=(-map 0:v -c:v copy -f mjpeg pipe:1)
 if [[ ${HOMECAM_TEST:-} == 1 ]]; then  # dry run without camera or loopback device
   input_args=(-re -f lavfi -i "testsrc2=size=$SIZE:rate=30")
   feed_args=(-f null -)
+  [[ ${HOMECAM_TAP:-} == 1 ]] && tap_args=(-map 0:v -c:v mjpeg -q:v 5 -f mjpeg pipe:1)  # test pattern is raw
 fi
 
 exec ffmpeg -hide_banner -loglevel warning -nostdin \
@@ -57,4 +63,5 @@ exec ffmpeg -hide_banner -loglevel warning -nostdin \
     -f segment -segment_time "$SEGMENT_SECONDS" -strftime 1 -reset_timestamps 1 \
     -segment_format mp4 -segment_format_options movflags=+frag_keyframe+empty_moov+default_base_moof \
     "$OUT_DIR/%Y-%m-%d_%H-%M-%S.live.mp4" \
-  -map '[moto]' -f null -
+  -map '[moto]' -f null - \
+  "${tap_args[@]}"

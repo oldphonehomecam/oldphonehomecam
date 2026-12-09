@@ -21,27 +21,42 @@ Where this is going (pipeline stages, Rust plan, phases): [docs/ROADMAP.md](docs
 | `bin/homecam-finalize` | every 2 min: remux closed `*.live.mp4` (crash-safe fragmented) into seekable `*.mp4` |
 | `bin/homecam-prune` | hourly: delete > 30 days, and delete the oldest if /home drops below 40 GB free |
 | `bin/homecam-viewer` | history page at http://127.0.0.1:8765: day picker, 24h timeline, motion events, player |
-| `bin/homecam-motionbox` | runs the `motionbox` container: periods with movement, one picture each |
+| `bin/homecamd` | runs `homecamd`: starts the recorder and finds periods with movement live |
+| `bin/homecam-motionbox` | builds/runs the `motionbox` container (periods from recorded files) |
 | `homecam.env` | all settings (paths, bitrate, motion threshold, retention) |
 
-## Periods with movement: motionbox
+## Periods with movement: homecamd (live)
 
-The `motionbox` container (source in `crates/`, 4.5 MB image) watches the recordings and writes one picture per period with movement to `~/Videos/homecam/kitchen-events/YYYY-MM-DD/`. Files are named by the period, e.g. `13-19-45_to_13-20-00_16s.jpg`. The picture is the full-resolution moment with the most movement, with red boxes. Each day also has an `index.csv` with start, end, seconds, kind (`motion`, `large` or `light`), and the segment and second to open.
+`homecamd` (Rust, `crates/homecamd`) runs the recorder and finds periods with movement **as they happen**. It writes one picture per period to `~/Videos/homecam/kitchen-events/YYYY-MM-DD/` a few seconds after the movement stops (after the 15 s gap).
+- Files are named by the period, e.g. `13-19-45_to_13-20-00_16s.jpg`. The picture is the full-resolution moment with the most movement, with red boxes.
+- Each day also has an `index.csv` with start, end, seconds, kind (`motion`, `large` or `light`), and the segment and second to open.
 
-It compares structure rather than brightness, so lamps, sun and auto-exposure do not count as movement. It uses about 1% of one core and under 40 MB of RAM, in a container with no network and a read-only view of the recordings. How it works and how it was tested: `crates/motionbox/README.md`.
+How it stays cheap:
+- The recorder also writes the camera's own MJPEG frames to homecamd (`HOMECAM_TAP=1`, a stream copy).
+- homecamd takes 2 frames per second and decodes them at 1/4 scale in-process. There is no second pass over the video files.
+- The detector (`crates/detect`) compares structure rather than brightness, so lamps, sun and auto-exposure do not count as movement. It needs movement in bursts (3 moving frames, each within 3 s of the previous one), so scattered flicker does not count either.
 
-- Runs as `homecam-motionbox.service` (systemd user unit, so it starts with the session even though the Docker daemon is socket-activated). Logs: `journalctl --user -u homecam-motionbox -f`.
-- Settings: `MOTIONBOX_ARGS` in `homecam.env`, e.g. `--gap 30` to merge visits, or `--mask 0,0,0.3,0.1` to ignore an area. Then `systemctl --user restart homecam-motionbox`.
-- After changing the code: `bin/homecam-motionbox build && systemctl --user restart homecam-motionbox`.
-- Re-process a range into another folder: `docker run --rm --user "$(id -u):$(id -g)" -v ~/Videos/homecam/kitchen:/in:ro -v /tmp/out:/out motionbox --ignore .live. --from 2026-12-03 --to 2026-12-04 /in /out`.
+Operation:
+- Runs as `homecam-recorder.service` (`bin/homecamd`, which starts `bin/homecam-record`). Logs: `journalctl --user -u homecam-recorder -f`; one line per period, plus hourly frame counts.
+- After changing the code: `cargo build --release -p homecamd && systemctl --user restart homecam-recorder`.
 - Event folders follow the same `RETENTION_DAYS` as the video (`homecam-prune`).
+
+### motionbox (files, backfill, other cameras)
+
+The same detector as a 4.5 MB container that reads recorded files: for backfills, for re-processing a range with other settings, and for cameras whose files arrive from elsewhere. See `crates/motionbox/README.md`.
+- Build: `bin/homecam-motionbox build`.
+- Re-process a range: `docker run --rm --user "$(id -u):$(id -g)" -v ~/Videos/homecam/kitchen:/in:ro -v /tmp/out:/out motionbox --ignore .live. --from 2026-12-03 --to 2026-12-04 /in /out`.
 
 ## Development
 
-Rust workspace: `crates/detect` (the detector and period grouping, no I/O) and `crates/motionbox` (the file tool plus `motionbox-eval`).
+Rust workspace:
+- `crates/detect`: the detector and period grouping, no I/O.
+- `crates/store`: time and the period index on disk.
+- `crates/homecamd`: the live daemon, including MJPEG splitting and scaled JPEG decoding.
+- `crates/motionbox`: the file tool plus `motionbox-eval`.
 
 - `cargo test`: synthetic scenes (lamp on/off, sunset, uneven lamp, exposure pumping, blinking, night, things walking, things left behind, burned-in clock) and date parsing. Runs in about 1 s.
-- `eval/run.sh`: runs on real kitchen footage and scores against `eval/gold-kitchen.csv` (visits and sunlight windows checked by eye), plus nine generated light-change clips. Takes about 7 minutes; fails if results drop below the baseline (27/29 visits, 0 false alarms).
+- `eval/run.sh [--homecamd]`: runs motionbox (or homecamd's live path, through `homecamd replay`) on real kitchen footage and scores against `eval/gold-kitchen.csv` (visits and sunlight windows checked by eye), plus nine generated light-change clips. Takes about 7 minutes; fails if results drop below the baseline (27/29 visits, 0 false alarms).
 - Container: `bin/homecam-motionbox build` (uses `docker/motionbox.Dockerfile`).
 
 ## Install (one time)

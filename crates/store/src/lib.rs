@@ -1,4 +1,4 @@
-//! Shared by the motionbox binaries.
+//! What every homecam program shares: wall-clock time and the period index on disk.
 
 /// Wall-clock time as seconds since 1970-01-01 00:00 *local* (std has no calendar).
 pub mod clock {
@@ -55,6 +55,93 @@ pub mod clock {
     pub fn parse_datetime(s: &str) -> Option<f64> {
         let d: Vec<i64> = s.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()).filter_map(|p| p.parse().ok()).collect();
         (d.len() == 6).then(|| (days_from_civil(d[0], d[1], d[2]) * 86400 + d[3] * 3600 + d[4] * 60 + d[5]) as f64)
+    }
+
+    #[repr(C)]
+    struct Tm {
+        sec: i32,
+        min: i32,
+        hour: i32,
+        mday: i32,
+        mon: i32,
+        year: i32,
+        wday: i32,
+        yday: i32,
+        isdst: i32,
+        gmtoff: std::ffi::c_long, // glibc and musl both have tm_gmtoff here
+        zone: *const std::ffi::c_char,
+    }
+    extern "C" {
+        fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm;
+    }
+
+    /// Local wall-clock seconds for a Unix time, using the system time zone (/etc/localtime).
+    pub fn local(unix: f64) -> f64 {
+        let t = unix.floor() as i64;
+        let mut tm = Tm { sec: 0, min: 0, hour: 0, mday: 0, mon: 0, year: 0, wday: 0, yday: 0, isdst: 0, gmtoff: 0, zone: std::ptr::null() };
+        let ok = unsafe { !localtime_r(&t, &mut tm).is_null() };
+        unix + if ok { tm.gmtoff as f64 } else { 0.0 }
+    }
+
+    /// Local wall-clock seconds now.
+    pub fn now() -> f64 {
+        local(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0))
+    }
+}
+
+/// Periods on disk: `<out>/YYYY-MM-DD/HH-MM-SS_to_HH-MM-SS_<n>s.jpg` plus `<out>/YYYY-MM-DD/index.csv`.
+pub mod index {
+    use super::clock::{fmt_day, fmt_time};
+    use std::fs;
+    use std::io::{self, Write};
+    use std::path::{Path, PathBuf};
+
+    pub const HEADER: &str = "start,end,seconds,kind,peak_pct,moving_frames,image,source,offset_s";
+
+    /// One line of index.csv. `image` empty for periods without a picture (kind `light`).
+    pub struct Row<'a> {
+        pub start: f64,
+        pub end: f64,
+        pub kind: &'a str,
+        pub peak_pct: f32,
+        pub moving_frames: u32,
+        pub image: &'a str,
+        pub source: &'a str,
+        pub offset_s: f64,
+    }
+
+    fn seconds(start: f64, end: f64) -> i64 {
+        (end - start).round().max(1.0) as i64
+    }
+
+    /// The folder for the day a period starts in (created).
+    pub fn day_dir(out: &Path, start: f64) -> io::Result<PathBuf> {
+        let d = out.join(fmt_day(start));
+        fs::create_dir_all(&d)?;
+        Ok(d)
+    }
+
+    /// `HH-MM-SS_to_HH-MM-SS_<n>s.jpg`
+    pub fn picture_name(start: f64, end: f64) -> String {
+        format!("{}_to_{}_{}s.jpg", fmt_time(start, '-'), fmt_time(end, '-'), seconds(start, end))
+    }
+
+    /// Append a row to the day's index.csv, writing the header first if the file is new.
+    pub fn append(out: &Path, r: &Row) -> io::Result<()> {
+        let idx = day_dir(out, r.start)?.join("index.csv");
+        let new = !idx.exists();
+        let mut f = fs::OpenOptions::new().create(true).append(true).open(&idx)?;
+        let mut line = String::new();
+        if new {
+            line += HEADER;
+            line.push('\n');
+        }
+        line += &format!(
+            "{} {},{} {},{},{},{:.1},{},{},{},{:.1}\n",
+            fmt_day(r.start), fmt_time(r.start, ':'), fmt_day(r.end), fmt_time(r.end, ':'),
+            seconds(r.start, r.end), r.kind, r.peak_pct, r.moving_frames, r.image, r.source, r.offset_s
+        );
+        f.write_all(line.as_bytes())
     }
 }
 

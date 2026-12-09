@@ -1,10 +1,11 @@
 [Unit]
-Description=homecam: record the webcam and feed the virtual camera for Alfred
+Description=homecam: record the webcam and find periods with movement live (homecamd)
 After=pipewire.service
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=%h/projects/homecam/bin/homecam-record
+# homecamd starts bin/homecam-record and analyzes the camera's MJPEG stream as it arrives
+ExecStart=%h/projects/homecam/bin/homecamd
 Restart=always
 RestartSec=5
 

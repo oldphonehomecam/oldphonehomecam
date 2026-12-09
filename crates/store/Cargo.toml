@@ -1,0 +1,8 @@
+[package]
+name = "store"
+description = "Shared by the homecam programs: wall-clock time and the period index on disk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
