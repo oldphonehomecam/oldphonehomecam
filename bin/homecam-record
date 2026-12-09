@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Owns the real webcam with one ffmpeg process and fans it out to:
+#   1. the v4l2loopback device that Chrome/Alfred uses as its camera
+#   2. 10-minute fragmented-MP4 segments (*.live.mp4, crash-safe) with a burned-in timestamp;
+#      homecam-finalize remuxes closed ones into seekable *.mp4
+#   3. a motion log motion-<start epoch>.log (scene score, pts_time relative to that start)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+set -a; source "${HOMECAM_ENV:-$ROOT/homecam.env}"; set +a
+
+mkdir -p "$OUT_DIR"
+
+# Wait for the loopback device (module load at boot can lag behind the user session)
+for _ in $(seq 30); do [[ -e $LOOPBACK_DEV || ${HOMECAM_TEST:-} == 1 ]] && break; sleep 1; done
+[[ -e $LOOPBACK_DEV || ${HOMECAM_TEST:-} == 1 ]] || { echo "homecam: $LOOPBACK_DEV missing - is v4l2loopback loaded?" >&2; exit 1; }
+
+# Use the Intel iGPU encoder when it works; render node numbers change between boots, so match by vendor.
+vaapi_dev=""
+for node in /dev/dri/renderD*; do
+  if [[ $(cat "/sys/class/drm/${node##*/}/device/vendor" 2>/dev/null) == 0x8086 ]]; then vaapi_dev=$node; break; fi
+done
+if [[ -n $vaapi_dev ]] && ffmpeg -hide_banner -loglevel error -init_hw_device "vaapi=va:$vaapi_dev" -filter_hw_device va \
+     -f lavfi -i testsrc=size=320x240:rate=1 -frames:v 1 -vf format=nv12,hwupload -c:v h264_vaapi -f null - 2>/dev/null; then
+  hw_args=(-init_hw_device "vaapi=va:$vaapi_dev" -filter_hw_device va)
+  rec_tail="format=nv12,hwupload"
+  enc_args=(-c:v h264_vaapi -b:v "$BITRATE" -maxrate "$BITRATE")
+  echo "homecam: encoding with h264_vaapi on $vaapi_dev"
+else
+  hw_args=()
+  rec_tail="format=yuv420p"
+  enc_args=(-c:v libx264 -preset veryfast -crf 28 -maxrate 600k -bufsize 1200k)
+  echo "homecam: VAAPI unavailable, encoding with libx264"
+fi
+
+motion_log="$OUT_DIR/motion-$(date +%s).log"
+stamp="drawtext=fontfile=/usr/share/fonts/liberation/LiberationSans-Regular.ttf:text='${CAM_LABEL} %{localtime\:%Y-%m-%d %H\\\\\:%M\\\\\:%S}':fontsize=22:fontcolor=white:box=1:boxcolor=black@0.5:boxborderw=6:x=10:y=10"
+
+filter="[0:v]split=3[feed][rec][mot];\
+[feed]fps=${FEED_FPS},format=yuv420p[feedo];\
+[rec]fps=${REC_FPS},${stamp},${rec_tail}[reco];\
+[mot]setpts=PTS-STARTPTS,scale=320:-2,fps=2,select='gt(scene\,${MOTION_THRESHOLD})',metadata=mode=print:key=lavfi.scene_score:direct=1:file=${motion_log}[moto]"
+
+input_args=(-f v4l2 -input_format mjpeg -video_size "$SIZE" -framerate 30 -i "$INPUT_DEV")
+feed_args=(-c:v rawvideo -f v4l2 "$LOOPBACK_DEV")
+if [[ ${HOMECAM_TEST:-} == 1 ]]; then  # dry run without camera or loopback device
+  input_args=(-re -f lavfi -i "testsrc2=size=$SIZE:rate=30")
+  feed_args=(-f null -)
+fi
+
+exec ffmpeg -hide_banner -loglevel warning -nostdin \
+  "${hw_args[@]}" \
+  "${input_args[@]}" \
+  -filter_complex "$filter" \
+  -map '[feedo]' "${feed_args[@]}" \
+  -map '[reco]' "${enc_args[@]}" -g $((REC_FPS * 10)) \
+    -f segment -segment_time "$SEGMENT_SECONDS" -strftime 1 -reset_timestamps 1 \
+    -segment_format mp4 -segment_format_options movflags=+frag_keyframe+empty_moov+default_base_moof \
+    "$OUT_DIR/%Y-%m-%d_%H-%M-%S.live.mp4" \
+  -map '[moto]' -f null -

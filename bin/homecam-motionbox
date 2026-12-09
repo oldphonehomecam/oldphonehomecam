@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Runs the motionbox container for this camera in the foreground; homecam-motionbox.service keeps it up.
+# It watches OUT_DIR (read-only) and writes one picture per period with movement to EVENTS_DIR/YYYY-MM-DD/.
+#   homecam-motionbox          run (builds the image first if it is missing)
+#   homecam-motionbox stop     stop the container
+#   homecam-motionbox build    rebuild the image from ./motionbox
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+set -a; source "${HOMECAM_ENV:-$ROOT/homecam.env}"; set +a
+name="homecam-motionbox-$CAM_NAME"
+
+case "${1:-run}" in
+  stop)  exec docker stop -t 10 "$name" ;;
+  build) exec docker build -t "$MOTIONBOX_IMAGE" "$ROOT/motionbox" ;;
+  run)   ;;
+  *)     echo "usage: $0 [run|stop|build]" >&2; exit 2 ;;
+esac
+
+docker image inspect "$MOTIONBOX_IMAGE" >/dev/null 2>&1 || docker build -q -t "$MOTIONBOX_IMAGE" "$ROOT/motionbox"
+mkdir -p "$EVENTS_DIR"
+docker rm -f "$name" >/dev/null 2>&1 || true
+# shellcheck disable=SC2086  # MOTIONBOX_ARGS is a list of options
+exec docker run --rm --name "$name" \
+  --user "$(id -u):$(id -g)" --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --cpus "$MOTIONBOX_CPUS" --cpu-shares 256 --memory 64m \
+  -v "$OUT_DIR:/in:ro" -v "$EVENTS_DIR:/out" \
+  "$MOTIONBOX_IMAGE" --watch $MOTIONBOX_ARGS /in /out

@@ -1,0 +1,12 @@
+[Unit]
+Description=homecam: record the webcam and feed the virtual camera for Alfred
+After=pipewire.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/projects/homecam/bin/homecam-record
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

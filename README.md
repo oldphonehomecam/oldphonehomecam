@@ -1,0 +1,70 @@
+# homecam
+
+Local 24/7 recording + motion-indexed history for the Alfred cameras.
+
+- **Kitchen cam** = this laptop (HP webcam). Built and tested here.
+- **Living room cam** = a Windows PC on the LAN. Not set up yet; it needs remote access (see below).
+
+## How the kitchen cam works
+
+```
+/dev/video0 (webcam) ─ ffmpeg ─┬─► /dev/video10 "Kitchen Cam" (v4l2loopback) ─► Chrome / Alfred
+                               ├─► ~/Videos/homecam/kitchen/YYYY-MM-DD_HH-MM-SS.mp4  (10-min, 720p@10fps, ~500 kbps, timestamp burned in)
+                               └─► ~/Videos/homecam/kitchen/motion-<epoch>.log        (scene-change score)
+```
+
+| piece | what it does |
+|---|---|
+| `bin/homecam-record` | one ffmpeg owns the webcam and fans it out (VAAPI on the Intel iGPU, libx264 fallback) |
+| `bin/homecam-finalize` | every 2 min: remux closed `*.live.mp4` (crash-safe fragmented) into seekable `*.mp4` |
+| `bin/homecam-prune` | hourly: delete > 30 days, and delete the oldest if /home drops below 40 GB free |
+| `bin/homecam-viewer` | history page at http://127.0.0.1:8765: day picker, 24h timeline, motion events, player |
+| `bin/homecam-motionbox` | runs the `motionbox` container: periods with movement, one picture each |
+| `homecam.env` | all settings (paths, bitrate, motion threshold, retention) |
+
+## Periods with movement: motionbox
+
+The `motionbox` container (source in `motionbox/`, 4.5 MB image) watches the recordings and writes one picture per period with movement to `~/Videos/homecam/kitchen-events/YYYY-MM-DD/`. Files are named by the period, e.g. `13-19-45_to_13-20-00_16s.jpg`. The picture is the full-resolution moment with the most movement, with red boxes. Each day also has an `index.csv` with start, end, seconds, kind (`motion`, `large` or `light`), and the segment and second to open.
+
+It compares structure rather than brightness, so lamps, sun and auto-exposure do not count as movement. It uses about 1% of one core and under 40 MB of RAM, in a container with no network and a read-only view of the recordings. How it works and how it was tested: `motionbox/README.md`.
+
+- Runs as `homecam-motionbox.service` (systemd user unit, so it starts with the session even though the Docker daemon is socket-activated). Logs: `journalctl --user -u homecam-motionbox -f`.
+- Settings: `MOTIONBOX_ARGS` in `homecam.env`, e.g. `--gap 30` to merge visits, or `--mask 0,0,0.3,0.1` to ignore an area. Then `systemctl --user restart homecam-motionbox`.
+- After changing the code: `bin/homecam-motionbox build && systemctl --user restart homecam-motionbox`.
+- Re-process a range into another folder: `docker run --rm --user "$(id -u):$(id -g)" -v ~/Videos/homecam/kitchen:/in:ro -v /tmp/out:/out motionbox --ignore .live. --from 2026-12-03 --to 2026-12-04 /in /out`.
+- Event folders follow the same `RETENTION_DAYS` as the video (`homecam-prune`).
+
+## Install (one time)
+
+1. **Root part** (installs v4l2loopback and loads it as `/dev/video10` at boot):
+   `sudo ~/projects/homecam/system/install-system.sh`
+2. **Free the webcam:** close the Alfred camera tab in Chrome (or stop its camera).
+3. **User part** (links and starts the systemd user units):
+   `~/projects/homecam/install.sh`
+4. **Reopen the Alfred camera page** and choose **Kitchen Cam** as the camera in Alfred's camera settings. Check the live view from the phone app.
+5. Open http://127.0.0.1:8765. After about 10 minutes the first segment shows on the timeline.
+
+Checks: `systemctl --user status homecam-recorder` · `journalctl --user -u homecam-recorder -f` · `ffplay /dev/video10`
+
+Dry run without the camera: `HOMECAM_TEST=1 HOMECAM_ENV=/some/test.env bin/homecam-record`, which uses a test pattern and writes no loopback output.
+
+Tuning: if the motion list is noisy (auto-exposure, light changes), raise `MOTION_THRESHOLD` (e.g. 0.04) and run `systemctl --user restart homecam-recorder`.
+Size: about 5–6 GB/day, so about 150–190 GB for 30 days.
+
+## Living room cam (Windows PC): what's needed
+
+On 2026-12-01 no LAN host had SSH/RDP/SMB/WinRM reachable. To let Claude set it up remotely, run this once on the Windows PC in **PowerShell as Administrator**:
+
+```powershell
+Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Set-Service sshd -StartupType Automatic; Start-Service sshd
+# authorize this laptop's key (for an admin account Windows reads this file):
+Add-Content -Path "$env:ProgramData\ssh\administrators_authorized_keys" -Value "<paste ~/.ssh/id_ed25519.pub from the laptop>"
+icacls "$env:ProgramData\ssh\administrators_authorized_keys" /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
+New-NetFirewallRule -Name sshd-lan -DisplayName "OpenSSH (LAN)" -Protocol TCP -LocalPort 22 -Action Allow -RemoteAddress LocalSubnet
+ipconfig | findstr IPv4   # tell Claude this address and the Windows user name
+```
+
+Planned setup there, the same idea as the kitchen:
+- **OBS Studio** owns the webcam and starts **OBS Virtual Camera**. Alfred (Chrome) uses the virtual camera. OBS records with *Automatic file splitting* every 10 min, launched at logon with `--startvirtualcam --startrecording --minimizetotray`.
+- This laptop pulls finished segments over SSH (`rsync`/`scp` timer) into `~/Videos/homecam/livingroom`. Motion is indexed here, and the viewer gets a camera switcher. Retention and history stay in one place.

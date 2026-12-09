@@ -1,0 +1,7 @@
+[Unit]
+Description=homecam: remux closed segments into seekable MP4
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=%h/projects/homecam/bin/homecam-finalize
