@@ -2,6 +2,8 @@
 
 Local 24/7 recording + motion-indexed history for the Alfred cameras.
 
+Where this is going (pipeline stages, Rust plan, phases): [docs/ROADMAP.md](docs/ROADMAP.md).
+
 - **Kitchen cam** = this laptop (HP webcam). Built and tested here.
 - **Living room cam** = a Windows PC on the LAN. Not set up yet; it needs remote access (see below).
 
