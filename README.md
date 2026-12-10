@@ -41,6 +41,14 @@ Operation:
 - After changing the code: `cargo build --release -p homecamd && systemctl --user restart homecam-recorder`.
 - Event folders follow the same `RETENTION_DAYS` as the video (`homecam-prune`).
 
+### The piece store
+
+homecamd also writes the new format (docs/ARCHITECTURE.md) to `~/Videos/homecam/store/home/kitchen/YYYY/MM/DD/`, in UTC:
+- per period: a record (JSON), its picture, and its clip from 10 s before to 5 s after, as an init segment plus 2-second fragments, cut from the recording without re-encoding;
+- between periods: one still a minute.
+
+It keeps everything until free space falls below the larger of 10% of the disk and 20 GB, then deletes the oldest video first. `index.sqlite` can be rebuilt from the file names. Inspect it with `sqlite3 ~/Videos/homecam/store/index.sqlite "select kind, count(*) from pieces group by kind"`.
+
 ### motionbox (files, backfill, other cameras)
 
 The same detector as a 4.5 MB container that reads recorded files: for backfills, for re-processing a range with other settings, and for cameras whose files arrive from elsewhere. See `crates/motionbox/README.md`.
@@ -51,7 +59,9 @@ The same detector as a 4.5 MB container that reads recorded files: for backfills
 
 Rust workspace:
 - `crates/detect`: the detector and period grouping, no I/O.
-- `crates/store`: time and the period index on disk.
+- `crates/proto`: the wire format (pieces, period records, messages, binary framing), native and wasm.
+- `crates/media`: fragmented MP4: writes WebCodecs output, splits ffmpeg clips into pieces (`cargo run -p media --example fragments FILE` lists a file's fragments).
+- `crates/store`: time and the CSV period index; with the `db` feature, the piece store (SQLite index plus files, disk floor, rebuild from file names).
 - `crates/homecamd`: the live daemon, including MJPEG splitting and scaled JPEG decoding.
 - `crates/motionbox`: the file tool plus `motionbox-eval`.
 

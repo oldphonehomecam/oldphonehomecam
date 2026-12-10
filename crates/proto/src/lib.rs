@@ -1,0 +1,477 @@
+//! The homecam wire format, shared by browser cameras and viewers (wasm), the agent and the
+//! server (native).
+//!
+//! Everything that moves is a **piece**: an MP4 init segment, a 2-second chunk of a clip, a
+//! picture, a between-period still, or a period record (JSON). Pieces are named by the SHA-256
+//! of their bytes, so sending one twice is harmless and every hop can ask "which do you lack?".
+//!
+//! Control messages are JSON text frames ([`Msg`]). Piece bytes and live video travel in binary
+//! frames ([`encode_bin`]) small enough for a WebRTC data channel.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+/// Protocol version, sent in [`Msg::Hello`].
+pub const VERSION: u32 = 1;
+/// Largest binary frame payload: safe for data channels in every browser.
+pub const FRAME_PAYLOAD: usize = 60 * 1024;
+
+/// UTC milliseconds since the Unix epoch.
+pub type Ms = i64;
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    /// MP4 initialization segment (ftyp + moov) of a clip
+    Init,
+    /// one fragment (moof + mdat) of a clip, starting with a keyframe
+    Chunk,
+    /// the picture of a period (clean; boxes are in the period record)
+    Picture,
+    /// a picture taken between periods
+    Still,
+    /// a period record, JSON ([`Period`]); a newer `rev` replaces an older one
+    Period,
+}
+
+impl Kind {
+    pub fn ext(self) -> &'static str {
+        match self {
+            Kind::Init => "init.mp4",
+            Kind::Chunk => "m4s",
+            Kind::Picture | Kind::Still => "jpg",
+            Kind::Period => "json",
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Init => "init",
+            Kind::Chunk => "chunk",
+            Kind::Picture => "picture",
+            Kind::Still => "still",
+            Kind::Period => "period",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Kind> {
+        Some(match s {
+            "init" => Kind::Init,
+            "chunk" => Kind::Chunk,
+            "picture" => Kind::Picture,
+            "still" => Kind::Still,
+            "period" => Kind::Period,
+            _ => return None,
+        })
+    }
+}
+
+/// What a piece is, without its bytes.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Piece {
+    /// SHA-256 of the bytes, lowercase hex
+    pub hash: String,
+    pub site: String,
+    pub camera: String,
+    pub kind: Kind,
+    /// time covered, UTC ms (a picture: t0 == t1)
+    pub t0: Ms,
+    pub t1: Ms,
+    /// the period it belongs to; `None` for between-period items
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<String>,
+    /// order within the period (init is 0, chunks 1..)
+    #[serde(default)]
+    pub seq: u32,
+    pub size: u64,
+}
+
+impl Piece {
+    #[allow(clippy::too_many_arguments)] // one per field of the piece
+    pub fn new(site: &str, camera: &str, kind: Kind, t0: Ms, t1: Ms, period: Option<&str>, seq: u32, bytes: &[u8]) -> Piece {
+        Piece {
+            hash: hash(bytes),
+            site: site.into(),
+            camera: camera.into(),
+            kind,
+            t0,
+            t1,
+            period: period.map(Into::into),
+            seq,
+            size: bytes.len() as u64,
+        }
+    }
+
+    /// The file name a store keeps it under, inside `<site>/<camera>/YYYY/MM/DD/` (UTC):
+    /// `HHMMSSmmm_<duration ms>_<kind>_<period or ->_<seq>_<hash>.<ext>`. Everything but the size
+    /// can be read back from the path, so an index can be rebuilt by listing files.
+    pub fn file_name(&self) -> String {
+        let (_, _, _, h, mi, s, ms) = utc(self.t0);
+        format!(
+            "{h:02}{mi:02}{s:02}{ms:03}_{}_{}_{}_{}_{}.{}",
+            self.t1 - self.t0,
+            self.kind.name(),
+            self.period.as_deref().unwrap_or("-"),
+            self.seq,
+            self.hash,
+            self.kind.ext()
+        )
+    }
+
+    /// `YYYY/MM/DD` of the start, UTC.
+    pub fn day_path(&self) -> String {
+        let (y, m, d, ..) = utc(self.t0);
+        format!("{y:04}/{m:02}/{d:02}")
+    }
+
+    /// The inverse of [`file_name`](Self::file_name), given the day (`YYYY/MM/DD`) it was found in.
+    pub fn parse_file_name(site: &str, camera: &str, day: &str, name: &str, size: u64) -> Option<Piece> {
+        let mut d = day.split('/').map(|x| x.parse::<i64>().ok());
+        let (y, m, dd) = (d.next()??, d.next()??, d.next()??);
+        let mut f = name.splitn(6, '_');
+        let hms = f.next()?;
+        if hms.len() != 9 {
+            return None;
+        }
+        let n = |a: usize, b: usize| hms.get(a..b)?.parse::<i64>().ok();
+        let t0 = (days_from_civil(y, m, dd) * 86400 + n(0, 2)? * 3600 + n(2, 4)? * 60 + n(4, 6)?) * 1000 + n(6, 9)?;
+        let dur: i64 = f.next()?.parse().ok()?;
+        let kind = Kind::parse(f.next()?)?;
+        let period = match f.next()? {
+            "-" => None,
+            p => Some(p.to_string()),
+        };
+        let seq = f.next()?.parse().ok()?;
+        let rest = f.next()?;
+        let hash = rest.strip_suffix(kind.ext())?.strip_suffix('.')?;
+        if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        Some(Piece { hash: hash.into(), site: site.into(), camera: camera.into(), kind, t0, t1: t0 + dur, period, seq, size })
+    }
+}
+
+/// A period with movement (or a light change), as stored in a `Kind::Period` piece.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Period {
+    /// unique per camera: `p<start ms>`
+    pub id: String,
+    pub site: String,
+    pub camera: String,
+    /// movement start and end, UTC ms (the clip adds pre- and post-roll)
+    pub start: Ms,
+    pub end: Ms,
+    /// still recording; a later record with a higher `rev` follows
+    pub open: bool,
+    pub rev: u32,
+    /// "motion", "large" or "light"
+    pub kind: String,
+    pub peak_pct: f32,
+    pub moving_frames: u32,
+    /// changed areas at the peak, as fractions of the frame: x0, y0, x1, y1
+    pub boxes: Vec<[f32; 4]>,
+    /// hash of the picture piece
+    #[serde(default)]
+    pub picture: Option<String>,
+    /// codec string of the clip (WebCodecs/RFC 6381 form, e.g. "avc1.640028")
+    #[serde(default)]
+    pub codec: Option<String>,
+    #[serde(default)]
+    pub width: u32,
+    #[serde(default)]
+    pub height: u32,
+}
+
+impl Period {
+    pub fn id_for(start: Ms) -> String {
+        format!("p{start}")
+    }
+}
+
+/// What a camera keeps between periods.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(tag = "mode", rename_all = "lowercase")]
+pub enum Between {
+    Nothing,
+    /// one picture every `every_s` seconds
+    Pictures { every_s: u32 },
+    /// low-resolution continuous video
+    Video { height: u32, fps: u32 },
+}
+
+/// Per-camera settings; the agent holds them and sends them to the camera.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct CameraSettings {
+    pub between: Between,
+    /// resolution cap (the camera's own resolution if lower)
+    pub max_height: u32,
+    pub fps: u32,
+    pub audio: bool,
+    pub pre_roll_s: u32,
+    pub post_roll_s: u32,
+}
+
+impl Default for CameraSettings {
+    fn default() -> Self {
+        CameraSettings { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5 }
+    }
+}
+
+/// A camera as the agent knows it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Camera {
+    pub id: String,
+    pub name: String,
+    pub settings: CameraSettings,
+    /// last time it was connected, UTC ms
+    #[serde(default)]
+    pub seen: Ms,
+    #[serde(default)]
+    pub online: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Camera,
+    Viewer,
+    Agent,
+}
+
+/// Questions a viewer asks a store; answered with [`Msg::Reply`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(tag = "q", rename_all = "snake_case")]
+pub enum Query {
+    /// sites this store has (a server: all; an agent: its own) with their cameras
+    Sites,
+    /// period records of a camera in a time range
+    Periods { site: String, camera: String, from: Ms, to: Ms },
+    /// between-period stills of a camera in a time range
+    Stills { site: String, camera: String, from: Ms, to: Ms },
+    /// all pieces of one period (init and chunks in order)
+    PeriodPieces { site: String, camera: String, period: String },
+    /// the bytes of a piece, sent as binary frames with the hash as id
+    Fetch { hash: String },
+}
+
+/// One site with its cameras, as listed by [`Query::Sites`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct SiteInfo {
+    pub id: String,
+    pub name: String,
+    pub tz: String,
+    pub cameras: Vec<Camera>,
+    /// codecs every viewer of the site has said it can decode
+    #[serde(default)]
+    pub codecs: Vec<String>,
+}
+
+/// Owner actions; refused unless the session is the owner's.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(tag = "a", rename_all = "snake_case")]
+pub enum Action {
+    /// prove ownership on this session (LAN: checked against the agent's synced verifier)
+    Login { password: String },
+    SetCamera { camera: String, name: String, settings: CameraSettings },
+    RemoveCamera { camera: String },
+    DeletePeriod { site: String, camera: String, period: String },
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[serde(tag = "t", rename_all = "snake_case")]
+pub enum Msg {
+    /// first message on every connection
+    Hello {
+        role: Role,
+        version: u32,
+        site: String,
+        /// a camera's id (its public key fingerprint) and display name
+        #[serde(default)]
+        camera: Option<String>,
+        #[serde(default)]
+        name: Option<String>,
+        /// codecs this device can decode (viewers) or encode (cameras), WebCodecs strings
+        #[serde(default)]
+        codecs: Vec<String>,
+    },
+    /// the store's answer to Hello
+    Welcome { site: String, site_name: String, tz: String, owner: bool, settings: Option<CameraSettings>, codecs: Vec<String> },
+    /// "I have these pieces"; the receiver answers with Want
+    Have { pieces: Vec<Piece> },
+    Want { hashes: Vec<String> },
+    /// stored durably; the sender may drop its copy
+    Ack { hashes: Vec<String> },
+    /// a viewer wants (on) or no longer wants (off) live video of a camera
+    Watch { site: String, camera: String, on: bool },
+    Query { id: u32, query: Query },
+    Reply { id: u32, ok: bool, #[serde(default)] error: Option<String>, #[serde(default)] data: serde_json::Value },
+    Do { id: u32, action: Action },
+    Error { message: String },
+}
+
+impl Msg {
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).expect("messages serialize")
+    }
+    pub fn from_json(s: &str) -> Result<Msg, String> {
+        serde_json::from_str(s).map_err(|e| e.to_string())
+    }
+}
+
+/// Header of a binary frame. `id` is a piece hash, or `live/<site>/<camera>` for live video
+/// (then `off` counts frames and `total` is 0; `key` marks a frame that starts a decodable run,
+/// and `init` marks the init segment).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct Bin {
+    pub id: String,
+    pub off: u64,
+    pub total: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub key: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub init: bool,
+    /// media time of a live frame, microseconds
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ts: Option<i64>,
+}
+
+/// `[u16 header length, big-endian][header JSON][payload]`
+pub fn encode_bin(h: &Bin, payload: &[u8]) -> Vec<u8> {
+    let head = serde_json::to_vec(h).expect("header serializes");
+    let mut out = Vec::with_capacity(2 + head.len() + payload.len());
+    out.extend_from_slice(&(head.len() as u16).to_be_bytes());
+    out.extend_from_slice(&head);
+    out.extend_from_slice(payload);
+    out
+}
+
+pub fn decode_bin(b: &[u8]) -> Option<(Bin, &[u8])> {
+    let n = u16::from_be_bytes([*b.first()?, *b.get(1)?]) as usize;
+    let h = serde_json::from_slice(b.get(2..2 + n)?).ok()?;
+    Some((h, &b[2 + n..]))
+}
+
+/// The binary frames of a whole piece.
+pub fn piece_frames<'a>(hash: &'a str, bytes: &'a [u8]) -> impl Iterator<Item = Vec<u8>> + 'a {
+    let total = bytes.len() as u64;
+    let n = bytes.len().div_ceil(FRAME_PAYLOAD).max(1);
+    (0..n).map(move |i| {
+        let a = i * FRAME_PAYLOAD;
+        let b = (a + FRAME_PAYLOAD).min(bytes.len());
+        encode_bin(&Bin { id: hash.into(), off: a as u64, total, ..Default::default() }, &bytes[a..b])
+    })
+}
+
+/// Collects the frames of pieces that arrive in order (each piece's frames in sequence; pieces
+/// may interleave). Returns a piece's bytes once complete.
+#[derive(Default)]
+pub struct Assembler {
+    open: std::collections::HashMap<String, Vec<u8>>,
+}
+
+impl Assembler {
+    pub fn push(&mut self, h: &Bin, payload: &[u8]) -> Result<Option<(String, Vec<u8>)>, String> {
+        if h.total > 512 << 20 {
+            return Err(format!("piece {} too large: {} bytes", h.id, h.total));
+        }
+        let buf = self.open.entry(h.id.clone()).or_default();
+        if buf.len() as u64 != h.off {
+            let have = buf.len();
+            self.open.remove(&h.id);
+            return Err(format!("piece {}: expected offset {have}, got {}", h.id, h.off));
+        }
+        buf.extend_from_slice(payload);
+        if buf.len() as u64 >= h.total {
+            let bytes = self.open.remove(&h.id).unwrap_or_default();
+            return Ok(Some((h.id.clone(), bytes)));
+        }
+        Ok(None)
+    }
+}
+
+/// SHA-256, lowercase hex.
+pub fn hash(bytes: &[u8]) -> String {
+    let d = Sha256::digest(bytes);
+    let mut s = String::with_capacity(64);
+    for b in d {
+        s.push_str(&format!("{b:02x}"));
+    }
+    s
+}
+
+pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// (year, month, day, hour, minute, second, millisecond) of a UTC ms time.
+pub fn utc(t: Ms) -> (i64, i64, i64, i64, i64, i64, i64) {
+    let (secs, ms) = (t.div_euclid(1000), t.rem_euclid(1000));
+    let (days, sod) = (secs.div_euclid(86400), secs.rem_euclid(86400));
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    (y, m, d, sod / 3600, sod % 3600 / 60, sod % 60, ms)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_names_round_trip() {
+        let bytes = b"some chunk";
+        let p = Piece::new("home", "kitchen", Kind::Chunk, 1_796_845_997_250, 1_796_845_999_250, Some("p1796845990000"), 3, bytes);
+        assert_eq!(p.day_path(), "2026/12/09");
+        let name = p.file_name();
+        assert!(name.starts_with("195317250_2000_chunk_p1796845990000_3_"), "{name}");
+        assert_eq!(Piece::parse_file_name("home", "kitchen", &p.day_path(), &name, p.size), Some(p.clone()));
+        let still = Piece::new("home", "kitchen", Kind::Still, 1_796_845_997_000, 1_796_845_997_000, None, 0, b"jpg");
+        assert_eq!(Piece::parse_file_name("home", "kitchen", &still.day_path(), &still.file_name(), 3), Some(still));
+        assert_eq!(Piece::parse_file_name("home", "kitchen", "2026/12/09", "garbage.m4s", 1), None);
+    }
+
+    #[test]
+    fn utc_matches_days_from_civil() {
+        for t in [0i64, 951_782_400_000, 1_796_845_997_250, 4_102_444_800_000] {
+            let (y, m, d, h, mi, s, ms) = utc(t);
+            assert_eq!((days_from_civil(y, m, d) * 86400 + h * 3600 + mi * 60 + s) * 1000 + ms, t);
+        }
+    }
+
+    #[test]
+    fn frames_reassemble_in_any_interleaving() {
+        let a: Vec<u8> = (0..200_000u32).map(|i| i as u8).collect();
+        let b = vec![7u8; 10];
+        let (ha, hb) = (hash(&a), hash(&b));
+        let fa: Vec<_> = piece_frames(&ha, &a).collect();
+        let fb: Vec<_> = piece_frames(&hb, &b).collect();
+        assert_eq!(fa.len(), 4);
+        let mut asm = Assembler::default();
+        let mut done = vec![];
+        for f in [&fa[0], &fb[0], &fa[1], &fa[2], &fa[3]] {
+            let (h, p) = decode_bin(f).unwrap();
+            if let Some(x) = asm.push(&h, p).unwrap() {
+                done.push(x);
+            }
+        }
+        assert_eq!(done, vec![(hb, b), (ha, a)]);
+    }
+
+    #[test]
+    fn messages_are_tagged_json() {
+        let m = Msg::Want { hashes: vec!["ab".into()] };
+        assert_eq!(m.to_json(), r#"{"t":"want","hashes":["ab"]}"#);
+        assert_eq!(Msg::from_json(&m.to_json()).unwrap(), m);
+        let q = Msg::Query { id: 1, query: Query::Fetch { hash: "ab".into() } };
+        assert_eq!(Msg::from_json(&q.to_json()).unwrap(), q);
+    }
+}

@@ -1,0 +1,8 @@
+[package]
+name = "media"
+description = "Fragmented MP4: write (WebCodecs output) and split (ffmpeg clips) into pieces; native and wasm"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]

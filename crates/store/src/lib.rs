@@ -84,12 +84,25 @@ pub mod clock {
     }
 
     /// Local wall-clock seconds now.
+    /// The Unix time (seconds) of a local wall-clock time as used in file names and by `now()`.
+    /// Uses the UTC offset in effect at that moment (exact outside the hour around a DST change).
+    pub fn unix(local_t: f64) -> f64 {
+        let off = local(local_t) - local_t;
+        local_t - (local(local_t - off) - (local_t - off))
+    }
+    /// UTC milliseconds of a local wall-clock time.
+    pub fn utc_ms(local_t: f64) -> i64 {
+        (unix(local_t) * 1000.0).round() as i64
+    }
     pub fn now() -> f64 {
         local(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0))
     }
 }
 
 /// Periods on disk: `<out>/YYYY-MM-DD/HH-MM-SS_to_HH-MM-SS_<n>s.jpg` plus `<out>/YYYY-MM-DD/index.csv`.
+#[cfg(feature = "db")]
+pub mod db;
+
 pub mod index {
     use super::clock::{fmt_day, fmt_time};
     use std::fs;
@@ -154,6 +167,9 @@ mod tests {
         let t = name_time("2026-12-03_14-08-21.mp4").unwrap();
         assert_eq!((fmt_day(t), fmt_time(t, ':')), ("2026-12-03".into(), "14:08:21".into()));
         assert_eq!(name_time("cam1/2026/12/03/14-08-21.mp4"), Some(t));
+        // local wall clock -> UTC and back
+        let u = 1_796_845_997.0;
+        assert_eq!(unix(local(u)), u);
         assert_eq!(name_time("20261203140821.mkv"), Some(t));
         assert_eq!(parse_datetime("2026-12-03 14:08:21"), Some(t));
         assert_eq!(name_time("clip-7.mp4"), None);

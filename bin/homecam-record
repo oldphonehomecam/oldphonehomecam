@@ -59,7 +59,7 @@ exec ffmpeg -hide_banner -loglevel warning -nostdin \
   "${input_args[@]}" \
   -filter_complex "$filter" \
   -map '[feedo]' "${feed_args[@]}" \
-  -map '[reco]' "${enc_args[@]}" -g $((REC_FPS * 10)) \
+  -map '[reco]' "${enc_args[@]}" -g $((REC_FPS * 2)) \
     -f segment -segment_time "$SEGMENT_SECONDS" -strftime 1 -reset_timestamps 1 \
     -segment_format mp4 -segment_format_options movflags=+frag_keyframe+empty_moov+default_base_moof \
     "$OUT_DIR/%Y-%m-%d_%H-%M-%S.live.mp4" \

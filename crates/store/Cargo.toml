@@ -1,8 +1,16 @@
 [package]
 name = "store"
-description = "Shared by the homecam programs: wall-clock time and the period index on disk"
+description = "Shared by the homecam programs: time, the period index (CSV) and, with `db`, the piece store"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+libc = { version = "0.2.191", optional = true }
+proto = { path = "../proto", optional = true }
+rusqlite = { version = "0.43", features = ["bundled"], optional = true }
+serde_json = { version = "1.0.157", optional = true }
+
+[features]
+# the piece store (SQLite index + files); off for motionbox, which only needs time and the CSV index
+db = ["dep:rusqlite", "dep:proto", "dep:serde_json", "dep:libc"]

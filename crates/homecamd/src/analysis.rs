@@ -9,9 +9,10 @@ use store::clock::{fmt_time, name_time};
 use store::index::{self, Row};
 
 use crate::image;
+use crate::pieces::Sink;
 
 /// The peak frame of a period: its JPEG and when it was taken (local seconds).
-type At = (Arc<Vec<u8>>, f64);
+pub type At = (Arc<Vec<u8>>, f64);
 
 pub struct Analyzer {
     params: Params,
@@ -23,6 +24,8 @@ pub struct Analyzer {
     recordings: PathBuf,
     last_t: Option<f64>,
     pub periods: u64,
+    /// the piece store (live: the agent's store), if configured
+    pub sink: Option<Sink>,
 }
 
 impl Analyzer {
@@ -35,6 +38,7 @@ impl Analyzer {
             recordings,
             last_t: None,
             periods: 0,
+            sink: None,
         }
     }
 
@@ -53,6 +57,9 @@ impl Analyzer {
                 return;
             }
         };
+        if let Some(s) = &mut self.sink {
+            s.tick(&jpeg, t);
+        }
         let f = self.det.push(&gray);
         let closed = self.group.push(t, f, || (jpeg.clone(), t));
         self.close(closed);
@@ -66,6 +73,11 @@ impl Analyzer {
 
     fn close(&mut self, closed: Option<Closed<At>>) {
         let Some(closed) = closed else { return };
+        if let Some(s) = &mut self.sink {
+            if let Err(e) = s.period(&closed) {
+                eprintln!("homecamd: period not stored: {e}");
+            }
+        }
         let (Closed::Motion(p) | Closed::Light(p)) = &closed;
         let (name, source);
         let mut row = Row { start: p.start, end: p.end, kind: "light", peak_pct: p.max_frac * 100.0, moving_frames: p.moving, image: "", source: "", offset_s: 0.0 };
