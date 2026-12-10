@@ -1,0 +1,529 @@
+//! Day recaps: for each camera and day (in the home's timezone), a picture of up to 9 moments
+//! cropped to what moved, with an hourly activity strip, and a 10 s video of the best 5 moments,
+//! whole room, sped up to 3x. A quiet day gets a time-lapse of its stills instead.
+//!
+//! The agent builds them after midnight and again whenever a day's periods change (late footage,
+//! a deleted period). They are pieces like any other, so they reach the server; a rebuild has a
+//! higher `seq` and replaces the older one in every store. Pictures are kept, videos 90 days.
+//! Drawing is done by ffmpeg (already needed for clips): no image or font code here.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::Mutex;
+
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ToSpan};
+use proto::{Kind, Ms, Period, Piece};
+use store::db::Store;
+
+type Error = Box<dyn std::error::Error + Send + Sync>;
+
+const VIDEO_S: f64 = 10.0;
+const MAX_TILES: usize = 9;
+const MAX_CLIPS: usize = 5;
+const MAX_SPEED: f64 = 3.0;
+/// stills in a quiet day's time-lapse (15 fps for 10 s)
+const MAX_STILLS: usize = 150;
+const KEEP_VIDEO_DAYS: i64 = 90;
+/// finished days looked at again on each run (late footage, deletes)
+const LOOK_BACK_DAYS: i64 = 3;
+/// a periods close to one already chosen counts less, within this
+const SPREAD_MS: f64 = 15.0 * 60_000.0;
+// picture layout
+const TW: u32 = 640;
+const TH: u32 = 360;
+const GAP: u32 = 8;
+const HEAD: u32 = 110;
+const STRIP: u32 = 56;
+
+/// One day in the home's timezone.
+pub struct Day {
+    pub date: Date,
+    pub start: Ms,
+    pub end: Ms,
+    tz: TimeZone,
+}
+
+impl Day {
+    pub fn of(date: Date, tz: &TimeZone) -> Result<Day, Error> {
+        let at = |d: Date| -> Result<Ms, Error> { Ok(d.to_zoned(tz.clone())?.timestamp().as_millisecond()) };
+        Ok(Day { date, start: at(date)?, end: at(date.tomorrow()?)?, tz: tz.clone() })
+    }
+
+    fn clock(&self, ms: Ms) -> jiff::Zoned {
+        Timestamp::from_millisecond(ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(self.tz.clone())
+    }
+
+    fn hhmm(&self, ms: Ms) -> String {
+        self.clock(ms).strftime("%H:%M").to_string()
+    }
+}
+
+/// A timezone by IANA name, else this machine's.
+pub fn zone(name: &str) -> TimeZone {
+    TimeZone::get(name).unwrap_or_else(|_| TimeZone::system())
+}
+
+/// A finished recap: the picture, the video (none if no clip could be read), and a line for logs.
+pub struct Built {
+    pub picture: Vec<u8>,
+    pub video: Option<Vec<u8>>,
+    pub summary: String,
+}
+
+fn score(p: &Period) -> f64 {
+    p.peak_pct as f64 * (1.0 + (p.moving_frames as f64).ln_1p())
+}
+
+/// The `n` best periods, spread over the day, in time order.
+fn pick(moving: &[Period], n: usize) -> Vec<Period> {
+    let mut left: Vec<&Period> = moving.iter().collect();
+    let mut chosen: Vec<&Period> = vec![];
+    while !left.is_empty() && chosen.len() < n {
+        let value = |p: &Period| {
+            let near = chosen.iter().map(|c| (p.start - c.start).abs() as f64).fold(SPREAD_MS, f64::min);
+            score(p) * (0.25 + 0.75 * (near / SPREAD_MS).min(1.0))
+        };
+        let best = (0..left.len()).max_by(|&a, &b| value(left[a]).total_cmp(&value(left[b]))).expect("left is not empty");
+        chosen.push(left.remove(best));
+    }
+    let mut out: Vec<Period> = chosen.into_iter().cloned().collect();
+    out.sort_by_key(|p| p.start);
+    out
+}
+
+/// The part of a picture showing what moved, at 16:9, as fractions of its width and height:
+/// (w, h, x, y). Room around the movement, and at least 45% of the width.
+fn crop(boxes: &[[f32; 4]], aspect: f64) -> (f64, f64, f64, f64) {
+    // in units of the picture's height: it is `aspect` wide and 1 high
+    let (w_full, ratio) = (aspect, 16.0 / 9.0);
+    let (cx, cy, mut cw) = if boxes.is_empty() {
+        (w_full / 2.0, 0.5, w_full)
+    } else {
+        let x0 = boxes.iter().map(|b| b[0]).fold(1.0, f32::min) as f64;
+        let y0 = boxes.iter().map(|b| b[1]).fold(1.0, f32::min) as f64;
+        let x1 = boxes.iter().map(|b| b[2]).fold(0.0, f32::max) as f64;
+        let y1 = boxes.iter().map(|b| b[3]).fold(0.0, f32::max) as f64;
+        ((x0 + x1) / 2.0 * w_full, (y0 + y1) / 2.0, ((x1 - x0) * w_full * 1.6).max((y1 - y0) * 1.6 * ratio).max(w_full * 0.45))
+    };
+    cw = cw.min(w_full);
+    let mut ch = cw / ratio;
+    if ch > 1.0 {
+        ch = 1.0;
+        cw = ratio;
+    }
+    let left = (cx - cw / 2.0).clamp(0.0, w_full - cw);
+    let top = (cy - ch / 2.0).clamp(0.0, 1.0 - ch);
+    (cw / w_full, ch, left / w_full, top)
+}
+
+/// Bold and regular fonts as drawtext options: copied into `work` (simple names avoid
+/// filtergraph escaping), or left to ffmpeg's fontconfig if none is found.
+struct Fonts {
+    bold: String,
+    regular: String,
+}
+
+fn fonts(work: &Path) -> Fonts {
+    let find = |pattern: &str, name: &str| -> String {
+        let file = Command::new("fc-match").args(["-f", "%{file}", pattern]).stderr(Stdio::null()).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+        match file.filter(|f| !f.is_empty()).and_then(|f| fs::copy(&f, work.join(name)).ok()) {
+            Some(_) => format!("fontfile={name}"),
+            None => "font=sans".into(),
+        }
+    };
+    Fonts { bold: find("sans:bold", "bold.ttf"), regular: find("sans", "regular.ttf") }
+}
+
+fn ffmpeg(work: &Path, args: &[String]) -> Result<(), Error> {
+    let out = Command::new(std::env::var("FFMPEG").unwrap_or("ffmpeg".into()))
+        .current_dir(work)
+        .args(["-v", "error", "-nostdin", "-y"])
+        .args(args)
+        .stdin(Stdio::null())
+        .output()?;
+    if !out.status.success() {
+        return Err(format!("ffmpeg: {}", String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("failed")).into());
+    }
+    Ok(())
+}
+
+/// A tile: one picture cropped, scaled and labeled.
+struct Tile {
+    file: String,
+    crop: (f64, f64, f64, f64),
+    label: String,
+}
+
+/// The day's picture: title, activity by hour, tiles.
+fn picture(work: &Path, f: &Fonts, title: &str, subtitle: &str, per_hour: &[f64; 24], tiles: &[Tile]) -> Result<Vec<u8>, Error> {
+    let Fonts { bold, regular } = f;
+    let n = tiles.len() as u32;
+    let cols = match n {
+        0 | 1 => 1,
+        2..=4 => 2,
+        _ => 3,
+    };
+    let rows = n.div_ceil(cols).max(1);
+    let (w, h) = (cols * TW + (cols + 1) * GAP, HEAD + STRIP + rows * (TH + GAP) + GAP);
+    fs::write(work.join("title.txt"), title)?;
+    fs::write(work.join("sub.txt"), subtitle)?;
+    let mut g = format!(
+        "color=c=0x121214:s={w}x{h}:d=1,drawtext={bold}:textfile=title.txt:fontsize=40:fontcolor=white:x={}:y=18,\
+         drawtext={regular}:textfile=sub.txt:fontsize=26:fontcolor=0xaaaaaf:x={}:y=66",
+        GAP + 8,
+        GAP + 8
+    );
+    // one cell per hour, brighter for more movement
+    let peak = per_hour.iter().cloned().fold(0.0, f64::max).max(1e-9);
+    let cell = (w - 2 * GAP) as f64 / 24.0;
+    for (hr, m) in per_hour.iter().enumerate() {
+        let a = if *m <= 0.0 { 0.0 } else { 0.25 + 0.75 * m / peak };
+        let mix = |c0: f64, c1: f64| (c1 * a + c0 * (1.0 - a)) as u8;
+        let x = GAP as f64 + hr as f64 * cell;
+        let _ = write!(g, ",drawbox=x={}:y={HEAD}:w={}:h=26:color=0x{:02x}{:02x}{:02x}:t=fill", (x + 1.0) as u32, (cell - 3.0) as u32, mix(40.0, 255.0), mix(40.0, 180.0), mix(44.0, 60.0));
+        if hr % 3 == 0 {
+            let _ = write!(g, ",drawtext={regular}:text={hr:02}:fontsize=18:fontcolor=0x8c8c91:x={}:y={}", (x + 2.0) as u32, HEAD + 30);
+        }
+    }
+    g.push_str("[bg0]");
+    let mut args = vec![];
+    for (i, t) in tiles.iter().enumerate() {
+        args.extend(["-i".to_string(), t.file.clone()]);
+        fs::write(work.join(format!("tile{i}.txt")), &t.label)?;
+        let (cw, ch, cx, cy) = t.crop;
+        let _ = write!(
+            g,
+            ";[{i}:v]crop=w=iw*{cw:.4}:h=ih*{ch:.4}:x=iw*{cx:.4}:y=ih*{cy:.4},scale={TW}:{TH},setsar=1,\
+             drawtext={bold}:textfile=tile{i}.txt:fontsize=30:fontcolor=white:box=1:boxcolor=black:boxborderw=8:x=16:y=h-th-18[t{i}]"
+        );
+    }
+    for i in 0..tiles.len() {
+        let (r, c) = (i as u32 / cols, i as u32 % cols);
+        let _ = write!(g, ";[bg{i}][t{i}]overlay=x={}:y={}[bg{}]", GAP + c * (TW + GAP), HEAD + STRIP + GAP + r * (TH + GAP), i + 1);
+    }
+    args.extend(["-filter_complex".into(), g, "-map".into(), format!("[bg{}]", tiles.len()), "-frames:v".into(), "1".into(), "-q:v".into(), "3".into(), "recap.jpg".into()]);
+    ffmpeg(work, &args)?;
+    Ok(fs::read(work.join("recap.jpg"))?)
+}
+
+/// A clip for the video: its file, frames, length, and where its peak is (s from its start).
+struct Clip {
+    file: String,
+    frames: u64,
+    secs: f64,
+    peak_s: f64,
+    label: String,
+}
+
+/// The video: the busiest seconds of each clip, sped up as needed, about 10 s in all.
+fn video(work: &Path, f: &Fonts, clips: &[Clip]) -> Result<Vec<u8>, Error> {
+    let bold = &f.bold;
+    let per = VIDEO_S / clips.len() as f64;
+    let (mut args, mut g) = (vec![], String::new());
+    for (i, c) in clips.iter().enumerate() {
+        args.extend(["-i".to_string(), c.file.clone()]);
+        let window = c.secs.min(per * MAX_SPEED);
+        let speed = (window / per).max(1.0);
+        let start = (c.peak_s - window / 2.0).clamp(0.0, (c.secs - window).max(0.0));
+        let label = if speed > 1.05 { format!("{}  ×{}", c.label, format!("{speed:.1}").trim_end_matches(".0")) } else { c.label.clone() };
+        fs::write(work.join(format!("clip{i}.txt")), label)?;
+        // time from frame numbers: the clip's own timestamps can't be trusted to start at zero
+        let fps_src = c.frames as f64 / c.secs.max(0.1);
+        let _ = write!(
+            g,
+            "[{i}:v]setpts=N/{fps_src:.4}/TB,trim=start={start:.2}:duration={window:.2},setpts=(PTS-STARTPTS)/{speed:.3},fps=15,\
+             scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,\
+             drawtext={bold}:textfile=clip{i}.txt:fontsize=40:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=12:x=w-tw-30:y=h-th-30,\
+             fade=t=in:st=0:d=0.2,fade=t=out:st={:.2}:d=0.2,trim=duration={per:.2}[v{i}];",
+            per - 0.2
+        );
+    }
+    for i in 0..clips.len() {
+        let _ = write!(g, "[v{i}]");
+    }
+    let _ = write!(g, "concat=n={}:v=1:a=0[out]", clips.len());
+    args.extend(["-filter_complex".into(), g, "-map".into(), "[out]".into()]);
+    encode(work, args)
+}
+
+fn encode(work: &Path, mut args: Vec<String>) -> Result<Vec<u8>, Error> {
+    for a in ["-c:v", "libx264", "-preset", "medium", "-crf", "25", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "recap.mp4"] {
+        args.push(a.into());
+    }
+    ffmpeg(work, &args)?;
+    Ok(fs::read(work.join("recap.mp4"))?)
+}
+
+/// A quiet day's video: its stills, evenly picked, as a 10 s time-lapse.
+fn timelapse(work: &Path, f: &Fonts, files: &[String], label: &str) -> Result<Vec<u8>, Error> {
+    let bold = &f.bold;
+    let mut list = String::new();
+    let each = VIDEO_S / files.len() as f64;
+    for f in files {
+        let _ = writeln!(list, "file '{f}'\nduration {each:.4}");
+    }
+    // the concat demuxer needs the last file again to honor its duration
+    if let Some(last) = files.last() {
+        let _ = writeln!(list, "file '{last}'");
+    }
+    fs::write(work.join("stills.txt"), list)?;
+    fs::write(work.join("lapse.txt"), label)?;
+    let g = format!(
+        "[0:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=15,\
+         drawtext={bold}:textfile=lapse.txt:fontsize=40:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=12:x=w-tw-30:y=h-th-30,trim=duration={VIDEO_S}[out]"
+    );
+    let args = ["-f", "concat", "-safe", "0", "-i", "stills.txt", "-filter_complex", &g, "-map", "[out]"].map(String::from).to_vec();
+    encode(work, args)
+}
+
+/// `n` items spread evenly over `v` (all if fewer).
+fn spread<T: Clone>(v: &[T], n: usize) -> Vec<T> {
+    if v.len() <= n {
+        return v.to_vec();
+    }
+    (0..n).map(|i| v[i * (v.len() - 1) / (n - 1).max(1)].clone()).collect()
+}
+
+/// What a camera's day is made of, as far as the recap goes: its movement periods (motion or
+/// large, closed, with a picture) and how many stills it has. Changes mean a rebuild.
+pub fn fingerprint(store: &Store, site: &str, camera: &str, day: &Day) -> Result<String, Error> {
+    let mut s = String::new();
+    for p in moving(store, site, camera, day)? {
+        let _ = write!(s, "{}:{};", p.id, p.rev);
+    }
+    let stills = store.pieces(site, camera, Kind::Still, day.start, day.end)?.len();
+    let _ = write!(s, "stills:{}", stills.min(MAX_STILLS * 10) / 10);
+    Ok(proto::hash(s.as_bytes()))
+}
+
+/// The day's movement periods whose picture this store has (old days lose pieces to the disk
+/// floor, video first).
+fn moving(store: &Store, site: &str, camera: &str, day: &Day) -> Result<Vec<Period>, Error> {
+    let mut v = store.periods(site, camera, day.start, day.end)?;
+    v.retain(|p| p.start >= day.start && !p.open && (p.kind == "motion" || p.kind == "large") && p.picture.as_deref().is_some_and(|h| store.has(h).unwrap_or(false)));
+    Ok(v)
+}
+
+/// A clip's bytes (init and chunks), unless a piece of it is gone.
+fn clip_bytes(store: &Store, pieces: &[Piece]) -> Result<Option<Vec<u8>>, Error> {
+    let mut mp4 = vec![];
+    for x in pieces {
+        match store.read(&x.hash)? {
+            Some(b) => mp4.extend(b),
+            None => return Ok(None),
+        }
+    }
+    Ok(Some(mp4))
+}
+
+fn bytes(store: &Store, hash: &str) -> Result<Vec<u8>, Error> {
+    store.read(hash)?.ok_or_else(|| format!("piece {hash} is missing").into())
+}
+
+/// Build one camera's recap of `day` in `work` (an empty folder). `None`: nothing to show.
+pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &Day, work: &Path) -> Result<Option<Built>, Error> {
+    let date = day.clock(day.start).strftime("%a %d %b %Y").to_string();
+    // read what is needed with the store locked, then draw without it
+    let (moving, tiles, clips, stills) = {
+        let st = store.lock().expect("store lock");
+        let moving = moving(&st, site, camera, day)?;
+        let chosen = pick(&moving, MAX_TILES);
+        let mut tiles = vec![];
+        for (i, p) in chosen.iter().enumerate() {
+            let file = format!("pic{i}.jpg");
+            fs::write(work.join(&file), bytes(&st, p.picture.as_deref().unwrap_or_default())?)?;
+            let aspect = if p.width > 0 && p.height > 0 { p.width as f64 / p.height as f64 } else { 16.0 / 9.0 };
+            let secs = ((p.end - p.start) / 1000).max(1);
+            tiles.push(Tile { file, crop: crop(&p.boxes, aspect), label: format!("{}  ·  {secs} s", day.hhmm(p.start)) });
+        }
+        let mut best = chosen;
+        best.sort_by(|a, b| score(b).total_cmp(&score(a)));
+        best.truncate(MAX_CLIPS);
+        best.sort_by_key(|p| p.start);
+        let mut clips = vec![];
+        for p in &best {
+            let pieces: Vec<Piece> = st.period_video(site, camera, &p.id)?;
+            let Some(mp4) = clip_bytes(&st, &pieces)? else { continue };
+            let chunks: Vec<&Piece> = pieces.iter().filter(|x| x.kind == Kind::Chunk).collect();
+            let (Some(first), Some(last), Ok(split)) = (chunks.first(), chunks.last(), media::split(&mp4)) else { continue };
+            let frames: u64 = split.fragments.iter().map(|f| f.samples as u64).sum();
+            let secs = (last.t1 - first.t0) as f64 / 1000.0;
+            if frames == 0 || secs <= 0.0 {
+                continue;
+            }
+            let peak_at = p.picture.as_deref().and_then(|h| st.piece(h).ok().flatten()).map(|x| x.t0).unwrap_or(p.start);
+            let file = format!("clip{}.mp4", clips.len());
+            fs::write(work.join(&file), &mp4)?;
+            clips.push(Clip { file, frames, secs, peak_s: (peak_at - first.t0) as f64 / 1000.0, label: day.hhmm(p.start) });
+        }
+        let stills = if moving.is_empty() { st.pieces(site, camera, Kind::Still, day.start, day.end)? } else { vec![] };
+        let mut still_files = vec![];
+        for (i, s) in spread(&stills, MAX_STILLS).iter().enumerate() {
+            let file = format!("still{i:04}.jpg");
+            fs::write(work.join(&file), bytes(&st, &s.hash)?)?;
+            still_files.push((file, s.t0));
+        }
+        (moving, tiles, clips, still_files)
+    };
+
+    let fonts = fonts(work);
+    let mut per_hour = [0.0; 24];
+    for p in &moving {
+        per_hour[day.clock(p.start).hour().clamp(0, 23) as usize] += (p.end - p.start) as f64 / 60_000.0;
+    }
+    if !moving.is_empty() {
+        let mins: f64 = per_hour.iter().sum();
+        let n = moving.len();
+        let subtitle = format!("{n} {} with movement, {} in all", if n == 1 { "period" } else { "periods" }, minutes(mins));
+        let picture = picture(work, &fonts, &format!("{label}  ·  {date}"), &subtitle, &per_hour, &tiles)?;
+        let video = if clips.is_empty() { None } else { Some(video(work, &fonts, &clips)?) };
+        let summary = format!("{n} periods, {} tiles, {} clips", tiles.len(), clips.len());
+        return Ok(Some(Built { picture, video, summary }));
+    }
+    if stills.is_empty() {
+        return Ok(None);
+    }
+    // a quiet day: some of its stills, and all of them as a time-lapse
+    let tiles: Vec<Tile> = spread(&stills, MAX_TILES).into_iter().map(|(file, t)| Tile { file, crop: crop(&[], 16.0 / 9.0), label: day.hhmm(t) }).collect();
+    let picture = picture(work, &fonts, &format!("{label}  ·  {date}"), "No movement this day", &per_hour, &tiles)?;
+    let files: Vec<String> = stills.iter().map(|(f, _)| f.clone()).collect();
+    let (from, to) = (stills.first().map(|s| s.1).unwrap_or(day.start), stills.last().map(|s| s.1).unwrap_or(day.end));
+    let video = timelapse(work, &fonts, &files, &format!("{}–{} time-lapse", day.hhmm(from), day.hhmm(to)))?;
+    Ok(Some(Built { picture, video: Some(video), summary: format!("quiet, {} stills", files.len()) }))
+}
+
+fn minutes(m: f64) -> String {
+    if m < 1.0 {
+        format!("{} s", (m * 60.0).round())
+    } else if m < 90.0 {
+        format!("{} min", m.round())
+    } else {
+        format!("{:.1} h", m / 60.0)
+    }
+}
+
+/// Run `f` in an empty folder `dir`, removed afterwards.
+fn in_work<T>(dir: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Result<T, Error> {
+    let _ = fs::remove_dir_all(dir);
+    fs::create_dir_all(dir)?;
+    let r = f(dir);
+    let _ = fs::remove_dir_all(dir);
+    r
+}
+
+/// One pass over the home's cameras: build the recaps of the last finished days that are new or
+/// changed, and drop recap videos past their 90 days. Blocking (runs ffmpeg).
+pub fn run_once(store: &Mutex<Store>, site: &str, tz: &TimeZone, now: Timestamp) -> Result<(), Error> {
+    let today = now.to_zoned(tz.clone()).date();
+    let cameras: Vec<_> = {
+        let st = store.lock().expect("store lock");
+        st.cameras(site)?.into_iter().filter(|c| crate::agent::approved(&st, &c.id)).collect()
+    };
+    let work_root = store.lock().expect("store lock").root().join("recap-work");
+    for cam in &cameras {
+        let keep_from = now.as_millisecond() - KEEP_VIDEO_DAYS * 86_400_000;
+        store.lock().expect("store lock").delete_recaps(site, &cam.id, Kind::RecapVideo, 0, keep_from)?;
+        for back in 1..=LOOK_BACK_DAYS {
+            let day = Day::of(today.checked_sub(back.days())?, tz)?;
+            let key = format!("recap:{}:{}", cam.id, day.date);
+            let fp = {
+                let st = store.lock().expect("store lock");
+                let fp = fingerprint(&st, site, &cam.id, &day)?;
+                if st.get(&key)?.as_deref() == Some(fp.as_str()) {
+                    continue;
+                }
+                fp
+            };
+            let built = in_work(&work_root, |w| build(store, site, &cam.id, &cam.name, &day, w));
+            let mut st = store.lock().expect("store lock");
+            match built {
+                Ok(Some(b)) => {
+                    // a build number that only grows (the clock, or past the last build)
+                    let last = st.pieces(site, &cam.id, Kind::Recap, day.start, day.start + 1)?.iter().map(|p| p.seq).max().unwrap_or(0);
+                    let seq = (now.as_second() as u32).max(last + 1);
+                    let put = |st: &mut Store, kind: Kind, bytes: &[u8]| st.put(&Piece::new(site, &cam.id, kind, day.start, day.end, None, seq, bytes), bytes);
+                    put(&mut st, Kind::Recap, &b.picture)?;
+                    match &b.video {
+                        Some(v) => {
+                            put(&mut st, Kind::RecapVideo, v)?;
+                        }
+                        None => {
+                            st.delete_recaps(site, &cam.id, Kind::RecapVideo, day.start, day.start + 1)?;
+                        }
+                    }
+                    eprintln!(
+                        "homecamd: recap of {} for {}: {}, picture {} KB, video {} KB",
+                        cam.name,
+                        day.date,
+                        b.summary,
+                        b.picture.len() / 1024,
+                        b.video.as_ref().map(|v| v.len() / 1024).unwrap_or(0)
+                    );
+                }
+                Ok(None) => {
+                    for kind in [Kind::Recap, Kind::RecapVideo] {
+                        st.delete_recaps(site, &cam.id, kind, day.start, day.start + 1)?;
+                    }
+                }
+                Err(e) => {
+                    // tried again on the next pass, which is when it might work (a piece arrives)
+                    eprintln!("homecamd: recap of {} for {} failed: {e}", cam.name, day.date);
+                    continue;
+                }
+            }
+            st.set(&key, &fp)?;
+        }
+    }
+    Ok(())
+}
+
+/// Build one day's recap into files, without touching the store's recaps (for trying it out).
+pub fn to_files(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str, out: &Path) -> Result<(), Error> {
+    let day = Day::of(date.parse()?, &zone(tz))?;
+    let label = store.lock().expect("store lock").camera(site, camera)?.map(|c| c.name).unwrap_or(camera.to_string());
+    let b = in_work(&out.join("work"), |w| build(store, site, camera, &label, &day, w))?.ok_or("nothing recorded that day")?;
+    fs::write(out.join("recap.jpg"), &b.picture)?;
+    if let Some(v) = &b.video {
+        fs::write(out.join("recap.mp4"), v)?;
+    }
+    eprintln!("homecamd: recap {}: picture {} KB, video {} KB", b.summary, b.picture.len() / 1024, b.video.map(|v| v.len() / 1024).unwrap_or(0));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crops_stay_inside_and_keep_16_9() {
+        for (boxes, aspect) in [(vec![], 16.0 / 9.0), (vec![[0.9, 0.8, 1.0, 1.0]], 16.0 / 9.0), (vec![[0.0, 0.0, 0.05, 0.05]], 4.0 / 3.0), (vec![[0.1, 0.1, 0.9, 0.9]], 16.0 / 9.0)] {
+            let (w, h, x, y) = crop(&boxes, aspect);
+            assert!(x >= 0.0 && y >= 0.0 && x + w <= 1.0 + 1e-9 && y + h <= 1.0 + 1e-9, "{boxes:?}");
+            assert!((w * aspect / h - 16.0 / 9.0).abs() < 1e-6, "{boxes:?}");
+        }
+        // small movement: at least 45% of the width around it
+        assert!((crop(&[[0.5, 0.5, 0.52, 0.52]], 16.0 / 9.0).0 - 0.45).abs() < 1e-9);
+    }
+
+    #[test]
+    fn picks_spread_over_the_day() {
+        let p = |start: Ms, pct: f32| Period { id: format!("p{start}"), site: "h".into(), camera: "c".into(), start, end: start + 10_000, open: false, rev: 1, kind: "motion".into(), peak_pct: pct, moving_frames: 10, boxes: vec![], picture: None, codec: None, width: 0, height: 0, clip_end: None };
+        // three strong periods within a minute, one weaker hours away: the far one makes the cut
+        let v = vec![p(0, 10.0), p(20_000, 9.9), p(40_000, 9.8), p(4 * 3_600_000, 5.0)];
+        let got: Vec<Ms> = pick(&v, 2).iter().map(|p| p.start).collect();
+        assert_eq!(got, vec![0, 4 * 3_600_000]);
+        assert_eq!(spread(&[1, 2, 3, 4, 5, 6, 7], 3), vec![1, 4, 7]);
+    }
+
+    #[test]
+    fn days_follow_the_timezone() {
+        let tz = TimeZone::get("America/Sao_Paulo").unwrap();
+        let d = Day::of(Date::constant(2026, 12, 10), &tz).unwrap();
+        assert_eq!(d.end - d.start, 86_400_000);
+        assert_eq!(d.hhmm(d.start), "00:00");
+    }
+}

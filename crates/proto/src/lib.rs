@@ -32,6 +32,10 @@ pub enum Kind {
     Still,
     /// a period record, JSON ([`Period`]); a newer `rev` replaces an older one
     Period,
+    /// a day's recap picture (JPEG), t0..t1 the day; a higher `seq` (a rebuild) replaces it
+    Recap,
+    /// a day's recap video (MP4, about 10 s), as [`Kind::Recap`]
+    RecapVideo,
 }
 
 impl Kind {
@@ -41,6 +45,8 @@ impl Kind {
             Kind::Chunk => "m4s",
             Kind::Picture | Kind::Still => "jpg",
             Kind::Period => "json",
+            Kind::Recap => "recap.jpg",
+            Kind::RecapVideo => "recap.mp4",
         }
     }
     pub fn name(self) -> &'static str {
@@ -50,7 +56,14 @@ impl Kind {
             Kind::Picture => "picture",
             Kind::Still => "still",
             Kind::Period => "period",
+            Kind::Recap => "recap",
+            Kind::RecapVideo => "recap_video",
         }
+    }
+
+    /// Made by the agent from a day's footage (never by a camera).
+    pub fn is_recap(self) -> bool {
+        matches!(self, Kind::Recap | Kind::RecapVideo)
     }
     pub fn parse(s: &str) -> Option<Kind> {
         Some(match s {
@@ -59,6 +72,8 @@ impl Kind {
             "picture" => Kind::Picture,
             "still" => Kind::Still,
             "period" => Kind::Period,
+            "recap" => Kind::Recap,
+            "recap_video" => Kind::RecapVideo,
             _ => return None,
         })
     }
@@ -287,6 +302,8 @@ pub enum Query {
     Periods { site: String, camera: String, from: Ms, to: Ms },
     /// between-period stills of a camera in a time range
     Stills { site: String, camera: String, from: Ms, to: Ms },
+    /// day recaps of a camera (picture and video pieces) whose day starts in a time range
+    Recaps { site: String, camera: String, from: Ms, to: Ms },
     /// all pieces of one period (init and chunks in order)
     PeriodPieces { site: String, camera: String, period: String },
     /// the bytes of a piece, sent as binary frames with the hash as id

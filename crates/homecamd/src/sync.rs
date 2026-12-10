@@ -57,6 +57,11 @@ pub fn query(store: &Mutex<Store>, q: &proto::Query) -> Result<serde_json::Value
     Ok(match q {
         Query::Periods { site, camera, from, to } => serde_json::to_value(st.periods(site, camera, *from, *to).map_err(e)?),
         Query::Stills { site, camera, from, to } => serde_json::to_value(st.pieces(site, camera, Kind::Still, *from, *to).map_err(e)?),
+        Query::Recaps { site, camera, from, to } => {
+            let mut v = st.pieces(site, camera, Kind::Recap, *from, *to).map_err(e)?;
+            v.extend(st.pieces(site, camera, Kind::RecapVideo, *from, *to).map_err(e)?);
+            serde_json::to_value(v)
+        }
         Query::PeriodPieces { site, camera, period } => serde_json::to_value(st.period_video(site, camera, period).map_err(e)?),
         Query::Sites | Query::Fetch { .. } => return Err("not answered here".into()),
     }
@@ -74,7 +79,7 @@ pub fn fetch(store: &Mutex<Store>, hash: &str) -> Result<Option<Vec<Vec<u8>>>, S
 pub fn max_size(kind: proto::Kind) -> u64 {
     use proto::Kind;
     match kind {
-        Kind::Chunk => 16 << 20,
+        Kind::Chunk | Kind::RecapVideo => 16 << 20,
         Kind::Init | Kind::Period => 256 << 10,
         _ => 4 << 20,
     }

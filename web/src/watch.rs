@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Between, Camera, CameraSettings, Ms, Period, Piece, Query, SiteInfo};
+use proto::{Action, Between, Camera, CameraSettings, Kind, Ms, Period, Piece, Query, SiteInfo};
 
 use crate::client::Client;
 use crate::net::Link;
@@ -345,6 +345,37 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
     let (live, set_live) = signal(false);
     let epoch = StoredValue::new(0u32); // a newer playback cancels an older one
 
+    // the day's recap: picture and video (object URLs), once the agent has built it
+    let recap = RwSignal::new((None::<String>, None::<String>));
+    {
+        let (site, id) = (site.clone(), cam.id.clone());
+        Effect::new(move |_| {
+            let d = day.get();
+            let (site, id) = (site.clone(), id.clone());
+            let old = recap.get_untracked();
+            recap.set((None, None));
+            for u in [old.0, old.1].into_iter().flatten() {
+                let _ = web_sys::Url::revoke_object_url(&u);
+            }
+            spawn_local(async move {
+                let Some(c) = client.get_untracked() else { return };
+                let pieces: Vec<Piece> = c.query(Query::Recaps { site, camera: id, from: d, to: d + DAY / 2 }).await.unwrap_or_default();
+                // the newest build of each
+                let newest = |k: Kind| pieces.iter().filter(|p| p.kind == k).max_by_key(|p| p.seq).cloned();
+                let mut urls = (None, None);
+                if let Some(p) = newest(Kind::Recap) {
+                    urls.0 = c.fetch(&p.hash).await.ok().and_then(|b| blob_url(&b, "image/jpeg"));
+                }
+                if let Some(p) = newest(Kind::RecapVideo) {
+                    urls.1 = c.fetch(&p.hash).await.ok().and_then(|b| blob_url(&b, "video/mp4"));
+                }
+                if day.get_untracked() == d {
+                    recap.set(urls);
+                }
+            });
+        });
+    }
+
     let (s1, id1) = (site.clone(), cam.id.clone());
     Effect::new(move |_| {
         let d = day.get();
@@ -539,6 +570,15 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                 <b>{let tz = tz.clone(); move || day_of(day.get(), &tz)}</b>
                 <button class="plain" on:click={let tz = tz.clone(); move |_| day.update(|d| *d = midnight(*d + DAY + DAY / 2, &tz))}>"day ›"</button>
             </div>
+            {move || {
+                let (img, vid) = recap.get();
+                (img.is_some() || vid.is_some()).then(|| view! {
+                    <div class="recap">
+                        {vid.map(|u| view! { <video src=u controls muted loop playsinline autoplay></video> })}
+                        {img.map(|u| { let href = u.clone(); view! { <a href=href target="_blank"><img src=u alt="the day in pictures" /></a> } })}
+                    </div>
+                })
+            }}
             <ul class="periods">
                 <For each=move || periods.get() key=|p| p.id.clone() let:p>
                     <PeriodRow p=p tz=tz.clone() online=online client=client pics=pics play=play.clone() delete=delete.clone() owner=owner />

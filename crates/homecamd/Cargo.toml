@@ -35,3 +35,4 @@ libc = "0.2.191"
 serde = { version = "1.0.230", features = ["derive"] }
 ring = "0.17"
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+jiff = "0.2"

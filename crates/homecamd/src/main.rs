@@ -13,6 +13,7 @@ mod image;
 mod live;
 mod mjpeg;
 mod pieces;
+mod recap;
 mod rtc;
 mod server;
 mod sync;
@@ -42,6 +43,10 @@ const USAGE: &str = "usage:
                             CAM_NAME (default kitchen) and CAM_LABEL name this camera in it
   homecamd replay [--from NAME] [--to NAME] [--store DIR] <recordings dir> <out dir>
       run the same analysis over recorded segments (needs ffmpeg on PATH)
+  homecamd recap <store dir> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>
+      build one day's recap (recap.jpg, recap.mp4) into a folder, for trying it out
+  homecamd recaps <store dir> <site> <time zone> [YYYY-MM-DD]
+      build the recaps the agent would build now (as if that day were today)
   homecamd agent password
       set the owner password on an agent without a server (reads it from stdin; STORE_DIR)
   homecamd agent
@@ -83,6 +88,22 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("live") => live(),
         Some("replay") => replay(&args[1..]),
+        Some("recap") => {
+            let [store, site, camera, date, tz, out] = [1, 2, 3, 4, 5, 6].map(|i| args.get(i).cloned().unwrap_or_else(|| die("usage: homecamd recap <store> <site> <camera> <YYYY-MM-DD> <tz> <out>")));
+            let st = std::sync::Mutex::new(store::db::Store::open(&PathBuf::from(store)).unwrap_or_else(|e| die(&e.to_string())));
+            std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
+            recap::to_files(&st, &site, &camera, &date, &tz, &PathBuf::from(out)).unwrap_or_else(|e| die(&e.to_string()));
+        }
+        Some("recaps") => {
+            let [store, site, tz] = [1, 2, 3].map(|i| args.get(i).cloned().unwrap_or_else(|| die("usage: homecamd recaps <store> <site> <tz> [YYYY-MM-DD]")));
+            let zone = recap::zone(&tz);
+            let now = match args.get(4) {
+                Some(d) => d.parse::<jiff::civil::Date>().and_then(|d| d.to_zoned(zone.clone())).map(|z| z.timestamp() + jiff::SignedDuration::from_hours(12)).unwrap_or_else(|e| die(&e.to_string())),
+                None => jiff::Timestamp::now(),
+            };
+            let st = std::sync::Mutex::new(store::db::Store::open(&PathBuf::from(store)).unwrap_or_else(|e| die(&e.to_string())));
+            recap::run_once(&st, &site, &zone, now).unwrap_or_else(|e| die(&e.to_string()));
+        }
         Some("agent") if args.get(1).map(String::as_str) == Some("password") => {
             // a home without a server: its owner password lives on the agent (a server, once
             // linked, replaces it with the server's)

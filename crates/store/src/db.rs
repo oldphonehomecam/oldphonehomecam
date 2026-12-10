@@ -121,7 +121,7 @@ impl Store {
         if bytes.len() as u64 != p.size || proto::hash(bytes) != p.hash {
             return Err(Error::Corrupt(format!("piece {} does not match its bytes", p.hash)));
         }
-        if self.has(&p.hash)? || self.past_clip(p)? {
+        if self.has(&p.hash)? || self.past_clip(p)? || self.older_recap(p)? {
             return Ok(false);
         }
         let rel = Self::rel_path(p);
@@ -136,7 +136,37 @@ impl Store {
                 self.prune_clip(&rec)?;
             }
         }
+        if p.kind.is_recap() {
+            // a rebuild replaces the day's older recap
+            let rows = self.rows("SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND kind = ?3 AND t0 = ?4 AND seq < ?5", params![p.site, p.camera, p.kind.name(), p.t0, p.seq])?;
+            self.delete_rows(&rows)?;
+        }
         Ok(true)
+    }
+
+    /// A recap older than the one this store has for that day.
+    fn older_recap(&self, p: &Piece) -> Result<bool> {
+        if !p.kind.is_recap() {
+            return Ok(false);
+        }
+        let n: i64 = self.db.query_row(
+            "SELECT COUNT(*) FROM pieces WHERE site = ?1 AND camera = ?2 AND kind = ?3 AND t0 = ?4 AND seq >= ?5",
+            params![p.site, p.camera, p.kind.name(), p.t0, p.seq],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Delete a camera's recaps of `kind` whose day starts in `from..to`; returns bytes freed.
+    pub fn delete_recaps(&mut self, site: &str, camera: &str, kind: Kind, from: Ms, to: Ms) -> Result<u64> {
+        let rows = self.rows("SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND kind = ?3 AND t0 >= ?4 AND t0 < ?5", params![site, camera, kind.name(), from, to])?;
+        self.delete_rows(&rows)
+    }
+
+    fn rows(&self, sql: &str, p: impl rusqlite::Params) -> Result<Vec<(String, String)>> {
+        let mut st = self.db.prepare(sql)?;
+        let r = st.query_map(p, |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(r.collect::<rusqlite::Result<_>>()?)
     }
 
     /// A chunk that starts after its period's clip ended (the camera sent it before it knew).
@@ -148,11 +178,7 @@ impl Store {
     /// Delete the chunks of a closed period past its clip's end.
     fn prune_clip(&mut self, rec: &Period) -> Result<()> {
         let Some(end) = rec.clip_end.filter(|_| !rec.open) else { return Ok(()) };
-        let rows: Vec<(String, String)> = {
-            let mut st = self.db.prepare("SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND period = ?3 AND kind = 'chunk' AND t0 > ?4")?;
-            let r = st.query_map(params![rec.site, rec.camera, rec.id, end], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            r.collect::<rusqlite::Result<_>>()?
-        };
+        let rows = self.rows("SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND period = ?3 AND kind = 'chunk' AND t0 > ?4", params![rec.site, rec.camera, rec.id, end])?;
         self.delete_rows(&rows).map(|_| ())
     }
 
@@ -356,7 +382,8 @@ impl Store {
                 let r = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 Ok(r.collect::<rusqlite::Result<_>>()?)
             };
-            let mut batch = oldest("'chunk', 'init', 'still'")?;
+            // day recap pictures stay: they are small and all that is left of old days
+            let mut batch = oldest("'chunk', 'init', 'still', 'recap_video'")?;
             if batch.is_empty() {
                 batch = oldest("'picture', 'period'")?;
             }
@@ -480,6 +507,22 @@ mod tests {
             out.push(rp);
         }
         out
+    }
+
+    #[test]
+    fn a_rebuilt_recap_replaces_the_older() {
+        let root = tmp("recap");
+        let mut s = Store::open(&root).unwrap();
+        let day = 1_796_871_600_000;
+        let recap = |seq: u32, b: &[u8]| Piece::new("home", "kitchen", Kind::Recap, day, day + 86_400_000, None, seq, b);
+        let (a, b) = (recap(1, b"first"), recap(2, b"second"));
+        assert!(s.put(&a, b"first").unwrap());
+        assert!(s.put(&b, b"second").unwrap());
+        assert!(!s.put(&recap(1, b"late copy"), b"late copy").unwrap(), "an older build arriving late is ignored");
+        let left = s.pieces("home", "kitchen", Kind::Recap, day, day + 1).unwrap();
+        assert_eq!(left.iter().map(|p| p.seq).collect::<Vec<_>>(), vec![2]);
+        assert_eq!(s.delete_recaps("home", "kitchen", Kind::Recap, day, day + 1).unwrap(), 6);
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

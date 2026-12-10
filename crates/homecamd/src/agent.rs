@@ -89,7 +89,7 @@ impl Agent {
         for c in &mut cameras {
             let beat = st.get(&crate::pieces::heartbeat_key(&self.site, &c.id)).ok().flatten().and_then(|v| v.parse::<i64>().ok());
             c.online = online.contains(&c.id) || beat.is_some_and(|b| b > recent);
-            c.pending = c.id.starts_with("k-") && st.get(&approved_key(&c.id)).ok().flatten().is_none();
+            c.pending = !approved(&st, &c.id);
         }
         drop(st);
         SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs() }
@@ -223,6 +223,19 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         limiter: auth::Limiter::default(),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
+    // day recaps: a pass every 10 minutes (ffmpeg work, off the async threads)
+    let a = agent.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        loop {
+            let a2 = a.clone();
+            let r = tokio::task::spawn_blocking(move || crate::recap::run_once(&a2.store, &a2.site, &crate::recap::zone(&a2.site_tz()), jiff::Timestamp::now())).await;
+            if let Ok(Err(e)) = r {
+                eprintln!("homecamd: recaps: {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(600)).await;
+        }
+    });
     let app = lan_app(agent.clone(), cfg.web.clone());
     if let Some(addr) = cfg.http {
         let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -543,6 +556,12 @@ fn local_tz() -> Option<String> {
 /// kv prefix of LAN owner sessions (token hash -> expiry, unix seconds)
 const LAN_SESSION: &str = "lan_session:";
 
+/// Is a camera let in? Browser cameras (`k-` ids) once the owner approved them (or joined
+/// before there was an owner); cameras on the agent's machine always.
+pub(crate) fn approved(st: &Store, camera: &str) -> bool {
+    !camera.starts_with("k-") || st.get(&approved_key(camera)).ok().flatten().is_some()
+}
+
 fn approved_key(camera: &str) -> String {
     format!("camera_ok:{camera}")
 }
@@ -614,7 +633,7 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                     }
                     (Msg::Have { pieces }, Some(Role::Camera)) => {
                         let (site, cam) = (agent.site.clone(), device.clone());
-                        let (want, ack) = inbox.have(&agent.store, pieces, |p| p.site == site && p.camera == cam);
+                        let (want, ack) = inbox.have(&agent.store, pieces, |p| p.site == site && p.camera == cam && !p.kind.is_recap());
                         if !want.is_empty() {
                             let _ = s.tx.send(say(Msg::Want { hashes: want })).await;
                         }
@@ -726,9 +745,11 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
             }
         }
         {
+            // last seen now (unless the owner removed it meanwhile)
             let mut st = agent.store.lock().expect("store lock");
-            let name = st.camera(&agent.site, &device).ok().flatten().map(|c| c.name).unwrap_or(device.clone());
-            let _ = st.upsert_camera(&agent.site, &device, &name, None, Some(now_ms()));
+            if let Some(c) = st.camera(&agent.site, &device).ok().flatten() {
+                let _ = st.upsert_camera(&agent.site, &device, &c.name, None, Some(now_ms()));
+            }
         }
         eprintln!("homecamd: camera {device} disconnected");
         agent.announce_cameras().await;

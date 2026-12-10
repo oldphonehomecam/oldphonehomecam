@@ -41,3 +41,5 @@ button.small { font-size: .85rem; padding: .2rem .4rem; align-self: flex-start; 
 form.login, .settings form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
 details { margin: .6rem 0; }
 summary { cursor: pointer; color: var(--accent); }
+.recap { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .8rem; margin: .8rem 0; }
+.recap video, .recap img { width: 100%; border: 1px solid var(--line); background: #000; display: block; }
