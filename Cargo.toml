@@ -1,4 +1,5 @@
 [workspace]
+exclude = ["spikes"]
 members = ["crates/detect", "crates/homecamd", "crates/motionbox", "crates/store"]
 resolver = "2"
 

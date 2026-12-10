@@ -49,7 +49,9 @@ A **site** is one home: one agent and its cameras. One server serves many sites,
   - Options: nothing, or low-resolution continuous video (e.g. 360p 2 fps, about 0.2–0.5 GB/day).
 - **Each period has one picture:** the peak moment, stored clean. The movement boxes are kept as data, and the viewer draws them on top.
 - **Quality:** a setting per camera. Default: the camera's resolution capped at **1080p, 15 fps**, encoded at constant quality, not constant bitrate.
-- **Codec:** the most efficient codec the camera can encode in hardware **that every viewer of the site can decode**.
+- **Codec:** the most efficient codec the camera can encode **that every viewer of the site can decode**. After the proofs:
+  - H.264 at a target bitrate by default: 720p 2.5 Mbit/s, 1080p 4 Mbit/s. Chrome's H.264 has no constant-quality mode.
+  - VP9 or AV1 at constant quality where the camera can afford it.
   - Viewers report what they can decode, and the site keeps that list.
   - In practice: H.264 today, HEVC or AV1 where the whole site supports it.
   - A new viewer that lacks a codec gets a warning, and nothing breaks.
@@ -64,8 +66,9 @@ A **site** is one home: one agent and its cameras. One server serves many sites,
 
 | Step | How |
 |---|---|
-| Frames for detection | Draw the video to a 320×184 canvas twice a second; `crates/detect` compiled to WebAssembly |
-| Encoding | WebCodecs `VideoEncoder` (gives control over keyframes and quality); MediaRecorder only as a fallback |
+| Frames | `new VideoFrame(video)` on `requestVideoFrameCallback` (works in Chrome, Safari and Firefox) |
+| Frames for detection | Draw the video to a 320×184 canvas twice a second; `crates/detect` compiled to WebAssembly (40 KB) |
+| Encoding | WebCodecs `VideoEncoder`, a keyframe every 2 s. It runs all the time, because the pre-roll is encoded video. |
 | MP4 writing | Rust compiled to WebAssembly, shared with the native side |
 | Outbox | Origin Private File System, with `navigator.storage.persist()` requested so the browser doesn't evict it |
 | Keeping the camera on | Screen Wake Lock; phones are documented as "plugged in, screen on". Phone browsers stop the camera when the screen locks. |
@@ -84,7 +87,7 @@ The app is loaded from the server, so it runs on HTTPS. Browsers block an HTTPS 
 
 1. The page asks the server to introduce it to its site's agent (signaling over a WebSocket).
 2. The browser and the agent open an encrypted **WebRTC data channel** directly over the LAN. The agent is a WebRTC peer written in Rust.
-3. Recordings go through that channel in pieces. Live view uses the same connection (media tracks).
+3. Recordings go through that channel in pieces. Live view uses the same connection.
 
 What this means:
 - **Video never crosses the internet** on its way to the agent.
@@ -139,7 +142,7 @@ Period clips are sent while they are still being recorded, chunk by chunk. A sto
 - **What counts as LAN:** the agent accepts a no-login session only when the WebRTC connection actually arrives from its own subnet. Signaling through the server alone grants nothing.
 - **Owner password:** checked by the server. The agent keeps a synced verifier (an Argon2 hash), so owner changes on the LAN also work during an internet outage.
 - **Finding the agent:**
-  - By default, the server offers a LAN phone the sites whose agent shares its public IP.
+  - By default, the server offers a LAN phone the sites whose agent shares its public IP: the same IPv4 address, or the same IPv6 /56 prefix. The page and the agent learn both of their addresses from the server's IPv4-only and IPv6-only hostnames.
   - Per site, the owner can switch to **link or QR only**, so the site name is never offered by IP.
   - With carrier NAT, strangers may see an offered site name, but the subnet check stops them from connecting.
 - **Device identity:**
@@ -151,11 +154,11 @@ Period clips are sent while they are still being recorded, chunk by chunk. A sto
 ## Viewing
 
 - **Web app only.** Written in Rust with **Leptos, rendered in the browser only.** Agent and server serve the same static files plus an API.
-- **Live view, on demand:**
+- **Live view, on demand** (revised by the proofs, see PROOFS.md):
   - Nothing streams while nobody watches.
-  - When someone watches: WebRTC, adapting to the network, up to the recording quality.
-  - On the LAN: camera to viewer, with the agent handling signaling.
-  - Outside: camera to agent to server to viewer.
+  - When someone watches, the camera forwards **its recording stream**, frame by frame, as fragmented MP4. Viewers play it with Media Source Extensions (`ManagedMediaSource` on iOS).
+  - The path: camera to agent over the data channel, then to LAN viewers over theirs, or through the server to outside viewers.
+  - No second encoder and no media relay are needed. Not yet adaptive to bandwidth.
 - **History:** sites, cameras, days, periods (picture with boxes drawn), between-period pictures and playback.
   - Playback streams from the agent on the LAN, and from the server outside.
 
@@ -182,15 +185,15 @@ crates/web        Leptos app (camera mode + viewer)      wasm
 crates/motionbox  file-mode detector (backfills)
 ```
 
-Candidate libraries, settled by the proofs below:
-- `str0m` (WebRTC peer, no async runtime required);
+Libraries:
+- `str0m` with pure-Rust crypto (WebRTC peer, proven in phase 3);
 - `rustls` with `instant-acme` (server certificates);
 - `rusqlite` (index);
-- `leptos` in browser-only mode.
+- `leptos` 0.8 in browser-only mode (proven: 82 KB brotli for a small app).
 
 ## Proofs before building
 
-Each risk the design depends on is tested first:
+Done in phase 3; the results and what remains untested are in [PROOFS.md](PROOFS.md). The four risks were:
 
 1. **The upload path:**
    - a Rust WebRTC peer on the agent takes steady uploads from Chrome, Firefox and iPhone Safari over the LAN;
