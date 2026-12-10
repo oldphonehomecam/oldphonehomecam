@@ -21,7 +21,11 @@ h2 { font-size: 1.1rem; margin: 1rem 0 .5rem; }
 .error { color: #c53030; }
 .cams { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .8rem; }
 .cam { display: flex; flex-direction: column; gap: .3rem; padding: 0; text-align: left; border: 1px solid var(--line); overflow: hidden; }
-.cam img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+.cam img, .cam .noimg, .period .noimg { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+.noimg { display: flex; align-items: center; justify-content: center; color: #888; font-size: .85rem; }
+.pending { border: 1px solid var(--line); padding: .5rem .8rem; margin-bottom: .8rem; }
+.pending ul { list-style: none; padding: 0; margin: .3rem 0; }
+.pending li { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .2rem 0; }
 .cam span { padding: .2rem .6rem .5rem; }
 .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted); margin-right: .4rem; }
 .dot.on { background: #38a169; }

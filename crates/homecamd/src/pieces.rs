@@ -107,7 +107,9 @@ impl Sink {
             let (pre, post) = (self.settings.pre_roll_s as f64, self.settings.post_roll_s as f64);
             match clip(&self.recordings, p.start - pre, p.end + post) {
                 Ok(parts) => {
-                    let mut seq = 0;
+                    // each segment's timeline starts at zero: later ones move onto the first's,
+                    // so a period across a segment boundary plays as one clip
+                    let (mut seq, mut end_us, mut last_init) = (0, None::<i64>, None::<Vec<u8>>);
                     for part in parts {
                         let s = &part.split;
                         let Some(first) = s.fragments.first() else { continue };
@@ -115,12 +117,22 @@ impl Sink {
                             (rec.codec, rec.width, rec.height) = (Some(t.codec_string()), t.width as u32, t.height as u32);
                         }
                         let base = utc_ms(part.segment_start);
-                        let t0 = base + first.start / 1000;
-                        self.put(Kind::Init, t0, t0, Some(&id), seq, &media::tag_init(&s.init, &id))?;
-                        seq += 1;
+                        if last_init.as_ref() != Some(&s.init) {
+                            let t0 = base + first.start / 1000;
+                            self.put(Kind::Init, t0, t0, Some(&id), seq, &media::tag_init(&s.init, &id))?;
+                            seq += 1;
+                            last_init = Some(s.init.clone());
+                        }
+                        // continue exactly where the previous part ended (µs, then track ticks)
+                        let shift_us = end_us.map(|e| (e - first.start).max(0)).unwrap_or(0);
+                        let shift = (shift_us as i128 * s.timescale as i128 / 1_000_000) as u64;
+                        if let Some(last) = s.fragments.last() {
+                            end_us = Some(shift_us + last.start + last.duration);
+                        }
                         for f in &s.fragments {
                             let t0 = base + f.start / 1000;
-                            self.put(Kind::Chunk, t0, t0 + f.duration / 1000, Some(&id), seq, &f.bytes)?;
+                            let bytes = if shift > 0 { media::rebase(&f.bytes, shift) } else { f.bytes.clone() };
+                            self.put(Kind::Chunk, t0, t0 + f.duration / 1000, Some(&id), seq, &bytes)?;
                             seq += 1;
                         }
                     }

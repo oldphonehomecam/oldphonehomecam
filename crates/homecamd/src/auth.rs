@@ -153,3 +153,87 @@ mod tests {
         assert!(same_home("2804:14c:65:aa00::1", "2804:14c:65:aaff::9") && !same_home("2804:14c:65:aa00::1", "2804:14c:66:aa00::1"));
     }
 }
+
+fn unhex(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+}
+
+/// A browser camera's id for its public key (hex, raw P-256 point).
+pub fn camera_id(key_hex: &str) -> String {
+    format!("k-{}", &proto::hash(&unhex(key_hex).unwrap_or_default())[..24])
+}
+
+/// Did the holder of `key_hex` sign this challenge?
+pub fn camera_proof_ok(key_hex: &str, nonce: &str, sig_hex: &str) -> bool {
+    use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_FIXED};
+    let (Some(key), Some(sig)) = (unhex(key_hex), unhex(sig_hex)) else { return false };
+    UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, key).verify(format!("homecam-camera:{nonce}").as_bytes(), &sig).is_ok()
+}
+
+/// Slows down password guessing: after 5 wrong tries from one address, each further try waits
+/// twice as long as the last (up to 15 minutes); a right password clears the count.
+#[derive(Default)]
+pub struct Limiter {
+    tries: std::sync::Mutex<std::collections::HashMap<std::net::IpAddr, (u32, std::time::Instant)>>,
+}
+
+impl Limiter {
+    /// Seconds this address must still wait before trying again (0: go ahead).
+    pub fn wait_s(&self, ip: std::net::IpAddr) -> u64 {
+        let t = self.tries.lock().expect("limiter lock");
+        match t.get(&ip) {
+            Some(&(n, last)) if n >= 5 => {
+                let backoff = (1u64 << (n - 5).min(10)).min(900);
+                backoff.saturating_sub(last.elapsed().as_secs())
+            }
+            _ => 0,
+        }
+    }
+
+    pub fn record(&self, ip: std::net::IpAddr, ok: bool) {
+        let mut t = self.tries.lock().expect("limiter lock");
+        if ok {
+            t.remove(&ip);
+        } else {
+            let e = t.entry(ip).or_insert((0, std::time::Instant::now()));
+            *e = (e.0 + 1, std::time::Instant::now());
+        }
+        if t.len() > 10_000 {
+            t.retain(|_, (_, last)| last.elapsed().as_secs() < 3600);
+        }
+    }
+}
+
+#[cfg(test)]
+mod camera_tests {
+    use super::*;
+    use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
+
+    #[test]
+    fn camera_proofs() {
+        let rng = ring::rand::SystemRandom::new();
+        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).unwrap();
+        let kp = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, pkcs8.as_ref(), &rng).unwrap();
+        let key = hex(kp.public_key().as_ref());
+        let sig = hex(kp.sign(&rng, b"homecam-camera:abc").unwrap().as_ref());
+        assert!(camera_proof_ok(&key, "abc", &sig));
+        assert!(!camera_proof_ok(&key, "abd", &sig));
+        assert!(camera_id(&key).starts_with("k-") && camera_id(&key).len() == 26);
+    }
+
+    #[test]
+    fn limiter_backs_off() {
+        let l = Limiter::default();
+        let ip = "10.0.0.1".parse().unwrap();
+        for _ in 0..5 {
+            assert_eq!(l.wait_s(ip), 0);
+            l.record(ip, false);
+        }
+        assert!(l.wait_s(ip) > 0);
+        l.record(ip, true);
+        assert_eq!(l.wait_s(ip), 0);
+    }
+}

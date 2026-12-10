@@ -178,6 +178,11 @@ pub struct Period {
     pub width: u32,
     #[serde(default)]
     pub height: u32,
+    /// Chunks of this period that start after this (UTC ms) are not part of its clip: a camera
+    /// sends chunks while the period is open, before it knows where the period ends. Stores
+    /// delete them when the closed record arrives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_end: Option<Ms>,
 }
 
 impl Period {
@@ -209,6 +214,7 @@ impl Period {
             codec: None,
             width: 0,
             height: 0,
+            clip_end: None,
         };
         if let (detect::Closed::Motion(_), Some(peak)) = (closed, &p.peak) {
             rec.peak_pct = peak.frac * 100.0;
@@ -258,6 +264,9 @@ pub struct Camera {
     pub seen: Ms,
     #[serde(default)]
     pub online: bool,
+    /// a new camera waiting for the owner's approval
+    #[serde(default)]
+    pub pending: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -302,8 +311,12 @@ pub struct SiteInfo {
 pub enum Action {
     /// prove ownership on this session (LAN: checked against the agent's synced verifier)
     Login { password: String },
+    /// prove ownership again with the token a LAN `Login` replied with (kept by the browser)
+    Resume { token: String },
     SetCamera { camera: String, name: String, settings: CameraSettings },
     RemoveCamera { camera: String },
+    /// let a new camera's recordings in
+    ApproveCamera { camera: String },
     DeletePeriod { site: String, camera: String, period: String },
 }
 
@@ -323,7 +336,16 @@ pub enum Msg {
         /// codecs this device can decode (viewers) or encode (cameras), WebCodecs strings
         #[serde(default)]
         codecs: Vec<String>,
+        /// a browser camera's public key (P-256, raw, hex); its id is `k-` and the first 24 hex digits of its SHA-256
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key: Option<String>,
     },
+    /// the agent asks a camera to sign this to prove it holds its key
+    Challenge { nonce: String },
+    /// the camera's signature of `homecam-camera:` + the nonce (P-256 ECDSA with SHA-256, r||s, hex)
+    Proof { sig: String },
+    /// this camera connected again elsewhere (another tab, window or device): stop here
+    Replaced,
     /// the store's answer to Hello
     Welcome { site: String, site_name: String, tz: String, owner: bool, settings: Option<CameraSettings>, codecs: Vec<String> },
     /// "I have these pieces"; the receiver answers with Want

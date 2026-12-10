@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use proto::{Action, Camera, Msg, Query, Role, SiteInfo};
+use proto::{Action, CameraSettings, Msg, Query, Role, SiteInfo};
 use store::db::{safe_id, Store};
 use tokio::sync::{mpsc, Notify};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -37,6 +37,9 @@ pub struct Config {
     /// serve the web app's viewer on the LAN over plain HTTP here (no camera mode: browsers
     /// allow cameras only on HTTPS pages)
     pub http: Option<std::net::SocketAddr>,
+    /// the same over HTTPS with a self-signed certificate: lets phones on the LAN be cameras
+    /// without a server (browsers allow cameras only on HTTPS pages)
+    pub https: Option<std::net::SocketAddr>,
     pub web: Option<PathBuf>,
     /// a recorder on this machine: its camera id and recordings folder (live view follows it)
     pub local: Option<(String, PathBuf)>,
@@ -59,6 +62,7 @@ struct Agent {
     forward: Notify,
     local: Option<(String, PathBuf)>,
     tailer: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    limiter: auth::Limiter,
 }
 
 impl Agent {
@@ -68,6 +72,11 @@ impl Agent {
 
     fn get(&self, key: &str) -> Option<String> {
         self.store.lock().expect("store lock").get(key).ok().flatten()
+    }
+
+    /// This machine's address on the home network now.
+    fn lan_ip(&self) -> std::net::IpAddr {
+        rtc::lan_ip().unwrap_or(self.lan_ip)
     }
 
     fn site_info(&self) -> SiteInfo {
@@ -80,9 +89,24 @@ impl Agent {
         for c in &mut cameras {
             let beat = st.get(&crate::pieces::heartbeat_key(&self.site, &c.id)).ok().flatten().and_then(|v| v.parse::<i64>().ok());
             c.online = online.contains(&c.id) || beat.is_some_and(|b| b > recent);
+            c.pending = c.id.starts_with("k-") && st.get(&approved_key(&c.id)).ok().flatten().is_none();
         }
         drop(st);
-        SiteInfo { id: self.site.clone(), name: self.get("site_name").unwrap_or(self.site.clone()), tz: self.get("site_tz").unwrap_or_default(), cameras, codecs: self.codecs() }
+        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs() }
+    }
+
+    fn site_name(&self) -> String {
+        self.get("site_name").unwrap_or(self.site.clone())
+    }
+
+    /// The home's timezone: as the server set it, else this machine's.
+    fn site_tz(&self) -> String {
+        self.get("site_tz").or_else(local_tz).unwrap_or_default()
+    }
+
+    /// What a browser session hears once it is in.
+    fn welcome(&self, owner: bool, settings: Option<CameraSettings>) -> Msg {
+        Msg::Welcome { site: self.site.clone(), site_name: self.site_name(), tz: self.site_tz(), owner, settings, codecs: self.codecs() }
     }
 
     /// Codec families every viewer seen in the last 30 days can decode (H.264 if none known).
@@ -109,6 +133,22 @@ impl Agent {
         v
     }
 
+    /// A camera that proved its key: listed (by `label` the first time), and approved if the
+    /// owner did so, or if there is no owner yet to ask. Returns its name, settings, approval.
+    fn camera_joins(&self, id: &str, label: &str) -> (String, CameraSettings, bool) {
+        let mut st = self.store.lock().expect("store lock");
+        let existing = st.camera(&self.site, id).ok().flatten();
+        let label = if label.trim().is_empty() { "Camera" } else { label.trim() };
+        let name = existing.as_ref().map(|c| c.name.clone()).unwrap_or(label.chars().take(60).collect());
+        let settings = st.upsert_camera(&self.site, id, &name, None, Some(now_ms())).map(|c| c.settings).unwrap_or_default();
+        let approved = st.get(&approved_key(id)).ok().flatten().is_some() || st.get("owner").ok().flatten().is_none();
+        if approved {
+            let _ = st.set(&approved_key(id), "1");
+        }
+        drop(st);
+        (name, settings, approved)
+    }
+
     /// Remember what a viewer plays (for the codec choice).
     fn saw_viewer(&self, device: &str, codecs: &[String]) {
         let v = serde_json::json!({ "codecs": codecs, "seen": now_ms() });
@@ -130,7 +170,7 @@ impl Agent {
     /// Apply an owner action; returns an error message on failure.
     async fn act(&self, action: Action) -> Result<(), String> {
         let r = match action {
-            Action::Login { .. } => Ok(()),
+            Action::Login { .. } | Action::Resume { .. } => Ok(()),
             Action::SetCamera { camera, name, settings } => {
                 let r = self.store.lock().expect("store lock").upsert_camera(&self.site, &camera, &name, Some(&settings), None).map(|_| ());
                 if r.is_ok() {
@@ -143,7 +183,20 @@ impl Agent {
                 }
                 r
             }
-            Action::RemoveCamera { camera } => self.store.lock().expect("store lock").remove_camera(&self.site, &camera),
+            Action::RemoveCamera { camera } => {
+                let r = {
+                    let mut st = self.store.lock().expect("store lock");
+                    let _ = st.delete_key(&approved_key(&camera));
+                    st.remove_camera(&self.site, &camera)
+                };
+                // and off it goes: it has to be approved again to come back
+                let session = self.cameras.lock().expect("cameras lock").remove(&camera);
+                if let Some(tx) = session {
+                    let _ = tx.send(Out::Text(Msg::Error { message: "the owner removed this camera".into() }.to_json())).await;
+                }
+                r
+            }
+            Action::ApproveCamera { camera } => self.store.lock().expect("store lock").set(&approved_key(&camera), "1"),
             Action::DeletePeriod { site, camera, period } => self.store.lock().expect("store lock").delete_period(&site, &camera, &period),
         };
         self.announce_cameras().await;
@@ -155,7 +208,8 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     if !safe_id(&cfg.site) {
         return Err(format!("SITE {:?}: use letters, digits and '-'", cfg.site).into());
     }
-    let lan_ip = rtc::lan_ip().ok_or("no network interface")?;
+    // read again for every session (DHCP renewals, Wi-Fi reconnects); this is the fallback
+    let lan_ip = rtc::lan_ip().unwrap_or(std::net::IpAddr::from([127, 0, 0, 1]));
     let agent = Arc::new(Agent {
         site: cfg.site.clone(),
         store: Mutex::new(Store::open(&cfg.store)?),
@@ -166,12 +220,21 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         forward: Notify::new(),
         local: cfg.local.clone(),
         tailer: Mutex::default(),
+        limiter: auth::Limiter::default(),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
+    let app = lan_app(agent.clone(), cfg.web.clone());
     if let Some(addr) = cfg.http {
         let listener = tokio::net::TcpListener::bind(addr).await?;
-        eprintln!("homecamd: viewer for the LAN on http://{addr}");
-        tokio::spawn(lan_http(agent.clone(), listener, cfg.web.clone()));
+        eprintln!("homecamd: web app for the LAN on http://{addr} (watching only)");
+        let app = app.clone();
+        tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await });
+    }
+    if let Some(addr) = cfg.https {
+        let certs = crate::acme::self_signed(&cfg.store, lan_ip)?;
+        let listener = tokio::net::TcpListener::bind(addr).await?;
+        eprintln!("homecamd: web app for the LAN on https://{addr} (self-signed: browsers warn once)");
+        tokio::spawn(crate::server::serve_tls(listener, crate::acme::server_config(certs), app));
     }
     let Some((server, token)) = cfg.server.clone() else {
         eprintln!("homecamd: no SERVER_URL: serving the LAN only");
@@ -285,7 +348,16 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
                 };
                 match msg {
                     Msg::Hello { role: Role::Viewer, camera: Some(device), codecs, .. } if safe_id(&device) => agent.saw_viewer(&device, &codecs),
-                    Msg::Owner { verifier } => { let _ = agent.store.lock().expect("store lock").set("owner", &verifier); }
+                    Msg::Owner { verifier } => {
+                        let mut st = agent.store.lock().expect("store lock");
+                        // a new password ends the LAN sessions of the old one
+                        if st.get("owner").ok().flatten().as_deref() != Some(verifier.as_str()) {
+                            for (k, _) in st.get_prefix(LAN_SESSION).unwrap_or_default() {
+                                let _ = st.delete_key(&k);
+                            }
+                        }
+                        let _ = st.set("owner", &verifier);
+                    }
                     Msg::Welcome { site_name, tz, .. } => {
                         let mut st = agent.store.lock().expect("store lock");
                         let _ = st.set("site_name", &site_name);
@@ -311,7 +383,7 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
                     Msg::Signal { id, sdp, .. } => {
                         let (agent, tx) = (agent.clone(), tx.clone());
                         tokio::spawn(async move {
-                            let reply = match rtc::answer(&sdp, agent.lan_ip).await {
+                            let reply = match rtc::answer(&sdp, agent.lan_ip()).await {
                                 Ok((answer, session)) => {
                                     tokio::spawn(serve(agent.clone(), session));
                                     Msg::Answer { id, sdp: Some(answer), error: None }
@@ -407,9 +479,9 @@ async fn tell_camera(agent: &Agent, camera: &str, on: bool) {
     }
 }
 
-/// The LAN viewer over plain HTTP: the web app, and `/ws/view` bridged into a session as if it
-/// came over WebRTC.
-async fn lan_http(agent: Arc<Agent>, listener: tokio::net::TcpListener, web: Option<PathBuf>) {
+/// The web app as the agent serves it on the LAN, and `/ws/view` bridged into a session as if it
+/// came over WebRTC (viewers, and cameras when served over HTTPS).
+fn lan_app(agent: Arc<Agent>, web: Option<PathBuf>) -> axum::Router {
     use axum::extract::ws::{Message as WsMsg, WebSocketUpgrade};
     use axum::extract::{ConnectInfo, State};
     use axum::routing::{get, post};
@@ -451,21 +523,37 @@ async fn lan_http(agent: Arc<Agent>, listener: tokio::net::TcpListener, web: Opt
     let mut app = Router::new()
         .route("/ws/view", get(view))
         .route("/api/me", get(|| async { axum::Json(serde_json::json!({ "owner": false, "lan": true })) }))
-        .route("/api/discover", post(|| async { axum::Json(serde_json::json!([])) }));
+        .route("/api/discover", post(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!([{ "id": a.site, "name": a.site_name() }])) }));
     if let Some(dir) = web {
         app = app.fallback_service(tower_http::services::ServeDir::new(&dir).precompressed_br().precompressed_gzip().fallback(tower_http::services::ServeFile::new(dir.join("index.html"))));
     }
-    let app = app.with_state(agent);
-    if let Err(e) = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await {
-        eprintln!("homecamd: LAN viewer stopped: {e}");
+    app.with_state(agent)
+}
+
+/// This machine's timezone (IANA name), for a home without a server to say it.
+fn local_tz() -> Option<String> {
+    if let Some(tz) = std::env::var("TZ").ok().map(|t| t.trim_start_matches(':').to_string()).filter(|t| t.contains('/')) {
+        return Some(tz);
     }
+    let link = std::fs::read_link("/etc/localtime").ok()?;
+    let s = link.to_string_lossy();
+    s.split_once("zoneinfo/").map(|(_, tz)| tz.to_string())
+}
+
+/// kv prefix of LAN owner sessions (token hash -> expiry, unix seconds)
+const LAN_SESSION: &str = "lan_session:";
+
+fn approved_key(camera: &str) -> String {
+    format!("camera_ok:{camera}")
 }
 
 /// One browser session (camera or viewer).
 async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
     let Some(In::Open { peer }) = s.rx.recv().await else { return };
-    let lan = peer.ip().is_loopback() || rtc::same_network(agent.lan_ip, peer.ip());
+    let lan = peer.ip().is_loopback() || rtc::same_network(agent.lan_ip(), peer.ip());
     let (mut role, mut device, mut owner) = (None::<Role>, String::new(), false);
+    // a camera's challenge: nonce, id, name, key
+    let mut challenge: Option<(String, String, String, String)> = None;
     let mut inbox = Inbox::default();
     let mut watching: HashMap<String, tokio::task::JoinHandle<()>> = HashMap::new();
     let say = |m: Msg| Out::Text(m.to_json());
@@ -475,33 +563,53 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
             In::Text(t) => {
                 let Ok(msg) = Msg::from_json(&t) else { continue };
                 match (msg, role) {
-                    (Msg::Hello { role: r, camera, name, codecs, .. }, None) => {
+                    (Msg::Hello { role: r, camera, name, codecs, key, .. }, None) if challenge.is_none() => {
                         let id = camera.unwrap_or_default();
                         if !safe_id(&id) {
                             let _ = s.tx.send(say(Msg::Error { message: "a device id (letters, digits, '-') is required".into() })).await;
                             return;
                         }
-                        if r == Role::Camera && !lan {
-                            let _ = s.tx.send(say(Msg::Error { message: "cameras must be on the home network".into() })).await;
-                            return;
+                        if r == Role::Camera {
+                            if !lan {
+                                let _ = s.tx.send(say(Msg::Error { message: "cameras must be on the home network".into() })).await;
+                                return;
+                            }
+                            // a camera is its key: prove it holds it
+                            let Some(key) = key.filter(|k| auth::camera_id(k) == id) else {
+                                let _ = s.tx.send(say(Msg::Error { message: "this camera page is out of date: reload it".into() })).await;
+                                return;
+                            };
+                            let nonce = auth::token();
+                            challenge = Some((nonce.clone(), id, name.unwrap_or_default(), key));
+                            let _ = s.tx.send(say(Msg::Challenge { nonce })).await;
+                            continue;
                         }
-                        let info = agent.site_info();
-                        let settings = if r == Role::Camera {
-                            let label = name.unwrap_or(id.clone());
-                            let existing = agent.store.lock().expect("store lock").camera(&agent.site, &id).ok().flatten();
-                            let name = existing.as_ref().map(|c| c.name.clone()).unwrap_or(label);
-                            let cam = agent.store.lock().expect("store lock").upsert_camera(&agent.site, &id, &name, None, Some(now_ms()));
-                            agent.cameras.lock().expect("cameras lock").insert(id.clone(), s.tx.clone());
-                            eprintln!("homecamd: camera {id} ({name}) connected from {peer}");
-                            cam.ok().map(|c: Camera| c.settings)
-                        } else {
-                            agent.saw_viewer(&id, &codecs);
-                            None
-                        };
+                        agent.saw_viewer(&id, &codecs);
                         role = Some(r);
                         device = id;
-                        let w = Msg::Welcome { site: agent.site.clone(), site_name: info.name, tz: info.tz, owner, settings, codecs: agent.codecs() };
-                        let _ = s.tx.send(say(w)).await;
+                        let _ = s.tx.send(say(agent.welcome(owner, None))).await;
+                    }
+                    (Msg::Proof { sig }, None) => {
+                        let Some((nonce, id, label, key)) = challenge.take() else { return };
+                        if !auth::camera_proof_ok(&key, &nonce, &sig) {
+                            let _ = s.tx.send(say(Msg::Error { message: "the camera's key did not check out".into() })).await;
+                            return;
+                        }
+                        let (name, settings, approved) = agent.camera_joins(&id, &label);
+                        if !approved {
+                            eprintln!("homecamd: camera {id} ({name}) from {peer} waits for the owner's approval");
+                            let _ = s.tx.send(say(Msg::Error { message: "waiting for the owner to approve this camera".into() })).await;
+                            return;
+                        }
+                        // the newest session of a camera wins (a reconnect, or another tab)
+                        let old = agent.cameras.lock().expect("cameras lock").insert(id.clone(), s.tx.clone());
+                        if let Some(old) = old {
+                            let _ = old.send(say(Msg::Replaced)).await;
+                        }
+                        eprintln!("homecamd: camera {id} ({name}) connected from {peer}");
+                        role = Some(Role::Camera);
+                        device = id;
+                        let _ = s.tx.send(say(agent.welcome(owner, Some(settings)))).await;
                         agent.announce_cameras().await;
                     }
                     (Msg::Have { pieces }, Some(Role::Camera)) => {
@@ -553,12 +661,30 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                     (Msg::Do { id, action }, Some(_)) => {
                         let r = match action {
                             Action::Login { password } => {
-                                let ok = agent.get("owner").is_some_and(|v| auth::verify_password(&v, &password));
+                                let wait = agent.limiter.wait_s(peer.ip());
+                                let ok = wait == 0 && agent.get("owner").is_some_and(|v| auth::verify_password(&v, &password));
+                                if wait == 0 {
+                                    agent.limiter.record(peer.ip(), ok);
+                                }
                                 if !ok {
                                     tokio::time::sleep(Duration::from_millis(800)).await;
                                 }
                                 owner |= ok;
-                                if ok { Ok(()) } else { Err("wrong password".to_string()) }
+                                if ok {
+                                    // a session the browser keeps, like the server's cookie
+                                    let token = auth::token();
+                                    let expires = crate::unix() + 30 * 86400;
+                                    let _ = agent.store.lock().expect("store lock").set(&format!("{LAN_SESSION}{}", auth::token_hash(&token)), &expires.to_string());
+                                    let _ = s.tx.send(say(Msg::reply(id, Ok(serde_json::Value::String(token))))).await;
+                                    continue;
+                                }
+                                Err("wrong password".to_string())
+                            }
+                            Action::Resume { token } => {
+                                let key = format!("{LAN_SESSION}{}", auth::token_hash(&token));
+                                let ok = agent.get(&key).and_then(|e| e.parse::<u64>().ok()).is_some_and(|e| e > crate::unix());
+                                owner |= ok;
+                                if ok { Ok(()) } else { Err("the owner session ended: log in again".to_string()) }
                             }
                             _ if !owner => Err("the owner password is needed for this".to_string()),
                             a => agent.act(a).await,

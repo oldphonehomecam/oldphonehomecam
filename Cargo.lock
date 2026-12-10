@@ -933,6 +933,8 @@ dependencies = [
  "libc",
  "media",
  "proto",
+ "rcgen",
+ "ring",
  "rustls",
  "serde",
  "serde_json",

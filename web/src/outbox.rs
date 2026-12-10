@@ -100,9 +100,9 @@ impl Outbox {
         }
     }
 
-    /// Store a piece: in its period's folder when `staged`, else in `ready/`.
-    pub async fn put(&self, p: &Piece, bytes: &[u8], staged: bool) -> Res<()> {
-        let d = self.folder(if staged { p.period.as_deref() } else { None }).await?;
+    /// Store a piece, ready to send.
+    pub async fn put(&self, p: &Piece, bytes: &[u8]) -> Res<()> {
+        let d = self.folder(None).await?;
         let o = FileSystemGetFileOptions::new();
         o.set_create(true);
         let f: FileSystemFileHandle = wait(d.get_file_handle_with_options(&name(p), &o)).await?;
@@ -139,10 +139,10 @@ impl Outbox {
         wait_any(p.remove_entry_with_options(period, &o)).await.map(|_| ())
     }
 
-    /// Pieces ready to send, oldest first, and the outbox's size. Period folders without a record
-    /// are skipped, except that any but `open` is deleted (left over from a page that closed).
-    /// Over [`CAP`], the oldest stills and then the oldest periods are deleted.
-    pub async fn ready(&self, open: Option<&str>) -> Res<(Vec<Entry>, u64)> {
+    /// Pieces to send, oldest first, and the outbox's size. Over [`CAP`], the oldest go first.
+    /// (Period folders are from an earlier version, which held a period back until it closed:
+    /// whatever is in them is sent too.)
+    pub async fn ready(&self) -> Res<(Vec<Entry>, u64)> {
         let mut out = vec![];
         let mut total = 0u64;
         let mut stills: Vec<(Entry, u64)> = vec![];
@@ -165,12 +165,7 @@ impl Outbox {
                 }
             }
             total += size;
-            if list.iter().any(|e| e.piece.kind == Kind::Period) {
-                periods.push((pname, list, size));
-            } else if Some(pname.as_str()) != open {
-                self.drop_period(&pname).await?;
-                total -= size;
-            }
+            periods.push((pname, list, size));
         }
         stills.sort_by_key(|(e, _)| e.piece.t0);
         periods.sort_by(|a, b| a.0.cmp(&b.0));

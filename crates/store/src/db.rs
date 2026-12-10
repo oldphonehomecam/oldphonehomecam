@@ -121,7 +121,7 @@ impl Store {
         if bytes.len() as u64 != p.size || proto::hash(bytes) != p.hash {
             return Err(Error::Corrupt(format!("piece {} does not match its bytes", p.hash)));
         }
-        if self.has(&p.hash)? {
+        if self.has(&p.hash)? || self.past_clip(p)? {
             return Ok(false);
         }
         let rel = Self::rel_path(p);
@@ -131,7 +131,29 @@ impl Store {
         fs::write(&tmp, bytes)?;
         fs::rename(&tmp, &path)?;
         self.index(p, &rel.to_string_lossy(), bytes)?;
+        if p.kind == Kind::Period {
+            if let Ok(rec) = serde_json::from_slice::<Period>(bytes) {
+                self.prune_clip(&rec)?;
+            }
+        }
         Ok(true)
+    }
+
+    /// A chunk that starts after its period's clip ended (the camera sent it before it knew).
+    fn past_clip(&self, p: &Piece) -> Result<bool> {
+        let (Kind::Chunk, Some(period)) = (p.kind, &p.period) else { return Ok(false) };
+        Ok(self.period(&p.site, &p.camera, period)?.and_then(|r| r.clip_end).is_some_and(|end| p.t0 > end))
+    }
+
+    /// Delete the chunks of a closed period past its clip's end.
+    fn prune_clip(&mut self, rec: &Period) -> Result<()> {
+        let Some(end) = rec.clip_end.filter(|_| !rec.open) else { return Ok(()) };
+        let rows: Vec<(String, String)> = {
+            let mut st = self.db.prepare("SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND period = ?3 AND kind = 'chunk' AND t0 > ?4")?;
+            let r = st.query_map(params![rec.site, rec.camera, rec.id, end], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            r.collect::<rusqlite::Result<_>>()?
+        };
+        self.delete_rows(&rows).map(|_| ())
     }
 
     fn index(&mut self, p: &Piece, rel: &str, bytes: &[u8]) -> Result<()> {
@@ -237,7 +259,7 @@ impl Store {
     pub fn cameras(&self, site: &str) -> Result<Vec<Camera>> {
         let mut st = self.db.prepare("SELECT id, name, settings, seen FROM cameras WHERE site = ?1 ORDER BY name")?;
         let rows = st.query_map([site], |r| {
-            Ok(Camera { id: r.get(0)?, name: r.get(1)?, settings: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(), seen: r.get(3)?, online: false })
+            Ok(Camera { id: r.get(0)?, name: r.get(1)?, settings: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(), seen: r.get(3)?, online: false, pending: false })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -256,7 +278,7 @@ impl Store {
              ON CONFLICT (site, id) DO UPDATE SET name = excluded.name, settings = excluded.settings, seen = excluded.seen",
             params![site, id, name, serde_json::to_string(&settings).expect("settings serialize"), seen],
         )?;
-        Ok(Camera { id: id.into(), name: name.into(), settings, seen, online: false })
+        Ok(Camera { id: id.into(), name: name.into(), settings, seen, online: false, pending: false })
     }
 
     pub fn remove_camera(&mut self, site: &str, id: &str) -> Result<()> {
@@ -430,6 +452,7 @@ mod tests {
             codec: Some("avc1.640028".into()),
             width: 1280,
             height: 720,
+            clip_end: None,
         }
     }
 
@@ -457,6 +480,38 @@ mod tests {
             out.push(rp);
         }
         out
+    }
+
+    #[test]
+    fn clip_end_drops_chunks_sent_too_soon() {
+        let root = tmp("clip");
+        let mut s = Store::open(&root).unwrap();
+        let t = 1_796_845_997_000;
+        let id = Period::id_for(t);
+        let chunk = |i: u32| {
+            let c = vec![7, i as u8];
+            (Piece::new("home", "kitchen", Kind::Chunk, t + i as Ms * 2000, t + (i + 1) as Ms * 2000, Some(&id), i + 1, &c), c)
+        };
+        // an open record and 4 chunks, as a camera sends them while the period lasts
+        let mut rec = period(&id, t, t, 0, None);
+        rec.open = true;
+        let put_rec = |s: &mut Store, rec: &Period| {
+            let b = serde_json::to_vec(rec).unwrap();
+            s.put(&Piece::new("home", "kitchen", Kind::Period, rec.start, rec.end, Some(&rec.id), rec.rev, &b), &b).unwrap();
+        };
+        put_rec(&mut s, &rec);
+        for i in 0..4 {
+            let (p, c) = chunk(i);
+            s.put(&p, &c).unwrap();
+        }
+        // closed: the clip ends 3 s in; chunks starting after that go, and late ones are refused
+        (rec.open, rec.rev, rec.end, rec.clip_end) = (false, 1, t + 1000, Some(t + 3000));
+        put_rec(&mut s, &rec);
+        let (late, c) = chunk(5);
+        assert!(!s.put(&late, &c).unwrap());
+        let video = s.period_video("home", "kitchen", &id).unwrap();
+        assert_eq!(video.iter().map(|p| p.seq).collect::<Vec<_>>(), vec![1, 2]);
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

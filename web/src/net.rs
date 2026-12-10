@@ -169,7 +169,18 @@ impl Link {
         Ok((Link { pipe: Pipe::Rtc { pc, ch }, _handlers: vec![on_msg, on_close, on_state] }, Incoming(rx)))
     }
 
-    /// Connect to the server's viewer socket (needs the owner's session cookie).
+    /// The home's agent: this page's own socket when the agent serves the page, else a data
+    /// channel through the server.
+    pub async fn home(site: &str) -> Res<(Link, Incoming)> {
+        if served_by_agent().await {
+            Link::server().await
+        } else {
+            Link::agent(site).await
+        }
+    }
+
+    /// Connect to the server's viewer socket (needs the owner's session cookie), or, on a page
+    /// the agent serves, to the agent.
     pub async fn server() -> Res<(Link, Incoming)> {
         let ws = WebSocket::new(&ws_url("/ws/view")).map_err(msg)?;
         ws.set_binary_type(BinaryType::Arraybuffer);
@@ -219,4 +230,10 @@ impl Link {
             Pipe::Ws(ws) => ws.buffered_amount(),
         }
     }
+}
+
+/// Is this page served by a home's agent (on the LAN, without the server)?
+pub async fn served_by_agent() -> bool {
+    let Ok(t) = crate::util::fetch_text("/api/me", None).await else { return false };
+    serde_json::from_str::<serde_json::Value>(&t).is_ok_and(|me| me["lan"].as_bool() == Some(true))
 }

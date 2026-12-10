@@ -14,26 +14,72 @@ use crate::client::Client;
 use crate::net::Link;
 use crate::player::{mime_of, Player};
 use crate::util::{self, Res};
+use wasm_bindgen::JsCast;
 
 const DAY: Ms = 86_400_000;
 
-/// Local midnight of the day containing `ms`.
-fn midnight(ms: Ms) -> Ms {
-    let d = js_sys::Date::new(&(ms as f64).into());
-    d.set_hours(0);
-    d.set_minutes(0);
-    d.set_seconds(0);
-    d.set_milliseconds(0);
-    d.get_time() as Ms
+/// Days since 1970-01-01 of a calendar date (proleptic Gregorian).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
 }
 
-fn time_of(ms: Ms) -> String {
-    let d = js_sys::Date::new(&(ms as f64).into());
-    format!("{:02}:{:02}:{:02}", d.get_hours(), d.get_minutes(), d.get_seconds())
+/// The wall clock at `ms` in the home's timezone `tz` (the browser's own if empty or unknown):
+/// year, month, day, hour, minute, second.
+fn clock(ms: Ms, tz: &str) -> [i64; 6] {
+    let o = js_sys::Object::new();
+    for k in ["year", "month", "day", "hour", "minute", "second"] {
+        util::set(&o, k, "numeric");
+    }
+    util::set(&o, "hourCycle", "h23");
+    let ctor = js_sys::Reflect::get(&js_sys::Reflect::get(&js_sys::global(), &"Intl".into()).unwrap_or_default(), &"DateTimeFormat".into()).unwrap_or_default();
+    let ctor: js_sys::Function = ctor.unchecked_into();
+    let make = |o: &js_sys::Object| js_sys::Reflect::construct(&ctor, &js_sys::Array::of2(&"en-US".into(), o));
+    let f = if tz.is_empty() { make(&o) } else {
+        let with = js_sys::Object::assign(&js_sys::Object::new(), &o);
+        util::set(&with, "timeZone", tz);
+        make(&with).or_else(|_| make(&o)) // an unknown zone: the browser's
+    };
+    let mut out = [1970, 1, 1, 0, 0, 0];
+    let Ok(f) = f else { return out };
+    let f: js_sys::Intl::DateTimeFormat = f.unchecked_into();
+    for part in f.format_to_parts(&js_sys::Date::new(&(ms as f64).into())).iter() {
+        let v: i64 = util::get(&part, "value").as_string().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let i = match util::get(&part, "type").as_string().as_deref() {
+            Some("year") => 0,
+            Some("month") => 1,
+            Some("day") => 2,
+            Some("hour") => 3,
+            Some("minute") => 4,
+            Some("second") => 5,
+            _ => continue,
+        };
+        out[i] = v;
+    }
+    out
 }
 
-fn day_of(ms: Ms) -> String {
-    String::from(js_sys::Date::new(&(ms as f64).into()).to_date_string())
+/// Midnight (in the home's timezone) of the day containing `ms`.
+fn midnight(ms: Ms, tz: &str) -> Ms {
+    let [y, mo, d, h, mi, s] = clock(ms, tz);
+    let day = days_from_civil(y, mo, d) * DAY;
+    let offset = day + (h * 3600 + mi * 60 + s) * 1000 - (ms - ms.rem_euclid(1000));
+    day - offset
+}
+
+fn time_of(ms: Ms, tz: &str) -> String {
+    let [_, _, _, h, mi, s] = clock(ms, tz);
+    format!("{h:02}:{mi:02}:{s:02}")
+}
+
+fn day_of(ms: Ms, tz: &str) -> String {
+    let [y, mo, d, ..] = clock(ms, tz);
+    let wd = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][days_from_civil(y, mo, d).rem_euclid(7) as usize];
+    let mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(mo - 1).clamp(0, 11) as usize];
+    format!("{wd} {d} {mon} {y}")
 }
 
 fn blob_url(bytes: &[u8], mime: &str) -> Option<String> {
@@ -82,7 +128,7 @@ async fn connect() -> Res<(Rc<Client>, String)> {
         }
     }
     let me: serde_json::Value = serde_json::from_str(&util::fetch_text("/api/me", None).await?).map_err(|e| e.to_string())?;
-    // a page served by the agent itself (LAN, no server): its socket, no login
+    // a page served by the agent itself (LAN, no server): its socket, no login needed to watch
     let lan = me["lan"].as_bool().unwrap_or(false);
     if !lan && !me["owner"].as_bool().unwrap_or(false) {
         return Err("login".into());
@@ -100,30 +146,86 @@ pub fn Watch() -> impl IntoView {
     let (need_login, set_need_login) = signal(false);
     let (owner, set_owner) = signal(false);
     let sites = RwSignal::new(Vec::<SiteInfo>::new());
-    let selected = RwSignal::new(None::<(String, Camera)>);
+    let selected = RwSignal::new(None::<(SiteInfo, Camera)>);
     let pics = Pics::new();
+    // a newer connection loop ends an older one (and leaving the page ends both)
+    let generation = StoredValue::new(0u32);
 
-    let start = move || {
+    let refresh = Callback::new(move |_: ()| {
         spawn_local(async move {
-            set_error.set("connecting…".into());
-            match connect().await {
-                Ok((c, m)) => {
-                    let o = matches!(&*c.welcome.borrow(), Some(proto::Msg::Welcome { owner: true, .. }));
-                    set_owner.set(o);
-                    set_mode.set(m);
-                    set_error.set(String::new());
-                    set_need_login.set(false);
-                    match c.query::<Vec<SiteInfo>>(Query::Sites).await {
-                        Ok(s) => sites.set(s),
-                        Err(e) => set_error.set(e),
+            let Some(c) = client.get_untracked() else { return };
+            match c.query::<Vec<SiteInfo>>(Query::Sites).await {
+                Ok(mut list) => {
+                    for s in &mut list {
+                        s.cameras.sort_by_key(|c| (!c.online, c.name.to_lowercase()));
                     }
-                    client.set(Some(c));
-                }
-                Err(e) if e == "login" => {
-                    set_error.set(String::new());
-                    set_need_login.set(true);
+                    sites.set(list);
                 }
                 Err(e) => set_error.set(e),
+            }
+        });
+    });
+
+    let start = move || {
+        generation.update_value(|g| *g += 1);
+        let mine = generation.get_value();
+        let current = move || generation.try_get_value() == Some(mine);
+        spawn_local(async move {
+            set_error.set("connecting…".into());
+            let (mut backoff, mut had_lan) = (2_000, false);
+            while current() {
+                match connect().await {
+                    Ok((c, m)) => {
+                        backoff = 2_000;
+                        had_lan |= c.is_lan();
+                        let mut o = matches!(&*c.welcome.borrow(), Some(proto::Msg::Welcome { owner: true, .. }));
+                        if !o && c.is_lan() {
+                            if let Some(token) = util::local_get(&lan_session_key(&c)).filter(|t| !t.is_empty()) {
+                                o = c.act(Action::Resume { token }).await.is_ok();
+                                if !o {
+                                    util::local_set(&lan_session_key(&c), "");
+                                }
+                            }
+                        }
+                        set_owner.set(o);
+                        set_mode.set(m);
+                        set_error.set(String::new());
+                        set_need_login.set(false);
+                        client.set(Some(c.clone()));
+                        refresh.run(());
+                        // cameras come and go: the list follows
+                        let mut n = 0;
+                        while current() && !c.closed.get() {
+                            util::sleep(1_000).await;
+                            n += 1;
+                            if n % 20 == 0 {
+                                refresh.run(());
+                            }
+                        }
+                        if current() {
+                            set_mode.set(String::new());
+                            set_error.set("connection lost: reconnecting…".into());
+                        }
+                    }
+                    // the home's agent is gone for now: wait for it (or the owner logs in to
+                    // watch through the server)
+                    Err(e) if e == "login" && had_lan => {
+                        set_error.set("the home's agent is not answering: trying again".into());
+                        set_need_login.set(true);
+                        util::sleep(backoff.min(10_000)).await;
+                        backoff *= 2;
+                    }
+                    Err(e) if e == "login" => {
+                        set_error.set(String::new());
+                        set_need_login.set(true);
+                        return;
+                    }
+                    Err(e) => {
+                        set_error.set(format!("{e} (trying again)"));
+                        util::sleep(backoff).await;
+                        backoff = (backoff * 2).min(30_000);
+                    }
+                }
             }
         });
     };
@@ -140,18 +242,28 @@ pub fn Watch() -> impl IntoView {
                 <Login on_done=Callback::new(move |_| set_owner.set(true)) lan=true client=client />
             </details>
         </Show>
-        <For each=move || sites.get() key=|s| s.id.clone() let:site>
+        <For each=move || sites.get() key=|s| (s.id.clone(), s.cameras.iter().map(|c| format!("{}{}{}", c.id, c.online, c.pending)).collect::<String>()) let:site>
             <section>
                 <h2>{site.name.clone()}</h2>
+                {let s = site.clone(); move || owner.get().then(|| view! { <Pending site=s.clone() client=client refresh=refresh /> })}
                 <div class="cams">
-                    {site.cameras.iter().map(|cam| {
-                        let (sid, cam) = (site.id.clone(), cam.clone());
-                        view! { <CamCard site=sid cam=cam client=client pics=pics selected=selected /> }
+                    {site.cameras.iter().filter(|c| !c.pending).map(|cam| {
+                        let (s, cam) = (site.clone(), cam.clone());
+                        view! { <CamCard site=s cam=cam client=client pics=pics selected=selected /> }
                     }).collect_view()}
                 </div>
+                <Show when={let none = site.cameras.iter().all(|c| c.pending); move || none}>
+                    <p class="note">"No cameras yet: open this app on a phone or laptop at home and choose \"Use this device as a camera\"."</p>
+                </Show>
             </section>
         </For>
-        {move || selected.get().map(|(site, cam)| view! { <CamView site=site cam=cam client=client pics=pics owner=owner /> })}
+        {move || selected.get().map(|(site, cam)| {
+            let removed = Callback::new(move |_: ()| {
+                selected.set(None);
+                refresh.run(());
+            });
+            view! { <CamView site=site cam=cam client=client pics=pics owner=owner removed=removed /> }
+        })}
     }
 }
 
@@ -165,7 +277,11 @@ fn Login(on_done: Callback<()>, lan: bool, client: RwSignal<Option<Rc<Client>>, 
         spawn_local(async move {
             let r = if lan {
                 match client.get_untracked() {
-                    Some(c) => c.act(Action::Login { password: pw.get_untracked() }).await,
+                    Some(c) => c.act_for(Action::Login { password: pw.get_untracked() }).await.map(|token| {
+                        if let Some(t) = token.as_str() {
+                            util::local_set(&lan_session_key(&c), t);
+                        }
+                    }),
                     None => Err("not connected".into()),
                 }
             } else {
@@ -194,10 +310,10 @@ fn Login(on_done: Callback<()>, lan: bool, client: RwSignal<Option<Rc<Client>>, 
 }
 
 #[component]
-fn CamCard(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, selected: RwSignal<Option<(String, Camera)>>) -> impl IntoView {
+fn CamCard(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, selected: RwSignal<Option<(SiteInfo, Camera)>>) -> impl IntoView {
     let (img, set_img) = signal(None::<String>);
     {
-        let (site, id) = (site.clone(), cam.id.clone());
+        let (site, id) = (site.id.clone(), cam.id.clone());
         spawn_local(async move {
             let Some(c) = client.get_untracked() else { return };
             let now = util::now_ms();
@@ -211,16 +327,18 @@ fn CamCard(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Local
     let pick = move |_| selected.set(Some((s2.clone(), c2.clone())));
     view! {
         <button class="cam plain" on:click=pick>
-            {move || img.get().map(|u| view! { <img src=u alt="" /> })}
-            <span><i class=if cam.online { "dot on" } else { "dot" }></i>{cam.name.clone()}</span>
+            {picture(img, set_img, "no picture yet")}
+            <span><i class=if cam.online { "dot on" } else { "dot" }></i>{cam.name.clone()} {if cam.online { "" } else { " · offline" }}</span>
         </button>
     }
 }
 
 #[component]
-fn CamView(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, owner: ReadSignal<bool>) -> impl IntoView {
+fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, owner: ReadSignal<bool>, removed: Callback<()>) -> impl IntoView {
+    let tz = site.tz.clone();
+    let site = site.id;
     let video = NodeRef::<leptos::html::Video>::new();
-    let day = RwSignal::new(midnight(util::now_ms()));
+    let day = RwSignal::new(midnight(util::now_ms(), &tz));
     let periods = RwSignal::new(Vec::<Period>::new());
     let (status, set_status) = signal(String::new());
     let player = StoredValue::new_local(None::<Rc<Player>>);
@@ -235,7 +353,8 @@ fn CamView(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Local
             let Some(c) = client.get_untracked() else { return };
             match c.query::<Vec<Period>>(Query::Periods { site, camera: id, from: d, to: d + DAY }).await {
                 Ok(mut p) => {
-                    p.retain(|p| p.kind != "light");
+                    // movement only (light changes and false starts keep no video)
+                    p.retain(|p| p.open || p.kind == "motion" || p.kind == "large");
                     p.sort_by_key(|p| std::cmp::Reverse(p.start));
                     periods.set(p);
                 }
@@ -257,15 +376,15 @@ fn CamView(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Local
     };
 
     let play = {
-        let (site, id, stop_live) = (site.clone(), cam.id.clone(), stop_live.clone());
+        let (site, id, stop_live, tz) = (site.clone(), cam.id.clone(), stop_live.clone(), tz.clone());
         move |p: Period| {
             stop_live();
             epoch.update_value(|g| *g += 1);
             let mine = epoch.get_value();
-            let (site, id) = (site.clone(), id.clone());
+            let (site, id, tz) = (site.clone(), id.clone(), tz.clone());
             spawn_local(async move {
                 let (Some(c), Some(v)) = (client.get_untracked(), video.get_untracked()) else { return };
-                set_status.set(format!("loading {}…", time_of(p.start)));
+                set_status.set(format!("loading {}…", time_of(p.start, &tz)));
                 let r: Res<()> = async {
                     let mut pieces: Vec<Piece> = c.query(Query::PeriodPieces { site, camera: id, period: p.id.clone() }).await?;
                     pieces.sort_by_key(|x| x.seq);
@@ -294,7 +413,7 @@ fn CamView(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Local
                 .await;
                 if epoch.get_value() == mine {
                     set_status.set(match r {
-                        Ok(()) => format!("{} · {}", day_of(p.start), time_of(p.start)),
+                        Ok(()) => format!("{} · {}", day_of(p.start, &tz), time_of(p.start, &tz)),
                         Err(e) => e,
                     });
                 }
@@ -303,7 +422,7 @@ fn CamView(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Local
     };
 
     let go_live = {
-        let (site, id) = (site.clone(), cam.id.clone());
+        let (site, id, stop_live) = (site.clone(), cam.id.clone(), stop_live.clone());
         move |_| {
             epoch.update_value(|g| *g += 1);
             let (Some(c), Some(v)) = (client.get_untracked(), video.get_untracked()) else { return };
@@ -314,8 +433,11 @@ fn CamView(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Local
             let queue: Rc<RefCell<Vec<(bool, Vec<u8>)>>> = Rc::default();
             let partial: Rc<RefCell<Vec<u8>>> = Rc::default();
             let (q, part) = (queue.clone(), partial.clone());
+            let last = Rc::new(std::cell::Cell::new(util::mono()));
+            let l = last.clone();
             let mut init_flag = false;
             c.watch(&site, &id, Some(Box::new(move |h, payload| {
+                l.set(util::mono());
                 let mut b = part.borrow_mut();
                 if h.off == 0 {
                     b.clear();
@@ -330,9 +452,26 @@ fn CamView(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Local
                 }
             })));
             let mine = epoch.get_value();
+            let stop_live = stop_live.clone();
             spawn_local(async move {
                 let mut opened = false;
                 while epoch.get_value() == mine && live.get_untracked() {
+                    // a frozen picture must not pass for a quiet room
+                    let quiet = util::mono() - last.get();
+                    let why = if c.closed.get() {
+                        Some("live stopped: the connection was lost")
+                    } else if opened && quiet > 8.0 {
+                        Some("live stopped: no video from the camera for 8 s")
+                    } else if !opened && quiet > 20.0 {
+                        Some("the camera did not start live video")
+                    } else {
+                        None
+                    };
+                    if let Some(why) = why {
+                        stop_live();
+                        set_status.set(why.into());
+                        break;
+                    }
                     let items: Vec<(bool, Vec<u8>)> = std::mem::take(&mut *queue.borrow_mut());
                     for (is_init, bytes) in items {
                         if is_init {
@@ -363,9 +502,17 @@ fn CamView(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Local
         }
     };
 
+    // closing the tab: tell the camera now, not when the connection times out
+    let hide = window_event_listener(leptos::ev::pagehide, {
+        let stop_live = stop_live.clone();
+        move |_| stop_live()
+    });
     on_cleanup({
         let stop_live = stop_live.clone();
-        move || stop_live()
+        move || {
+            hide.remove();
+            stop_live()
+        }
     });
 
     let (site_d, cam_d) = (site.clone(), cam.clone());
@@ -388,25 +535,25 @@ fn CamView(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Local
             <p class="note">{status}</p>
             <div class="bar">
                 <button on:click=go_live disabled=move || live.get() || !online>{if online { "Live" } else { "Offline" }}</button>
-                <button class="plain" on:click=move |_| day.update(|d| *d = midnight(*d - DAY / 2))>"‹ day"</button>
-                <b>{move || day_of(day.get())}</b>
-                <button class="plain" on:click=move |_| day.update(|d| *d = midnight(*d + DAY + DAY / 2))>"day ›"</button>
+                <button class="plain" on:click={let tz = tz.clone(); move |_| day.update(|d| *d = midnight(*d - DAY / 2, &tz))}>"‹ day"</button>
+                <b>{let tz = tz.clone(); move || day_of(day.get(), &tz)}</b>
+                <button class="plain" on:click={let tz = tz.clone(); move |_| day.update(|d| *d = midnight(*d + DAY + DAY / 2, &tz))}>"day ›"</button>
             </div>
             <ul class="periods">
                 <For each=move || periods.get() key=|p| p.id.clone() let:p>
-                    <PeriodRow p=p client=client pics=pics play=play.clone() delete=delete.clone() owner=owner />
+                    <PeriodRow p=p tz=tz.clone() online=online client=client pics=pics play=play.clone() delete=delete.clone() owner=owner />
                 </For>
             </ul>
             <Show when=move || periods.get().is_empty()><p class="note">"Nothing recorded this day."</p></Show>
             <Show when=move || owner.get()>
-                <Settings site=site.clone() cam=cam.clone() client=client />
+                <Settings site=site.clone() cam=cam.clone() client=client removed=removed />
             </Show>
         </section>
     }
 }
 
 #[component]
-fn PeriodRow<P, D>(p: Period, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, play: P, delete: D, owner: ReadSignal<bool>) -> impl IntoView
+fn PeriodRow<P, D>(p: Period, tz: String, online: bool, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, play: P, delete: D, owner: ReadSignal<bool>) -> impl IntoView
 where
     P: Fn(Period) + Clone + Send + Sync + 'static,
     D: Fn(Period) + Clone + Send + Sync + 'static,
@@ -419,13 +566,18 @@ where
             }
         });
     }
-    let secs = (p.end - p.start) / 1000;
+    // an open record: still recording, or cut short (the camera went away before closing it)
+    let length = match (p.open, online) {
+        (true, true) => "recording now".to_string(),
+        (true, false) => "cut short".to_string(),
+        _ => format!("{} s", ((p.end - p.start) / 1000).max(1)),
+    };
     let (p1, p2) = (p.clone(), p.clone());
     view! {
         <li>
             <button class="plain period" on:click=move |_| play(p1.clone())>
-                {move || img.get().map(|u| view! { <img src=u alt="" /> })}
-                <span><b>{time_of(p.start)}</b> " · " {secs} " s" {if p.kind == "large" { " · close to the camera" } else { "" }}</span>
+                {picture(img, set_img, "")}
+                <span><b>{time_of(p.start, &tz)}</b> " · " {length} {if p.kind == "large" { " · close to the camera" } else { "" }}</span>
             </button>
             <Show when=move || owner.get()>
                 <button class="plain small" on:click={let (d, p2) = (delete.clone(), p2.clone()); move |_| d(p2.clone())}>"Delete here"</button>
@@ -435,7 +587,7 @@ where
 }
 
 #[component]
-fn Settings(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>) -> impl IntoView {
+fn Settings(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, removed: Callback<()>) -> impl IntoView {
     let s = cam.settings;
     let (name, set_name) = signal(cam.name.clone());
     let (every, set_every) = signal(match s.between {
@@ -448,6 +600,25 @@ fn Settings(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loca
     let (post, set_post) = signal(s.post_roll_s);
     let (note, set_note) = signal(String::new());
     let num = |e: &leptos::ev::Event| event_target_value(e).parse::<u32>().unwrap_or(0);
+    // two clicks: no browser dialog
+    let (sure, set_sure) = signal(false);
+    let remove = {
+        let (site, id) = (site.clone(), cam.id.clone());
+        move |_| {
+            if !sure.get_untracked() {
+                set_sure.set(true);
+                return;
+            }
+            let (site, id) = (site.clone(), id.clone());
+            spawn_local(async move {
+                let Some(c) = client.get_untracked() else { return };
+                match c.act(Action::RemoveCamera { camera: cam_ref(&c, &site, &id) }).await {
+                    Ok(()) => removed.run(()),
+                    Err(e) => set_note.set(e),
+                }
+            });
+        }
+    };
     let save = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
         let settings = CameraSettings {
@@ -461,9 +632,7 @@ fn Settings(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loca
         let (site, id) = (site.clone(), cam.id.clone());
         spawn_local(async move {
             let Some(c) = client.get_untracked() else { return };
-            // through the server, the camera is named with its site
-            let camera = if c.is_lan() { id } else { format!("{site}/{id}") };
-            match c.act(Action::SetCamera { camera, name: name.get_untracked(), settings }).await {
+            match c.act(Action::SetCamera { camera: cam_ref(&c, &site, &id), name: name.get_untracked(), settings }).await {
                 Ok(()) => set_note.set("saved".into()),
                 Err(e) => set_note.set(e),
             }
@@ -482,6 +651,68 @@ fn Settings(site: String, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loca
                 <label>"After (s) " <input type="number" min="0" max="30" prop:value=post on:input=move |e| set_post.set(num(&e)) /></label>
                 <button type="submit">"Save"</button> <span class="note">{note}</span>
             </form>
+            <p class="note">"Removing keeps its recordings; the camera must be approved again to come back."</p>
+            <button class="plain small" on:click=remove>{move || if sure.get() { "Click again to remove this camera" } else { "Remove camera" }}</button>
         </details>
     }
+}
+
+/// A picture, or a same-sized placeholder saying `empty` (also when the picture won't decode).
+fn picture(img: ReadSignal<Option<String>>, set_img: WriteSignal<Option<String>>, empty: &'static str) -> impl IntoView {
+    move || match img.get() {
+        Some(u) => view! { <img src=u alt="" on:error=move |_| set_img.set(None) /> }.into_any(),
+        None => view! { <div class="noimg">{empty}</div> }.into_any(),
+    }
+}
+
+/// A camera as an owner action names it: through the server, with its site.
+fn cam_ref(c: &Client, site: &str, id: &str) -> String {
+    if c.is_lan() {
+        id.to_string()
+    } else {
+        format!("{site}/{id}")
+    }
+}
+
+/// New cameras waiting for the owner: approve or remove.
+#[component]
+fn Pending(site: SiteInfo, client: RwSignal<Option<Rc<Client>>, LocalStorage>, refresh: Callback<()>) -> impl IntoView {
+    let waiting: Vec<Camera> = site.cameras.iter().filter(|c| c.pending).cloned().collect();
+    let (note, set_note) = signal(String::new());
+    let act = move |approve: bool, id: String| {
+        let site = site.id.clone();
+        spawn_local(async move {
+            let Some(c) = client.get_untracked() else { return };
+            let camera = cam_ref(&c, &site, &id);
+            let a = if approve { Action::ApproveCamera { camera } } else { Action::RemoveCamera { camera } };
+            match c.act(a).await {
+                Ok(()) => refresh.run(()),
+                Err(e) => set_note.set(e),
+            }
+        });
+    };
+    (!waiting.is_empty()).then(|| view! {
+        <div class="pending">
+            <p><b>"New cameras want to join"</b> " (only approve ones you just set up)"</p>
+            <ul>
+                {waiting.into_iter().map(|cam| {
+                    let (a, b) = (act.clone(), act.clone());
+                    let (i1, i2) = (cam.id.clone(), cam.id.clone());
+                    view! {
+                        <li>
+                            {cam.name.clone()} {if cam.online { " · online now" } else { "" }} " "
+                            <button on:click=move |_| a(true, i1.clone())>"Approve"</button>
+                            <button class="plain small" on:click=move |_| b(false, i2.clone())>"Remove"</button>
+                        </li>
+                    }
+                }).collect_view()}
+            </ul>
+            <span class="error">{note}</span>
+        </div>
+    })
+}
+
+/// Where this browser keeps its owner session with a home's agent.
+fn lan_session_key(c: &Client) -> String {
+    format!("hc_owner:{}", c.site())
 }

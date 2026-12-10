@@ -20,7 +20,7 @@ impl Inbox {
         let (mut want, mut ack) = (vec![], vec![]);
         let st = store.lock().expect("store lock");
         for p in pieces {
-            if !allowed(&p) {
+            if !allowed(&p) || p.size > max_size(p.kind) {
                 continue;
             }
             match st.has(&p.hash) {
@@ -37,8 +37,10 @@ impl Inbox {
 
     /// A binary frame of an offered piece. Returns the hash once the piece is stored.
     pub fn frame(&mut self, store: &Mutex<Store>, h: &Bin, payload: &[u8]) -> Result<Option<String>, String> {
-        if !self.offered.contains_key(&h.id) {
-            return Err(format!("piece {} was not offered", h.id));
+        let Some(size) = self.offered.get(&h.id).map(|p| p.size) else { return Err(format!("piece {} was not offered", h.id)) };
+        if h.total != size {
+            self.offered.remove(&h.id);
+            return Err(format!("piece {}: {size} bytes offered, {} sent", h.id, h.total));
         }
         let Some((hash, bytes)) = self.asm.push(h, payload)? else { return Ok(None) };
         let piece = self.offered.remove(&hash).expect("checked above");
@@ -65,4 +67,15 @@ pub fn query(store: &Mutex<Store>, q: &proto::Query) -> Result<serde_json::Value
 pub fn fetch(store: &Mutex<Store>, hash: &str) -> Result<Option<Vec<Vec<u8>>>, String> {
     let bytes = store.lock().expect("store lock").read(hash).map_err(|e| e.to_string())?;
     Ok(bytes.map(|b| proto::piece_frames(hash, &b).collect()))
+}
+
+/// The largest piece of each kind a store accepts: pieces are held in memory until complete, so
+/// this bounds what one sender can make an agent on a small machine hold.
+pub fn max_size(kind: proto::Kind) -> u64 {
+    use proto::Kind;
+    match kind {
+        Kind::Chunk => 16 << 20,
+        Kind::Init | Kind::Period => 256 << 10,
+        _ => 4 << 20,
+    }
 }

@@ -338,6 +338,41 @@ pub struct Split {
     pub init: Vec<u8>,
     pub track: Option<Track>,
     pub fragments: Vec<Fragment>,
+    /// the track's ticks per second (fragment times above are already in µs)
+    pub timescale: u32,
+}
+
+/// `frag` (a `moof` and its `mdat`) with its decode times (`tfdt`) moved `add` ticks later:
+/// joins fragments from files whose timelines each start at zero into one timeline.
+pub fn rebase(frag: &[u8], add: u64) -> Vec<u8> {
+    let mut out = frag.to_vec();
+    let base = frag.as_ptr() as usize;
+    let mut at = vec![];
+    for (k, _, body) in boxes(frag) {
+        if &k != b"moof" {
+            continue;
+        }
+        for (k, _, traf) in boxes(body) {
+            if &k != b"traf" {
+                continue;
+            }
+            for (k, _, tfdt) in boxes(traf) {
+                if &k == b"tfdt" && !tfdt.is_empty() {
+                    at.push((tfdt.as_ptr() as usize - base, tfdt[0]));
+                }
+            }
+        }
+    }
+    for (o, version) in at {
+        if version == 1 {
+            let v = u64::from_be_bytes(out[o + 4..o + 12].try_into().expect("tfdt v1 has 8 bytes")).wrapping_add(add);
+            out[o + 4..o + 12].copy_from_slice(&v.to_be_bytes());
+        } else {
+            let v = (u32::from_be_bytes(out[o + 4..o + 8].try_into().expect("tfdt v0 has 4 bytes")) as u64).wrapping_add(add) as u32;
+            out[o + 4..o + 8].copy_from_slice(&v.to_be_bytes());
+        }
+    }
+    out
 }
 
 /// Iterate the boxes in `b`: (type, whole box, body).
@@ -518,7 +553,8 @@ pub fn split(mp4: &[u8]) -> Result<Split, String> {
             fragments[i].duration = fragments[i + 1].start - fragments[i].start;
         }
     }
-    Ok(Split { init, track: info.and_then(|i| i.track), fragments })
+    let timescale = info.as_ref().map(|i| i.timescale).unwrap_or(TIMESCALE);
+    Ok(Split { init, track: info.and_then(|i| i.track), fragments, timescale })
 }
 
 #[cfg(test)]
@@ -549,6 +585,17 @@ mod tests {
             again.extend_from_slice(&f.bytes);
         }
         assert_eq!(again, file);
+    }
+
+    #[test]
+    fn rebase_moves_fragments_later() {
+        let t = Track { codec: Codec::Avc { avcc: avcc() }, width: 1280, height: 720 };
+        let frame = vec![0, 0, 0, 2, 0x65, 0x88];
+        let samples: Vec<Sample> = (0..30).map(|i| Sample { data: &frame, time: i * 66_667, duration: 66_667, key: i == 0 }).collect();
+        let mut file = init_segment(&t);
+        file.extend(rebase(&fragment(1, &samples), 600 * TIMESCALE as u64));
+        let s = split(&file).unwrap();
+        assert_eq!(s.fragments[0].start, 600_000_000);
     }
 
     #[test]

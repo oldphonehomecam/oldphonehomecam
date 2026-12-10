@@ -55,6 +55,8 @@ It keeps everything until free space falls below the larger of 10% of the disk a
 
 On this laptop the agent runs (`homecam-agent.service`) without a server yet: it serves the LAN only, including the web app's viewer over plain HTTP at **http://home-computer:8766/watch** (cameras, the day's periods with pictures, playback, live view; changes need the owner password). Live view of the kitchen follows the recorder's newest segment, about 2 s behind. With a server, put `SERVER_URL` and `AGENT_TOKEN` in `~/.config/homecam/agent.env` and restart the unit.
 
+Without a server, `echo '<password>' | STORE_DIR=… homecamd agent password` makes an owner on the agent, and `AGENT_HTTPS=0.0.0.0:8767` serves the whole app over HTTPS with a self-signed certificate (browsers warn once), so phones on the LAN can be cameras. Once a home has an owner, a new camera waits on the watch page until the owner approves it.
+
 ### The web app (`web/`)
 
 One Leptos (Rust to wasm) app for both modes, about 250 KB compressed:

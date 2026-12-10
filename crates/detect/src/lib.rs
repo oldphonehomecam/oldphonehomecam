@@ -47,11 +47,14 @@ pub struct Params {
     pub min_moving: u32,
     /// Largest pause between moving frames of the same burst.
     pub burst_secs: f64,
+    /// Longest period: one that runs longer (a TV, a fan, trees) is closed and a new one starts,
+    /// so footage keeps flowing out and no file grows without end.
+    pub max_secs: f64,
 }
 
 impl Default for Params {
     fn default() -> Self {
-        Params { fps: 2.0, min_blocks: 2, absorb_secs: 10.0, masks: vec![], gap_secs: 15.0, min_moving: 3, burst_secs: 3.0 }
+        Params { fps: 2.0, min_blocks: 2, absorb_secs: 10.0, masks: vec![], gap_secs: 15.0, min_moving: 3, burst_secs: 3.0, max_secs: 600.0 }
     }
 }
 
@@ -389,16 +392,24 @@ pub struct Grouper<S> {
     gap: f64,
     min_moving: u32,
     burst_secs: f64,
+    max_secs: f64,
     open: Option<Period<S>>,
 }
 
 impl<S> Grouper<S> {
     pub fn new(p: &Params) -> Self {
-        Grouper { gap: p.gap_secs, min_moving: p.min_moving, burst_secs: p.burst_secs, open: None }
+        Grouper { gap: p.gap_secs, min_moving: p.min_moving, burst_secs: p.burst_secs, max_secs: p.max_secs, open: None }
     }
 
     /// Add the frame seen at time `t`; `at` is only called when the frame becomes the peak.
+    /// A period that reached `max_secs` is returned closed, and this frame may already open the
+    /// next one: callers see a close and `is_open()` in the same call.
     pub fn push(&mut self, t: f64, f: Frame, at: impl FnOnce() -> S) -> Option<Closed<S>> {
+        if self.open.as_ref().is_some_and(|p| t - p.start >= self.max_secs) {
+            let closed = self.flush();
+            let _ = self.push(t, f, at);
+            return closed;
+        }
         if f.active {
             let p = self.open.get_or_insert(Period { start: t, end: t, moving: 0, burst: 0, run: 0, last_moving: f64::MIN, max_frac: 0.0, peak: None });
             p.end = t;
@@ -434,5 +445,25 @@ impl<S> Grouper<S> {
 
     pub fn is_open(&self) -> bool {
         self.open.is_some()
+    }
+}
+
+#[cfg(test)]
+mod max_tests {
+    use super::*;
+
+    #[test]
+    fn long_periods_are_split() {
+        let mut g = Grouper::new(&Params { max_secs: 60.0, ..Params::default() });
+        let moving = || Frame { active: true, moving: true, blocks: 5, frac: 0.1, ..Frame::default() };
+        let mut closed = 0;
+        for i in 0..300 {
+            if let Some(Closed::Motion(p)) = g.push(i as f64 * 0.5, moving(), || i) {
+                assert!(p.end - p.start < 60.0);
+                closed += 1;
+            }
+        }
+        assert_eq!(closed, 2);
+        assert!(g.is_open());
     }
 }

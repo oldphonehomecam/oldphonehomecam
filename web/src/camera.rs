@@ -3,10 +3,13 @@
 //!
 //! The encoder runs all the time (a keyframe every 2 s, one GOP per chunk piece); the last
 //! GOPs wait in memory as the pre-roll. The detector looks at 2 frames a second. When something
-//! changes, a period opens: the pre-roll and every GOP after it are written to the period's
-//! outbox folder. The grouper decides when the period closes (15 s after the last change), by
-//! which time the post-roll is encoded: then the record is written and the period becomes ready
-//! to send, or, if it was nothing, its folder is deleted.
+//! changes, a period opens: an open record goes out, then the pre-roll and every GOP after it,
+//! as they are made (a page that dies mid-period keeps what it sent). The grouper decides when
+//! the period closes (15 s after the last change): the closed record then says where the clip
+//! ends, and stores drop the chunks past it (all of them if it was nothing, or light).
+//!
+//! Frames come from a track processor where the browser has one (it keeps running in a hidden
+//! tab, where timers slow down), else from the video element on a timer.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
@@ -21,8 +24,9 @@ use media::{Codec, Sample, Track};
 use proto::{Between, CameraSettings, Kind, Msg, Ms, Period, Piece, Role};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, OffscreenCanvas, OffscreenCanvasRenderingContext2d, VideoEncoder, VideoEncoderConfig, VideoFrame};
+use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, MediaStreamTrack, OffscreenCanvas, OffscreenCanvasRenderingContext2d, VideoEncoder, VideoEncoderConfig, VideoFrame};
 
+use crate::key::{self, DeviceKey};
 use crate::net::{In, Link};
 use crate::outbox::{Entry, Outbox};
 use crate::util::{self, mono, msg, sleep, wait, wait_any, Interval, Res};
@@ -38,6 +42,8 @@ pub struct Status {
     pub live: RwSignal<bool>,
     pub video: RwSignal<String>,
     pub periods: RwSignal<u32>,
+    /// the camera stopped by itself (its state says why): the page lets go of it
+    pub failed: RwSignal<bool>,
 }
 
 impl Status {
@@ -50,7 +56,18 @@ impl Status {
             live: RwSignal::new(false),
             video: RwSignal::new(String::new()),
             periods: RwSignal::new(0),
+            failed: RwSignal::new(false),
         }
+    }
+
+    /// Back to "not running" (the state line is left to the caller).
+    pub fn reset(&self) {
+        self.link.set(String::new());
+        self.recording.set(false);
+        self.live.set(false);
+        self.video.set(String::new());
+        self.periods.set(0);
+        self.failed.set(false);
     }
 }
 
@@ -82,16 +99,20 @@ impl Gop {
     }
 }
 
+/// The period being recorded: its open record (its end follows the chunks sent), and the
+/// chunks sent so far.
 struct Open {
-    id: String,
+    rec: Period,
     seq: u32,
     chunks: Vec<Piece>,
 }
 
+/// Where an open period is remembered, to finish it if the page dies.
+const OPEN_KEY: &str = "hc_open";
+
 enum Job {
-    Put(Piece, Vec<u8>, bool),
+    Put(Piece, Vec<u8>),
     Remove(Entry),
-    DropPeriod(String),
 }
 
 struct Enc {
@@ -108,12 +129,16 @@ struct State {
     settings: CameraSettings,
     /// codec families every viewer of the site can decode
     viewers: Vec<String>,
+    video: HtmlVideoElement,
     /// mono() at start, and the UTC ms it corresponds to
     t0: f64,
     utc0: Ms,
     det: Detector,
     grouper: Grouper<u32>,
+    next_frame: f64,
     next_det: f64,
+    /// mono() of the last frame from the camera
+    last_frame: f64,
     frames: u64,
     enc: Option<Enc>,
     reconfigure: bool,
@@ -129,6 +154,7 @@ struct State {
     live: bool,
     live_synced: bool,
     live_seq: u32,
+    stopped: bool,
     jobs: UnboundedSender<Job>,
     status: Status,
 }
@@ -144,12 +170,40 @@ impl State {
         self.utc0 + us / 1000
     }
 
-    fn put(&self, p: Piece, bytes: Vec<u8>, staged: bool) {
-        let _ = self.jobs.unbounded_send(Job::Put(p, bytes, staged));
+    fn put(&self, p: Piece, bytes: Vec<u8>) {
+        let _ = self.jobs.unbounded_send(Job::Put(p, bytes));
     }
 
     fn piece(&self, kind: Kind, t0: Ms, t1: Ms, period: Option<&str>, seq: u32, bytes: &[u8]) -> Piece {
         Piece::new(&self.site, &self.camera, kind, t0, t1, period, seq, bytes)
+    }
+
+    fn record(&self, rec: &Period) {
+        let json = serde_json::to_vec(rec).expect("records serialize");
+        let p = self.piece(Kind::Period, rec.start, rec.end, Some(&rec.id), rec.rev, &json);
+        self.put(p, json);
+    }
+
+    /// Stop by itself: the page shows `why` and lets go of the camera.
+    fn fail(&mut self, why: &str) {
+        if self.stopped {
+            return;
+        }
+        self.stop();
+        self.status.state.set(why.into());
+        self.status.failed.set(true);
+    }
+
+    /// Stop recording: a period still open ends where its chunks do.
+    fn stop(&mut self) {
+        self.stopped = true;
+        self.link = None;
+        if let Some(o) = self.open.take() {
+            let rec = Period { open: false, rev: o.rec.rev + 1, ..o.rec };
+            self.record(&rec);
+            util::local_set(OPEN_KEY, "");
+            self.status.recording.set(false);
+        }
     }
 
     /// A GOP is complete: into the open period, or into the pre-roll.
@@ -167,72 +221,99 @@ impl State {
     }
 
     fn write_chunk(&mut self, g: &Gop) {
-        let Some(o) = &mut self.open else { return };
-        o.seq += 1;
-        let (id, seq) = (o.id.clone(), o.seq);
+        let Some((id, seq)) = self.open.as_mut().map(|o| {
+            o.seq += 1;
+            (o.rec.id.clone(), o.seq)
+        }) else {
+            return;
+        };
+        let (t0, t1) = (self.utc_us(g.t0), self.utc_us(g.t1));
+        if seq == 1 {
+            if let Some(init) = &self.init {
+                let bytes = media::tag_init(init, &id);
+                let p = self.piece(Kind::Init, t0, t0, Some(&id), 0, &bytes);
+                self.put(p, bytes);
+            }
+        }
         let bytes = g.fragment(seq);
-        let p = self.piece(Kind::Chunk, self.utc_us(g.t0), self.utc_us(g.t1), Some(&id), seq, &bytes);
+        let p = self.piece(Kind::Chunk, t0, t1, Some(&id), seq, &bytes);
         if let Some(o) = &mut self.open {
             o.chunks.push(p.clone());
+            o.rec.end = o.rec.end.max(t1);
+            util::local_set(OPEN_KEY, &serde_json::to_string(&o.rec).unwrap_or_default());
         }
-        self.put(p, bytes, true);
+        self.put(p, bytes);
     }
 
     fn open_period(&mut self, t: f64) {
-        let id = Period::id_for(self.utc(t));
-        self.open = Some(Open { id: id.clone(), seq: 0, chunks: vec![] });
+        let start = self.utc(t);
+        let (codec, width, height) = match &self.track {
+            Some(tr) => (Some(tr.codec_string()), tr.width as u32, tr.height as u32),
+            None => (None, 0, 0),
+        };
+        let rec = Period {
+            id: Period::id_for(start),
+            site: self.site.clone(),
+            camera: self.camera.clone(),
+            start,
+            end: start,
+            open: true,
+            rev: 0,
+            kind: "motion".into(),
+            peak_pct: 0.0,
+            moving_frames: 0,
+            boxes: vec![],
+            picture: None,
+            codec,
+            width,
+            height,
+            clip_end: None,
+        };
+        self.record(&rec);
+        util::local_set(OPEN_KEY, &serde_json::to_string(&rec).unwrap_or_default());
+        self.open = Some(Open { rec, seq: 0, chunks: vec![] });
         self.status.recording.set(true);
         let from = ((t - self.settings.pre_roll_s as f64) * 1e6) as i64;
         let ring: Vec<Gop> = self.ring.drain(..).filter(|g| g.t1 > from).collect();
-        if let (Some(init), Some(first)) = (&self.init, ring.first()) {
-            let bytes = media::tag_init(init, &id);
-            let at = self.utc_us(first.t0);
-            let p = self.piece(Kind::Init, at, at, Some(&id), 0, &bytes);
-            self.put(p, bytes, true);
-        }
         for g in &ring {
             self.write_chunk(g);
         }
     }
 
+    /// The grouper closed the period: `None` if it was nothing.
     fn close_period(&mut self, closed: Option<Closed<u32>>) {
         let Some(open) = self.open.take() else { return };
+        util::local_set(OPEN_KEY, "");
         self.status.recording.set(false);
         let peaks = std::mem::take(&mut self.peaks);
-        let Some(closed) = closed else {
-            let _ = self.jobs.unbounded_send(Job::DropPeriod(open.id));
-            return;
+        let mut rec = match &closed {
+            Some(c) => Period::from_closed(&self.site, &self.camera, c, |t| self.utc(t)),
+            None => Period { kind: "none".into(), ..open.rec.clone() },
         };
-        let mut rec = Period::from_closed(&self.site, &self.camera, &closed, |t| self.utc(t));
-        rec.id = open.id.clone(); // the same start, computed once
-        match &closed {
-            Closed::Light(_) => {
-                let _ = self.jobs.unbounded_send(Job::DropPeriod(open.id));
-                let json = serde_json::to_vec(&rec).expect("records serialize");
-                let p = self.piece(Kind::Period, rec.start, rec.end, Some(&rec.id), rec.rev, &json);
-                self.put(p, json, false);
-            }
-            Closed::Motion(p) => {
-                // chunks past the post-roll go
-                let last = self.utc(p.end + self.settings.post_roll_s as f64);
-                for c in open.chunks.iter().filter(|c| c.t0 > last) {
-                    let _ = self.jobs.unbounded_send(Job::Remove(Entry { piece: c.clone(), folder: Some(open.id.clone()) }));
-                }
-                if let Some((t, jpeg)) = p.peak.as_ref().and_then(|k| peaks.get(&k.at)) {
-                    let at = self.utc(*t);
-                    let pic = self.piece(Kind::Picture, at, at, Some(&rec.id), 0, jpeg);
-                    rec.picture = Some(pic.hash.clone());
-                    self.put(pic, jpeg.clone(), true);
-                }
-                if let Some(t) = &self.track {
-                    (rec.codec, rec.width, rec.height) = (Some(t.codec_string()), t.width as u32, t.height as u32);
-                }
-                let json = serde_json::to_vec(&rec).expect("records serialize");
-                let p = self.piece(Kind::Period, rec.start, rec.end, Some(&rec.id), rec.rev, &json);
-                self.put(p, json, true);
-                self.status.periods.update(|n| *n += 1);
-            }
+        rec.id = open.rec.id.clone(); // the same start, computed once
+        (rec.open, rec.rev) = (false, open.rec.rev + 1);
+        // the clip ends with the post-roll; light changes and nothing keep no clip
+        let keep = match &closed {
+            Some(Closed::Motion(p)) => self.utc(p.end + self.settings.post_roll_s as f64),
+            _ => 0,
+        };
+        rec.clip_end = Some(keep);
+        for c in open.chunks.iter().filter(|c| c.t0 > keep) {
+            let _ = self.jobs.unbounded_send(Job::Remove(Entry { piece: c.clone(), folder: None }));
         }
+        if let Some(Closed::Motion(p)) = &closed {
+            if let Some((t, jpeg)) = p.peak.as_ref().and_then(|k| peaks.get(&k.at)) {
+                let at = self.utc(*t);
+                let pic = self.piece(Kind::Picture, at, at, Some(&rec.id), 0, jpeg);
+                rec.picture = Some(pic.hash.clone());
+                self.put(pic, jpeg.clone());
+            }
+            if let Some(t) = &self.track {
+                (rec.codec, rec.width, rec.height) = (Some(t.codec_string()), t.width as u32, t.height as u32);
+            }
+            self.status.periods.update(|n| *n += 1);
+        }
+        self.record(&rec);
     }
 
     /// An encoded frame.
@@ -274,7 +355,7 @@ impl State {
         let track = Track { codec, width: e.width as u16, height: e.height as u16 };
         if self.track.as_ref() != Some(&track) {
             self.init = Some(media::init_segment(&track));
-            self.status.video.set(format!("{}×{} {}", track.width, track.height, track.codec_string()));
+            self.status.video.set(format!("{}×{}", track.width, track.height));
             self.track = Some(track);
             self.live_synced = false;
         }
@@ -307,8 +388,8 @@ impl State {
     }
 
     /// Detector, period grouping, stills: twice a second.
-    fn look(&mut self, t: f64, video: &HtmlVideoElement, ctx: &OffscreenCanvasRenderingContext2d, me: &Shared) {
-        if ctx.draw_image_with_html_video_element_and_dw_and_dh(video, 0.0, 0.0, detect::W as f64, detect::H as f64).is_err() {
+    fn look(&mut self, t: f64, frame: &VideoFrame, ctx: &OffscreenCanvasRenderingContext2d, me: &Shared) {
+        if ctx.draw_image_with_video_frame_and_dw_and_dh(frame, 0.0, 0.0, detect::W as f64, detect::H as f64).is_err() {
             return;
         }
         let Ok(img) = ctx.get_image_data(0, 0, detect::W as i32, detect::H as i32) else { return };
@@ -324,55 +405,120 @@ impl State {
         });
         if became_peak.get() {
             self.next_peak += 1;
-            capture(me, video, 1920, 0.85, move |st, jpeg| {
+            capture(me, frame, 1920, 0.85, move |st, jpeg| {
                 st.peaks.insert(pid, (t, jpeg));
             });
         }
-        if !was && self.grouper.is_open() {
-            self.open_period(t);
-        } else if was && !self.grouper.is_open() {
+        // a period that reached its longest closes and the next opens in the same step
+        if was && (closed.is_some() || !self.grouper.is_open()) {
             self.close_period(closed);
-            if self.reconfigure {
-                self.reconfigure = false;
-                start_encoder(me, video);
-            }
+        }
+        if self.grouper.is_open() && self.open.is_none() {
+            self.open_period(t);
+        }
+        if self.reconfigure && self.open.is_none() {
+            self.reconfigure = false;
+            start_encoder(me);
         }
         if let Between::Pictures { every_s } = self.settings.between {
             if t - self.last_still >= every_s as f64 {
                 self.last_still = t;
                 let at = self.utc(t);
-                capture(me, video, 1280, 0.7, move |st, jpeg| {
+                capture(me, frame, 1280, 0.7, move |st, jpeg| {
                     let p = st.piece(Kind::Still, at, at, None, 0, &jpeg);
-                    st.put(p, jpeg, false);
+                    st.put(p, jpeg);
                 });
             }
         }
     }
 }
 
-/// A JPEG of the current video frame, at most `max_w` wide; `then` stores it.
-fn capture(me: &Shared, video: &HtmlVideoElement, max_w: u32, q: f64, then: impl FnOnce(&mut State, Vec<u8>) + 'static) {
-    let (me, video) = (me.clone(), video.clone());
+/// A JPEG of `frame`, at most `max_w` wide: drawn now, encoded later; `then` stores it.
+fn capture(me: &Shared, frame: &VideoFrame, max_w: u32, q: f64, then: impl FnOnce(&mut State, Vec<u8>) + 'static) {
+    let (vw, vh) = (frame.display_width().max(1), frame.display_height().max(1));
+    let w = vw.min(max_w);
+    let h = (vh as f64 * w as f64 / vw as f64).round() as u32;
+    let drawn = (|| -> Res<OffscreenCanvas> {
+        let c = OffscreenCanvas::new(w, h).map_err(msg)?;
+        let ctx: OffscreenCanvasRenderingContext2d = c.get_context("2d").map_err(msg)?.ok_or("no 2d context")?.unchecked_into();
+        ctx.draw_image_with_video_frame_and_dw_and_dh(frame, 0.0, 0.0, w as f64, h as f64).map_err(msg)?;
+        Ok(c)
+    })();
+    let me = me.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        match jpeg(&video, max_w, q).await {
+        let r = async {
+            let c = drawn?;
+            let o = web_sys::ImageEncodeOptions::new();
+            o.set_type("image/jpeg");
+            o.set_quality(q);
+            let blob: web_sys::Blob = wait(c.convert_to_blob_with_options(&o).map_err(msg)?).await?;
+            Ok::<_, String>(util::bytes(&wait_any(blob.array_buffer()).await?))
+        };
+        match r.await {
             Ok(b) => then(&mut me.borrow_mut(), b),
             Err(e) => web_sys::console::warn_1(&format!("picture: {e}").into()),
         }
     });
 }
 
-pub async fn jpeg(video: &HtmlVideoElement, max_w: u32, q: f64) -> Res<Vec<u8>> {
-    let (vw, vh) = (video.video_width().max(1), video.video_height().max(1));
-    let w = vw.min(max_w);
-    let h = (vh as f64 * w as f64 / vw as f64).round() as u32;
-    let c = OffscreenCanvas::new(w, h).map_err(msg)?;
-    let ctx: OffscreenCanvasRenderingContext2d = c.get_context("2d").map_err(msg)?.ok_or("no 2d context")?.unchecked_into();
-    ctx.draw_image_with_html_video_element_and_dw_and_dh(video, 0.0, 0.0, w as f64, h as f64).map_err(msg)?;
-    let o = web_sys::ImageEncodeOptions::new();
-    o.set_type("image/jpeg");
-    o.set_quality(q);
-    let blob: web_sys::Blob = wait(c.convert_to_blob_with_options(&o).map_err(msg)?).await?;
-    Ok(util::bytes(&wait_any(blob.array_buffer()).await?))
+/// One frame from the camera: encoded at the set rate, looked at twice a second.
+fn on_frame(me: &Shared, frame: VideoFrame, ctx: &OffscreenCanvasRenderingContext2d) {
+    let mut st = me.borrow_mut();
+    st.last_frame = mono();
+    let t = mono() - st.t0;
+    let step = 1.0 / st.settings.fps.clamp(1, 30) as f64;
+    if st.stopped || t < st.next_frame - 0.005 {
+        frame.close();
+        return;
+    }
+    st.next_frame = if st.next_frame + step < t { t + step } else { st.next_frame + step };
+    let key_every = (st.settings.fps.max(1) * 2) as u64;
+    if let Some(e) = &st.enc {
+        if e.enc.state() == web_sys::CodecState::Configured && e.enc.encode_queue_size() <= 3 {
+            let init = web_sys::VideoFrameInit::new();
+            // web-sys declares this an i32 (35 minutes of microseconds); it is a 64-bit number
+            util::set(&init, "timestamp", (t * 1e6).round());
+            if let Ok(copy) = VideoFrame::new_with_video_frame_and_video_frame_init(&frame, &init) {
+                let o = web_sys::VideoEncoderEncodeOptions::new();
+                o.set_key_frame(st.frames % key_every == 0);
+                if e.enc.encode_with_options(&copy, &o).is_ok() {
+                    st.frames += 1;
+                }
+                copy.close();
+            }
+        }
+    }
+    if t >= st.next_det {
+        st.next_det = t + 0.5;
+        st.look(t, &frame, ctx, me);
+    }
+    frame.close();
+}
+
+/// Feed the camera's frames to [`on_frame`]: from a track processor (true), or nothing (false:
+/// the caller uses a timer).
+fn read_frames(me: &Shared, track: &MediaStreamTrack, ctx: OffscreenCanvasRenderingContext2d) -> bool {
+    if !js_sys::Reflect::has(&util::window(), &"MediaStreamTrackProcessor".into()).unwrap_or(false) {
+        return false;
+    }
+    let Ok(p) = web_sys::MediaStreamTrackProcessor::new(&web_sys::MediaStreamTrackProcessorInit::new(track)) else { return false };
+    let reader: web_sys::ReadableStreamDefaultReader = p.readable().get_reader().unchecked_into();
+    let me = me.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        while let Ok(r) = wait_any(reader.read()).await {
+            if util::get(&r, "done").as_bool() == Some(true) {
+                break;
+            }
+            let frame: VideoFrame = util::get(&r, "value").unchecked_into();
+            if me.borrow().stopped {
+                frame.close();
+                let _ = reader.cancel();
+                break;
+            }
+            on_frame(&me, frame, &ctx);
+        }
+    });
+    true
 }
 
 /// Codec strings by family, for the resolution.
@@ -424,12 +570,12 @@ fn target_size(vw: u32, vh: u32, max_h: u32) -> (u32, u32) {
 
 /// (Re)start the encoder for the current settings and the viewers' codecs: AV1 or VP9 when
 /// every viewer decodes it and this device encodes it in hardware, else H.264.
-fn start_encoder(me: &Shared, video: &HtmlVideoElement) {
-    let (me, video) = (me.clone(), video.clone());
+fn start_encoder(me: &Shared) {
+    let me = me.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        let (max_h, fps, viewers) = {
+        let (max_h, fps, viewers, video) = {
             let st = me.borrow();
-            (st.settings.max_height, st.settings.fps.clamp(1, 30), st.viewers.clone())
+            (st.settings.max_height, st.settings.fps.clamp(1, 30), st.viewers.clone(), st.video.clone())
         };
         let (w, h) = target_size(video.video_width(), video.video_height(), max_h);
         let mut codec = codec_for("avc1", h);
@@ -449,17 +595,22 @@ fn start_encoder(me: &Shared, video: &HtmlVideoElement) {
         let on_out = Closure::<dyn FnMut(JsValue, JsValue)>::new(move |chunk: JsValue, meta: JsValue| {
             m.borrow_mut().chunk(chunk.unchecked_into(), meta);
         });
-        let s = me.borrow().status;
-        let on_err = Closure::<dyn FnMut(JsValue)>::new(move |e: JsValue| s.state.set(format!("encoder error: {}", msg(e))));
+        let m = me.clone();
+        let on_err = Closure::<dyn FnMut(JsValue)>::new(move |e: JsValue| m.borrow_mut().fail(&format!("stopped: the video encoder failed ({})", msg(e))));
         let init = web_sys::VideoEncoderInit::new(on_err.as_ref().unchecked_ref(), on_out.as_ref().unchecked_ref());
+        let s = me.borrow().status;
         let enc = match VideoEncoder::new(&init) {
             Ok(e) => e,
             Err(e) => return s.state.set(format!("no video encoder: {}", msg(e))),
         };
         if let Err(e) = enc.configure(&cfg) {
-            return s.state.set(format!("encoder refused {codec} {w}×{h}: {}", msg(e)));
+            return s.state.set(format!("the encoder refused {w}×{h}: {}", msg(e)));
         }
         let mut st = me.borrow_mut();
+        if st.stopped {
+            let _ = enc.close();
+            return;
+        }
         if let Some(old) = st.enc.take() {
             let _ = old.enc.close();
         }
@@ -474,47 +625,53 @@ fn start_encoder(me: &Shared, video: &HtmlVideoElement) {
 /// Writes outbox jobs one after another.
 async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedReceiver<Job>, status: Status) {
     while let Some(j) = jobs.next().await {
-        let r = match j {
-            Job::Put(p, bytes, staged) => outbox.put(&p, &bytes, staged).await,
-            Job::Remove(e) => outbox.remove(&e).await,
-            Job::DropPeriod(id) => outbox.drop_period(&id).await,
-        };
-        if let Err(e) = r {
-            status.state.set(format!("storage: {e}"));
+        match j {
+            Job::Put(p, bytes) => {
+                if let Err(e) = outbox.put(&p, &bytes).await {
+                    status.state.set(format!("storage: {e}"));
+                }
+            }
+            // may be sent already, and gone
+            Job::Remove(e) => {
+                let _ = outbox.remove(&e).await;
+            }
         }
     }
 }
 
-/// Talks to the agent: hello, settings, sending what the outbox holds, live requests.
-async fn uploader(me: Shared, outbox: Outbox, name: String, video: HtmlVideoElement) {
-    let (site, camera, status) = {
+/// Talks to the agent: hello and the key's proof, settings, sending what the outbox holds,
+/// live requests. Ends when the camera stops.
+async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
+    let (site, camera, status, video) = {
         let st = me.borrow();
-        (st.site.clone(), st.camera.clone(), st.status)
+        (st.site.clone(), st.camera.clone(), st.status, st.video.clone())
     };
-    loop {
-        status.link.set("looking for the home's agent…".into());
-        let (link, mut inc) = match Link::agent(&site).await {
+    let stopped = || me.borrow().stopped;
+    let mut approving = false;
+    while !stopped() {
+        if let Ok((ready, total)) = outbox.ready().await {
+            status.outbox.set((ready.len(), total));
+        }
+        if !approving {
+            status.link.set("looking for the home's agent…".into());
+        }
+        let (link, mut inc) = match Link::home(&site).await {
             Ok(l) => l,
             Err(e) => {
                 status.link.set(format!("not connected ({e}); recording into this device, retrying"));
-                let open = me.borrow().open.as_ref().map(|o| o.id.clone());
-                if let Ok((_, total)) = outbox.ready(open.as_deref()).await {
-                    status.outbox.update(|o| o.1 = total);
-                }
                 sleep(10_000).await;
                 continue;
             }
         };
         let link = Rc::new(link);
         let codecs = encodable(video.video_width(), video.video_height()).await;
-        let _ = link.send(&Msg::Hello { role: Role::Camera, version: 1, site: site.clone(), camera: Some(camera.clone()), name: Some(name.clone()), codecs });
+        let _ = link.send(&Msg::Hello { role: Role::Camera, version: 1, site: site.clone(), camera: Some(camera.clone()), name: Some(name.clone()), codecs, key: Some(key.public.clone()) });
         let mut inflight: HashMap<String, Entry> = HashMap::new();
-        let (mut last_offer, mut last_progress) = (f64::MIN, mono());
-        loop {
-            if inflight.is_empty() && mono() - last_offer > 2.0 {
+        let (mut last_offer, mut last_progress, mut welcomed) = (f64::MIN, mono(), false);
+        while !stopped() {
+            if welcomed && inflight.is_empty() && mono() - last_offer > 2.0 {
                 last_offer = mono();
-                let open = me.borrow().open.as_ref().map(|o| o.id.clone());
-                match outbox.ready(open.as_deref()).await {
+                match outbox.ready().await {
                     Ok((ready, total)) => {
                         status.outbox.set((ready.len(), total));
                         let batch: Vec<Entry> = ready.into_iter().take(40).collect();
@@ -536,7 +693,17 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, video: HtmlVideoElem
                 Either::Right(_) => continue,
             };
             match m {
+                In::Text(Msg::Challenge { nonce }) => match key.sign(&nonce).await {
+                    Ok(sig) => {
+                        let _ = link.send(&Msg::Proof { sig });
+                    }
+                    Err(e) => {
+                        status.link.set(format!("could not sign in to the agent: {e}"));
+                        break;
+                    }
+                },
                 In::Text(Msg::Welcome { site_name, settings, codecs, .. }) => {
+                    (welcomed, approving) = (true, false);
                     status.link.set(format!("connected to {site_name}"));
                     let mut st = me.borrow_mut();
                     st.link = Some(link.clone());
@@ -551,7 +718,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, video: HtmlVideoElem
                             st.reconfigure = true;
                         } else {
                             drop(st);
-                            start_encoder(&me, &video);
+                            start_encoder(&me);
                         }
                     }
                 }
@@ -591,9 +758,20 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, video: HtmlVideoElem
                     st.live_synced = false;
                     status.live.set(on);
                 }
+                In::Text(Msg::Replaced) => {
+                    me.borrow_mut().fail("stopped: this camera was started again somewhere else");
+                    break;
+                }
                 In::Text(Msg::Error { message }) => {
-                    status.link.set(format!("the agent refused: {message}"));
-                    sleep(20_000).await;
+                    approving = message.contains("approve");
+                    let wait = if approving {
+                        status.link.set("waiting for the owner to approve this camera (on the watch page)".into());
+                        5_000
+                    } else {
+                        status.link.set(format!("the agent refused: {message}"));
+                        20_000
+                    };
+                    sleep(wait).await;
                     break;
                 }
                 In::Closed => break,
@@ -605,24 +783,76 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, video: HtmlVideoElem
         st.live = false;
         status.live.set(false);
     }
+    status.link.set(String::new());
+}
+
+/// Hold this browser's camera lock (one camera page at a time: they would share one key).
+/// `Ok(None)` if another tab has it; the function lets go of it.
+async fn camera_lock() -> Res<Option<js_sys::Function>> {
+    let locks = util::get(&util::window().navigator(), "locks");
+    if locks.is_undefined() {
+        return Ok(Some(js_sys::Function::new_no_args("")));
+    }
+    let (tx, rx) = futures::channel::oneshot::channel::<Option<js_sys::Function>>();
+    let cb = Closure::once_into_js(move |lock: JsValue| -> JsValue {
+        if lock.is_null() {
+            let _ = tx.send(None);
+            return JsValue::UNDEFINED;
+        }
+        let mut release = None;
+        let held = js_sys::Promise::new(&mut |resolve, _| release = Some(resolve));
+        let _ = tx.send(release);
+        held.into()
+    });
+    let opts = js_sys::Object::new();
+    util::set(&opts, "ifAvailable", true);
+    let request: js_sys::Function = util::get(&locks, "request").unchecked_into();
+    request.call3(&locks, &"homecam-camera".into(), &opts, &cb).map_err(msg)?;
+    rx.await.map_err(|_| "the browser dropped the camera lock".to_string())
+}
+
+/// Ask for the screen to stay on (again: browsers let go of it when the page is hidden).
+fn keep_screen_on(wake: &Rc<RefCell<Option<JsValue>>>) {
+    let wake = wake.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Ok(w) = wait_any(util::window().navigator().wake_lock().request(web_sys::WakeLockType::Screen)).await {
+            *wake.borrow_mut() = Some(w);
+        }
+    });
 }
 
 /// Everything a running camera holds; dropping it stops the camera.
 pub struct Running {
-    _tick: Interval,
+    _tick: Option<Interval>,
+    _watchdog: Interval,
     stream: web_sys::MediaStream,
     me: Shared,
-    _wake: Option<JsValue>,
+    wake: Rc<RefCell<Option<JsValue>>>,
+    on_visible: Closure<dyn FnMut()>,
+    _on_ended: Closure<dyn FnMut()>,
+    release: js_sys::Function,
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
-        for t in self.stream.get_tracks() {
-            t.unchecked_into::<web_sys::MediaStreamTrack>().stop();
-        }
-        if let Some(e) = self.me.borrow_mut().enc.take() {
+        let mut st = self.me.borrow_mut();
+        st.stop();
+        if let Some(e) = st.enc.take() {
             let _ = e.enc.close();
         }
+        drop(st);
+        for t in self.stream.get_tracks() {
+            let t: MediaStreamTrack = t.unchecked_into();
+            t.set_onended(None);
+            t.stop();
+        }
+        let _ = util::window().document().map(|d| d.remove_event_listener_with_callback("visibilitychange", self.on_visible.as_ref().unchecked_ref()));
+        if let Some(w) = self.wake.borrow_mut().take() {
+            if let Ok(f) = util::get(&w, "release").dyn_into::<js_sys::Function>() {
+                let _ = f.call0(&w);
+            }
+        }
+        let _ = self.release.call0(&JsValue::NULL);
     }
 }
 
@@ -630,10 +860,14 @@ fn saved<T: serde::de::DeserializeOwned>(key: &str) -> Option<T> {
     serde_json::from_str(&util::local_get(key)?).ok()
 }
 
-/// Start recording on `video`. The camera's id is this device's id.
+/// Start recording on `video`. The camera's id comes from this browser's camera key.
 pub async fn start(site: String, name: String, video: HtmlVideoElement, status: Status) -> Res<Running> {
+    let release = camera_lock().await?.ok_or("this browser already runs a camera in another tab")?;
+    // let go of the lock if anything below fails
+    let mut guard = Release(Some(release.clone()));
+    let key = key::device_key().await?;
     let settings: CameraSettings = saved("hc_settings").unwrap_or_default();
-    let camera = util::device_id();
+    let camera = key.id.clone();
     status.state.set("asking for the camera…".into());
     let nav = util::window().navigator();
     let md = nav.media_devices().map_err(msg)?;
@@ -651,6 +885,7 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, status: 
     c.set_video(&v);
     c.set_audio(&JsValue::FALSE);
     let stream: web_sys::MediaStream = wait(md.get_user_media_with_constraints(&c).map_err(msg)?).await?;
+    let track: MediaStreamTrack = stream.get_video_tracks().get(0).unchecked_into();
     video.set_src_object(Some(&stream));
     video.set_muted(true);
     let _ = wait_any(video.play().map_err(msg)?).await;
@@ -662,10 +897,8 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, status: 
     }
     // keep recordings when the browser runs low on space, and the screen on
     let _ = wait_any(nav.storage().persist().map_err(msg)?).await;
-    let wake = match wait_any(nav.wake_lock().request(web_sys::WakeLockType::Screen)).await {
-        Ok(w) => Some(w),
-        Err(_) => None,
-    };
+    let wake = Rc::new(RefCell::new(None));
+    keep_screen_on(&wake);
 
     let outbox = Outbox::open(&site, &camera).await?;
     let (jobs, rx) = unbounded();
@@ -673,14 +906,17 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, status: 
     let params = Params::default();
     let me: Shared = Rc::new(RefCell::new(State {
         site: site.clone(),
-        camera,
+        camera: camera.clone(),
         settings,
         viewers: saved("hc_viewers").unwrap_or_default(),
+        video: video.clone(),
         t0: mono(),
         utc0: util::now_ms(),
         det: Detector::new(&params),
         grouper: Grouper::new(&params),
+        next_frame: 0.0,
         next_det: 0.0,
+        last_frame: mono(),
         frames: 0,
         enc: None,
         reconfigure: false,
@@ -696,48 +932,70 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, status: 
         live: false,
         live_synced: false,
         live_seq: 0,
+        stopped: false,
         jobs,
         status,
     }));
-    start_encoder(&me, &video);
+    // a period the page was recording when it died: closed where its chunks end
+    if let Some(mut rec) = saved::<Period>(OPEN_KEY).filter(|r| r.site == site && r.camera == camera) {
+        (rec.open, rec.rev) = (false, rec.rev + 1);
+        me.borrow().record(&rec);
+    }
+    util::local_set(OPEN_KEY, "");
+    start_encoder(&me);
 
     let canvas = OffscreenCanvas::new(detect::W as u32, detect::H as u32).map_err(msg)?;
     let opts = js_sys::Object::new();
     util::set(&opts, "willReadFrequently", true);
     let ctx: OffscreenCanvasRenderingContext2d = canvas.get_context_with_context_options("2d", &opts).map_err(msg)?.ok_or("no 2d context")?.unchecked_into();
-    let (m, v) = (me.clone(), video.clone());
-    let fps = settings.fps.clamp(1, 30);
-    let tick = Interval::new((1000 / fps) as i32, move || {
-        let mut st = m.borrow_mut();
-        let t = mono() - st.t0;
-        if v.ready_state() < 2 {
-            return;
-        }
-        let key_every = (st.settings.fps.max(1) * 2) as u64;
-        if let Some(e) = &st.enc {
-            if e.enc.state() == web_sys::CodecState::Configured && e.enc.encode_queue_size() <= 3 {
-                let init = web_sys::VideoFrameInit::new();
-                // web-sys declares this an i32 (35 minutes of microseconds); it is a 64-bit number
-                util::set(&init, "timestamp", (t * 1e6).round());
-                if let Ok(frame) = VideoFrame::new_with_html_video_element_and_video_frame_init(&v, &init) {
-                    let o = web_sys::VideoEncoderEncodeOptions::new();
-                    o.set_key_frame(st.frames % key_every == 0);
-                    if e.enc.encode_with_options(&frame, &o).is_ok() {
-                        st.frames += 1;
-                    }
-                    frame.close();
+    let processor = read_frames(&me, &track, ctx.clone());
+    let tick = (!processor).then(|| {
+        let (m, v) = (me.clone(), video.clone());
+        Interval::new((1000 / settings.fps.clamp(1, 30)) as i32, move || {
+            if v.ready_state() >= 2 {
+                if let Ok(f) = VideoFrame::new_with_html_video_element(&v) {
+                    on_frame(&m, f, &ctx);
                 }
             }
-        }
-        if t >= st.next_det {
-            st.next_det = t + 0.5;
-            let me2 = m.clone();
-            st.look(t, &v, &ctx, &me2);
+        })
+    });
+    // a camera that goes away (unplugged, taken by another app) stops the page, loudly
+    let m = me.clone();
+    let on_ended = Closure::<dyn FnMut()>::new(move || m.borrow_mut().fail("stopped: the camera was disconnected"));
+    track.set_onended(Some(on_ended.as_ref().unchecked_ref()));
+    let m = me.clone();
+    let watchdog = Interval::new(5_000, move || {
+        // timers in a hidden tab are slowed down: only a track processor keeps time there
+        let hidden = util::window().document().is_some_and(|d| d.hidden());
+        let mut st = m.borrow_mut();
+        if (processor || !hidden) && mono() - st.last_frame > 15.0 {
+            st.fail("stopped: the camera sent no video for 15 s (is another app using it?)");
         }
     });
+    let w = wake.clone();
+    let on_visible = Closure::<dyn FnMut()>::new(move || {
+        if util::window().document().is_some_and(|d| !d.hidden()) {
+            keep_screen_on(&w);
+        }
+    });
+    if let Some(d) = util::window().document() {
+        let _ = d.add_event_listener_with_callback("visibilitychange", on_visible.as_ref().unchecked_ref());
+    }
     status.state.set("recording periods with movement".into());
-    wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, video));
-    Ok(Running { _tick: tick, stream, me, _wake: wake })
+    wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key));
+    guard.0 = None;
+    Ok(Running { _tick: tick, _watchdog: watchdog, stream, me, wake, on_visible, _on_ended: on_ended, release })
+}
+
+/// Lets go of the camera lock when dropped, if still holding it.
+struct Release(Option<js_sys::Function>);
+
+impl Drop for Release {
+    fn drop(&mut self) {
+        if let Some(f) = self.0.take() {
+            let _ = f.call0(&JsValue::NULL);
+        }
+    }
 }
 
 fn ideal_str(s: &str) -> js_sys::Object {

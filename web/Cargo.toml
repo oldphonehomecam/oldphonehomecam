@@ -26,6 +26,9 @@ wasm-bindgen-futures = "0.4"
 [dependencies.web-sys]
 version = "0.3"
 features = [
+  "CryptoKey", "CryptoKeyPair", "SubtleCrypto", "IdbFactory", "IdbDatabase", "IdbObjectStore", "IdbTransaction",
+  "IdbTransactionMode", "IdbRequest", "IdbOpenDbRequest", "MediaStreamTrackProcessor", "MediaStreamTrackProcessorInit",
+  "ReadableStream", "ReadableStreamDefaultReader", "VisibilityState", "PageTransitionEvent",
   "Blob", "BlobPropertyBag", "BinaryType", "CanvasRenderingContext2d", "CodecState", "Crypto",
   "Document", "DomException", "EncodedVideoChunk", "EncodedVideoChunkMetadata", "EncodedVideoChunkType",
   "File", "FileSystemDirectoryHandle", "FileSystemFileHandle", "FileSystemGetDirectoryOptions",

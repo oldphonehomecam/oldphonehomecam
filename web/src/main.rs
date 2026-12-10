@@ -2,6 +2,7 @@
 //! device as one of its cameras, or watch.
 
 mod camera;
+mod key;
 mod client;
 mod net;
 mod outbox;
@@ -77,8 +78,8 @@ fn Home() -> impl IntoView {
         <ul class="sites">
             <For each=move || found.get() key=|f| f.id.clone() let:f>
                 <li>
-                    <b>{f.name.clone()}</b>
-                    <A href=format!("/watch?site={}", f.id)>"Watch"</A>
+                    <span>"Home found on this network: " <b>{f.name.clone()}</b></span>
+                    <A href=format!("/watch?site={}", f.id)>"Watch its cameras"</A>
                     <A href=format!("/camera?site={}", f.id)>"Use this device as a camera"</A>
                 </li>
             </For>
@@ -96,29 +97,47 @@ fn CameraPage() -> impl IntoView {
     let (site, _, note) = use_site();
     let status = camera::Status::new();
     let video = NodeRef::<leptos::html::Video>::new();
-    let (name, set_name) = signal(util::local_get("hc_camera_name").unwrap_or_else(|| "Camera".into()));
+    let (name, set_name) = signal(util::local_get("hc_camera_name").unwrap_or_default());
     let running = StoredValue::new_local(None::<camera::Running>);
+    // off, starting, on
     let (on, set_on) = signal(false);
+    let (starting, set_starting) = signal(false);
     let start = move |_| {
         let Some(s) = site.get_untracked() else { return };
         let Some(v) = video.get_untracked() else { return };
-        util::local_set("hc_camera_name", &name.get_untracked());
-        set_on.set(true);
+        let n = name.get_untracked().trim().to_string();
+        if n.is_empty() || starting.get_untracked() {
+            return;
+        }
+        util::local_set("hc_camera_name", &n);
+        set_starting.set(true);
+        status.reset();
         spawn_local(async move {
-            match camera::start(s.id, name.get_untracked(), v, status).await {
-                Ok(r) => running.set_value(Some(r)),
-                Err(e) => {
-                    status.state.set(format!("could not start: {e}"));
-                    set_on.set(false);
+            match camera::start(s.id, n, v, status).await {
+                Ok(r) => {
+                    running.set_value(Some(r));
+                    set_on.set(true);
                 }
+                Err(e) => status.state.set(format!("could not start: {e}")),
             }
+            set_starting.set(false);
         });
     };
-    let stop = move |_| {
+    let let_go = move || {
         running.set_value(None);
         set_on.set(false);
+        status.reset();
+    };
+    let stop = move |_| {
+        let_go();
         status.state.set("stopped".into());
     };
+    // stopped by itself (camera gone, replaced): its state line says why
+    Effect::new(move |_| {
+        if status.failed.get() {
+            let_go();
+        }
+    });
     view! {
         <h1>"Camera" {move || site.get().map(|s| format!(" for {}", s.name))}</h1>
         <Show when=move || site.get().is_none()>
@@ -126,18 +145,20 @@ fn CameraPage() -> impl IntoView {
         </Show>
         <video node_ref=video class="preview" autoplay muted playsinline></video>
         <Show when=move || !on.get() fallback=move || view! { <button on:click=stop>"Stop"</button> }>
-            <label>"Name " <input prop:value=name on:input=move |e| set_name.set(event_target_value(&e)) /></label>
-            <button on:click=start disabled=move || site.get().is_none()>"Start camera"</button>
+            <label>"Where is this camera? " <input placeholder="e.g. Front door" maxlength="60" prop:value=name on:input=move |e| set_name.set(event_target_value(&e)) /></label>
+            <button on:click=start disabled=move || site.get().is_none() || name.get().trim().is_empty() || starting.get()>
+                {move || if starting.get() { "Starting…" } else { "Start camera" }}
+            </button>
         </Show>
         <dl class="status">
             <dt>"State"</dt><dd>{move || status.state.get()}</dd>
             <dt>"Agent"</dt><dd>{move || status.link.get()}</dd>
-            <dt>"Video"</dt><dd>{move || status.video.get()}</dd>
+            <dt>"Video size"</dt><dd>{move || status.video.get()}</dd>
             <dt>"Now"</dt><dd>{move || if status.recording.get() { "movement: recording" } else { "quiet" }} {move || if status.live.get() { ", someone is watching live" } else { "" }}</dd>
             <dt>"Periods"</dt><dd>{move || status.periods.get()}</dd>
-            <dt>"Waiting to send"</dt><dd>{move || { let (n, b) = status.outbox.get(); format!("{n} pieces, {}", mb(b)) }}</dd>
+            <dt>"Waiting to send"</dt><dd>{move || match status.outbox.get() { (0, 0) => "nothing".to_string(), (0, b) => mb(b), (1, b) => format!("1 file, {}", mb(b)), (n, b) => format!("{n} files, {}", mb(b)) }}</dd>
         </dl>
-        <p class="note">"Keep this page open and the screen on. Recordings wait on this device until the home's agent has them."</p>
+        <p class="note">"Keep this page open, in front, with the phone plugged in: phones pause pages whose screen is off. Recordings wait on this device until the home's agent has them."</p>
     }
 }
 

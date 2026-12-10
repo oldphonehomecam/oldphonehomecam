@@ -55,7 +55,7 @@ impl Client {
             closed: Cell::new(false),
             welcome: RefCell::default(),
         });
-        c.link.send(&Msg::Hello { role: Role::Viewer, version: 1, site: site.into(), camera: Some(util::device_id()), name: None, codecs: playable() })?;
+        c.link.send(&Msg::Hello { role: Role::Viewer, version: 1, site: site.into(), camera: Some(util::device_id()), name: None, codecs: playable(), key: None })?;
         // the first message is the Welcome (or an error)
         match inc.recv().await {
             In::Text(m @ Msg::Welcome { .. }) => *c.welcome.borrow_mut() = Some(m),
@@ -129,7 +129,20 @@ impl Client {
     }
 
     pub async fn act(&self, action: Action) -> Res<()> {
-        self.request(|id| Msg::Do { id, action }).await.map(|_| ())
+        self.act_for(action).await.map(|_| ())
+    }
+
+    /// An owner action and what it replied with.
+    pub async fn act_for(&self, action: Action) -> Res<serde_json::Value> {
+        self.request(|id| Msg::Do { id, action }).await
+    }
+
+    /// The site this session's agent serves (empty through the server).
+    pub fn site(&self) -> String {
+        match &*self.welcome.borrow() {
+            Some(Msg::Welcome { site, .. }) => site.clone(),
+            _ => String::new(),
+        }
     }
 
     /// A piece's bytes, checked against its hash.
@@ -160,6 +173,6 @@ impl Client {
 
     /// Talking to the home's agent (which names its site), not the server.
     pub fn is_lan(&self) -> bool {
-        matches!(&*self.welcome.borrow(), Some(Msg::Welcome { site, .. }) if !site.is_empty())
+        !self.site().is_empty()
     }
 }

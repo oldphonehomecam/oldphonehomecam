@@ -46,6 +46,27 @@ impl Certs {
     }
 }
 
+/// A self-signed certificate for this machine on the home network (its address, its host name,
+/// `<host>.local`, localhost), made once and kept in `dir`. Browsers warn about it once.
+pub fn self_signed(dir: &std::path::Path, ip: std::net::IpAddr) -> Result<Arc<Certs>, Error> {
+    let (crt, key) = (dir.join("agent-tls.crt"), dir.join("agent-tls.key"));
+    if !crt.exists() || !key.exists() {
+        let host = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_default();
+        let mut names = vec!["localhost".to_string(), ip.to_string()];
+        if !host.is_empty() {
+            names.push(host.clone());
+            names.push(format!("{host}.local"));
+        }
+        let c = rcgen::generate_simple_self_signed(names)?;
+        std::fs::write(&crt, c.cert.pem())?;
+        std::fs::write(&key, c.signing_key.serialize_pem())?;
+        std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    }
+    let certs = Arc::new(Certs::default());
+    certs.install(&std::fs::read(&crt)?, &std::fs::read(&key)?)?;
+    Ok(certs)
+}
+
 /// The TLS crypto provider (ring; aws-lc-rs would add post-quantum key exchange but a C build).
 #[allow(deprecated)]
 pub fn provider() -> Arc<rustls::crypto::CryptoProvider> {

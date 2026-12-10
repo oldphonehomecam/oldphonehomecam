@@ -42,10 +42,13 @@ const USAGE: &str = "usage:
                             CAM_NAME (default kitchen) and CAM_LABEL name this camera in it
   homecamd replay [--from NAME] [--to NAME] [--store DIR] <recordings dir> <out dir>
       run the same analysis over recorded segments (needs ffmpeg on PATH)
+  homecamd agent password
+      set the owner password on an agent without a server (reads it from stdin; STORE_DIR)
   homecamd agent
       the site's store on the LAN. Environment: STORE_DIR, SITE, SERVER_URL (https://host) and
       AGENT_TOKEN (from `homecamd server add-site`; without them, LAN only), SERVER_CA (optional
-      extra CA, PEM), AGENT_HTTP (e.g. 0.0.0.0:8766: the viewer on the LAN over HTTP) with
+      extra CA, PEM), AGENT_HTTP (e.g. 0.0.0.0:8766: the viewer on the LAN over HTTP),
+      AGENT_HTTPS (e.g. 0.0.0.0:8767: the whole app, cameras too, self-signed) with
       WEB_DIR, CAM_NAME and OUT_DIR (a recorder on this machine, for its live view)
   homecamd server run
       the remote server. Environment: STORE_DIR, WEB_DIR (the web app), HTTP_ADDR (e.g.
@@ -80,6 +83,14 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("live") => live(),
         Some("replay") => replay(&args[1..]),
+        Some("agent") if args.get(1).map(String::as_str) == Some("password") => {
+            // a home without a server: its owner password lives on the agent (a server, once
+            // linked, replaces it with the server's)
+            let pw = read_password();
+            let mut st = store::db::Store::open(&PathBuf::from(need_env("STORE_DIR"))).unwrap_or_else(|e| die(&e.to_string()));
+            st.set("owner", &auth::hash_password(&pw)).unwrap_or_else(|e| die(&e.to_string()));
+            eprintln!("homecamd: owner password set on this agent (restart it to apply to open sessions)");
+        }
         Some("agent") => {
             let opt = |k: &str| env::var(k).ok().filter(|v| !v.is_empty());
             let cfg = agent::Config {
@@ -88,6 +99,7 @@ fn main() {
                 server: opt("SERVER_URL").map(|u| (u, need_env("AGENT_TOKEN"))),
                 ca: opt("SERVER_CA").map(PathBuf::from),
                 http: opt("AGENT_HTTP").map(|v| v.parse().unwrap_or_else(|e| die(&format!("AGENT_HTTP: {e}")))),
+                https: opt("AGENT_HTTPS").map(|v| v.parse().unwrap_or_else(|e| die(&format!("AGENT_HTTPS: {e}")))),
                 web: opt("WEB_DIR").map(PathBuf::from),
                 local: opt("CAM_NAME").zip(opt("OUT_DIR")).map(|(c, d)| (c, PathBuf::from(d))),
             };
@@ -247,14 +259,9 @@ fn server_cmd(args: &[String]) {
             println!("# agent settings for {name} (homecam.env on the agent machine)\nSITE={id}\nAGENT_TOKEN={token}");
         }
         Some("password") => {
-            let mut pw = String::new();
-            std::io::stdin().read_line(&mut pw).unwrap_or_else(|e| die(&e.to_string()));
-            let pw = pw.trim_end_matches(['\n', '\r']);
-            if pw.len() < 10 {
-                die("use at least 10 characters");
-            }
+            let pw = read_password();
             let mut st = server::open_store(&path).unwrap_or_else(|e| die(&e.to_string()));
-            st.set("owner", &auth::hash_password(pw)).unwrap_or_else(|e| die(&e.to_string()));
+            st.set("owner", &auth::hash_password(&pw)).unwrap_or_else(|e| die(&e.to_string()));
             eprintln!("homecamd: owner password set (agents get it on their next connection)");
         }
         Some("totp") => {
@@ -327,4 +334,15 @@ fn replay(args: &[String]) {
         eprintln!("homecamd: {name}: {n} frames, {} periods", a.periods - before);
     }
     a.flush();
+}
+
+/// The owner password from stdin: one line, at least 10 characters.
+fn read_password() -> String {
+    let mut pw = String::new();
+    std::io::stdin().read_line(&mut pw).unwrap_or_else(|e| die(&e.to_string()));
+    let pw = pw.trim_end_matches(['\n', '\r']).to_string();
+    if pw.len() < 10 {
+        die("use at least 10 characters");
+    }
+    pw
 }
