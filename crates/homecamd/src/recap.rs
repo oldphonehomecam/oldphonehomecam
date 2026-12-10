@@ -141,7 +141,7 @@ fn fonts(work: &Path) -> Fonts {
 fn ffmpeg(work: &Path, args: &[String]) -> Result<(), Error> {
     let out = Command::new(std::env::var("FFMPEG").unwrap_or("ffmpeg".into()))
         .current_dir(work)
-        .args(["-v", "error", "-nostdin", "-y"])
+        .args(["-v", "error", "-nostdin", "-y", "-filter_complex_threads", "1"])
         .args(args)
         .stdin(Stdio::null())
         .output()?;
@@ -219,13 +219,13 @@ struct Clip {
     label: String,
 }
 
-/// The video: the busiest seconds of each clip, sped up as needed, about 10 s in all.
+/// The video: the busiest seconds of each clip, sped up as needed, about 10 s in all. Each clip is
+/// cut on its own (one decoder at a time keeps memory low), then they are joined and encoded once.
 fn video(work: &Path, f: &Fonts, clips: &[Clip]) -> Result<Vec<u8>, Error> {
     let bold = &f.bold;
     let per = VIDEO_S / clips.len() as f64;
-    let (mut args, mut g) = (vec![], String::new());
+    let mut list = String::new();
     for (i, c) in clips.iter().enumerate() {
-        args.extend(["-i".to_string(), c.file.clone()]);
         let window = c.secs.min(per * MAX_SPEED);
         let speed = (window / per).max(1.0);
         let start = (c.peak_s - window / 2.0).clamp(0.0, (c.secs - window).max(0.0));
@@ -233,27 +233,32 @@ fn video(work: &Path, f: &Fonts, clips: &[Clip]) -> Result<Vec<u8>, Error> {
         fs::write(work.join(format!("clip{i}.txt")), label)?;
         // time from frame numbers: the clip's own timestamps can't be trusted to start at zero
         let fps_src = c.frames as f64 / c.secs.max(0.1);
-        let _ = write!(
-            g,
-            "[{i}:v]setpts=N/{fps_src:.4}/TB,trim=start={start:.2}:duration={window:.2},setpts=(PTS-STARTPTS)/{speed:.3},fps=15,\
+        let g = format!(
+            "[0:v]setpts=N/{fps_src:.4}/TB,trim=start={start:.2}:duration={window:.2},setpts=(PTS-STARTPTS)/{speed:.3},fps=15,\
              scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,\
              drawtext={bold}:textfile=clip{i}.txt:fontsize=40:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=12:x=w-tw-30:y=h-th-30,\
-             fade=t=in:st=0:d=0.2,fade=t=out:st={:.2}:d=0.2,trim=duration={per:.2}[v{i}];",
+             fade=t=in:st=0:d=0.2,fade=t=out:st={:.2}:d=0.2,trim=duration={per:.2}[out]",
             per - 0.2
         );
+        // nearly lossless and quick to write; encoded for real once, below
+        let part = format!("part{i}.mkv");
+        ffmpeg(work, &["-threads", "2", "-i", &c.file, "-filter_complex", &g, "-map", "[out]", "-c:v", "mjpeg", "-q:v", "2", "-threads", "2", &part].map(String::from))?;
+        let _ = writeln!(list, "file '{part}'");
     }
-    for i in 0..clips.len() {
-        let _ = write!(g, "[v{i}]");
-    }
-    let _ = write!(g, "concat=n={}:v=1:a=0[out]", clips.len());
-    args.extend(["-filter_complex".into(), g, "-map".into(), "[out]".into()]);
-    encode(work, args)
+    fs::write(work.join("parts.txt"), list)?;
+    encode(work, "parts.txt", "[0:v]null[out]")
 }
 
-fn encode(work: &Path, mut args: Vec<String>) -> Result<Vec<u8>, Error> {
-    for a in ["-c:v", "libx264", "-preset", "medium", "-crf", "25", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "recap.mp4"] {
-        args.push(a.into());
-    }
+/// Encodes a concat list through a filtergraph ending in `[out]`, with the day's picture (already
+/// in `work`) as the file's cover, so players and file lists show it as the thumbnail.
+fn encode(work: &Path, list: &str, graph: &str) -> Result<Vec<u8>, Error> {
+    #[rustfmt::skip]
+    let args = ["-threads", "1", "-f", "concat", "-safe", "0", "-i", list, "-i", "recap.jpg",
+        "-filter_complex", graph, "-map", "[out]", "-map", "1:v",
+        "-c:v:0", "libx264", "-preset", "medium", "-crf", "25", "-pix_fmt:v:0", "yuv420p",
+        // x264's default look-ahead holds ~40 frames: 280 MB at 720p; 10 halves it at the same size
+        "-threads", "2", "-x264-params", "rc-lookahead=10:sync-lookahead=0",
+        "-c:v:1", "copy", "-disposition:v:1", "attached_pic", "-movflags", "+faststart", "recap.mp4"].map(String::from);
     ffmpeg(work, &args)?;
     Ok(fs::read(work.join("recap.mp4"))?)
 }
@@ -276,8 +281,7 @@ fn timelapse(work: &Path, f: &Fonts, files: &[String], label: &str) -> Result<Ve
         "[0:v]scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=15,\
          drawtext={bold}:textfile=lapse.txt:fontsize=40:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=12:x=w-tw-30:y=h-th-30,trim=duration={VIDEO_S}[out]"
     );
-    let args = ["-f", "concat", "-safe", "0", "-i", "stills.txt", "-filter_complex", &g, "-map", "[out]"].map(String::from).to_vec();
-    encode(work, args)
+    encode(work, "stills.txt", &g)
 }
 
 /// `n` items spread evenly over `v` (all if fewer).

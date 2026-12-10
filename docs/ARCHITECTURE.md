@@ -162,6 +162,20 @@ Period clips are sent while they are still being recorded, chunk by chunk. A sto
 - **History:** sites, cameras, days, periods (picture with boxes drawn), between-period pictures and playback.
   - Playback streams from the agent on the LAN, and from the server outside.
 
+## Day recaps
+
+Settled with the owner on 2026-12-10. A recap is, per camera and finished day (in the home's timezone), a picture of up to 9 moments and a 10 s video, with the picture as the video's cover.
+
+- **Who builds:** the agent, alone. It has the footage, and a home without a server still gets recaps. The server never builds; it stores and serves the recaps it receives, like any piece.
+  - Recaps are the one exception to "encode once": a store makes new files from its pieces. It never changes the pieces themselves.
+- **When:** finished days only. Today gets its recap after midnight.
+- **Which days:** every day that has footage and no recap, newest first. This covers the agent being off for a while, and the first run on a store that already has days in it. Recaps stop at the oldest footage on the agent.
+- **Rebuilds:** only when footage for that day is added (a camera's outbox delivering late) or the owner deletes something from that day. The agent marks the day; the next pass rebuilds it. A rebuild has a higher `seq` and replaces the older recap in every store.
+  - **The disk floor never causes a rebuild.** When old footage goes, the day's recap stays as built.
+- **Cost on the agent:** one build at a time, at low priority, with ffmpeg's threads capped. About 5 s and 160 MB per camera-day (measured on the kitchen's 1080p footage).
+- **Keeping:** pictures for good; videos 90 days. Both are pieces (`recap`, `recap_video`), forwarded to the server.
+- **Days from before the store:** a one-time `homecamd` command adds recaps built from old recordings to a store. For the kitchen, Dec 1–9 are added when the kitchen switches to the new agent.
+
 ## Failure modes
 
 | What fails | What happens |

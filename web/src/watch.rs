@@ -574,7 +574,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                 let (img, vid) = recap.get();
                 (img.is_some() || vid.is_some()).then(|| view! {
                     <div class="recap">
-                        {vid.map(|u| view! { <video src=u controls muted loop playsinline autoplay></video> })}
+                        {vid.map(|u| { let poster = img.clone().unwrap_or_default(); view! { <video src=u poster=poster controls muted loop playsinline autoplay></video> } })}
                         {img.map(|u| { let href = u.clone(); view! { <a href=href target="_blank"><img src=u alt="the day in pictures" /></a> } })}
                     </div>
                 })
