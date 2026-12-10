@@ -5,16 +5,21 @@
 #      homecam-finalize remuxes closed ones into seekable *.mp4
 #   3. a motion log motion-<start epoch>.log (scene score, pts_time relative to that start)
 #   4. with HOMECAM_TAP=1: the camera's MJPEG frames on stdout, for homecamd (see below)
+# With LEGACY=0 (phase 8: no Alfred), only 2 and 4: no loopback feed, no burned-in clock, no
+# scene log, and the GPU decodes as well as encodes when it can, so frames never touch the CPU.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 set -a; source "${HOMECAM_ENV:-$ROOT/homecam.env}"; set +a
 
 mkdir -p "$OUT_DIR"
+legacy=${LEGACY:-1}
 
 # Wait for the loopback device (module load at boot can lag behind the user session)
-for _ in $(seq 30); do [[ -e $LOOPBACK_DEV || ${HOMECAM_TEST:-} == 1 ]] && break; sleep 1; done
-[[ -e $LOOPBACK_DEV || ${HOMECAM_TEST:-} == 1 ]] || { echo "homecam: $LOOPBACK_DEV missing - is v4l2loopback loaded?" >&2; exit 1; }
+if [[ $legacy == 1 ]]; then
+  for _ in $(seq 30); do [[ -e $LOOPBACK_DEV || ${HOMECAM_TEST:-} == 1 ]] && break; sleep 1; done
+  [[ -e $LOOPBACK_DEV || ${HOMECAM_TEST:-} == 1 ]] || { echo "homecam: $LOOPBACK_DEV missing - is v4l2loopback loaded?" >&2; exit 1; }
+fi
 
 # Use the Intel iGPU encoder when it works; render node numbers change between boots, so match by vendor.
 vaapi_dev=""
@@ -43,25 +48,38 @@ filter="[0:v]split=3[feed][rec][mot];\
 [mot]setpts=PTS-STARTPTS,scale=320:-2,fps=2,select='gt(scene\,${MOTION_THRESHOLD})',metadata=mode=print:key=lavfi.scene_score:direct=1:file=${motion_log}[moto]"
 
 input_args=(-f v4l2 -input_format mjpeg -video_size "$SIZE" -framerate 30 -i "$INPUT_DEV")
-feed_args=(-c:v rawvideo -f v4l2 "$LOOPBACK_DEV")
+if [[ $legacy == 0 ]]; then
+  # decode on the GPU too, if it takes this camera's JPEGs (a couple of real frames decide)
+  gpu_args=(-init_hw_device "vaapi=va:$vaapi_dev" -hwaccel vaapi -hwaccel_device va -hwaccel_output_format vaapi)
+  if [[ -n $vaapi_dev && ${HOMECAM_TEST:-} != 1 ]] && ffmpeg -hide_banner -loglevel error -nostdin \
+       "${gpu_args[@]}" "${input_args[@]}" -frames:v 2 -vf scale_vaapi=format=nv12 -c:v h264_vaapi -f null - 2>/dev/null; then
+    hw_args=("${gpu_args[@]}")
+    rec_tail="scale_vaapi=format=nv12"
+    echo "homecam: decoding on the GPU too" >&2
+  fi
+  filter="[0:v]fps=${REC_FPS},${rec_tail}[reco]"
+fi
+feed_args=(-map '[feedo]' -c:v rawvideo -f v4l2 "$LOOPBACK_DEV")
+scene_args=(-map '[moto]' -f null -)
 # HOMECAM_TAP=1 (set by homecamd): also write the camera's own MJPEG frames to stdout, a stream
 # copy that costs nothing; homecamd analyzes them live. stdout is reserved for this stream.
 tap_args=()
 [[ ${HOMECAM_TAP:-} == 1 ]] && tap_args=(-map 0:v -c:v copy -f mjpeg pipe:1)
 if [[ ${HOMECAM_TEST:-} == 1 ]]; then  # dry run without camera or loopback device
   input_args=(-re -f lavfi -i "testsrc2=size=$SIZE:rate=30")
-  feed_args=(-f null -)
+  feed_args=(-map '[feedo]' -f null -)
   [[ ${HOMECAM_TAP:-} == 1 ]] && tap_args=(-map 0:v -c:v mjpeg -q:v 5 -f mjpeg pipe:1)  # test pattern is raw
 fi
+[[ $legacy == 0 ]] && { feed_args=(); scene_args=(); }
 
 exec ffmpeg -hide_banner -loglevel warning -nostdin \
   "${hw_args[@]}" \
   "${input_args[@]}" \
   -filter_complex "$filter" \
-  -map '[feedo]' "${feed_args[@]}" \
+  "${feed_args[@]}" \
   -map '[reco]' "${enc_args[@]}" -g $((REC_FPS * 2)) \
     -f segment -segment_time "$SEGMENT_SECONDS" -strftime 1 -reset_timestamps 1 \
     -segment_format mp4 -segment_format_options movflags=+frag_keyframe+empty_moov+default_base_moof \
     "$OUT_DIR/%Y-%m-%d_%H-%M-%S.live.mp4" \
-  -map '[moto]' -f null - \
+  "${scene_args[@]}" \
   "${tap_args[@]}"
