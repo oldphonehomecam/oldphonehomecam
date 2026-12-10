@@ -249,7 +249,7 @@ impl Store {
     /// Add or rename a camera, or change its settings; `seen` is updated when given.
     pub fn upsert_camera(&mut self, site: &str, id: &str, name: &str, settings: Option<&CameraSettings>, seen: Option<Ms>) -> Result<Camera> {
         let current = self.camera(site, id)?;
-        let settings = settings.cloned().or(current.as_ref().map(|c| c.settings.clone())).unwrap_or_default();
+        let settings = settings.cloned().or(current.as_ref().map(|c| c.settings)).unwrap_or_default();
         let seen = seen.or(current.as_ref().map(|c| c.seen)).unwrap_or(0);
         self.db.execute(
             "INSERT INTO cameras (site, id, name, settings, seen) VALUES (?1,?2,?3,?4,?5)

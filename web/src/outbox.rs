@@ -1,0 +1,195 @@
+//! The camera's outbox in the Origin Private File System: pieces wait here until the agent
+//! acknowledges them, so nothing is lost while the agent is unreachable.
+//!
+//! Layout, under `outbox/<site>/<camera>/`:
+//! - `ready/<name>`: between-period pieces (stills, light records), ready to send;
+//! - `p/<period>/<name>`: a period's pieces; written while it is open, ready once its record is
+//!   there (a period that turns out to be nothing is deleted).
+//!
+//! `<name>` is `<t0>_<t1>_<kind>_<period|->_<seq>_<hash>`.
+
+use js_sys::{AsyncIterator, Reflect};
+use proto::{Kind, Piece};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::JsValue;
+use web_sys::{FileSystemDirectoryHandle, FileSystemFileHandle, FileSystemGetDirectoryOptions, FileSystemGetFileOptions, FileSystemRemoveOptions, FileSystemWritableFileStream};
+
+use crate::util::{self, msg, wait, wait_any, Res};
+
+/// Most bytes the outbox keeps; past it, the oldest stills go first, then the oldest periods.
+pub const CAP: u64 = 2 << 30;
+
+#[derive(Clone)]
+pub struct Outbox {
+    dir: FileSystemDirectoryHandle,
+    site: String,
+    camera: String,
+}
+
+/// A stored piece and where it is.
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub piece: Piece,
+    /// the period folder, or `None` for `ready/`
+    pub folder: Option<String>,
+}
+
+fn name(p: &Piece) -> String {
+    format!("{}_{}_{}_{}_{}_{}", p.t0, p.t1, p.kind.name(), p.period.as_deref().unwrap_or("-"), p.seq, p.hash)
+}
+
+fn parse(site: &str, camera: &str, name: &str, size: u64) -> Option<Piece> {
+    let f: Vec<&str> = name.split('_').collect();
+    let [t0, t1, kind, period, seq, hash] = f[..] else { return None };
+    Some(Piece {
+        hash: hash.into(),
+        site: site.into(),
+        camera: camera.into(),
+        kind: Kind::parse(kind)?,
+        t0: t0.parse().ok()?,
+        t1: t1.parse().ok()?,
+        period: (period != "-").then(|| period.to_string()),
+        seq: seq.parse().ok()?,
+        size,
+    })
+}
+
+async fn subdir(d: &FileSystemDirectoryHandle, name: &str) -> Res<FileSystemDirectoryHandle> {
+    let o = FileSystemGetDirectoryOptions::new();
+    o.set_create(true);
+    wait(d.get_directory_handle_with_options(name, &o)).await
+}
+
+/// (name, handle) of every entry in a folder.
+async fn entries(d: &FileSystemDirectoryHandle) -> Res<Vec<(String, JsValue)>> {
+    let it: AsyncIterator = d.entries();
+    let mut out = vec![];
+    loop {
+        let r = wait_any(it.next().map_err(msg)?).await?;
+        if Reflect::get(&r, &"done".into()).map(|v| v.is_truthy()).unwrap_or(true) {
+            return Ok(out);
+        }
+        let pair: js_sys::Array = Reflect::get(&r, &"value".into()).map_err(msg)?.unchecked_into();
+        out.push((pair.get(0).as_string().unwrap_or_default(), pair.get(1)));
+    }
+}
+
+async fn file_size(h: &JsValue) -> u64 {
+    let h: &FileSystemFileHandle = h.unchecked_ref();
+    match wait::<web_sys::File>(h.get_file()).await {
+        Ok(f) => f.size() as u64,
+        Err(_) => 0,
+    }
+}
+
+impl Outbox {
+    pub async fn open(site: &str, camera: &str) -> Res<Outbox> {
+        let storage = util::window().navigator().storage();
+        let root: FileSystemDirectoryHandle = wait(storage.get_directory()).await?;
+        let mut dir = subdir(&root, "outbox").await?;
+        for part in [site, camera] {
+            dir = subdir(&dir, part).await?;
+        }
+        Ok(Outbox { dir, site: site.into(), camera: camera.into() })
+    }
+
+    async fn folder(&self, folder: Option<&str>) -> Res<FileSystemDirectoryHandle> {
+        match folder {
+            None => subdir(&self.dir, "ready").await,
+            Some(p) => subdir(&subdir(&self.dir, "p").await?, p).await,
+        }
+    }
+
+    /// Store a piece: in its period's folder when `staged`, else in `ready/`.
+    pub async fn put(&self, p: &Piece, bytes: &[u8], staged: bool) -> Res<()> {
+        let d = self.folder(if staged { p.period.as_deref() } else { None }).await?;
+        let o = FileSystemGetFileOptions::new();
+        o.set_create(true);
+        let f: FileSystemFileHandle = wait(d.get_file_handle_with_options(&name(p), &o)).await?;
+        let w: FileSystemWritableFileStream = wait(f.create_writable()).await?;
+        wait_any(w.write_with_u8_array(bytes).map_err(msg)?).await?;
+        wait_any(w.close()).await?;
+        Ok(())
+    }
+
+    pub async fn read(&self, e: &Entry) -> Res<Vec<u8>> {
+        let d = self.folder(e.folder.as_deref()).await?;
+        let f: FileSystemFileHandle = wait(d.get_file_handle(&name(&e.piece))).await?;
+        let file: web_sys::File = wait(f.get_file()).await?;
+        Ok(util::bytes(&wait_any(file.array_buffer()).await?))
+    }
+
+    pub async fn remove(&self, e: &Entry) -> Res<()> {
+        let d = self.folder(e.folder.as_deref()).await?;
+        wait_any(d.remove_entry(&name(&e.piece))).await?;
+        if let Some(p) = &e.folder {
+            // the last piece of a period takes its folder with it
+            if entries(&d).await?.is_empty() {
+                self.drop_period(p).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Delete a period's folder and everything in it.
+    pub async fn drop_period(&self, period: &str) -> Res<()> {
+        let o = FileSystemRemoveOptions::new();
+        o.set_recursive(true);
+        let p = subdir(&self.dir, "p").await?;
+        wait_any(p.remove_entry_with_options(period, &o)).await.map(|_| ())
+    }
+
+    /// Pieces ready to send, oldest first, and the outbox's size. Period folders without a record
+    /// are skipped, except that any but `open` is deleted (left over from a page that closed).
+    /// Over [`CAP`], the oldest stills and then the oldest periods are deleted.
+    pub async fn ready(&self, open: Option<&str>) -> Res<(Vec<Entry>, u64)> {
+        let mut out = vec![];
+        let mut total = 0u64;
+        let mut stills: Vec<(Entry, u64)> = vec![];
+        for (n, h) in entries(&self.folder(None).await?).await? {
+            let size = file_size(&h).await;
+            total += size;
+            if let Some(piece) = parse(&self.site, &self.camera, &n, size) {
+                stills.push((Entry { piece, folder: None }, size));
+            }
+        }
+        let mut periods: Vec<(String, Vec<Entry>, u64)> = vec![];
+        for (pname, h) in entries(&subdir(&self.dir, "p").await?).await? {
+            let d: FileSystemDirectoryHandle = h.unchecked_into();
+            let (mut list, mut size) = (vec![], 0u64);
+            for (n, fh) in entries(&d).await? {
+                let s = file_size(&fh).await;
+                size += s;
+                if let Some(piece) = parse(&self.site, &self.camera, &n, s) {
+                    list.push(Entry { piece, folder: Some(pname.clone()) });
+                }
+            }
+            total += size;
+            if list.iter().any(|e| e.piece.kind == Kind::Period) {
+                periods.push((pname, list, size));
+            } else if Some(pname.as_str()) != open {
+                self.drop_period(&pname).await?;
+                total -= size;
+            }
+        }
+        stills.sort_by_key(|(e, _)| e.piece.t0);
+        periods.sort_by(|a, b| a.0.cmp(&b.0));
+        while total > CAP && !stills.is_empty() {
+            let (e, s) = stills.remove(0);
+            self.remove(&e).await?;
+            total -= s;
+        }
+        while total > CAP && !periods.is_empty() {
+            let (p, _, s) = periods.remove(0);
+            self.drop_period(&p).await?;
+            total -= s;
+        }
+        out.extend(stills.into_iter().map(|(e, _)| e));
+        for (_, mut list, _) in periods {
+            // the record last: the agent shows a period once its record arrives
+            list.sort_by_key(|e| (e.piece.kind == Kind::Period, e.piece.seq));
+            out.extend(list);
+        }
+        Ok((out, total))
+    }
+}

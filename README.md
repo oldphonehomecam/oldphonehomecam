@@ -51,7 +51,16 @@ It keeps everything until free space falls below the larger of 10% of the disk a
 
 ### Agent and server
 
-`homecamd agent` serves this store to the home: browser cameras and viewers on the LAN reach it over WebRTC, introduced by the server. It links out to the server, forwards every piece, and relays live video and settings changes for the owner outside. `homecamd server` is the public side: web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a full copy of every home. Setup: docs/SERVER.md. The agent unit (`systemd/homecam-agent.service`) is installed but not enabled until there is a server to link to.
+`homecamd agent` serves this store to the home: browser cameras and viewers on the LAN reach it over WebRTC, introduced by the server. It links out to the server, forwards every piece, and relays live video and settings changes for the owner outside. `homecamd server` is the public side: web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a full copy of every home. Setup: docs/SERVER.md.
+
+On this laptop the agent runs (`homecam-agent.service`) without a server yet: it serves the LAN only, including the web app's viewer over plain HTTP at **http://home-computer:8766/watch** (cameras, the day's periods with pictures, playback, live view; changes need the owner password). Live view of the kitchen follows the recorder's newest segment, about 2 s behind. With a server, put `SERVER_URL` and `AGENT_TOKEN` in `~/.config/homecam/agent.env` and restart the unit.
+
+### The web app (`web/`)
+
+One Leptos (Rust to wasm) app for both modes, about 250 KB compressed:
+- **Camera** (`/camera`): any browser with a camera records the same way the kitchen does. Its own detector in wasm, WebCodecs encoding (H.264; VP9 or AV1 when every viewer plays it and the hardware encodes it), periods with pre-roll in a persistent outbox (OPFS), upload to the agent with resume after any outage, live view on demand. Browsers allow cameras only on HTTPS pages, so camera mode is served by the server. Not yet: audio, and the "video between periods" setting.
+- **Watch** (`/watch`): on the LAN straight from the agent (WebRTC, or the agent's own page), outside through the server after login.
+- Build: `web/build.sh` (rustup stable with the wasm32 target, `wasm-bindgen` 0.2.130 and `wasm-opt`), output in `web/dist`, which the agent and server serve. It is a separate crate (`web/`, out of the workspace) because it needs the wasm target and `web_sys_unstable_apis`.
 
 ### motionbox (files, backfill, other cameras)
 
@@ -68,6 +77,7 @@ Rust workspace:
 - `crates/store`: time and the CSV period index; with the `db` feature, the piece store (SQLite index plus files, disk floor, rebuild from file names).
 - `crates/homecamd`: the live recorder (MJPEG splitting, scaled JPEG decoding, pieces), the agent (`agent.rs`, WebRTC sessions in `rtc.rs`) and the server (`server.rs`, certificates in `acme.rs`); shared: `auth.rs` (passwords, TOTP, address proofs), `sync.rs` (piece exchange, queries), `live.rs` (live fan-out).
 - `crates/motionbox`: the file tool plus `motionbox-eval`.
+- `web/`: the browser app (camera, viewer), see above; `tail.rs` in homecamd feeds the local recorder's live view.
 
 - `cargo test`: synthetic scenes (lamp on/off, sunset, uneven lamp, exposure pumping, blinking, night, things walking, things left behind, burned-in clock) and date parsing. Runs in about 1 s.
 - `eval/run.sh [--homecamd]`: runs motionbox (or homecamd's live path, through `homecamd replay`) on real kitchen footage and scores against `eval/gold-kitchen.csv` (visits and sunlight windows checked by eye), plus nine generated light-change clips. Takes about 7 minutes; fails if results drop below the baseline (27/29 visits, 0 false alarms).

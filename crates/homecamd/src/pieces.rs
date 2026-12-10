@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use detect::{box_fraction, Closed};
+use detect::Closed;
 use proto::{Between, CameraSettings, Kind, Ms, Period, Piece};
 use store::clock::{name_time, utc_ms};
 use store::db::{default_floor, disk_space, Store};
@@ -28,6 +28,12 @@ pub struct Sink {
 }
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
+
+/// The kv key where a recorder on the agent's machine writes the time, once a minute: the agent
+/// shows such a camera online while it is fresh (browser cameras: while connected).
+pub fn heartbeat_key(site: &str, camera: &str) -> String {
+    format!("heartbeat:{site}/{camera}")
+}
 
 impl Sink {
     pub fn open(root: &Path, site: &str, camera: &str, label: &str, recordings: &Path) -> Result<Sink, Error> {
@@ -75,11 +81,13 @@ impl Sink {
         }
     }
 
-    /// Mark the camera as seen (the agent shows it online) and pick up settings the owner changed.
+    /// Mark the camera as seen, write its [`heartbeat_key`] (the agent shows it online), and pick
+    /// up settings the owner changed.
     fn heartbeat(&mut self) {
         let now = crate::now_ms();
         let r = self.store.camera(&self.site, &self.camera).and_then(|c| {
             let name = c.map(|c| c.name).unwrap_or(self.camera.clone());
+            self.store.set(&heartbeat_key(&self.site, &self.camera), &now.to_string())?;
             self.store.upsert_camera(&self.site, &self.camera, &name, None, Some(now))
         });
         match r {
@@ -90,32 +98,10 @@ impl Sink {
 
     /// A closed period: record, picture and clip.
     pub fn period(&mut self, closed: &Closed<At>) -> Result<(), Error> {
-        let (p, kind) = match closed {
-            Closed::Motion(p) => (p, p.kind()),
-            Closed::Light(p) => (p, "light"),
-        };
-        let (start, end) = (utc_ms(p.start), utc_ms(p.end));
-        let id = Period::id_for(start);
-        let mut rec = Period {
-            id: id.clone(),
-            site: self.site.clone(),
-            camera: self.camera.clone(),
-            start,
-            end,
-            open: false,
-            rev: 0,
-            kind: kind.into(),
-            peak_pct: p.max_frac * 100.0,
-            moving_frames: p.moving,
-            boxes: vec![],
-            picture: None,
-            codec: None,
-            width: 0,
-            height: 0,
-        };
+        let (Closed::Motion(p) | Closed::Light(p)) = closed;
+        let mut rec = Period::from_closed(&self.site, &self.camera, closed, utc_ms);
+        let (id, start, end) = (rec.id.clone(), rec.start, rec.end);
         if let (Closed::Motion(_), Some(peak)) = (closed, &p.peak) {
-            rec.peak_pct = peak.frac * 100.0;
-            rec.boxes = peak.boxes.iter().map(box_fraction).map(|[x, y, w, h]| [x as f32, y as f32, (x + w) as f32, (y + h) as f32]).collect();
             let at = utc_ms(peak.at.1);
             rec.picture = Some(self.put(Kind::Picture, at, at, Some(&id), 0, &peak.at.0)?.hash);
             let (pre, post) = (self.settings.pre_roll_s as f64, self.settings.post_roll_s as f64);

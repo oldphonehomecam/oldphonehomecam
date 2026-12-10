@@ -28,12 +28,18 @@ type Error = Box<dyn std::error::Error + Send + Sync>;
 
 pub struct Config {
     pub store: PathBuf,
-    /// `https://host[:port]` (or `http://` for local tests)
-    pub server: String,
     pub site: String,
-    pub token: String,
+    /// the server, `https://host[:port]` (or `http://` for local tests), and the agent's token;
+    /// without one the agent serves the LAN only
+    pub server: Option<(String, String)>,
     /// extra CA certificate (PEM) to trust for the server, for tests
     pub ca: Option<PathBuf>,
+    /// serve the web app's viewer on the LAN over plain HTTP here (no camera mode: browsers
+    /// allow cameras only on HTTPS pages)
+    pub http: Option<std::net::SocketAddr>,
+    pub web: Option<PathBuf>,
+    /// a recorder on this machine: its camera id and recordings folder (live view follows it)
+    pub local: Option<(String, PathBuf)>,
 }
 
 /// What the link to the server carries out.
@@ -51,6 +57,8 @@ struct Agent {
     lives: Mutex<HashMap<String, Arc<Live>>>,
     link: Mutex<Option<mpsc::Sender<LinkOut>>>,
     forward: Notify,
+    local: Option<(String, PathBuf)>,
+    tailer: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl Agent {
@@ -64,13 +72,16 @@ impl Agent {
 
     fn site_info(&self) -> SiteInfo {
         let online: Vec<String> = self.cameras.lock().expect("cameras lock").keys().cloned().collect();
-        let mut cameras = self.store.lock().expect("store lock").cameras(&self.site).unwrap_or_default();
-        // a browser camera is online while connected; a recorder on this machine while it
-        // keeps marking itself seen (once a minute)
+        let st = self.store.lock().expect("store lock");
+        let mut cameras = st.cameras(&self.site).unwrap_or_default();
+        // a browser camera is online while connected; a recorder on this machine while its
+        // heartbeat (once a minute) is fresh
         let recent = now_ms() - 150_000;
         for c in &mut cameras {
-            c.online = online.contains(&c.id) || c.seen > recent;
+            let beat = st.get(&crate::pieces::heartbeat_key(&self.site, &c.id)).ok().flatten().and_then(|v| v.parse::<i64>().ok());
+            c.online = online.contains(&c.id) || beat.is_some_and(|b| b > recent);
         }
+        drop(st);
         SiteInfo { id: self.site.clone(), name: self.get("site_name").unwrap_or(self.site.clone()), tz: self.get("site_tz").unwrap_or_default(), cameras, codecs: self.codecs() }
     }
 
@@ -96,6 +107,12 @@ impl Agent {
         }
         v.sort();
         v
+    }
+
+    /// Remember what a viewer plays (for the codec choice).
+    fn saw_viewer(&self, device: &str, codecs: &[String]) {
+        let v = serde_json::json!({ "codecs": codecs, "seen": now_ms() });
+        let _ = self.store.lock().expect("store lock").set(&format!("viewer:{device}"), &v.to_string());
     }
 
     async fn to_server(&self, m: LinkOut) {
@@ -147,13 +164,25 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         lives: Mutex::default(),
         link: Mutex::default(),
         forward: Notify::new(),
+        local: cfg.local.clone(),
+        tailer: Mutex::default(),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
+    if let Some(addr) = cfg.http {
+        let listener = tokio::net::TcpListener::bind(addr).await?;
+        eprintln!("homecamd: viewer for the LAN on http://{addr}");
+        tokio::spawn(lan_http(agent.clone(), listener, cfg.web.clone()));
+    }
+    let Some((server, token)) = cfg.server.clone() else {
+        eprintln!("homecamd: no SERVER_URL: serving the LAN only");
+        std::future::pending::<()>().await;
+        return Ok(());
+    };
     let tls = Arc::new(client_tls(cfg.ca.as_deref())?);
     let mut backoff = 1;
     loop {
         let started = Instant::now();
-        match link(&agent, &cfg, tls.clone()).await {
+        match link(&agent, &cfg.site, &server, &token, tls.clone()).await {
             Ok(()) => eprintln!("homecamd: server link closed"),
             Err(e) => eprintln!("homecamd: server link: {e}"),
         }
@@ -197,11 +226,11 @@ fn whoami_urls(server: &str) -> Vec<String> {
     ["v4", "v6"].iter().map(|p| ws_url(&server.replacen(host, &format!("{p}.{host}"), 1), "/ws/whoami")).collect()
 }
 
-async fn link(agent: &Arc<Agent>, cfg: &Config, tls: Arc<rustls::ClientConfig>) -> Result<(), Error> {
-    let mut req = ws_url(&cfg.server, &format!("/ws/agent?site={}", cfg.site)).into_client_request()?;
-    req.headers_mut().insert("authorization", format!("Bearer {}", cfg.token).parse()?);
+async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Arc<rustls::ClientConfig>) -> Result<(), Error> {
+    let mut req = ws_url(server, &format!("/ws/agent?site={site}")).into_client_request()?;
+    req.headers_mut().insert("authorization", format!("Bearer {token}").parse()?);
     let (ws, _) = tokio_tungstenite::connect_async_tls_with_config(req, None, false, Some(tokio_tungstenite::Connector::Rustls(tls.clone()))).await?;
-    eprintln!("homecamd: linked to {}", cfg.server);
+    eprintln!("homecamd: linked to {server}");
     let (mut sink, mut stream) = ws.split();
     let (tx, mut rx) = mpsc::channel::<LinkOut>(512);
     let writer = tokio::spawn(async move {
@@ -219,7 +248,7 @@ async fn link(agent: &Arc<Agent>, cfg: &Config, tls: Arc<rustls::ClientConfig>) 
     agent.announce_cameras().await;
 
     // our public addresses for discovery
-    let (urls, tls2, tx2) = (whoami_urls(&cfg.server), tls.clone(), tx.clone());
+    let (urls, tls2, tx2) = (whoami_urls(server), tls.clone(), tx.clone());
     tokio::spawn(async move {
         let mut proofs = vec![];
         for u in urls {
@@ -255,6 +284,7 @@ async fn link(agent: &Arc<Agent>, cfg: &Config, tls: Arc<rustls::ClientConfig>) 
                     Err(e) => { eprintln!("homecamd: server sent a bad message: {e}"); continue }
                 };
                 match msg {
+                    Msg::Hello { role: Role::Viewer, camera: Some(device), codecs, .. } if safe_id(&device) => agent.saw_viewer(&device, &codecs),
                     Msg::Owner { verifier } => { let _ = agent.store.lock().expect("store lock").set("owner", &verifier); }
                     Msg::Welcome { site_name, tz, .. } => {
                         let mut st = agent.store.lock().expect("store lock");
@@ -363,13 +393,78 @@ async fn tell_camera(agent: &Agent, camera: &str, on: bool) {
     let tx = agent.cameras.lock().expect("cameras lock").get(camera).cloned();
     if let Some(tx) = tx {
         let _ = tx.send(Out::Text(Msg::Watch { site: agent.site.clone(), camera: camera.into(), on }.to_json())).await;
+        return;
+    }
+    // the recorder on this machine: follow its recordings
+    if let Some((id, dir)) = agent.local.as_ref().filter(|(id, _)| id == camera) {
+        let mut t = agent.tailer.lock().expect("tailer lock");
+        if let Some(h) = t.take() {
+            h.abort();
+        }
+        if on {
+            *t = Some(tokio::spawn(crate::tail::follow(agent.live(id), agent.site.clone(), id.clone(), dir.clone())));
+        }
+    }
+}
+
+/// The LAN viewer over plain HTTP: the web app, and `/ws/view` bridged into a session as if it
+/// came over WebRTC.
+async fn lan_http(agent: Arc<Agent>, listener: tokio::net::TcpListener, web: Option<PathBuf>) {
+    use axum::extract::ws::{Message as WsMsg, WebSocketUpgrade};
+    use axum::extract::{ConnectInfo, State};
+    use axum::routing::{get, post};
+    use axum::Router;
+    async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>, ws: WebSocketUpgrade) -> axum::response::Response {
+        ws.on_upgrade(move |sock| async move {
+            let (mut sink, mut stream) = sock.split();
+            let (in_tx, rx) = mpsc::channel(256);
+            let (tx, mut out_rx) = mpsc::channel::<Out>(256);
+            let _ = in_tx.send(In::Open { peer }).await;
+            let session = tokio::spawn(serve(agent, rtc::Session { rx, tx }));
+            let writer = tokio::spawn(async move {
+                while let Some(m) = out_rx.recv().await {
+                    let m = match m {
+                        Out::Text(t) => WsMsg::Text(t.into()),
+                        Out::Binary(b) => WsMsg::Binary(b.into()),
+                    };
+                    if sink.send(m).await.is_err() {
+                        break;
+                    }
+                }
+            });
+            while let Some(Ok(m)) = stream.next().await {
+                let m = match m {
+                    WsMsg::Text(t) => In::Text(t.to_string()),
+                    WsMsg::Binary(b) => In::Binary(b.to_vec()),
+                    WsMsg::Close(_) => break,
+                    _ => continue,
+                };
+                if in_tx.send(m).await.is_err() {
+                    break;
+                }
+            }
+            drop(in_tx);
+            let _ = session.await;
+            writer.abort();
+        })
+    }
+    let mut app = Router::new()
+        .route("/ws/view", get(view))
+        .route("/api/me", get(|| async { axum::Json(serde_json::json!({ "owner": false, "lan": true })) }))
+        .route("/api/discover", post(|| async { axum::Json(serde_json::json!([])) }));
+    if let Some(dir) = web {
+        app = app.fallback_service(tower_http::services::ServeDir::new(&dir).precompressed_br().precompressed_gzip().fallback(tower_http::services::ServeFile::new(dir.join("index.html"))));
+    }
+    let app = app.with_state(agent);
+    if let Err(e) = axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await {
+        eprintln!("homecamd: LAN viewer stopped: {e}");
     }
 }
 
 /// One browser session (camera or viewer).
 async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
     let Some(In::Open { peer }) = s.rx.recv().await else { return };
-    let lan = rtc::same_network(agent.lan_ip, peer.ip());
+    let lan = peer.ip().is_loopback() || rtc::same_network(agent.lan_ip, peer.ip());
     let (mut role, mut device, mut owner) = (None::<Role>, String::new(), false);
     let mut inbox = Inbox::default();
     let mut watching: HashMap<String, tokio::task::JoinHandle<()>> = HashMap::new();
@@ -400,8 +495,7 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                             eprintln!("homecamd: camera {id} ({name}) connected from {peer}");
                             cam.ok().map(|c: Camera| c.settings)
                         } else {
-                            let v = serde_json::json!({ "codecs": codecs, "seen": now_ms() });
-                            let _ = agent.store.lock().expect("store lock").set(&format!("viewer:{id}"), &v.to_string());
+                            agent.saw_viewer(&id, &codecs);
                             None
                         };
                         role = Some(r);

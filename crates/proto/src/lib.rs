@@ -184,6 +184,38 @@ impl Period {
     pub fn id_for(start: Ms) -> String {
         format!("p{start}")
     }
+
+    /// The record of a period the grouper closed; `utc` turns its times into UTC ms. Picture and
+    /// clip details are filled in by the caller.
+    pub fn from_closed<S>(site: &str, camera: &str, closed: &detect::Closed<S>, utc: impl Fn(f64) -> Ms) -> Period {
+        let (p, kind) = match closed {
+            detect::Closed::Motion(p) => (p, p.kind()),
+            detect::Closed::Light(p) => (p, "light"),
+        };
+        let start = utc(p.start);
+        let mut rec = Period {
+            id: Period::id_for(start),
+            site: site.into(),
+            camera: camera.into(),
+            start,
+            end: utc(p.end),
+            open: false,
+            rev: 0,
+            kind: kind.into(),
+            peak_pct: p.max_frac * 100.0,
+            moving_frames: p.moving,
+            boxes: vec![],
+            picture: None,
+            codec: None,
+            width: 0,
+            height: 0,
+        };
+        if let (detect::Closed::Motion(_), Some(peak)) = (closed, &p.peak) {
+            rec.peak_pct = peak.frac * 100.0;
+            rec.boxes = peak.boxes.iter().map(detect::box_fraction).map(|[x, y, w, h]| [x as f32, y as f32, (x + w) as f32, (y + h) as f32]).collect();
+        }
+        rec
+    }
 }
 
 /// What a camera keeps between periods.
@@ -198,7 +230,7 @@ pub enum Between {
 }
 
 /// Per-camera settings; the agent holds them and sends them to the camera.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
 pub struct CameraSettings {
     pub between: Between,
     /// resolution cap (the camera's own resolution if lower)
@@ -337,9 +369,11 @@ impl Msg {
     }
 }
 
-/// Header of a binary frame. `id` is a piece hash, or `live/<site>/<camera>` for live video
-/// (then `off` counts frames and `total` is 0; `key` marks a frame that starts a decodable run,
-/// and `init` marks the init segment).
+/// Header of a binary frame. `id` is a piece hash, or `live/<site>/<camera>` for live video.
+/// Both are split into frames of at most [`FRAME_PAYLOAD`] bytes: `off` is the byte offset in
+/// the piece (or the live fragment) and `total` its size. Live only: on the first frame of a
+/// fragment (`off` 0), `init` marks the init segment and `key` a fragment that starts with a
+/// keyframe; `ts` is its media time.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
 pub struct Bin {
     pub id: String,
@@ -370,15 +404,26 @@ pub fn decode_bin(b: &[u8]) -> Option<(Bin, &[u8])> {
     Some((h, &b[2 + n..]))
 }
 
-/// The binary frames of a whole piece.
-pub fn piece_frames<'a>(hash: &'a str, bytes: &'a [u8]) -> impl Iterator<Item = Vec<u8>> + 'a {
+/// `bytes` as binary frames under `first`'s id; its flags and time go on the first frame only.
+pub fn frames(first: Bin, bytes: &[u8]) -> impl Iterator<Item = Vec<u8>> + '_ {
     let total = bytes.len() as u64;
     let n = bytes.len().div_ceil(FRAME_PAYLOAD).max(1);
     (0..n).map(move |i| {
         let a = i * FRAME_PAYLOAD;
         let b = (a + FRAME_PAYLOAD).min(bytes.len());
-        encode_bin(&Bin { id: hash.into(), off: a as u64, total, ..Default::default() }, &bytes[a..b])
+        let h = if i == 0 { Bin { off: 0, total, ..first.clone() } } else { Bin { id: first.id.clone(), off: a as u64, total, ..Default::default() } };
+        encode_bin(&h, &bytes[a..b])
     })
+}
+
+/// The binary frames of a whole piece.
+pub fn piece_frames<'a>(hash: &'a str, bytes: &'a [u8]) -> impl Iterator<Item = Vec<u8>> + 'a {
+    frames(Bin { id: hash.into(), ..Default::default() }, bytes)
+}
+
+/// The binary frames of one live fragment (an init segment, or media from a camera).
+pub fn live_frames<'a>(site: &str, camera: &str, bytes: &'a [u8], init: bool, key: bool, ts: Option<i64>) -> impl Iterator<Item = Vec<u8>> + 'a {
+    frames(Bin { id: format!("live/{site}/{camera}"), init, key, ts, ..Default::default() }, bytes)
 }
 
 /// Collects the frames of pieces that arrive in order (each piece's frames in sequence; pieces

@@ -45,7 +45,7 @@ struct Thing {
 
 /// A cat-like patch: light fur with dark spots.
 fn fur(x: usize, y: usize) -> f32 {
-    if ((x / 4) + (y / 3)) % 3 == 0 { 60.0 } else { 225.0 }
+    if ((x / 4) + (y / 3)).is_multiple_of(3) { 60.0 } else { 225.0 }
 }
 
 /// Render frame i: room under `light(i, x, y)` gain, things on top, sensor noise.

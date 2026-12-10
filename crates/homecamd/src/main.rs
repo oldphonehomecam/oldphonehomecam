@@ -16,6 +16,7 @@ mod pieces;
 mod rtc;
 mod server;
 mod sync;
+mod tail;
 
 use std::env;
 use std::io::{ErrorKind, Read};
@@ -42,8 +43,10 @@ const USAGE: &str = "usage:
   homecamd replay [--from NAME] [--to NAME] [--store DIR] <recordings dir> <out dir>
       run the same analysis over recorded segments (needs ffmpeg on PATH)
   homecamd agent
-      the site's store on the LAN. Environment: STORE_DIR, SERVER_URL (https://host), SITE,
-      AGENT_TOKEN (from `homecamd server add-site`), SERVER_CA (optional extra CA, PEM)
+      the site's store on the LAN. Environment: STORE_DIR, SITE, SERVER_URL (https://host) and
+      AGENT_TOKEN (from `homecamd server add-site`; without them, LAN only), SERVER_CA (optional
+      extra CA, PEM), AGENT_HTTP (e.g. 0.0.0.0:8766: the viewer on the LAN over HTTP) with
+      WEB_DIR, CAM_NAME and OUT_DIR (a recorder on this machine, for its live view)
   homecamd server run
       the remote server. Environment: STORE_DIR, WEB_DIR (the web app), HTTP_ADDR (e.g.
       0.0.0.0:80), HTTPS_ADDR (e.g. 0.0.0.0:443) with TLS_CERT and TLS_KEY files, or
@@ -78,12 +81,15 @@ fn main() {
         Some("live") => live(),
         Some("replay") => replay(&args[1..]),
         Some("agent") => {
+            let opt = |k: &str| env::var(k).ok().filter(|v| !v.is_empty());
             let cfg = agent::Config {
                 store: PathBuf::from(need_env("STORE_DIR")),
-                server: need_env("SERVER_URL"),
                 site: need_env("SITE"),
-                token: need_env("AGENT_TOKEN"),
-                ca: env::var("SERVER_CA").ok().filter(|v| !v.is_empty()).map(PathBuf::from),
+                server: opt("SERVER_URL").map(|u| (u, need_env("AGENT_TOKEN"))),
+                ca: opt("SERVER_CA").map(PathBuf::from),
+                http: opt("AGENT_HTTP").map(|v| v.parse().unwrap_or_else(|e| die(&format!("AGENT_HTTP: {e}")))),
+                web: opt("WEB_DIR").map(PathBuf::from),
+                local: opt("CAM_NAME").zip(opt("OUT_DIR")).map(|(c, d)| (c, PathBuf::from(d))),
             };
             if let Err(e) = runtime().block_on(agent::run(cfg)) {
                 die(&e.to_string());

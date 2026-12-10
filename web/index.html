@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>homecam</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="modulepreload" href="/app.js">
+<link rel="preload" href="/app_bg.wasm" as="fetch" type="application/wasm" crossorigin>
+<script type="module">import init from '/app.js'; init('/app_bg.wasm');</script>
+</head>
+<body></body>
+</html>

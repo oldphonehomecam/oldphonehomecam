@@ -1,0 +1,4 @@
+[build]
+target = "wasm32-unknown-unknown"
+# WebCodecs is behind web-sys's unstable APIs
+rustflags = ["--cfg=web_sys_unstable_apis"]
