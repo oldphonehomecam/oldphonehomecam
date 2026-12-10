@@ -1,0 +1,14 @@
+[Unit]
+Description=homecam: the home's store; links out to the homecam server (homecamd agent)
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+# Settings: homecam.env (STORE_DIR, SITE) and ~/.config/homecam/agent.env (SERVER_URL,
+# AGENT_TOKEN). Cameras and viewers on the LAN reach it over WebRTC; open UDP from the LAN.
+ExecStart=%h/projects/homecam/bin/homecamd agent
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

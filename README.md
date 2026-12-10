@@ -49,6 +49,10 @@ homecamd also writes the new format (docs/ARCHITECTURE.md) to `~/Videos/homecam/
 
 It keeps everything until free space falls below the larger of 10% of the disk and 20 GB, then deletes the oldest video first. `index.sqlite` can be rebuilt from the file names. Inspect it with `sqlite3 ~/Videos/homecam/store/index.sqlite "select kind, count(*) from pieces group by kind"`.
 
+### Agent and server
+
+`homecamd agent` serves this store to the home: browser cameras and viewers on the LAN reach it over WebRTC, introduced by the server. It links out to the server, forwards every piece, and relays live video and settings changes for the owner outside. `homecamd server` is the public side: web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a full copy of every home. Setup: docs/SERVER.md. The agent unit (`systemd/homecam-agent.service`) is installed but not enabled until there is a server to link to.
+
 ### motionbox (files, backfill, other cameras)
 
 The same detector as a 4.5 MB container that reads recorded files: for backfills, for re-processing a range with other settings, and for cameras whose files arrive from elsewhere. See `crates/motionbox/README.md`.
@@ -62,7 +66,7 @@ Rust workspace:
 - `crates/proto`: the wire format (pieces, period records, messages, binary framing), native and wasm.
 - `crates/media`: fragmented MP4: writes WebCodecs output, splits ffmpeg clips into pieces (`cargo run -p media --example fragments FILE` lists a file's fragments).
 - `crates/store`: time and the CSV period index; with the `db` feature, the piece store (SQLite index plus files, disk floor, rebuild from file names).
-- `crates/homecamd`: the live daemon, including MJPEG splitting and scaled JPEG decoding.
+- `crates/homecamd`: the live recorder (MJPEG splitting, scaled JPEG decoding, pieces), the agent (`agent.rs`, WebRTC sessions in `rtc.rs`) and the server (`server.rs`, certificates in `acme.rs`); shared: `auth.rs` (passwords, TOTP, address proofs), `sync.rs` (piece exchange, queries), `live.rs` (live fan-out).
 - `crates/motionbox`: the file tool plus `motionbox-eval`.
 
 - `cargo test`: synthetic scenes (lamp on/off, sunset, uneven lamp, exposure pumping, blinking, night, things walking, things left behind, burned-in clock) and date parsing. Runs in about 1 s.

@@ -99,6 +99,8 @@ impl Store {
     pub fn open(root: &Path) -> Result<Store> {
         fs::create_dir_all(root)?;
         let db = Connection::open(root.join("index.sqlite"))?;
+        // the recorder and the agent are separate processes writing the same store
+        db.busy_timeout(std::time::Duration::from_secs(10))?;
         db.execute_batch(SCHEMA)?;
         Ok(Store { root: root.to_path_buf(), db })
     }
@@ -264,6 +266,18 @@ impl Store {
 
     pub fn get(&self, key: &str) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT value FROM kv WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+    }
+
+    /// All keys starting with `prefix`, with their values, in key order.
+    pub fn get_prefix(&self, prefix: &str) -> Result<Vec<(String, String)>> {
+        let mut st = self.db.prepare("SELECT key, value FROM kv WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key")?;
+        let rows = st.query_map([prefix], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn delete_key(&mut self, key: &str) -> Result<()> {
+        self.db.execute("DELETE FROM kv WHERE key = ?1", [key])?;
+        Ok(())
     }
 
     pub fn set(&mut self, key: &str, value: &str) -> Result<()> {

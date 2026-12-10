@@ -24,6 +24,7 @@ pub struct Sink {
     settings: CameraSettings,
     last_still: f64,
     last_floor: Option<Instant>,
+    last_beat: Option<Instant>,
 }
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -35,7 +36,7 @@ impl Sink {
             Some(c) => c.settings,
             None => store.upsert_camera(site, camera, label, None, None)?.settings,
         };
-        Ok(Sink { store, site: site.into(), camera: camera.into(), recordings: recordings.into(), settings, last_still: f64::MIN, last_floor: None })
+        Ok(Sink { store, site: site.into(), camera: camera.into(), recordings: recordings.into(), settings, last_still: f64::MIN, last_floor: None, last_beat: None })
     }
 
     fn put(&mut self, kind: Kind, t0: Ms, t1: Ms, period: Option<&str>, seq: u32, bytes: &[u8]) -> Result<Piece, Error> {
@@ -46,6 +47,10 @@ impl Sink {
 
     /// Every analysis frame: a still when due, and the disk floor once an hour.
     pub fn tick(&mut self, jpeg: &[u8], t: f64) {
+        if self.last_beat.is_none_or(|l| l.elapsed() > Duration::from_secs(60)) {
+            self.last_beat = Some(Instant::now());
+            self.heartbeat();
+        }
         if let Between::Pictures { every_s } = self.settings.between {
             if t - self.last_still >= every_s as f64 {
                 self.last_still = t;
@@ -67,6 +72,19 @@ impl Sink {
                 Ok(n) => eprintln!("homecamd: disk floor: deleted {} MB of the oldest recordings", n >> 20),
                 Err(e) => eprintln!("homecamd: disk floor: {e}"),
             }
+        }
+    }
+
+    /// Mark the camera as seen (the agent shows it online) and pick up settings the owner changed.
+    fn heartbeat(&mut self) {
+        let now = crate::now_ms();
+        let r = self.store.camera(&self.site, &self.camera).and_then(|c| {
+            let name = c.map(|c| c.name).unwrap_or(self.camera.clone());
+            self.store.upsert_camera(&self.site, &self.camera, &name, None, Some(now))
+        });
+        match r {
+            Ok(c) => self.settings = c.settings,
+            Err(e) => eprintln!("homecamd: camera record: {e}"),
         }
     }
 

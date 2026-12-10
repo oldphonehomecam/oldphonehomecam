@@ -5,10 +5,17 @@
 //!         decoded at 1/4 scale in-process and analyzed; periods are written as they end.
 //! replay: the same analysis over recorded files, for tests and the gold-set evaluation.
 
+mod acme;
+mod agent;
 mod analysis;
+mod auth;
 mod image;
+mod live;
 mod mjpeg;
 mod pieces;
+mod rtc;
+mod server;
+mod sync;
 
 use std::env;
 use std::io::{ErrorKind, Read};
@@ -33,7 +40,19 @@ const USAGE: &str = "usage:
         STORE_DIR           piece store (default: OUT_DIR/../store); SITE (default home),
                             CAM_NAME (default kitchen) and CAM_LABEL name this camera in it
   homecamd replay [--from NAME] [--to NAME] [--store DIR] <recordings dir> <out dir>
-      run the same analysis over recorded segments (needs ffmpeg on PATH)";
+      run the same analysis over recorded segments (needs ffmpeg on PATH)
+  homecamd agent
+      the site's store on the LAN. Environment: STORE_DIR, SERVER_URL (https://host), SITE,
+      AGENT_TOKEN (from `homecamd server add-site`), SERVER_CA (optional extra CA, PEM)
+  homecamd server run
+      the remote server. Environment: STORE_DIR, WEB_DIR (the web app), HTTP_ADDR (e.g.
+      0.0.0.0:80), HTTPS_ADDR (e.g. 0.0.0.0:443) with TLS_CERT and TLS_KEY files, or
+      ACME_DOMAINS (host,v4.host,v6.host) and ACME_EMAIL [ACME_DIRECTORY, ACME_ROOT];
+      TRUST_PROXY=1 behind a reverse proxy
+  homecamd server add-site <name> [time zone]   prints SITE and AGENT_TOKEN for its agent
+  homecamd server password                      sets the owner password (read from stdin)
+  homecamd server totp                          turns on the second factor; prints its secret
+  homecamd server sites                         lists sites";
 
 static STOPPING: AtomicBool = AtomicBool::new(false);
 
@@ -58,6 +77,19 @@ fn main() {
     match args.first().map(String::as_str) {
         Some("live") => live(),
         Some("replay") => replay(&args[1..]),
+        Some("agent") => {
+            let cfg = agent::Config {
+                store: PathBuf::from(need_env("STORE_DIR")),
+                server: need_env("SERVER_URL"),
+                site: need_env("SITE"),
+                token: need_env("AGENT_TOKEN"),
+                ca: env::var("SERVER_CA").ok().filter(|v| !v.is_empty()).map(PathBuf::from),
+            };
+            if let Err(e) = runtime().block_on(agent::run(cfg)) {
+                die(&e.to_string());
+            }
+        }
+        Some("server") => server_cmd(&args[1..]),
         _ => die(USAGE),
     }
 }
@@ -151,6 +183,88 @@ fn open_sink(store: &std::path::Path, rec: &std::path::Path) -> Option<pieces::S
             eprintln!("homecamd: piece store {} unavailable ({e}); periods go to the events folder only", store.display());
             None
         }
+    }
+}
+
+/// Wall-clock time, seconds since 1970.
+pub fn unix() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Wall-clock time, milliseconds since 1970 (UTC, as pieces and cameras store it).
+pub fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime")
+}
+
+fn server_cmd(args: &[String]) {
+    let path = PathBuf::from(need_env("STORE_DIR"));
+    let opt = |k: &str| env::var(k).ok().filter(|v| !v.is_empty());
+    match args.first().map(String::as_str) {
+        Some("run") => {
+            let addr = |k: &str| opt(k).map(|v| v.parse().unwrap_or_else(|e| die(&format!("{k}: {e}"))));
+            let acme = opt("ACME_DOMAINS").map(|d| acme::Acme {
+                domains: d.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
+                email: opt("ACME_EMAIL"),
+                directory: opt("ACME_DIRECTORY").unwrap_or(instant_acme::LetsEncrypt::Production.url().to_string()),
+                root: opt("ACME_ROOT").map(PathBuf::from),
+                dir: path.join("acme"),
+            });
+            let cfg = server::Config {
+                store: path.clone(),
+                web: opt("WEB_DIR").map(PathBuf::from),
+                http: addr("HTTP_ADDR"),
+                https: addr("HTTPS_ADDR"),
+                cert: opt("TLS_CERT").zip(opt("TLS_KEY")).map(|(c, k)| (PathBuf::from(c), PathBuf::from(k))),
+                acme,
+                trust_proxy: opt("TRUST_PROXY").is_some_and(|v| v == "1"),
+            };
+            if let Err(e) = runtime().block_on(server::run(cfg)) {
+                die(&e.to_string());
+            }
+        }
+        Some("add-site") => {
+            let name = args.get(1).cloned().unwrap_or_else(|| die("usage: homecamd server add-site <name> [time zone]"));
+            let tz = args.get(2).cloned().unwrap_or("UTC".into());
+            let mut st = server::open_store(&path).unwrap_or_else(|e| die(&e.to_string()));
+            let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+            let slug = slug.trim_matches('-').to_string();
+            let base = if slug.is_empty() { "site".to_string() } else { slug };
+            let taken = |id: &str| st.get(&format!("site:{id}")).ok().flatten().is_some();
+            let id = (1..).map(|n| if n == 1 { base.clone() } else { format!("{base}-{n}") }).find(|id| !taken(id)).expect("a free id");
+            let token = auth::token();
+            let rec = server::SiteRec { name: name.clone(), tz, token_hash: auth::token_hash(&token), discoverable: true };
+            st.set(&format!("site:{id}"), &serde_json::to_string(&rec).expect("site serializes")).unwrap_or_else(|e| die(&e.to_string()));
+            println!("# agent settings for {name} (homecam.env on the agent machine)\nSITE={id}\nAGENT_TOKEN={token}");
+        }
+        Some("password") => {
+            let mut pw = String::new();
+            std::io::stdin().read_line(&mut pw).unwrap_or_else(|e| die(&e.to_string()));
+            let pw = pw.trim_end_matches(['\n', '\r']);
+            if pw.len() < 10 {
+                die("use at least 10 characters");
+            }
+            let mut st = server::open_store(&path).unwrap_or_else(|e| die(&e.to_string()));
+            st.set("owner", &auth::hash_password(pw)).unwrap_or_else(|e| die(&e.to_string()));
+            eprintln!("homecamd: owner password set (agents get it on their next connection)");
+        }
+        Some("totp") => {
+            let secret = auth::base32(&auth::random::<20>());
+            let mut st = server::open_store(&path).unwrap_or_else(|e| die(&e.to_string()));
+            st.set("totp", &secret).unwrap_or_else(|e| die(&e.to_string()));
+            println!("secret: {secret}\nadd to an authenticator app: otpauth://totp/homecam:owner?secret={secret}&issuer=homecam");
+        }
+        Some("sites") => {
+            let st = server::open_store(&path).unwrap_or_else(|e| die(&e.to_string()));
+            for (k, v) in st.get_prefix("site:").unwrap_or_default() {
+                let r: serde_json::Value = serde_json::from_str(&v).unwrap_or_default();
+                println!("{}\t{}\t{}", k.trim_start_matches("site:"), r["name"].as_str().unwrap_or(""), r["tz"].as_str().unwrap_or(""));
+            }
+        }
+        _ => die(USAGE),
     }
 }
 

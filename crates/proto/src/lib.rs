@@ -305,6 +305,20 @@ pub enum Msg {
     Reply { id: u32, ok: bool, #[serde(default)] error: Option<String>, #[serde(default)] data: serde_json::Value },
     Do { id: u32, action: Action },
     Error { message: String },
+    /// server -> agent: a browser on the LAN wants a WebRTC session; `sdp` is the offer as JSON
+    /// (`{"type":"offer","sdp":...}`). Browser -> server uses the same message on /ws/signal.
+    Signal { id: u64, site: String, sdp: String },
+    /// agent -> server -> browser: the answer to `Signal`, or why there is none
+    Answer { id: u64, #[serde(default)] sdp: Option<String>, #[serde(default)] error: Option<String> },
+    /// server -> agent: the owner's password verifier (PHC string), so owner actions on the LAN
+    /// also work while the internet is down
+    Owner { verifier: String },
+    /// agent -> server: proofs of its public addresses from the server's whoami names, for
+    /// discovery of the site by LAN browsers
+    Addresses { proofs: Vec<String> },
+    /// agent -> server: the site's cameras and the codecs its viewers can decode, on connect
+    /// and whenever they change
+    Cameras { cameras: Vec<Camera>, codecs: Vec<String> },
 }
 
 impl Msg {
@@ -313,6 +327,13 @@ impl Msg {
     }
     pub fn from_json(s: &str) -> Result<Msg, String> {
         serde_json::from_str(s).map_err(|e| e.to_string())
+    }
+    /// The reply to request `id`: its data, or the error.
+    pub fn reply(id: u32, r: Result<serde_json::Value, String>) -> Msg {
+        match r {
+            Ok(data) => Msg::Reply { id, ok: true, error: None, data },
+            Err(e) => Msg::Reply { id, ok: false, error: Some(e), data: serde_json::Value::Null },
+        }
     }
 }
 
