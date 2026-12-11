@@ -18,21 +18,21 @@ The kitchen numbers behind the design (2026-12-06 to 12-08):
 
 ```
                  ┌──────────── remote server (any public Linux box, HTTPS) ────────────┐
-                 │ serves the web app · signaling · relays outside viewing ·           │
-                 │ full copy of every site · one owner account · many sites            │
+                 │ serves the web app · home names (DNS) and certificates ·            │
+                 │ relays outside viewing · full copy of every site · one owner · sites│
                  └──────▲───────────────────────────▲──────────────────────────────────┘
-        page + signaling│                           │ agent connects out; forwards everything
+     discovery, invites │                           │ agent connects out; forwards everything
                         │                           │
-   phone/PC browser ════╪═══ WebRTC over the LAN ══════► LAN agent (Linux) ◄── homecamd capture
-   (camera or viewer)   │     uploads + live view          store · LAN open to watch/add
-   outbox when cut off ─┘                                   owner password for changes
+   phone/PC browser ════╪═ HTTPS + WebSocket on the LAN ═► LAN agent (Linux) ◄── homecamd capture
+   (camera or viewer)   │  https://<id>.home.<domain>      store · serves the app on the LAN
+   outbox when cut off ─┘  uploads + live view             owner password for changes
 ```
 
 | Role | What it is | Runs on |
 |---|---|---|
 | **Camera** | Captures and detects movement. It **decides what leaves the device**, encodes once, and uploads to its agent. | Browser (v1); homecamd on Linux (the kitchen, today's capture); later native Android, Linux and RTSP cameras on the new protocol |
 | **Agent** | The store on the local network: keeps the site's recordings, serves LAN viewing, and forwards everything to the server. One per site. | Linux (static binary + systemd) |
-| **Server** | Serves the web app over HTTPS, does signaling and site discovery, relays outside viewing, keeps a full copy of every site, and holds the owner account. **Required.** | Any Linux box with a public address and a domain |
+| **Server** | Serves the web app over HTTPS, finds homes, answers DNS for the home names and gets their certificates, relays outside viewing, keeps a full copy of every site, and holds the owner account. **Required:** a home without a server is not supported (dropped 2026-12-11). | Any Linux box with a public address and a domain |
 | **Viewer** | History, periods, playback and live view. The same web app as the camera, in a different mode. | Any browser; the app can be installed to the home screen |
 
 Agent and server are **one Rust program** (`homecamd`) with different configuration.
@@ -81,17 +81,22 @@ A **site** is one home: one agent and its cameras. One server serves many sites,
 
 ## Moving the bytes
 
-### Camera to agent: WebRTC on the LAN
+### Camera to agent: straight to the agent on the LAN
 
-The app is loaded from the server, so it runs on HTTPS. Browsers block an HTTPS page from calling the agent's plain-HTTP LAN address (mixed content). WebRTC is not covered by that rule. So:
+Revised 2026-12-11 (was: WebRTC introduced by the server). Goal: the home network needs no internet and no setup on any device.
 
-1. The page asks the server to introduce it to its site's agent (signaling over a WebSocket).
-2. The browser and the agent open an encrypted **WebRTC data channel** directly over the LAN. The agent is a WebRTC peer written in Rust.
-3. Recordings go through that channel in pieces. Live view uses the same connection.
+Browsers allow the camera (and the WebCrypto we use for camera keys) only on HTTPS pages. So the agent has a **real certificate for its own name**, and serves the whole app itself:
+
+1. Each home gets a random name under the server's domain, e.g. `k7f3.home.example.com`. Random, because every certificate is public (Certificate Transparency logs): the name says nothing about the home.
+2. **The server answers DNS** for `home.example.com` (one NS record at the domain registrar, once). The name points to the agent's address **on the home network**. The agent reports its address whenever it changes.
+3. The agent gets a Let's Encrypt certificate for its name. Its key stays on the agent; the server only answers the DNS challenge. Renewed every ~60 days, needing the internet then.
+4. Devices open `https://k7f3.home.example.com`: a real certificate, no warning, nothing to install. The agent's plain address (`http://192.168.x.x:8766`) forwards there.
+5. Cameras and viewers talk to the agent over a **WebSocket on that page**. No server introduction, no WebRTC.
 
 What this means:
 - **Video never crosses the internet** on its way to the agent.
-- A connection that is already open **survives an internet outage**. Only new connections need the server.
+- **Internet down:** names are cached for a day (DNS TTL), so most outages go unnoticed; open connections keep going; watching always works on the plain address. Only starting a camera on a device that never looked the name up waits for the internet.
+- **A router that blocks the name** (DNS rebinding protection: public names pointing to home addresses) breaks the direct path. The viewer detects this and shows the one router setting to change. There is no fallback path (decided: one way only).
 - **Cameras talk only to their agent.** If the agent is unreachable, recordings wait in the camera's **outbox**. When the outbox is full, it drops the oldest between-period items first, then the oldest periods. Default outbox limit: 2 GB. The viewer shows "agent offline since…".
 
 ### Agent to server
@@ -139,16 +144,19 @@ Period clips are sent while they are still being recorded, chunk by chunk. A sto
 | LAN | owner (password) | delete, change settings, remove cameras |
 | Outside | owner account only (password + optional 2FA code) | everything, through the server |
 
-- **What counts as LAN:** the agent accepts a no-login session only when the WebRTC connection actually arrives from its own subnet. Signaling through the server alone grants nothing.
+- **What counts as LAN:** the agent accepts a no-login session only when the connection actually arrives from its own subnet.
 - **Owner password:** checked by the server. The agent keeps a synced verifier (an Argon2 hash), so owner changes on the LAN also work during an internet outage.
 - **Finding the agent:**
   - By default, the server offers a LAN phone the sites whose agent shares its public IP: the same IPv4 address, or the same IPv6 /56 prefix. The page and the agent learn both of their addresses from the server's IPv4-only and IPv6-only hostnames.
   - Per site, the owner can switch to **link or QR only**, so the site name is never offered by IP.
+  - **Invites:** the owner makes a QR or link in the viewer. It names the home (its `https://<id>.home.<domain>` address); the device must still be on the home Wi-Fi to record. An invite works for **7 days, for any number of devices**, and the owner can delete it sooner.
   - With carrier NAT, strangers may see an offered site name, but the subnet check stops them from connecting.
 - **Device identity:**
   - A camera creates a non-extractable key in WebCrypto on first use.
-  - The agent records that key when the camera first connects from the LAN.
+  - The agent records that key when the camera first connects from the LAN, and asks it to sign a challenge on every connection.
+  - **Every new camera waits for the owner's approval**, invite or not (decided 2026-12-11).
   - The owner can remove a camera.
+- **Grouping:** a home is one agent and its cameras; inside a home, cameras are one list by name. No rooms or tags (decided 2026-12-11).
 - **The server is trusted.** It sees plain video (TLS in transit; encrypting its disk is up to whoever runs it). Encrypting video so the server cannot read it was considered and **rejected for now**.
 
 ## Viewing
@@ -157,7 +165,7 @@ Period clips are sent while they are still being recorded, chunk by chunk. A sto
 - **Live view, on demand** (revised by the proofs, see PROOFS.md):
   - Nothing streams while nobody watches.
   - When someone watches, the camera forwards **its recording stream**, frame by frame, as fragmented MP4. Viewers play it with Media Source Extensions (`ManagedMediaSource` on iOS).
-  - The path: camera to agent over the data channel, then to LAN viewers over theirs, or through the server to outside viewers.
+  - The path: camera to agent over its WebSocket, then to LAN viewers over theirs, or through the server to outside viewers.
   - No second encoder and no media relay are needed. Not yet adaptive to bandwidth.
 - **History:** sites, cameras, days, periods (picture with boxes drawn), between-period pictures and playback.
   - Playback streams from the agent on the LAN, and from the server outside.
@@ -166,7 +174,7 @@ Period clips are sent while they are still being recorded, chunk by chunk. A sto
 
 Settled with the owner on 2026-12-10. A recap is, per camera and finished day (in the home's timezone), a picture of up to 9 moments and a 10 s video, with the picture as the video's cover.
 
-- **Who builds:** the agent, alone. It has the footage, and a home without a server still gets recaps. The server never builds; it stores and serves the recaps it receives, like any piece.
+- **Who builds:** the agent, alone. It has the footage, and recaps keep coming through internet outages. The server never builds; it stores and serves the recaps it receives, like any piece.
   - Recaps are the one exception to "encode once": a store makes new files from its pieces. It never changes the pieces themselves.
 - **When:** finished days only. Today gets its recap after midnight.
 - **Which days:** every day that has footage and no recap, newest first. This covers the agent being off for a while, and the first run on a store that already has days in it. Recaps stop at the oldest footage on the agent.
@@ -174,6 +182,7 @@ Settled with the owner on 2026-12-10. A recap is, per camera and finished day (i
   - **The disk floor never causes a rebuild.** When old footage goes, the day's recap stays as built.
 - **Cost on the agent:** one build at a time, at low priority, with ffmpeg's threads capped. About 5 s and 160 MB per camera-day (measured on the kitchen's 1080p footage).
 - **Keeping:** pictures for good; videos 90 days. Both are pieces (`recap`, `recap_video`), forwarded to the server.
+- **Reaching you:** in the viewer only, at the top of each day. No push or email, and no combined home recap (decided 2026-12-11).
 - **Days from before the store:** a one-time `homecamd` command adds recaps built from old recordings to a store. For the kitchen, Dec 1–9 are added when the kitchen switches to the new agent.
 
 ## Failure modes
@@ -181,7 +190,8 @@ Settled with the owner on 2026-12-10. A recap is, per camera and finished day (i
 | What fails | What happens |
 |---|---|
 | Agent down (off, crashed, stolen) | Cameras keep recording into their outboxes and deliver when it returns. The server already has everything forwarded before the failure. |
-| Internet down | Open LAN connections keep uploading and viewing. The app starts from cache. New connections and outside viewing wait. The agent queues for the server. |
+| Internet down | The LAN works on its own: the home name is cached, open connections keep going, watching works on the plain address. Outside viewing waits. The agent queues for the server. |
+| Router blocks the home name | The direct path fails; the viewer says which router setting to change. |
 | Server down | Same as internet down for new connections. The agent queues its forwarding. |
 | Camera tab closed or screen locked | The camera stops; the viewer shows it as offline. A phone browser cannot record in the background. |
 | Disk at the floor | That store deletes its oldest video. Other stores are unaffected. |
@@ -200,8 +210,9 @@ crates/motionbox  file-mode detector (backfills)
 ```
 
 Libraries:
-- `str0m` with pure-Rust crypto (WebRTC peer, proven in phase 3);
-- `rustls` with `instant-acme` (server certificates);
+- `rustls` with `instant-acme` (server and home certificates);
+- a small authoritative DNS answerer in the server for the home names;
+- `str0m` (WebRTC peer, proven in phase 3): goes with the direct LAN path.
 - `rusqlite` (index);
 - `leptos` 0.8 in browser-only mode (proven: 82 KB brotli for a small app).
 
