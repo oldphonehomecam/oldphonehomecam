@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Between, Camera, CameraSettings, Kind, Ms, Period, Piece, Query, SiteInfo};
+use proto::{Action, Between, Camera, CameraSettings, Disk, Health, Kind, Ms, Period, Piece, Query, SiteInfo};
 
 use crate::client::Client;
 use crate::net::Link;
@@ -73,6 +73,37 @@ fn midnight(ms: Ms, tz: &str) -> Ms {
 fn time_of(ms: Ms, tz: &str) -> String {
     let [_, _, _, h, mi, s] = clock(ms, tz);
     format!("{h:02}:{mi:02}:{s:02}")
+}
+
+/// `2026-12-05` (`with_time`: `2026-12-05-09-24`), for file names.
+fn stamp(ms: Ms, tz: &str, with_time: bool) -> String {
+    let [y, mo, d, h, mi, _] = clock(ms, tz);
+    if with_time { format!("{y}-{mo:02}-{d:02}-{h:02}-{mi:02}") } else { format!("{y}-{mo:02}-{d:02}") }
+}
+
+/// How long ago, in words: "now", "5 min ago", "3 h ago", "2 days ago".
+fn ago(ms: Ms) -> String {
+    let s = (util::now_ms() - ms).max(0) / 1000;
+    match s {
+        0..60 => "now".into(),
+        60..3600 => format!("{} min ago", s / 60),
+        3600..172_800 => format!("{} h ago", s / 3600),
+        _ => format!("{} days ago", s / 86_400),
+    }
+}
+
+/// [`ago`], or "never" (no time, or zero).
+fn ago_or_never(ms: Option<Ms>) -> String {
+    ms.filter(|&t| t > 0).map(ago).unwrap_or_else(|| "never".into())
+}
+
+/// A day's recap as a file: `kitchen-cam-2026-12-10-recap.jpg`.
+fn recap_file(camera: &str, day: Ms, tz: &str, ext: &str) -> String {
+    util::file_name(camera, &format!("{}-recap", stamp(day, tz, false)), ext)
+}
+
+fn gb(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / (1u64 << 30) as f64)
 }
 
 fn day_of(ms: Ms, tz: &str) -> String {
@@ -245,6 +276,7 @@ pub fn Watch() -> impl IntoView {
         <For each=move || sites.get() key=|s| (s.id.clone(), s.cameras.iter().map(|c| format!("{}{}{}", c.id, c.online, c.pending)).collect::<String>()) let:site>
             <section>
                 <h2>{site.name.clone()}</h2>
+                <HealthPanel site=site.id.clone() tz=site.tz.clone() client=client />
                 {let s = site.clone(); move || owner.get().then(|| view! { <Pending site=s.clone() client=client refresh=refresh /> })}
                 <div class="cams">
                     {site.cameras.iter().filter(|c| !c.pending).map(|cam| {
@@ -264,6 +296,95 @@ pub fn Watch() -> impl IntoView {
             });
             view! { <CamView site=site cam=cam client=client pics=pics owner=owner removed=removed /> }
         })}
+    }
+}
+
+/// What needs a look, in words; empty when all is well.
+fn problems(h: &Health) -> Vec<String> {
+    let mut v = vec![];
+    if !h.agent_online {
+        v.push(format!("The home's agent is offline (last heard {}).", ago_or_never(Some(h.at))));
+    }
+    for (d, whose) in [(Some(&h.disk), "home"), (h.server_disk.as_ref(), "server")] {
+        let Some(d) = d.filter(|d| d.total > 0) else { continue };
+        if d.free < d.floor {
+            v.push(format!("The {whose} disk is full: the oldest video is being deleted."));
+        } else if d.free < d.floor + d.total / 20 {
+            v.push(format!("The {whose} disk is almost full ({} free).", gb(d.free)));
+        }
+    }
+    if h.agent_online && h.server_linked == Some(false) {
+        v.push("The agent cannot reach the server: recordings wait at home.".into());
+    }
+    if h.unsent > 500 {
+        v.push(format!("{} recordings still to send to the server.", h.unsent));
+    }
+    for c in h.cameras.iter().filter(|c| !c.online && !c.pending) {
+        v.push(format!("{} is offline (last seen {}).", c.name, ago_or_never(Some(c.seen))));
+    }
+    v
+}
+
+fn disk_line(d: &Disk, tz: &str) -> String {
+    let back = d.oldest_video.map(|t| format!(" · video since {}", day_of(t, tz))).unwrap_or_default();
+    format!("{} free of {} (keeps {} free){back}", gb(d.free), gb(d.total), gb(d.floor))
+}
+
+/// How the home is doing: the agent, its link to the server, disks, and each camera's last
+/// recording. Shown folded, with a one-line summary.
+#[component]
+fn HealthPanel(site: String, tz: String, client: RwSignal<Option<Rc<Client>>, LocalStorage>) -> impl IntoView {
+    let health = RwSignal::new(None::<Health>);
+    let load = move || {
+        let site = site.clone();
+        spawn_local(async move {
+            let Some(c) = client.get_untracked() else { return };
+            if let Ok(h) = c.query::<Health>(Query::Health { site }).await {
+                health.set(Some(h));
+            }
+        });
+    };
+    load();
+    view! {
+        <details class="health" on:toggle={let load = load.clone(); move |_| load()}>
+            <summary>{move || match health.get() {
+                None => "Health".to_string(),
+                Some(h) => match problems(&h).len() {
+                    0 => "Health: all good".into(),
+                    1 => "Health: 1 thing to check".into(),
+                    n => format!("Health: {n} things to check"),
+                },
+            }}</summary>
+            {move || health.get().map(|h| {
+                let tz = tz.clone();
+                view! {
+                    <ul class="problems">{problems(&h).into_iter().map(|p| view! { <li>{p}</li> }).collect_view()}</ul>
+                    <table>
+                        <tr><th>"Agent"</th><td>{if h.agent_online { format!("running, started {}", ago(h.agent_started)) } else { "offline".into() }}</td></tr>
+                        <tr><th>"Server"</th><td>{match h.server_linked {
+                            Some(true) if h.unsent > 0 => format!("linked, {} to send", h.unsent),
+                            Some(true) => "linked, all sent".into(),
+                            Some(false) => format!("not linked, {} waiting", h.unsent),
+                            None => "none (home network only)".into(),
+                        }}</td></tr>
+                        <tr><th>"Home disk"</th><td>{disk_line(&h.disk, &tz)}</td></tr>
+                        {h.server_disk.as_ref().map(|d| view! { <tr><th>"Server disk"</th><td>{disk_line(d, &tz)}</td></tr> })}
+                    </table>
+                    <table>
+                        <tr><th>"Camera"</th><th>"Now"</th><th>"Last movement"</th><th>"Last picture"</th></tr>
+                        {h.cameras.iter().map(|c| view! {
+                            <tr>
+                                <td>{c.name.clone()}</td>
+                                <td>{if c.pending { "waiting for approval" } else if c.online { "online" } else { "offline" }}</td>
+                                <td>{ago_or_never(c.last_period)}</td>
+                                <td>{ago_or_never(c.last_still)}</td>
+                            </tr>
+                        }).collect_view()}
+                    </table>
+                    <p class="note">"Measured " {ago(h.at)} "."</p>
+                }
+            })}
+        </details>
     }
 }
 
@@ -345,15 +466,20 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
     let (live, set_live) = signal(false);
     let epoch = StoredValue::new(0u32); // a newer playback cancels an older one
 
-    // the day's recap: picture and video (object URLs), once the agent has built it
+    // the day's recap: picture and video (object URLs), once the agent has built it, and the
+    // same as files for the share sheet
     let recap = RwSignal::new((None::<String>, None::<String>));
+    let recap_files = StoredValue::new_local(Vec::<wasm_bindgen::JsValue>::new());
     {
-        let (site, id) = (site.clone(), cam.id.clone());
+        let (site, id, name, tz) = (site.clone(), cam.id.clone(), cam.name.clone(), tz.clone());
         Effect::new(move |_| {
             let d = day.get();
             let (site, id) = (site.clone(), id.clone());
+            let (name, tz) = (name.clone(), tz.clone());
+            let file = move |ext| recap_file(&name, d, &tz, ext);
             let old = recap.get_untracked();
             recap.set((None, None));
+            recap_files.set_value(vec![]);
             for u in [old.0, old.1].into_iter().flatten() {
                 let _ = web_sys::Url::revoke_object_url(&u);
             }
@@ -362,15 +488,18 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                 let pieces: Vec<Piece> = c.query(Query::Recaps { site, camera: id, from: d, to: d + DAY / 2 }).await.unwrap_or_default();
                 // the newest build of each
                 let newest = |k: Kind| pieces.iter().filter(|p| p.kind == k).max_by_key(|p| p.seq).cloned();
-                let mut urls = (None, None);
-                if let Some(p) = newest(Kind::Recap) {
-                    urls.0 = c.fetch(&p.hash).await.ok().and_then(|b| blob_url(&b, "image/jpeg"));
+                let (mut urls, mut files) = ((None, None), vec![]);
+                if let Some(b) = match newest(Kind::Recap) { Some(p) => c.fetch(&p.hash).await.ok(), None => None } {
+                    urls.0 = blob_url(&b, "image/jpeg");
+                    files.extend(util::file(&b, &file("jpg"), "image/jpeg"));
                 }
-                if let Some(p) = newest(Kind::RecapVideo) {
-                    urls.1 = c.fetch(&p.hash).await.ok().and_then(|b| blob_url(&b, "video/mp4"));
+                if let Some(b) = match newest(Kind::RecapVideo) { Some(p) => c.fetch(&p.hash).await.ok(), None => None } {
+                    urls.1 = blob_url(&b, "video/mp4");
+                    files.extend(util::file(&b, &file("mp4"), "video/mp4"));
                 }
                 if day.get_untracked() == d {
                     recap.set(urls);
+                    recap_files.set_value(files);
                 }
             });
         });
@@ -558,7 +687,46 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
         });
     };
 
+    // a period as one video file: its pieces joined (the same bytes playback appends)
+    let save = {
+        let (site, id, name, tz) = (site.clone(), cam.id.clone(), cam.name.clone(), tz.clone());
+        move |p: Period| {
+            let (site, id, file) = (site.clone(), id.clone(), util::file_name(&name, &stamp(p.start, &tz, true), "mp4"));
+            spawn_local(async move {
+                let Some(c) = client.get_untracked() else { return };
+                set_status.set("preparing the file…".into());
+                let r: Res<String> = async {
+                    let mut pieces: Vec<Piece> = c.query(Query::PeriodPieces { site, camera: id, period: p.id.clone() }).await?;
+                    pieces.sort_by_key(|x| x.seq);
+                    let mut bytes = vec![];
+                    for x in &pieces {
+                        bytes.extend(c.fetch(&x.hash).await?);
+                    }
+                    if bytes.is_empty() {
+                        return Err("this period has no video".into());
+                    }
+                    // from 0:00 in any player (recorder clips keep their place in the recording)
+                    let bytes = media::from_zero(&bytes).unwrap_or(bytes);
+                    let url = blob_url(&bytes, "video/mp4").ok_or("cannot make the file")?;
+                    util::save(&url, &file);
+                    Ok(url)
+                }
+                .await;
+                match r {
+                    Ok(url) => {
+                        set_status.set(format!("saved {file}"));
+                        // the download has its copy once it starts
+                        util::sleep(60_000).await;
+                        let _ = web_sys::Url::revoke_object_url(&url);
+                    }
+                    Err(e) => set_status.set(e),
+                }
+            });
+        }
+    };
+
     let online = cam.online;
+    let (cam_name, tz_r) = (cam.name.clone(), tz.clone());
     view! {
         <section class="camview">
             <h2>{cam.name.clone()}</h2>
@@ -572,16 +740,29 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
             </div>
             {move || {
                 let (img, vid) = recap.get();
+                let (pic_name, vid_name) = (recap_file(&cam_name, day.get(), &tz_r, "jpg"), recap_file(&cam_name, day.get(), &tz_r, "mp4"));
                 (img.is_some() || vid.is_some()).then(|| view! {
                     <div class="recap">
-                        {vid.map(|u| { let poster = img.clone().unwrap_or_default(); view! { <video src=u poster=poster controls muted loop playsinline autoplay></video> } })}
-                        {img.map(|u| { let href = u.clone(); view! { <a href=href target="_blank"><img src=u alt="the day in pictures" /></a> } })}
+                        {vid.clone().map(|u| { let poster = img.clone().unwrap_or_default(); view! { <video src=u poster=poster controls muted loop playsinline autoplay></video> } })}
+                        {img.clone().map(|u| { let href = u.clone(); view! { <a href=href target="_blank"><img src=u alt="the day in pictures" /></a> } })}
                     </div>
+                    <p class="saves">
+                        {img.map(|u| view! { <button class="plain small" on:click=move |_| util::save(&u, &pic_name)>"Save picture"</button> })}
+                        {vid.map(|u| view! { <button class="plain small" on:click=move |_| util::save(&u, &vid_name)>"Save video"</button> })}
+                        {recap_files.with_value(|f| util::can_share(f)).then(|| view! {
+                            <button class="plain small" on:click=move |_| spawn_local(async move {
+                                let files = recap_files.get_value();
+                                if let Err(e) = util::share(&files).await {
+                                    if !e.contains("Abort") { set_status.set(e); }
+                                }
+                            })>"Share"</button>
+                        })}
+                    </p>
                 })
             }}
             <ul class="periods">
                 <For each=move || periods.get() key=|p| p.id.clone() let:p>
-                    <PeriodRow p=p tz=tz.clone() online=online client=client pics=pics play=play.clone() delete=delete.clone() owner=owner />
+                    <PeriodRow p=p tz=tz.clone() online=online client=client pics=pics play=play.clone() save=save.clone() delete=delete.clone() owner=owner />
                 </For>
             </ul>
             <Show when=move || periods.get().is_empty()><p class="note">"Nothing recorded this day."</p></Show>
@@ -593,9 +774,10 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
 }
 
 #[component]
-fn PeriodRow<P, D>(p: Period, tz: String, online: bool, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, play: P, delete: D, owner: ReadSignal<bool>) -> impl IntoView
+fn PeriodRow<P, S, D>(p: Period, tz: String, online: bool, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, play: P, save: S, delete: D, owner: ReadSignal<bool>) -> impl IntoView
 where
     P: Fn(Period) + Clone + Send + Sync + 'static,
+    S: Fn(Period) + Clone + Send + Sync + 'static,
     D: Fn(Period) + Clone + Send + Sync + 'static,
 {
     let (img, set_img) = signal(None::<String>);
@@ -612,13 +794,17 @@ where
         (true, false) => "cut short".to_string(),
         _ => format!("{} s", ((p.end - p.start) / 1000).max(1)),
     };
-    let (p1, p2) = (p.clone(), p.clone());
+    let (p1, p2, p3) = (p.clone(), p.clone(), p.clone());
+    let closed = !p.open;
     view! {
         <li>
             <button class="plain period" on:click=move |_| play(p1.clone())>
                 {picture(img, set_img, "")}
                 <span><b>{time_of(p.start, &tz)}</b> " · " {length} {if p.kind == "large" { " · close to the camera" } else { "" }}</span>
             </button>
+            <Show when=move || closed>
+                <button class="plain small" on:click={let (s, p3) = (save.clone(), p3.clone()); move |_| s(p3.clone())}>"Save"</button>
+            </Show>
             <Show when=move || owner.get()>
                 <button class="plain small" on:click={let (d, p2) = (delete.clone(), p2.clone()); move |_| d(p2.clone())}>"Delete here"</button>
             </Show>

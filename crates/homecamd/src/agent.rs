@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use proto::{Action, CameraSettings, Msg, Query, Role, SiteInfo};
+use proto::{Action, CameraHealth, CameraSettings, Health, Kind, Ms, Msg, Query, Role, SiteInfo};
 use store::db::{safe_id, Store};
 use tokio::sync::{mpsc, Notify};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -63,6 +63,9 @@ struct Agent {
     local: Option<(String, PathBuf)>,
     tailer: Mutex<Option<tokio::task::JoinHandle<()>>>,
     limiter: auth::Limiter,
+    /// UTC ms
+    started: Ms,
+    has_server: bool,
 }
 
 impl Agent {
@@ -93,6 +96,27 @@ impl Agent {
         }
         drop(st);
         SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs() }
+    }
+
+    /// How the home is doing (the health page).
+    fn health(&self) -> Health {
+        let cams = self.site_info().cameras;
+        let st = self.store.lock().expect("store lock");
+        let span = |camera: Option<&str>, kind| st.span(&self.site, camera, kind).unwrap_or_default();
+        let cameras = cams
+            .into_iter()
+            .map(|c| CameraHealth { last_period: span(Some(&c.id), Kind::Period).1, last_still: span(Some(&c.id), Kind::Still).1, id: c.id, name: c.name, online: c.online, pending: c.pending, seen: c.seen })
+            .collect();
+        Health {
+            at: now_ms(),
+            agent_online: true,
+            agent_started: self.started,
+            disk: crate::pieces::disk(&st, &self.site),
+            server_disk: None,
+            server_linked: self.has_server.then(|| self.link.lock().expect("link lock").is_some()),
+            unsent: if self.has_server { st.unforwarded_count().unwrap_or(0) } else { 0 },
+            cameras,
+        }
     }
 
     fn site_name(&self) -> String {
@@ -197,7 +221,17 @@ impl Agent {
                 r
             }
             Action::ApproveCamera { camera } => self.store.lock().expect("store lock").set(&approved_key(&camera), "1"),
-            Action::DeletePeriod { site, camera, period } => self.store.lock().expect("store lock").delete_period(&site, &camera, &period),
+            Action::DeletePeriod { site, camera, period } => {
+                let tz = crate::recap::zone(&self.site_tz());
+                let mut st = self.store.lock().expect("store lock");
+                // that day's recap is built again without it
+                if let Ok(Some(p)) = st.period(&site, &camera, &period) {
+                    if let Err(e) = crate::recap::forget(&mut st, &camera, p.start, &tz) {
+                        eprintln!("homecamd: recap of {camera}: {e}");
+                    }
+                }
+                st.delete_period(&site, &camera, &period)
+            }
         };
         self.announce_cameras().await;
         r.map_err(|e| e.to_string())
@@ -221,8 +255,12 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         local: cfg.local.clone(),
         tailer: Mutex::default(),
         limiter: auth::Limiter::default(),
+        started: now_ms(),
+        has_server: cfg.server.is_some(),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
+    // the disk floor: cameras' uploads fill it too, not only a recorder here
+    crate::pieces::floor_hourly(agent.clone(), |a| &a.store);
     // day recaps: a pass every 10 minutes (ffmpeg work, off the async threads)
     let a = agent.clone();
     tokio::spawn(async move {
@@ -322,6 +360,16 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
     });
     *agent.link.lock().expect("link lock") = Some(tx.clone());
     agent.announce_cameras().await;
+    // how the home is doing, for the health page outside: now and once a minute
+    let (a, tx3) = (agent.clone(), tx.clone());
+    let reporter = tokio::spawn(async move {
+        loop {
+            if tx3.send(LinkOut::Text(Msg::Health(a.health()).to_json())).await.is_err() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
 
     // our public addresses for discovery
     let (urls, tls2, tx2) = (whoami_urls(server), tls.clone(), tx.clone());
@@ -455,6 +503,7 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
         h.abort();
         stop_watching(agent, &camera).await;
     }
+    reporter.abort();
     writer.abort();
     result
 }
@@ -644,6 +693,7 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                     (Msg::Query { id, query }, Some(Role::Viewer)) if lan || owner => {
                         let reply = match &query {
                             Query::Sites => Ok(serde_json::to_value(vec![agent.site_info()]).expect("sites serialize")),
+                            Query::Health { .. } => Ok(serde_json::to_value(agent.health()).expect("health serializes")),
                             Query::Fetch { hash } => match sync::fetch(&agent.store, hash) {
                                 Ok(Some(frames)) => {
                                     for f in frames {

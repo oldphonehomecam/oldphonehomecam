@@ -43,3 +43,8 @@ details { margin: .6rem 0; }
 summary { cursor: pointer; color: var(--accent); }
 .recap { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: .8rem; margin: .8rem 0; }
 .recap video, .recap img { width: 100%; border: 1px solid var(--line); background: #000; display: block; }
+.saves { display: flex; gap: .4rem; flex-wrap: wrap; margin: -.4rem 0 .8rem; }
+.health table { border-collapse: collapse; margin: .4rem 0; font-size: .9rem; }
+.health th, .health td { text-align: left; padding: .2rem .8rem .2rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.health th { color: var(--muted); font-weight: normal; }
+.problems { margin: .4rem 0; padding-left: 1.2rem; color: #c05621; }

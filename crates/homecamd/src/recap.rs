@@ -2,9 +2,12 @@
 //! cropped to what moved, with an hourly activity strip, and a 10 s video of the best 5 moments,
 //! whole room, sped up to 3x. A quiet day gets a time-lapse of its stills instead.
 //!
-//! The agent builds them after midnight and again whenever a day's periods change (late footage,
-//! a deleted period). They are pieces like any other, so they reach the server; a rebuild has a
-//! higher `seq` and replaces the older one in every store. Pictures are kept, videos 90 days.
+//! The agent builds them after midnight, for every finished day with footage and no recap (so
+//! days missed while it was off get theirs too). A day is built again only when footage it lacks
+//! arrives (late, from a camera's outbox) or the owner deletes something from it; footage the
+//! disk floor removes never changes a recap. They are pieces like any other, so they reach the
+//! server; a rebuild has a higher `seq` and replaces the older one in every store. Pictures are
+//! kept, videos 90 days.
 //! Drawing is done by ffmpeg (already needed for clips): no image or font code here.
 
 use std::fmt::Write as _;
@@ -15,7 +18,7 @@ use std::sync::Mutex;
 
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, ToSpan};
+use jiff::Timestamp;
 use proto::{Kind, Ms, Period, Piece};
 use store::db::Store;
 
@@ -28,8 +31,6 @@ const MAX_SPEED: f64 = 3.0;
 /// stills in a quiet day's time-lapse (15 fps for 10 s)
 const MAX_STILLS: usize = 150;
 const KEEP_VIDEO_DAYS: i64 = 90;
-/// finished days looked at again on each run (late footage, deletes)
-const LOOK_BACK_DAYS: i64 = 3;
 /// a periods close to one already chosen counts less, within this
 const SPREAD_MS: f64 = 15.0 * 60_000.0;
 // picture layout
@@ -292,16 +293,36 @@ fn spread<T: Clone>(v: &[T], n: usize) -> Vec<T> {
     (0..n).map(|i| v[i * (v.len() - 1) / (n - 1).max(1)].clone()).collect()
 }
 
-/// What a camera's day is made of, as far as the recap goes: its movement periods (motion or
-/// large, closed, with a picture) and how many stills it has. Changes mean a rebuild.
-pub fn fingerprint(store: &Store, site: &str, camera: &str, day: &Day) -> Result<String, Error> {
-    let mut s = String::new();
-    for p in moving(store, site, camera, day)? {
-        let _ = write!(s, "{}:{};", p.id, p.rev);
+/// What a day's recap was built from: its movement periods (`id:rev`) and how many stills.
+/// Kept per day in the store (kv `recap:{camera}:{date}`).
+#[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug, Default)]
+struct Basis {
+    periods: Vec<String>,
+    stills: usize,
+}
+
+impl Basis {
+    fn of(store: &Store, site: &str, camera: &str, day: &Day) -> Result<Basis, Error> {
+        let periods = moving(store, site, camera, day)?.iter().map(|p| format!("{}:{}", p.id, p.rev)).collect();
+        Ok(Basis { periods, stills: store.pieces(site, camera, Kind::Still, day.start, day.end)?.len() })
     }
-    let stills = store.pieces(site, camera, Kind::Still, day.start, day.end)?.len();
-    let _ = write!(s, "stills:{}", stills.min(MAX_STILLS * 10) / 10);
-    Ok(proto::hash(s.as_bytes()))
+
+    /// Footage arrived that the recap lacks: a new or changed period, or (for a quiet day's
+    /// time-lapse) 10 more stills. Footage that went away does not count: the disk floor takes
+    /// old video, and the recap is all that is left of it.
+    fn grew(&self, now: &Basis) -> bool {
+        now.periods.iter().any(|p| !self.periods.contains(p)) || now.stills >= self.stills + 10
+    }
+}
+
+fn basis_key(camera: &str, date: Date) -> String {
+    format!("recap:{camera}:{date}")
+}
+
+/// The owner deleted something recorded at `at`: build that day's recap again.
+pub fn forget(store: &mut Store, camera: &str, at: Ms, tz: &TimeZone) -> Result<(), Error> {
+    let date = Timestamp::from_millisecond(at)?.to_zoned(tz.clone()).date();
+    Ok(store.delete_key(&basis_key(camera, date))?)
 }
 
 /// The day's movement periods whose picture this store has (old days lose pieces to the disk
@@ -431,34 +452,32 @@ pub fn run_once(store: &Mutex<Store>, site: &str, tz: &TimeZone, now: Timestamp)
     for cam in &cameras {
         let keep_from = now.as_millisecond() - KEEP_VIDEO_DAYS * 86_400_000;
         store.lock().expect("store lock").delete_recaps(site, &cam.id, Kind::RecapVideo, 0, keep_from)?;
-        for back in 1..=LOOK_BACK_DAYS {
-            let day = Day::of(today.checked_sub(back.days())?, tz)?;
-            let key = format!("recap:{}:{}", cam.id, day.date);
-            let fp = {
+        // every finished day since the camera's first footage, newest first
+        let first = {
+            let st = store.lock().expect("store lock");
+            [Kind::Period, Kind::Still].iter().filter_map(|k| st.span(site, Some(&cam.id), *k).ok()?.0).min()
+        };
+        let Some(first) = first else { continue };
+        let first = Timestamp::from_millisecond(first)?.to_zoned(tz.clone()).date();
+        let mut date = today;
+        while date > first {
+            date = date.yesterday()?;
+            let day = Day::of(date, tz)?;
+            let key = basis_key(&cam.id, day.date);
+            let basis = {
                 let st = store.lock().expect("store lock");
-                let fp = fingerprint(&st, site, &cam.id, &day)?;
-                if st.get(&key)?.as_deref() == Some(fp.as_str()) {
+                let now = Basis::of(&st, site, &cam.id, &day)?;
+                let built: Option<Basis> = st.get(&key)?.and_then(|v| serde_json::from_str(&v).ok());
+                if built.is_some_and(|b| !b.grew(&now)) {
                     continue;
                 }
-                fp
+                now
             };
             let built = in_work(&work_root, |w| build(store, site, &cam.id, &cam.name, &day, w));
             let mut st = store.lock().expect("store lock");
             match built {
                 Ok(Some(b)) => {
-                    // a build number that only grows (the clock, or past the last build)
-                    let last = st.pieces(site, &cam.id, Kind::Recap, day.start, day.start + 1)?.iter().map(|p| p.seq).max().unwrap_or(0);
-                    let seq = (now.as_second() as u32).max(last + 1);
-                    let put = |st: &mut Store, kind: Kind, bytes: &[u8]| st.put(&Piece::new(site, &cam.id, kind, day.start, day.end, None, seq, bytes), bytes);
-                    put(&mut st, Kind::Recap, &b.picture)?;
-                    match &b.video {
-                        Some(v) => {
-                            put(&mut st, Kind::RecapVideo, v)?;
-                        }
-                        None => {
-                            st.delete_recaps(site, &cam.id, Kind::RecapVideo, day.start, day.start + 1)?;
-                        }
-                    }
+                    keep(&mut st, site, &cam.id, &day, &b.picture, b.video.as_deref(), now)?;
                     eprintln!(
                         "homecamd: recap of {} for {}: {}, picture {} KB, video {} KB",
                         cam.name,
@@ -479,9 +498,47 @@ pub fn run_once(store: &Mutex<Store>, site: &str, tz: &TimeZone, now: Timestamp)
                     continue;
                 }
             }
-            st.set(&key, &fp)?;
+            st.set(&key, &serde_json::to_string(&basis)?)?;
         }
     }
+    Ok(())
+}
+
+/// Store a day's recap, replacing an older build. Its video only while within the days videos
+/// are kept.
+fn keep(st: &mut Store, site: &str, camera: &str, day: &Day, picture: &[u8], video: Option<&[u8]>, now: Timestamp) -> Result<(), Error> {
+    // a build number that only grows (the clock, or past the last build)
+    let last = st.pieces(site, camera, Kind::Recap, day.start, day.start + 1)?.iter().map(|p| p.seq).max().unwrap_or(0);
+    let seq = (now.as_second() as u32).max(last + 1);
+    let put = |st: &mut Store, kind: Kind, bytes: &[u8]| st.put(&Piece::new(site, camera, kind, day.start, day.end, None, seq, bytes), bytes);
+    put(st, Kind::Recap, picture)?;
+    match video.filter(|_| day.end > now.as_millisecond() - KEEP_VIDEO_DAYS * 86_400_000) {
+        Some(v) => {
+            put(st, Kind::RecapVideo, v)?;
+        }
+        None => {
+            st.delete_recaps(site, camera, Kind::RecapVideo, day.start, day.start + 1)?;
+        }
+    }
+    Ok(())
+}
+
+/// Add a recap made elsewhere (`recap.jpg`, and `recap.mp4` if there is one, in `dir`) for a day
+/// from before the store had footage, e.g. built from old recordings with `homecamd replay` and
+/// `homecamd recap`. The day counts as built from what the store has of it now, so the agent's
+/// pass leaves it alone until more footage arrives.
+pub fn add(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str, dir: &Path) -> Result<(), Error> {
+    let day = Day::of(date.parse()?, &zone(tz))?;
+    let picture = fs::read(dir.join("recap.jpg"))?;
+    let video = fs::read(dir.join("recap.mp4")).ok();
+    let mut st = store.lock().expect("store lock");
+    if st.camera(site, camera)?.is_none() {
+        return Err(format!("no camera {camera} in site {site}").into());
+    }
+    keep(&mut st, site, camera, &day, &picture, video.as_deref(), Timestamp::now())?;
+    let basis = Basis::of(&st, site, camera, &day)?;
+    st.set(&basis_key(camera, day.date), &serde_json::to_string(&basis)?)?;
+    eprintln!("homecamd: recap of {camera} for {date} added: picture {} KB, video {} KB", picture.len() / 1024, video.map(|v| v.len() / 1024).unwrap_or(0));
     Ok(())
 }
 
@@ -501,6 +558,18 @@ pub fn to_files(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_new_footage_rebuilds() {
+        let b = |p: &[&str], stills: usize| Basis { periods: p.iter().map(|s| s.to_string()).collect(), stills };
+        let built = b(&["a:1", "b:1"], 100);
+        assert!(!built.grew(&b(&["a:1", "b:1"], 100)), "nothing changed");
+        assert!(!built.grew(&b(&["a:1"], 20)), "the disk floor took a period and stills");
+        assert!(!built.grew(&b(&[], 0)), "all footage gone: the recap stays");
+        assert!(built.grew(&b(&["a:1", "b:1", "c:1"], 100)), "a late period");
+        assert!(built.grew(&b(&["a:1", "b:2"], 100)), "a period closed later");
+        assert!(built.grew(&b(&["a:1", "b:1"], 110)), "late stills");
+    }
 
     #[test]
     fn crops_stay_inside_and_keep_16_9() {

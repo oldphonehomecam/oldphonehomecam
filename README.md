@@ -57,7 +57,9 @@ On this laptop the agent runs (`homecam-agent.service`) without a server yet: it
 
 Without a server, `echo '<password>' | STORE_DIR=… homecamd agent password` makes an owner on the agent, and `AGENT_HTTPS=0.0.0.0:8767` serves the whole app over HTTPS with a self-signed certificate (browsers warn once), so phones on the LAN can be cameras. Once a home has an owner, a new camera waits on the watch page until the owner approves it.
 
-Day recaps: after midnight the agent makes, for each camera, a picture of the day's moments and a 10 s video, shown at the top of each day in the viewer (docs/ROADMAP.md). `homecamd recap <store> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>` builds one into a folder to look at; `homecamd recaps <store> <site> <time zone>` runs the agent's pass now.
+Day recaps: after midnight the agent makes, for each camera, a picture of the day's moments and a 10 s video, shown at the top of each day in the viewer (docs/ROADMAP.md). `homecamd recap <store> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>` builds one into a folder to look at; `homecamd recaps <store> <site> <time zone>` runs the agent's pass now. `homecamd recap-add <store> <site> <camera> <YYYY-MM-DD> <time zone> <dir>` adds a recap built elsewhere for a day from before the store.
+
+Health: under each home in the viewer, how the agent, the server link, the disks and each camera are doing. Any finished period can be saved as one MP4, and a day's recap saved or shared.
 
 ### The web app (`web/`)
 

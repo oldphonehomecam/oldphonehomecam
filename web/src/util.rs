@@ -129,3 +129,49 @@ pub async fn fetch_text(url: &str, post_json: Option<&str>) -> Res<String> {
     }
     Ok(text)
 }
+
+/// Save a blob (object URL) as a file: the browser's download.
+pub fn save(url: &str, name: &str) {
+    let Some(a) = window().document().and_then(|d| d.create_element("a").ok()) else { return };
+    let _ = a.set_attribute("href", url);
+    let _ = a.set_attribute("download", name);
+    if let Ok(click) = get(&a, "click").dyn_into::<js_sys::Function>() {
+        let _ = click.call0(&a);
+    }
+}
+
+/// A `File` of these bytes, to hand to the share sheet.
+pub fn file(bytes: &[u8], name: &str, mime: &str) -> Option<JsValue> {
+    let ctor = get(&js_sys::global(), "File").dyn_into::<js_sys::Function>().ok()?;
+    let opts = js_sys::Object::new();
+    set(&opts, "type", mime);
+    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
+    Reflect::construct(&ctor, &js_sys::Array::of3(&parts, &name.into(), &opts)).ok()
+}
+
+fn share_data(files: &[JsValue]) -> JsValue {
+    let d = js_sys::Object::new();
+    set(&d, "files", files.iter().collect::<js_sys::Array>());
+    d.into()
+}
+
+/// This browser can hand these files to the system's share sheet (phones, mostly).
+pub fn can_share(files: &[JsValue]) -> bool {
+    let nav = window().navigator();
+    let Ok(f) = get(&nav, "canShare").dyn_into::<js_sys::Function>() else { return false };
+    !files.is_empty() && f.call1(&nav, &share_data(files)).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+/// Open the share sheet with these files (call it from a click: browsers require one).
+pub async fn share(files: &[JsValue]) -> Res<()> {
+    let nav = window().navigator();
+    let f = get(&nav, "share").dyn_into::<js_sys::Function>().map_err(|_| "this browser cannot share files")?;
+    let p = f.call1(&nav, &share_data(files)).map_err(msg)?;
+    wait_any(p).await.map(|_| ())
+}
+
+/// A file name from a label and a time: letters and digits kept, the rest as '-'.
+pub fn file_name(label: &str, when: &str, ext: &str) -> String {
+    let clean = |s: &str| s.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect::<String>();
+    format!("{}-{}.{ext}", clean(label).trim_matches('-'), clean(when))
+}

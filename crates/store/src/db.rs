@@ -248,6 +248,15 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The first and last `t0` of a kind of piece: of one camera, or of the whole store.
+    pub fn span(&self, site: &str, camera: Option<&str>, kind: Kind) -> Result<(Option<Ms>, Option<Ms>)> {
+        Ok(self.db.query_row(
+            "SELECT min(t0), max(t0) FROM pieces WHERE site = ?1 AND (?2 IS NULL OR camera = ?2) AND kind = ?3",
+            params![site, camera, kind.name()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
     /// The video of one period: its init segment(s) and chunks, in order.
     pub fn period_video(&self, site: &str, camera: &str, period: &str) -> Result<Vec<Piece>> {
         let mut st = self.db.prepare(&format!(
@@ -522,6 +531,13 @@ mod tests {
         let left = s.pieces("home", "kitchen", Kind::Recap, day, day + 1).unwrap();
         assert_eq!(left.iter().map(|p| p.seq).collect::<Vec<_>>(), vec![2]);
         assert_eq!(s.delete_recaps("home", "kitchen", Kind::Recap, day, day + 1).unwrap(), 6);
+        assert_eq!(s.span("home", None, Kind::Recap).unwrap(), (None, None));
+        for (i, t) in [day + 5, day + 1, day + 9].into_iter().enumerate() {
+            let b = [i as u8];
+            s.put(&Piece::new("home", if i == 2 { "hall" } else { "kitchen" }, Kind::Still, t, t, None, 0, &b), &b).unwrap();
+        }
+        assert_eq!(s.span("home", Some("kitchen"), Kind::Still).unwrap(), (Some(day + 1), Some(day + 5)));
+        assert_eq!(s.span("home", None, Kind::Still).unwrap(), (Some(day + 1), Some(day + 9)));
         fs::remove_dir_all(&root).unwrap();
     }
 

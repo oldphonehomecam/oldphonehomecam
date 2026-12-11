@@ -306,8 +306,60 @@ pub enum Query {
     Recaps { site: String, camera: String, from: Ms, to: Ms },
     /// all pieces of one period (init and chunks in order)
     PeriodPieces { site: String, camera: String, period: String },
+    /// how the home is doing: disks, cameras, the link to the server ([`Health`])
+    Health { site: String },
     /// the bytes of a piece, sent as binary frames with the hash as id
     Fetch { hash: String },
+}
+
+/// How a home is doing, as the agent measures it (a server answers with the agent's last report,
+/// plus its own disk).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct Health {
+    /// when the agent measured this, UTC ms
+    pub at: Ms,
+    /// the agent is running (a server: linked to it now)
+    pub agent_online: bool,
+    /// when the agent started, UTC ms
+    pub agent_started: Ms,
+    /// the agent's store
+    pub disk: Disk,
+    /// the server's store (only in a server's answer)
+    #[serde(default)]
+    pub server_disk: Option<Disk>,
+    /// the agent's link to the server: up or down; none when it has no server
+    #[serde(default)]
+    pub server_linked: Option<bool>,
+    /// pieces the agent has not sent to the server yet
+    pub unsent: u64,
+    pub cameras: Vec<CameraHealth>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct Disk {
+    pub total: u64,
+    pub free: u64,
+    /// free space the store keeps: below it, the oldest video goes
+    pub floor: u64,
+    /// the oldest video kept, UTC ms
+    #[serde(default)]
+    pub oldest_video: Option<Ms>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct CameraHealth {
+    pub id: String,
+    pub name: String,
+    pub online: bool,
+    pub pending: bool,
+    /// last time it was connected, UTC ms
+    pub seen: Ms,
+    /// start of its newest period, UTC ms
+    #[serde(default)]
+    pub last_period: Option<Ms>,
+    /// its newest picture between periods, UTC ms
+    #[serde(default)]
+    pub last_still: Option<Ms>,
 }
 
 /// One site with its cameras, as listed by [`Query::Sites`].
@@ -390,6 +442,8 @@ pub enum Msg {
     /// agent -> server: the site's cameras and the codecs its viewers can decode, on connect
     /// and whenever they change
     Cameras { cameras: Vec<Camera>, codecs: Vec<String> },
+    /// agent -> server: how the home is doing, once a minute
+    Health(Health),
 }
 
 impl Msg {

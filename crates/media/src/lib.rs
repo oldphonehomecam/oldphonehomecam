@@ -375,6 +375,35 @@ pub fn rebase(frag: &[u8], add: u64) -> Vec<u8> {
     out
 }
 
+/// The first decode time (`tfdt`, in ticks) of a fragment.
+fn first_tfdt(frag: &[u8]) -> Option<u64> {
+    for (k, _, body) in boxes(frag) {
+        if &k != b"moof" {
+            continue;
+        }
+        for (_, _, traf) in boxes(body).filter(|b| &b.0 == b"traf") {
+            for (k, _, t) in boxes(traf) {
+                if &k == b"tfdt" && t.len() >= 8 {
+                    return Some(if t[0] == 1 { u64::from_be_bytes(t.get(4..12)?.try_into().ok()?) } else { u32::from_be_bytes(t[4..8].try_into().ok()?) as u64 });
+                }
+            }
+        }
+    }
+    None
+}
+
+/// A fragmented MP4 whose times start at zero: a clip cut from the middle of a recording plays
+/// from 0:00 in any player, not from where it sat in that recording.
+pub fn from_zero(mp4: &[u8]) -> Result<Vec<u8>, String> {
+    let s = split(mp4)?;
+    let first = s.fragments.first().and_then(|f| first_tfdt(&f.bytes)).unwrap_or(0);
+    let mut out = s.init;
+    for f in &s.fragments {
+        out.extend(rebase(&f.bytes, 0u64.wrapping_sub(first)));
+    }
+    Ok(out)
+}
+
 /// Iterate the boxes in `b`: (type, whole box, body).
 fn boxes(b: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8], &[u8])> {
     let mut at = 0usize;
@@ -564,6 +593,21 @@ mod tests {
     fn avcc() -> Vec<u8> {
         // High profile, level 4.0, one tiny SPS and PPS (not decodable; enough for the boxes)
         vec![1, 0x64, 0x00, 0x28, 0xff, 0xe1, 0, 4, 0x67, 0x64, 0, 0x28, 1, 0, 2, 0x68, 0xee]
+    }
+
+    #[test]
+    fn a_clip_from_the_middle_starts_at_zero() {
+        let t = Track { codec: Codec::Avc { avcc: avcc() }, width: 1280, height: 720 };
+        let frame = vec![0, 0, 0, 2, 0x65, 0x88];
+        let mut file = init_segment(&t);
+        // two fragments 390 s into a recording
+        for g in 0..2i64 {
+            let samples: Vec<Sample> = (0..10).map(|i| Sample { data: &frame, time: 390_000_000 + (g * 10 + i) * 100_000, duration: 100_000, key: i == 0 }).collect();
+            file.extend(fragment(g as u32 + 1, &samples));
+        }
+        assert_eq!(split(&file).unwrap().fragments[0].start, 390_000_000);
+        let s = split(&from_zero(&file).unwrap()).unwrap();
+        assert_eq!(s.fragments.iter().map(|f| f.start).collect::<Vec<_>>(), vec![0, 1_000_000]);
     }
 
     #[test]

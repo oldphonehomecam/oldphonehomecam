@@ -47,6 +47,9 @@ const USAGE: &str = "usage:
       build one day's recap (recap.jpg, recap.mp4) into a folder, for trying it out
   homecamd recaps <store dir> <site> <time zone> [YYYY-MM-DD]
       build the recaps the agent would build now (as if that day were today)
+  homecamd recap-add <store dir> <site> <camera> <YYYY-MM-DD> <time zone> <dir>
+      add a recap made elsewhere (dir/recap.jpg, dir/recap.mp4) for a day from before the
+      store, e.g. from old recordings: `replay --store <scratch>`, then `recap <scratch> ...`
   homecamd agent password
       set the owner password on an agent without a server (reads it from stdin; STORE_DIR)
   homecamd agent
@@ -93,6 +96,11 @@ fn main() {
             let st = std::sync::Mutex::new(store::db::Store::open(&PathBuf::from(store)).unwrap_or_else(|e| die(&e.to_string())));
             std::fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
             recap::to_files(&st, &site, &camera, &date, &tz, &PathBuf::from(out)).unwrap_or_else(|e| die(&e.to_string()));
+        }
+        Some("recap-add") => {
+            let [store, site, camera, date, tz, dir] = [1, 2, 3, 4, 5, 6].map(|i| args.get(i).cloned().unwrap_or_else(|| die("usage: homecamd recap-add <store> <site> <camera> <YYYY-MM-DD> <tz> <dir>")));
+            let st = std::sync::Mutex::new(store::db::Store::open(&PathBuf::from(store)).unwrap_or_else(|e| die(&e.to_string())));
+            recap::add(&st, &site, &camera, &date, &tz, &PathBuf::from(dir)).unwrap_or_else(|e| die(&e.to_string()));
         }
         Some("recaps") => {
             let [store, site, tz] = [1, 2, 3].map(|i| args.get(i).cloned().unwrap_or_else(|| die("usage: homecamd recaps <store> <site> <tz> [YYYY-MM-DD]")));
