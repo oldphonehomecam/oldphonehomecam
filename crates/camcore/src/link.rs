@@ -183,6 +183,16 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
                 r.out.live = on.then(|| live.clone());
                 r.set_live(on);
             }
+            Msg::Forget { period, .. } => {
+                // the owner deleted it: what is still waiting here is not sent
+                let (ready, _) = sh.outbox.ready();
+                for p in ready.iter().filter(|p| p.period.as_deref() == Some(period.as_str())) {
+                    inflight.remove(&p.hash);
+                    sh.outbox.remove(p);
+                }
+                let (ready, total) = sh.outbox.ready();
+                sh.set_outbox(ready.len(), total);
+            }
             Msg::Replaced => {
                 sh.rec().out.failed = "stopped: this camera was started again somewhere else".into();
                 sh.stop.store(true, Ordering::Relaxed);

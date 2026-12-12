@@ -850,7 +850,7 @@ where
                 <button class="plain small" on:click={let (s, p3) = (save.clone(), p3.clone()); move |_| s(p3.clone())}>"Save"</button>
             </Show>
             <Show when=move || owner.get()>
-                <button class="plain small" on:click={let (d, p2) = (delete.clone(), p2.clone()); move |_| d(p2.clone())}>"Delete here"</button>
+                <button class="plain small" on:click={let (d, p2) = (delete.clone(), p2.clone()); move |_| d(p2.clone())}>"Delete"</button>
             </Show>
         </li>
     }

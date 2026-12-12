@@ -195,6 +195,44 @@ impl Agent {
         self.to_server(LinkOut::Text(Msg::Cameras { cameras: info.cameras, codecs: info.codecs, keep: info.keep }.to_json())).await;
     }
 
+    /// The owner deleted a period (here, or on the server: `to_server` false): drop it, and pass
+    /// the delete on to the server and to the camera, once.
+    async fn forget(&self, camera: &str, period: &str, to_server: bool) -> Result<(), String> {
+        let fresh = {
+            let tz = marks::zone(&self.site_tz());
+            let mut st = self.store.lock().expect("store lock");
+            // that day's recap is built again without it
+            if !marks::is_deleted(&st, &self.site, camera, period) {
+                if let Ok(Some(p)) = st.period(&self.site, camera, period) {
+                    if let Err(e) = marks::forget(&mut st, camera, p.start, &tz) {
+                        eprintln!("homecamd: recap of {camera}: {e}");
+                    }
+                }
+            }
+            marks::drop_deleted(&mut st, &self.site, camera, period).map_err(|e| e.to_string())?
+        };
+        if fresh {
+            let m = Msg::Forget { camera: camera.into(), period: period.into() }.to_json();
+            if to_server {
+                self.to_server(LinkOut::Text(m.clone())).await;
+            }
+            let tx = self.cameras.lock().expect("cameras lock").get(camera).cloned();
+            if let Some(tx) = tx {
+                let _ = tx.send(Out::Text(m)).await;
+            }
+        }
+        Ok(())
+    }
+
+    /// The deletes of the last days, of one camera or all, as messages to send on a (re)connect.
+    fn recent_forgets(&self, camera: Option<&str>) -> Vec<String> {
+        let all = marks::recent_deletes(&mut self.store.lock().expect("store lock"), &self.site);
+        all.into_iter()
+            .filter(|(cam, _)| camera.is_none_or(|c| c == cam))
+            .map(|(camera, period)| Msg::Forget { camera, period }.to_json())
+            .collect()
+    }
+
     /// Apply an owner action; returns an error message on failure.
     async fn act(&self, action: Action) -> Result<(), String> {
         let r = match action {
@@ -234,16 +272,10 @@ impl Agent {
                 r
             }
             Action::ApproveCamera { camera } => self.store.lock().expect("store lock").set(&approved_key(&camera), "1"),
-            Action::DeletePeriod { site, camera, period } => {
-                let tz = marks::zone(&self.site_tz());
-                let mut st = self.store.lock().expect("store lock");
-                // that day's recap is built again without it
-                if let Ok(Some(p)) = st.period(&site, &camera, &period) {
-                    if let Err(e) = marks::forget(&mut st, &camera, p.start, &tz) {
-                        eprintln!("homecamd: recap of {camera}: {e}");
-                    }
-                }
-                st.delete_period(&site, &camera, &period)
+            Action::DeletePeriod { camera, period, .. } => {
+                let r = self.forget(&camera, &period, true).await;
+                self.announce_cameras().await;
+                return r;
             }
         };
         self.announce_cameras().await;
@@ -367,6 +399,9 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
     });
     *agent.link.lock().expect("link lock") = Some(tx.clone());
     agent.announce_cameras().await;
+    for m in agent.recent_forgets(None) {
+        let _ = tx.send(LinkOut::Text(m)).await;
+    }
     // how the home is doing, for the health page outside: now and once a minute
     let (a, tx3) = (agent.clone(), tx.clone());
     let reporter = tokio::spawn(async move {
@@ -440,6 +475,11 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
                                 },
                                 _ => { inflight.remove(&h); }
                             }
+                        }
+                    }
+                    Msg::Forget { camera, period } if safe_id(&camera) => {
+                        if let Err(e) = agent.forget(&camera, &period, false).await {
+                            eprintln!("homecamd: deleting {camera}/{period}: {e}");
                         }
                     }
                     Msg::Ack { hashes } => {
@@ -676,6 +716,9 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                         role = Some(Role::Camera);
                         device = id;
                         let _ = s.tx.send(say(agent.welcome(owner, Some(settings)))).await;
+                        for m in agent.recent_forgets(Some(&device)) {
+                            let _ = s.tx.send(Out::Text(m)).await;
+                        }
                         agent.announce_cameras().await;
                     }
                     (Msg::Have { pieces }, Some(Role::Camera)) => {

@@ -541,6 +541,10 @@ pub enum Msg {
     Health(Health),
     /// camera -> agent: its battery and heat, when they change
     Power(Power),
+    /// the owner deleted this period: drop whatever of it you have. Passed between the agent and
+    /// the server both ways, and from the agent to the camera; sent again on each (re)connect
+    /// for the deletes of the last days.
+    Forget { camera: String, period: String },
 }
 
 impl Msg {

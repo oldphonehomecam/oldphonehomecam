@@ -173,7 +173,7 @@ Period clips are sent while they are still being recorded, chunk by chunk. A sto
   - Always leave the larger of **10% of the disk and 20 GB** free.
   - Delete oldest first: video first, period pictures and the index last.
   - Each store applies this on its own, so the server may hold older video than the agent, or the reverse.
-- **Deletes reach everywhere** (2026-12-12; before, deletes were local): an owner deleting a period removes it from the cameras, the agent and the server. The disk floor and days limits stay local: each place applies its own.
+- **Deletes reach everywhere** (2026-12-12; before, deletes were local): an owner deleting a period removes it from the cameras, the agent and the server. The disk floor and days limits stay local: each place applies its own. Each place remembers a delete for 7 days (kv `deleted:<site>/<camera>/<period>`) and passes it on again on each reconnect (`Forget`), so one that was offline catches up; pieces of a deleted period that arrive late are acknowledged and dropped.
 
 ## Where video is kept (settled 2026-12-12)
 

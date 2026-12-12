@@ -23,6 +23,11 @@ impl Inbox {
             if !allowed(&p) || p.size > max_size(p.kind) {
                 continue;
             }
+            // the owner deleted its period: the sender may drop it
+            if p.period.as_deref().is_some_and(|per| crate::common::marks::is_deleted(&st, &p.site, &p.camera, per)) {
+                ack.push(p.hash);
+                continue;
+            }
             match st.has(&p.hash) {
                 Ok(true) => ack.push(p.hash),
                 Ok(false) => {

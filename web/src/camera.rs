@@ -548,6 +548,18 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                     me.borrow_mut().rec.set_live(on);
                     status.live.set(on);
                 }
+                In::Text(Msg::Forget { period, .. }) => {
+                    // the owner deleted it: what is still waiting here is not sent
+                    if let Ok((ready, _)) = outbox.ready().await {
+                        for e in ready.iter().filter(|e| e.piece.period.as_deref() == Some(period.as_str())) {
+                            inflight.remove(&e.piece.hash);
+                            let _ = outbox.remove(e).await;
+                        }
+                    }
+                    if let Ok((ready, total)) = outbox.ready().await {
+                        status.outbox.set((ready.len(), total));
+                    }
+                }
                 In::Text(Msg::Replaced) => {
                     me.borrow_mut().fail("stopped: this camera was started again somewhere else");
                     break;
