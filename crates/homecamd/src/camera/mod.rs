@@ -1,0 +1,284 @@
+//! The Linux camera (`homecamd-camera`): a webcam on any Linux machine, recording exactly like
+//! the phones, through `camcore`, and connecting to its home's agent like them.
+//!
+//! ffmpeg reads the camera and gives two streams: H.264 at the rate and size the recording asks
+//! for (Annex B on stdout; a keyframe every 2 s), and a JPEG twice a second (through a FIFO),
+//! which is both the detector's frame and the picture the recording asks for. Times come from
+//! frame counts, on one clock that keeps running when ffmpeg is restarted (a new size or rate,
+//! or ffmpeg dying).
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use camcore::Camera;
+
+use crate::image;
+use crate::mjpeg::Splitter;
+
+pub struct Config {
+    /// the agent, `http://host:port`
+    pub agent: String,
+    pub name: String,
+    /// the camera's key, settings and outbox
+    pub dir: PathBuf,
+    /// ffmpeg's input arguments (e.g. `-f v4l2 -input_format mjpeg -video_size 1920x1080 -i /dev/video0`)
+    pub input: Vec<String>,
+    /// the input's size
+    pub size: (u32, u32),
+    pub ffmpeg: String,
+}
+
+/// The H.264 encoder: ffmpeg's arguments before the input, the filter that hands frames to
+/// it, and its own arguments.
+struct Encoder {
+    hw: Vec<String>,
+    upload: &'static str,
+    args: Vec<String>,
+}
+
+/// The Intel GPU's encoder where it works, else x264.
+fn encoder(ffmpeg: &str) -> Encoder {
+    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    for e in std::fs::read_dir("/dev/dri").into_iter().flatten().flatten() {
+        let node = e.file_name().to_string_lossy().into_owned();
+        let intel = std::fs::read_to_string(format!("/sys/class/drm/{node}/device/vendor")).is_ok_and(|v| v.trim() == "0x8086");
+        if !node.starts_with("renderD") || !intel {
+            continue;
+        }
+        let hw = s(&["-init_hw_device", &format!("vaapi=va:/dev/dri/{node}"), "-filter_hw_device", "va"]);
+        let ok = Command::new(ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin"])
+            .args(&hw)
+            .args(["-f", "lavfi", "-i", "testsrc=size=320x240:rate=1", "-frames:v", "1", "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-f", "null", "-"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if ok {
+            return Encoder { hw, upload: "format=nv12,hwupload", args: s(&["-c:v", "h264_vaapi"]) };
+        }
+    }
+    Encoder { hw: vec![], upload: "format=yuv420p", args: s(&["-c:v", "libx264", "-preset", "veryfast", "-sc_threshold", "0"]) }
+}
+
+/// The encoded size for at most `max_h` lines: the input's shape, even numbers.
+pub fn out_size((w, h): (u32, u32), max_h: u32) -> (u32, u32) {
+    let oh = h.min(max_h.max(2)) & !1;
+    let ow = ((w as u64 * oh as u64 / h.max(1) as u64) as u32 + 1) & !1;
+    (ow, oh)
+}
+
+/// Bits per second at a height (the architecture's H.264 targets).
+fn bitrate(h: u32) -> u32 {
+    match h {
+        1000.. => 4_000_000,
+        700.. => 2_500_000,
+        _ => 1_200_000,
+    }
+}
+
+/// Cut an Annex B stream with access unit delimiters into access units.
+#[derive(Default)]
+pub struct AuSplitter {
+    buf: Vec<u8>,
+}
+
+impl AuSplitter {
+    pub fn push(&mut self, data: &[u8], mut on_au: impl FnMut(&[u8])) {
+        self.buf.extend_from_slice(data);
+        // at the delimiter's start code, with the leading zero of a 4-byte one
+        let aud = |b: &[u8], from: usize| (from..b.len().saturating_sub(3)).find(|&i| b[i..i + 3] == [0, 0, 1] && b[i + 3] & 0x1f == 9).map(|i| if i > from && b[i - 1] == 0 { i - 1 } else { i });
+        let Some(first) = aud(&self.buf, 0) else { return };
+        let mut start = first;
+        while let Some(next) = aud(&self.buf, start + 4) {
+            on_au(&self.buf[start..next]);
+            start = next;
+        }
+        self.buf.drain(..start);
+    }
+}
+
+fn has_nal(au: &[u8], ty: u8) -> bool {
+    au.windows(4).any(|x| x[..3] == [0, 0, 1] && x[3] & 0x1f == ty)
+}
+
+/// One ffmpeg run at a (height, fps).
+struct Run {
+    child: Child,
+    readers: Vec<thread::JoinHandle<()>>,
+    encode: (u32, u32),
+}
+
+impl Run {
+    fn start(c: &Config, enc: &Encoder, cam: &Arc<Camera>, encode: (u32, u32), t0_us: i64) -> Result<Run, String> {
+        let (max_h, fps) = (encode.0, encode.1.clamp(1, 30));
+        let (w, h) = out_size(c.size, max_h);
+        let fifo = c.dir.join("pictures.fifo");
+        let _ = std::fs::remove_file(&fifo);
+        let path = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
+        if unsafe { libc::mkfifo(path.as_ptr(), 0o600) } != 0 {
+            return Err(format!("mkfifo {}: {}", fifo.display(), std::io::Error::last_os_error()));
+        }
+        let rate = bitrate(h).to_string();
+        let filter = format!("[0:v]split=2[v][p];[v]fps={fps},scale={w}:{h},{}[vo];[p]fps=2,scale='min(1920,iw)':-2:out_range=full,format=yuv420p[po]", enc.upload);
+        let mut child = Command::new(&c.ffmpeg)
+            .args(["-hide_banner", "-loglevel", "warning", "-nostdin"])
+            .args(&enc.hw)
+            .args(&c.input)
+            .args(["-filter_complex", &filter])
+            .args(["-map", "[vo]"])
+            .args(&enc.args)
+            .args(["-b:v", &rate, "-maxrate", &rate, "-g", &(fps * 2).to_string(), "-bf", "0"])
+            .args(["-bsf:v", "h264_metadata=aud=insert", "-f", "h264", "pipe:1"])
+            .args(["-map", "[po]", "-color_range", "pc", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "-y"])
+            .arg(&fifo)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("cannot start {}: {e}", c.ffmpeg))?;
+        let mut video = child.stdout.take().ok_or("no ffmpeg output")?;
+        let v = cam.clone();
+        let video_reader = thread::spawn(move || {
+            let (mut split, mut buf, mut n, mut configured) = (AuSplitter::default(), vec![0u8; 1 << 16], 0i64, false);
+            while let Ok(k @ 1..) = video.read(&mut buf) {
+                split.push(&buf[..k], |au| {
+                    if !configured && has_nal(au, 7) {
+                        v.config(au, w, h);
+                        configured = true;
+                    }
+                    v.sample(t0_us + n * 1_000_000 / fps as i64, au, has_nal(au, 5));
+                    n += 1;
+                });
+            }
+        });
+        let p = cam.clone();
+        let pictures = thread::spawn(move || {
+            // blocks until ffmpeg opens it for writing
+            let Ok(mut f) = std::fs::File::open(&fifo) else { return };
+            let (mut split, mut buf, mut m) = (Splitter::new(), vec![0u8; 1 << 16], 0i64);
+            while let Ok(k @ 1..) = f.read(&mut buf) {
+                split.push(&buf[..k], |jpeg| {
+                    let t = t0_us + m * 500_000;
+                    m += 1;
+                    let Ok(gray) = image::gray(jpeg) else { return };
+                    for ask in p.gray(t, &gray, detect::W, detect::H, detect::W) {
+                        p.jpeg(ask, jpeg.to_vec());
+                    }
+                });
+            }
+        });
+        Ok(Run { child, readers: vec![video_reader, pictures], encode })
+    }
+
+    fn stop(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        for r in self.readers.drain(..) {
+            let _ = r.join();
+        }
+    }
+}
+
+fn status(cam: &Camera) -> serde_json::Value {
+    serde_json::from_str(&cam.status()).unwrap_or_default()
+}
+
+fn encode_of(s: &serde_json::Value) -> Option<(u32, u32)> {
+    Some((s["encode"][0].as_u64()? as u32, s["encode"][1].as_u64()? as u32))
+}
+
+/// Record until `stop` is set: the period open then ends where its chunks do.
+pub fn run(c: Config, stop: &AtomicBool) -> Result<(), String> {
+    std::fs::create_dir_all(&c.dir).map_err(|e| format!("{}: {e}", c.dir.display()))?;
+    let (site, home) = camcore::discover(&c.agent)?;
+    eprintln!("homecamd-camera: {} for {home} ({site}); camera {}", c.name, camcore::camera_id(&c.dir)?);
+    let cam = Arc::new(Camera::start(&c.dir, &c.agent, &site, &c.name)?);
+    let enc = encoder(&c.ffmpeg);
+    let clock = Instant::now();
+    let now_us = || clock.elapsed().as_micros() as i64;
+    let mut run: Option<Run> = None;
+    let mut retry_at = Instant::now();
+    let mut said = String::new();
+    while !stop.load(Ordering::Relaxed) {
+        let s = status(&cam);
+        let line = format!("{} · {} periods · waiting to send: {}", s["link"].as_str().unwrap_or(""), s["periods"], s["outbox"][0]);
+        if line != said {
+            eprintln!("homecamd-camera: {line}");
+            said = line;
+        }
+        let want = encode_of(&s).unwrap_or((1080, 15));
+        let recording = s["recording"].as_bool().unwrap_or(false);
+        let dead = run.as_mut().is_some_and(|r| !matches!(r.child.try_wait(), Ok(None)));
+        let change = run.as_ref().is_some_and(|r| r.encode != want) && !recording;
+        if dead || change {
+            if dead {
+                eprintln!("homecamd-camera: ffmpeg stopped; starting it again in 5 s");
+                retry_at = Instant::now() + Duration::from_secs(5);
+            }
+            if let Some(r) = run.take() {
+                r.stop();
+            }
+        }
+        if run.is_none() && Instant::now() >= retry_at {
+            match Run::start(&c, &enc, &cam, want, now_us()) {
+                Ok(r) => run = Some(r),
+                Err(e) => {
+                    eprintln!("homecamd-camera: {e}; trying again in 10 s");
+                    retry_at = Instant::now() + Duration::from_secs(10);
+                }
+            }
+        }
+        thread::sleep(Duration::from_millis(500));
+    }
+    if let Some(r) = run.take() {
+        r.stop();
+    }
+    match Arc::try_unwrap(cam) {
+        Ok(cam) => cam.stop(),
+        Err(_) => return Err("the camera is still in use".into()),
+    }
+    let _ = std::fs::remove_file(c.dir.join("pictures.fifo"));
+    Ok(())
+}
+
+/// The default folder for the camera's key and outbox.
+pub fn default_dir() -> PathBuf {
+    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
+    data.join("homecam/camera")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_keep_the_shape() {
+        assert_eq!(out_size((1920, 1080), 720), (1280, 720));
+        assert_eq!(out_size((1920, 1080), 1080), (1920, 1080));
+        assert_eq!(out_size((1280, 720), 1080), (1280, 720));
+        assert_eq!(out_size((640, 480), 360), (480, 360));
+    }
+
+    #[test]
+    fn access_units_split_at_delimiters() {
+        let aud = [0, 0, 0, 1, 9, 0xf0];
+        let mut s = AuSplitter::default();
+        let mut got = vec![];
+        let mut stream = vec![];
+        for n in 0..3u8 {
+            stream.extend_from_slice(&aud);
+            stream.extend_from_slice(&[0, 0, 1, 0x65, n]);
+        }
+        for part in stream.chunks(4) {
+            s.push(part, |au| got.push(au.to_vec()));
+        }
+        assert_eq!(got.len(), 2, "the last one waits for the next delimiter");
+        assert!(got[0].starts_with(&aud) && got[0].ends_with(&[0x65, 0]) && got[1].ends_with(&[0x65, 1]));
+        assert!(got.iter().all(|au| has_nal(au, 9) && has_nal(au, 5)));
+    }
+}

@@ -9,9 +9,7 @@ mod acme;
 mod agent;
 mod analysis;
 mod auth;
-mod image;
 mod live;
-mod mjpeg;
 mod pieces;
 mod recap;
 mod rtc;
@@ -30,7 +28,8 @@ use std::time::{Duration, Instant};
 
 use analysis::Analyzer;
 use detect::Params;
-use mjpeg::Splitter;
+use homecamd::mjpeg::Splitter;
+use homecamd::image;
 use store::clock;
 
 const USAGE: &str = "usage:

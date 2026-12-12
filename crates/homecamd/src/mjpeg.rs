@@ -8,6 +8,12 @@ pub struct Splitter {
     buf: Vec<u8>,
 }
 
+impl Default for Splitter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 enum Scan {
     Complete(usize),
     NeedMore,

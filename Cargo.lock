@@ -941,6 +941,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
+ "camcore",
  "detect",
  "futures-util",
  "getrandom 0.4.4",
