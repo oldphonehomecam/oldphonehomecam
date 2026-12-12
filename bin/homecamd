@@ -11,4 +11,8 @@ AGENT_ENV="${HOMECAM_AGENT_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/homecam/agent.
 if [[ "${1:-}" == agent && -f "$AGENT_ENV" ]]; then source "$AGENT_ENV"; fi
 set +a
 export HOMECAM_RECORD_CMD="$ROOT/bin/homecam-record"
-exec "${HOMECAMD_BIN:-$ROOT/target/release/homecamd}" "${@:-live}"
+# the kitchen stays on the program it runs now until it switches to the per-role programs
+# (pinned 2026-12-12 from the running process)
+PINNED="${XDG_DATA_HOME:-$HOME/.local/share}/homecam/kitchen-homecamd"
+if [[ -x "$PINNED" ]]; then DEFAULT_BIN="$PINNED"; else DEFAULT_BIN="$ROOT/target/release/homecamd"; fi
+exec "${HOMECAMD_BIN:-$DEFAULT_BIN}" "${@:-live}"

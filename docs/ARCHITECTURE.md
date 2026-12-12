@@ -39,6 +39,44 @@ Agent and server are **one Rust program** (`homecamd`) with different configurat
 
 A **site** is one home: one agent and its cameras. One server serves many sites, and every record carries a site id.
 
+## Boundaries (settled 2026-12-12)
+
+Five contexts. Each owns one job and its data; they talk **only through `proto`** (pieces and messages), except the recap worker, which shares the home's store files with the agent.
+
+```
+ CAPTURE                     HOME (1 per house)                 CLOUD (1 public server)
+┌────────────────────┐      ┌───────────────────────┐         ┌──────────────────────────┐
+│ browser camera     │      │ homecamd-agent        │         │ homecamd-server          │
+│ Android app        │─────►│  store, approval,     │────────►│  owner account, homes,   │
+│ homecamd-camera    │◄─────│  retention, health,   │◄────────│  copy of every home,     │
+│ (Linux, RTSP later)│ live │  LAN app, live relay  │ outside │  outside viewing         │
+│  all on camcore    │      ├───────────────────────┤ viewing └────────────▲─────────────┘
+└────────────────────┘      │ homecamd-recaps       │                      │
+                            │  same store files     │                      │
+                            └───────────▲───────────┘                      │
+                                        │ home Wi-Fi                       │ outside
+                            ┌───────────┴──────────────────────────────────┴───┐
+                            │ VIEWING: the web app, watch mode (installable)   │
+                            └──────────────────────────────────────────────────┘
+```
+
+| Context | Owns | Programs and code | Talks to |
+|---|---|---|---|
+| **Capture** | What to keep: detection, encoding, pre-roll, periods, the outbox | `crates/camcore` (the one recording core: native, Android, browser), `crates/detect`, `crates/media`; the browser camera (`web/src/camera.rs`: frames, WebCodecs, OPFS), the Android app (`android/`), `homecamd-camera` (Linux: ffmpeg in, camcore inside) | its agent, through the camera link (key proof, have/want/ack, live, settings, power) |
+| **Home** | The home's footage: store, which cameras may join, the disk floor, health, serving the app on the LAN, live relay | `homecamd-agent` (`crates/homecamd/src/home/`), `crates/store` | cameras, viewers on the LAN, its server |
+| **Recaps** | The day's picture and video | `homecamd-recaps` (`crates/homecamd/src/recaps/`): its own process on the home machine, low priority; reads the agent's store files and adds recap pieces there | the store files only |
+| **Cloud** | Reaching homes from outside and keeping the copy away from home: owner account, sites, forwarding | `homecamd-server` (`crates/homecamd/src/cloud/`), `crates/store` | agents, viewers outside |
+| **Viewing** | Watching, and the owner's actions | the web app's watch mode (`web/src/watch.rs`, `player.rs`) | an agent (home Wi-Fi) or the server (outside) |
+| **Contract** | The shared language | `crates/proto` | everyone |
+
+Rules:
+- **One recording core.** Every camera records through `camcore`; a device only supplies frames, an encoder and storage. A fix lands once for all cameras.
+- **One way in for cameras.** No camera writes into a store directly: the Linux camera connects to its agent like a phone, gets approved, and shows in Health.
+- **One program per role:** `homecamd-agent`, `homecamd-server`, `homecamd-camera`, `homecamd-recaps`, each built from `crates/homecamd` with its own folder; shared code (auth, pieces exchange) sits in `crates/homecamd/src/common/`. A role's program never uses another role's folder.
+- **Recaps never slow recording:** a separate process, low priority, capped threads; if it crashes, the agent goes on.
+- Tools belong to a role: `homecamd-agent password`, `homecamd-server add-site`, `homecamd-recaps add` (old days), `homecamd-camera replay` (old recordings through the detector).
+- Gone: `motionbox` (the Alfred-era file tool); its scoring of detection against the checked kitchen footage moves to `eval/`.
+
 ## What a camera records
 
 - **Periods at full quality.**
@@ -175,7 +213,7 @@ Period clips are sent while they are still being recorded, chunk by chunk. A sto
 
 Settled with the owner on 2026-12-10. A recap is, per camera and finished day (in the home's timezone), a picture of up to 9 moments and a 10 s video, with the picture as the video's cover.
 
-- **Who builds:** the agent, alone. It has the footage, and recaps keep coming through internet outages. The server never builds; it stores and serves the recaps it receives, like any piece.
+- **Who builds:** the home machine, alone, in its own process (`homecamd-recaps`, next to the agent; decided 2026-12-12). It has the footage, and recaps keep coming through internet outages. The server never builds; it stores and serves the recaps it receives, like any piece.
   - Recaps are the one exception to "encode once": a store makes new files from its pieces. It never changes the pieces themselves.
 - **When:** finished days only. Today gets its recap after midnight.
 - **Which days:** every day that has footage and no recap, newest first. This covers the agent being off for a while, and the first run on a store that already has days in it. Recaps stop at the oldest footage on the agent.
@@ -194,20 +232,22 @@ Settled with the owner on 2026-12-10. A recap is, per camera and finished day (i
 | Internet down | The LAN works on its own: the home name is cached, open connections keep going, watching works on the plain address. Outside viewing waits. The agent queues for the server. |
 | Router blocks the home name | The direct path fails; the viewer says which router setting to change. |
 | Server down | Same as internet down for new connections. The agent queues its forwarding. |
-| Camera tab closed or screen locked | The camera stops; the viewer shows it as offline. A phone browser cannot record in the background. |
+| Camera tab closed or screen locked | A browser camera stops; the viewer shows it as offline (a phone browser cannot record in the background). The Android app keeps recording. |
+| Recap worker crashes or hangs | Recording and the agent are unaffected; the next run builds what is missing. |
 | Disk at the floor | That store deletes its oldest video. Other stores are unaffected. |
 | Browser evicts storage | Avoided by requesting persistent storage. If it happens anyway, the outbox contents are lost. |
 
 ## Code
 
 ```
-crates/detect     detector and period grouping           native + wasm
-crates/store      time, pieces, index, retention         native
-crates/media      fMP4 writer/reader, JPEG               native + wasm
-crates/proto      piece and signaling messages           native + wasm
-crates/homecamd   agent and server roles, kitchen capture
-crates/web        Leptos app (camera mode + viewer)      wasm
-crates/motionbox  file-mode detector (backfills)
+crates/proto      the contract: pieces and messages        native + wasm
+crates/detect     detector and period grouping             native + wasm
+crates/media      fMP4 writer/reader                       native + wasm
+crates/camcore    the recording core of every camera       native + Android + wasm
+crates/store      time, pieces, index, retention           native
+crates/homecamd   one program per role: agent, server, camera, recaps
+android/          the Android camera app (Kotlin + camcore)
+web/              Leptos app (camera mode + viewer)        wasm
 ```
 
 Libraries:
