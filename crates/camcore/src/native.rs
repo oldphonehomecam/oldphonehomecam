@@ -1,0 +1,206 @@
+//! The native camera (Android, Linux): the recording with files for its outbox, its key, and
+//! a thread for the link to the agent.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
+
+use std::sync::mpsc::Sender;
+use std::sync::atomic::AtomicUsize;
+
+use proto::{CameraSettings, Ms, Period, Piece, Power};
+
+use crate::rec::{self, Out};
+use crate::{key, link, outbox};
+
+/// Live frames waiting for the link, and how many bytes they are.
+#[derive(Clone)]
+pub(crate) struct LiveTx {
+    pub tx: Sender<Vec<u8>>,
+    pub queued: Arc<AtomicUsize>,
+}
+
+/// The recording's device on Android and Linux: the outbox in files, the open period in a file,
+/// live frames to the link's thread.
+pub(crate) struct NativeOut {
+    outbox: Arc<outbox::Outbox>,
+    open_file: PathBuf,
+    pub live: Option<LiveTx>,
+    /// why it stopped by itself, or a storage error
+    pub failed: String,
+}
+
+impl Out for NativeOut {
+    fn put(&mut self, p: &Piece, bytes: &[u8]) {
+        if let Err(e) = self.outbox.put(p, bytes) {
+            self.failed = format!("storage: {e}");
+        }
+    }
+
+    fn remove(&mut self, p: &Piece) {
+        self.outbox.remove(p);
+    }
+
+    fn open(&mut self, rec: Option<&Period>) {
+        let _ = match rec {
+            Some(r) => std::fs::write(&self.open_file, serde_json::to_vec(r).unwrap_or_default()),
+            None => std::fs::remove_file(&self.open_file),
+        };
+    }
+
+    fn live(&mut self, frame: Vec<u8>) {
+        if let Some(l) = &self.live {
+            l.queued.fetch_add(frame.len(), Ordering::Relaxed);
+            let _ = l.tx.send(frame);
+        }
+    }
+
+    fn live_backlog(&self) -> usize {
+        self.live.as_ref().map(|l| l.queued.load(Ordering::Relaxed)).unwrap_or(0)
+    }
+
+    fn now_ms(&self) -> Ms {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as Ms).unwrap_or(0)
+    }
+}
+
+/// What the camera and its link share.
+pub(crate) struct Shared {
+    pub(crate) rec: Mutex<rec::Rec<NativeOut>>,
+    pub(crate) outbox: Arc<outbox::Outbox>,
+    pub(crate) key: key::DeviceKey,
+    pub(crate) agent: String,
+    pub(crate) name: String,
+    pub(crate) dir: PathBuf,
+    pub(crate) stop: AtomicBool,
+    /// the link's state in words, and the outbox (pieces, bytes)
+    pub(crate) link: Mutex<(String, usize, u64)>,
+}
+
+impl Shared {
+    pub(crate) fn rec(&self) -> MutexGuard<'_, rec::Rec<NativeOut>> {
+        self.rec.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn set_link(&self, s: &str) {
+        self.link.lock().unwrap_or_else(|e| e.into_inner()).0 = s.into();
+    }
+
+    pub(crate) fn set_outbox(&self, n: usize, bytes: u64) {
+        let mut l = self.link.lock().unwrap_or_else(|e| e.into_inner());
+        (l.1, l.2) = (n, bytes);
+    }
+}
+
+/// A native camera. The app feeds it: gray frames ([`Camera::gray`]), the encoder's H.264
+/// ([`Camera::config`], [`Camera::sample`]), the JPEGs it asked for ([`Camera::jpeg`]) and the
+/// battery and heat ([`Camera::power`]); it reads [`Camera::status`] for its screen and for the
+/// encoder size and rate to run.
+pub struct Camera {
+    sh: Arc<Shared>,
+    link: Option<JoinHandle<()>>,
+}
+
+/// This device's camera id (made with its key the first time).
+pub fn camera_id(dir: &Path) -> Result<String, String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    Ok(key::DeviceKey::load(&dir.join("camera.key"))?.id)
+}
+
+impl Camera {
+    /// Start recording into `dir` (the app's private folder) for home `site`, sending to the
+    /// agent at `agent` (`http://host:port`).
+    pub fn start(dir: &Path, agent: &str, site: &str, name: &str) -> Result<Camera, String> {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let key = key::DeviceKey::load(&dir.join("camera.key"))?;
+        let settings: CameraSettings = std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let outbox = Arc::new(outbox::Outbox::open(dir.join("outbox").join(site).join(&key.id), site, &key.id)?);
+        let open_file = dir.join("open.json");
+        let saved: Option<Period> = std::fs::read(&open_file).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        let out = NativeOut { outbox: outbox.clone(), open_file, live: None, failed: String::new() };
+        let mut rec = rec::Rec::new(site, &key.id, settings, out);
+        rec.recover(saved);
+        let sh = Arc::new(Shared {
+            rec: Mutex::new(rec),
+            outbox,
+            key,
+            agent: agent.into(),
+            name: name.into(),
+            dir: dir.into(),
+            stop: AtomicBool::new(false),
+            link: Mutex::new((String::new(), 0, 0)),
+        });
+        let (ready, total) = sh.outbox.ready();
+        sh.set_outbox(ready.len(), total);
+        let s = sh.clone();
+        let link = std::thread::Builder::new().name("homecam-link".into()).spawn(move || link::run(s)).map_err(|e| e.to_string())?;
+        Ok(Camera { sh, link: Some(link) })
+    }
+
+    /// A frame's Y plane at `t_us`. Returns the JPEGs wanted of this frame.
+    pub fn gray(&self, t_us: i64, y: &[u8], w: usize, h: usize, stride: usize) -> Vec<u64> {
+        self.sh.rec().gray(t_us, y, w, h, stride).into_iter().map(|w| w.id).collect()
+    }
+
+    pub fn jpeg(&self, ask: u64, jpeg: Vec<u8>) {
+        self.sh.rec().jpeg(ask, jpeg);
+    }
+
+    /// The encoder's codec config (SPS and PPS, Annex B): a new encoder of `w`×`h` starts.
+    pub fn config(&self, config: &[u8], w: u32, h: u32) {
+        let mut r = self.sh.rec();
+        if !r.config(config, w, h) {
+            r.out.failed = "the video encoder gave no usable H.264 setup".into();
+        }
+    }
+
+    /// An encoded frame (Annex B).
+    pub fn sample(&self, t_us: i64, data: &[u8], key: bool) {
+        self.sh.rec().sample_annexb(t_us, data, key);
+    }
+
+    /// Battery (percent, if known), charging (if known) and heat: on battery or hot the camera
+    /// saves power (see [`Camera::status`]'s `encode`).
+    pub fn power(&self, battery: Option<u8>, charging: Option<bool>, hot: bool) {
+        self.sh.rec().power = Power { battery, charging, hot, saver: charging == Some(false) || hot };
+    }
+
+    /// For the screen and the encoder, as JSON: link, recording, live, periods, video, outbox
+    /// (pieces, bytes), encode (height, fps), power, failed (why it stopped by itself).
+    pub fn status(&self) -> String {
+        let (link, n, bytes) = self.sh.link.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let r = self.sh.rec();
+        serde_json::json!({
+            "camera": r.camera,
+            "link": link,
+            "recording": r.recording(),
+            "live": r.live,
+            "periods": r.periods,
+            "video": r.video,
+            "outbox": [n, bytes],
+            "encode": [r.encode.0, r.encode.1],
+            "power": r.power,
+            "failed": r.out.failed,
+        })
+        .to_string()
+    }
+
+    pub fn stop(mut self) {
+        self.halt();
+    }
+
+    fn halt(&mut self) {
+        self.sh.stop.store(true, Ordering::Relaxed);
+        self.sh.rec().stop();
+        if let Some(h) = self.link.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for Camera {
+    fn drop(&mut self) {
+        self.halt();
+    }
+}

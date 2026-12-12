@@ -1,27 +1,25 @@
 //! Camera mode: this device records periods with movement at full quality, with pre- and
 //! post-roll, plus a still a minute, into its outbox, and uploads them to the home's agent.
 //!
-//! The encoder runs all the time (a keyframe every 2 s, one GOP per chunk piece); the last
-//! GOPs wait in memory as the pre-roll. The detector looks at 2 frames a second. When something
-//! changes, a period opens: an open record goes out, then the pre-roll and every GOP after it,
-//! as they are made (a page that dies mid-period keeps what it sent). The grouper decides when
-//! the period closes (15 s after the last change): the closed record then says where the clip
-//! ends, and stores drop the chunks past it (all of them if it was nothing, or light).
+//! The recording itself is `camcore` (the same core as the Android app and the Linux camera):
+//! this page gives it frames (gray, twice a second, for the detector), the WebCodecs encoder's
+//! output, the JPEGs it asks for, and battery and heat; and keeps what it makes in the OPFS
+//! outbox until the agent has it.
 //!
 //! Frames come from a track processor where the browser has one (it keeps running in a hidden
 //! tab, where timers slow down), else from the video element on a timer.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::rc::Rc;
 
-use detect::{Closed, Detector, Grouper, Params};
+use camcore::{Out, Rec};
 use futures::channel::mpsc::{unbounded, UnboundedSender};
 use futures::future::{select, Either};
 use futures::StreamExt;
 use leptos::prelude::*;
-use media::{Codec, Sample, Track};
-use proto::{Between, CameraSettings, Kind, Msg, Ms, Period, Piece, Power, Role};
+use media::{Codec, Track};
+use proto::{CameraSettings, Msg, Ms, Period, Piece, Power, Role};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, MediaStreamTrack, OffscreenCanvas, OffscreenCanvasRenderingContext2d, VideoEncoder, VideoEncoderConfig, VideoFrame};
@@ -74,48 +72,47 @@ impl Status {
     }
 }
 
-struct Smp {
-    data: Vec<u8>,
-    time: i64,
-    key: bool,
-}
-
-/// One keyframe and the frames up to the next.
-struct Gop {
-    t0: i64,
-    t1: i64,
-    samples: Vec<Smp>,
-}
-
-impl Gop {
-    fn fragment(&self, seq: u32) -> Vec<u8> {
-        let samples: Vec<Sample> = self
-            .samples
-            .iter()
-            .enumerate()
-            .map(|(i, s)| {
-                let next = self.samples.get(i + 1).map(|n| n.time).unwrap_or(self.t1);
-                Sample { data: &s.data, time: s.time, duration: (next - s.time).max(1) as u32, key: s.key }
-            })
-            .collect();
-        media::fragment(seq, &samples)
-    }
-}
-
-/// The period being recorded: its open record (its end follows the chunks sent), and the
-/// chunks sent so far.
-struct Open {
-    rec: Period,
-    seq: u32,
-    chunks: Vec<Piece>,
-}
-
 /// Where an open period is remembered, to finish it if the page dies.
 const OPEN_KEY: &str = "hc_open";
 
 enum Job {
     Put(Piece, Vec<u8>),
     Remove(Entry),
+}
+
+/// The recording's device here: the outbox writer, localStorage for the open period, the link
+/// for live video.
+struct WebOut {
+    jobs: UnboundedSender<Job>,
+    link: Option<Rc<Link>>,
+}
+
+impl Out for WebOut {
+    fn put(&mut self, p: &Piece, bytes: &[u8]) {
+        let _ = self.jobs.unbounded_send(Job::Put(p.clone(), bytes.to_vec()));
+    }
+
+    fn remove(&mut self, p: &Piece) {
+        let _ = self.jobs.unbounded_send(Job::Remove(Entry { piece: p.clone(), folder: None }));
+    }
+
+    fn open(&mut self, rec: Option<&Period>) {
+        util::local_set(OPEN_KEY, &rec.and_then(|r| serde_json::to_string(r).ok()).unwrap_or_default());
+    }
+
+    fn live(&mut self, frame: Vec<u8>) {
+        if let Some(l) = &self.link {
+            let _ = l.send_bin_now(&frame);
+        }
+    }
+
+    fn live_backlog(&self) -> usize {
+        self.link.as_ref().map(|l| l.buffered() as usize).unwrap_or(0)
+    }
+
+    fn now_ms(&self) -> Ms {
+        util::now_ms()
+    }
 }
 
 struct Enc {
@@ -127,107 +124,28 @@ struct Enc {
 }
 
 struct State {
-    site: String,
-    camera: String,
-    settings: CameraSettings,
+    rec: Rec<WebOut>,
     /// codec families every viewer of the site can decode
     viewers: Vec<String>,
     video: HtmlVideoElement,
-    /// mono() at start, and the UTC ms it corresponds to
+    /// mono() at start: frame times count from here
     t0: f64,
-    utc0: Ms,
-    det: Detector,
-    grouper: Grouper<u32>,
     next_frame: f64,
-    next_det: f64,
     /// mono() of the last frame from the camera
     last_frame: f64,
     frames: u64,
     enc: Option<Enc>,
+    /// the (height, fps) the encoder runs; the recording says when to change it
+    encoding: (u32, u32),
+    /// the viewers' codecs changed: a new encoder once no period is open
     reconfigure: bool,
-    track: Option<Track>,
-    init: Option<Vec<u8>>,
-    cur: Vec<Smp>,
-    ring: VecDeque<Gop>,
-    open: Option<Open>,
-    peaks: HashMap<u32, (f64, Vec<u8>)>,
-    next_peak: u32,
-    last_still: f64,
-    link: Option<Rc<Link>>,
-    live: bool,
-    live_synced: bool,
-    live_seq: u32,
     stopped: bool,
-    /// battery and heat; `saver` lowers the quality
-    power: Power,
-    jobs: UnboundedSender<Job>,
     status: Status,
 }
 
 type Shared = Rc<RefCell<State>>;
 
-/// Quality while saving power: on battery, or hot.
-const SAVER_HEIGHT: u32 = 720;
-const SAVER_FPS: u32 = 10;
-
 impl State {
-    /// The settings in use: the owner's, lowered while saving power.
-    fn eff(&self) -> CameraSettings {
-        let mut s = self.settings;
-        if self.power.saver {
-            s.max_height = s.max_height.min(SAVER_HEIGHT);
-            s.fps = s.fps.min(SAVER_FPS);
-        }
-        s
-    }
-
-    /// Start the encoder again for new settings: now, or when the open period closes.
-    fn reencode(&mut self, me: &Shared) {
-        if self.open.is_some() {
-            self.reconfigure = true;
-        } else {
-            start_encoder(me);
-        }
-    }
-
-    /// New battery or heat readings: lower or restore the quality, and tell the agent.
-    fn set_power(&mut self, p: Power, me: &Shared) {
-        if p == self.power {
-            return;
-        }
-        let saver_changed = p.saver != self.power.saver;
-        self.power = p;
-        self.status.power.set(p);
-        if let Some(l) = &self.link {
-            let _ = l.send(&Msg::Power(p));
-        }
-        if saver_changed {
-            self.reencode(me);
-        }
-    }
-
-    fn utc(&self, t: f64) -> Ms {
-        self.utc0 + (t * 1000.0).round() as Ms
-    }
-
-    fn utc_us(&self, us: i64) -> Ms {
-        self.utc0 + us / 1000
-    }
-
-    fn put(&self, p: Piece, bytes: Vec<u8>) {
-        let _ = self.jobs.unbounded_send(Job::Put(p, bytes));
-    }
-
-    fn piece(&self, kind: Kind, t0: Ms, t1: Ms, period: Option<&str>, seq: u32, bytes: &[u8]) -> Piece {
-        Piece::new(&self.site, &self.camera, kind, t0, t1, period, seq, bytes)
-    }
-
-    fn record(&self, rec: &Period) {
-        let json = serde_json::to_vec(rec).expect("records serialize");
-        let p = self.piece(Kind::Period, rec.start, rec.end, Some(&rec.id), rec.rev, &json);
-        self.put(p, json);
-    }
-
     /// Stop by itself: the page shows `why` and lets go of the camera.
     fn fail(&mut self, why: &str) {
         if self.stopped {
@@ -241,123 +159,21 @@ impl State {
     /// Stop recording: a period still open ends where its chunks do.
     fn stop(&mut self) {
         self.stopped = true;
-        self.link = None;
-        if let Some(o) = self.open.take() {
-            let rec = Period { open: false, rev: o.rec.rev + 1, ..o.rec };
-            self.record(&rec);
-            util::local_set(OPEN_KEY, "");
-            self.status.recording.set(false);
-        }
-    }
-
-    /// A GOP is complete: into the open period, or into the pre-roll.
-    fn gop(&mut self, g: Gop) {
-        if self.open.is_some() {
-            self.write_chunk(&g);
-            return;
-        }
-        self.ring.push_back(g);
-        let keep_us = ((self.settings.pre_roll_s as f64 + 2.0) * 1e6) as i64;
-        let newest = self.ring.back().map(|g| g.t1).unwrap_or(0);
-        while self.ring.len() > 1 && self.ring[1].t0 < newest - keep_us {
-            self.ring.pop_front();
-        }
-    }
-
-    fn write_chunk(&mut self, g: &Gop) {
-        let Some((id, seq)) = self.open.as_mut().map(|o| {
-            o.seq += 1;
-            (o.rec.id.clone(), o.seq)
-        }) else {
-            return;
-        };
-        let (t0, t1) = (self.utc_us(g.t0), self.utc_us(g.t1));
-        if seq == 1 {
-            if let Some(init) = &self.init {
-                let bytes = media::tag_init(init, &id);
-                let p = self.piece(Kind::Init, t0, t0, Some(&id), 0, &bytes);
-                self.put(p, bytes);
-            }
-        }
-        let bytes = g.fragment(seq);
-        let p = self.piece(Kind::Chunk, t0, t1, Some(&id), seq, &bytes);
-        if let Some(o) = &mut self.open {
-            o.chunks.push(p.clone());
-            o.rec.end = o.rec.end.max(t1);
-            util::local_set(OPEN_KEY, &serde_json::to_string(&o.rec).unwrap_or_default());
-        }
-        self.put(p, bytes);
-    }
-
-    fn open_period(&mut self, t: f64) {
-        let start = self.utc(t);
-        let (codec, width, height) = match &self.track {
-            Some(tr) => (Some(tr.codec_string()), tr.width as u32, tr.height as u32),
-            None => (None, 0, 0),
-        };
-        let rec = Period {
-            id: Period::id_for(start),
-            site: self.site.clone(),
-            camera: self.camera.clone(),
-            start,
-            end: start,
-            open: true,
-            rev: 0,
-            kind: "motion".into(),
-            peak_pct: 0.0,
-            moving_frames: 0,
-            boxes: vec![],
-            picture: None,
-            codec,
-            width,
-            height,
-            clip_end: None,
-        };
-        self.record(&rec);
-        util::local_set(OPEN_KEY, &serde_json::to_string(&rec).unwrap_or_default());
-        self.open = Some(Open { rec, seq: 0, chunks: vec![] });
-        self.status.recording.set(true);
-        let from = ((t - self.settings.pre_roll_s as f64) * 1e6) as i64;
-        let ring: Vec<Gop> = self.ring.drain(..).filter(|g| g.t1 > from).collect();
-        for g in &ring {
-            self.write_chunk(g);
-        }
-    }
-
-    /// The grouper closed the period: `None` if it was nothing.
-    fn close_period(&mut self, closed: Option<Closed<u32>>) {
-        let Some(open) = self.open.take() else { return };
-        util::local_set(OPEN_KEY, "");
+        self.rec.stop();
+        self.rec.out.link = None;
         self.status.recording.set(false);
-        let peaks = std::mem::take(&mut self.peaks);
-        let mut rec = match &closed {
-            Some(c) => Period::from_closed(&self.site, &self.camera, c, |t| self.utc(t)),
-            None => Period { kind: "none".into(), ..open.rec.clone() },
-        };
-        rec.id = open.rec.id.clone(); // the same start, computed once
-        (rec.open, rec.rev) = (false, open.rec.rev + 1);
-        // the clip ends with the post-roll; light changes and nothing keep no clip
-        let keep = match &closed {
-            Some(Closed::Motion(p)) => self.utc(p.end + self.settings.post_roll_s as f64),
-            _ => 0,
-        };
-        rec.clip_end = Some(keep);
-        for c in open.chunks.iter().filter(|c| c.t0 > keep) {
-            let _ = self.jobs.unbounded_send(Job::Remove(Entry { piece: c.clone(), folder: None }));
+    }
+
+    /// New battery or heat readings: the recording lowers or restores the quality; tell the agent.
+    fn set_power(&mut self, p: Power) {
+        if p == self.rec.power {
+            return;
         }
-        if let Some(Closed::Motion(p)) = &closed {
-            if let Some((t, jpeg)) = p.peak.as_ref().and_then(|k| peaks.get(&k.at)) {
-                let at = self.utc(*t);
-                let pic = self.piece(Kind::Picture, at, at, Some(&rec.id), 0, jpeg);
-                rec.picture = Some(pic.hash.clone());
-                self.put(pic, jpeg.clone());
-            }
-            if let Some(t) = &self.track {
-                (rec.codec, rec.width, rec.height) = (Some(t.codec_string()), t.width as u32, t.height as u32);
-            }
-            self.status.periods.update(|n| *n += 1);
+        self.rec.power = p;
+        self.status.power.set(p);
+        if let Some(l) = &self.rec.out.link {
+            let _ = l.send(&Msg::Power(p));
         }
-        self.record(&rec);
     }
 
     /// An encoded frame.
@@ -366,22 +182,12 @@ impl State {
         if chunk.copy_to_with_u8_slice(&mut data).is_err() {
             return;
         }
-        let time = chunk.timestamp() as i64;
-        let key = chunk.type_() == EncodedVideoChunkType::Key;
         let config = util::get(&meta, "decoderConfig");
         if !config.is_undefined() {
             self.new_track(&config);
         }
-        if key && !self.cur.is_empty() {
-            let samples = std::mem::take(&mut self.cur);
-            self.gop(Gop { t0: samples[0].time, t1: time, samples });
-        }
-        if self.live {
-            self.send_live(&data, time, key);
-        }
-        if key || !self.cur.is_empty() {
-            self.cur.push(Smp { data, time, key });
-        }
+        let key = chunk.type_() == EncodedVideoChunkType::Key;
+        self.rec.sample(chunk.timestamp() as i64, data, key);
     }
 
     fn new_track(&mut self, config: &JsValue) {
@@ -396,83 +202,28 @@ impl State {
             Some("vp09") => Codec::Vp9 { codec: e.codec.clone() },
             _ => Codec::Av1 { codec: e.codec.clone(), av1c: desc },
         };
-        let track = Track { codec, width: e.width as u16, height: e.height as u16 };
-        if self.track.as_ref() != Some(&track) {
-            self.init = Some(media::init_segment(&track));
-            self.status.video.set(format!("{}×{}", track.width, track.height));
-            self.track = Some(track);
-            self.live_synced = false;
-        }
+        self.rec.set_track(Track { codec, width: e.width as u16, height: e.height as u16 });
+        self.status.video.set(self.rec.video.clone());
     }
 
-    /// Live video for watchers: the init segment, then one fragment per frame from a keyframe on.
-    fn send_live(&mut self, data: &[u8], time: i64, key: bool) {
-        let Some(link) = &self.link else { return };
-        if link.buffered() > 2 << 20 {
-            self.live_synced = false; // congested: drop until the next keyframe
-            return;
-        }
-        let send = |bytes: &[u8], init: bool, key: bool| {
-            for f in proto::live_frames(&self.site, &self.camera, bytes, init, key, Some(time)) {
-                let _ = link.send_bin_now(&f);
-            }
-        };
-        if !self.live_synced {
-            if !key {
-                return;
-            }
-            let Some(init) = &self.init else { return };
-            send(init, true, false);
-            self.live_synced = true;
-        }
-        self.live_seq += 1;
-        let dur = (1e6 / self.eff().fps.max(1) as f64) as u32;
-        let frag = media::fragment(self.live_seq, &[Sample { data, time, duration: dur, key }]);
-        send(&frag, false, key);
-    }
-
-    /// Detector, period grouping, stills: twice a second.
-    fn look(&mut self, t: f64, frame: &VideoFrame, ctx: &OffscreenCanvasRenderingContext2d, me: &Shared) {
+    /// Give the detector a frame (twice a second): pictures it wants, and a new encoder when the
+    /// size or rate should change.
+    fn look(&mut self, t_us: i64, frame: &VideoFrame, ctx: &OffscreenCanvasRenderingContext2d, me: &Shared) {
         if ctx.draw_image_with_video_frame_and_dw_and_dh(frame, 0.0, 0.0, detect::W as f64, detect::H as f64).is_err() {
             return;
         }
         let Ok(img) = ctx.get_image_data(0, 0, detect::W as i32, detect::H as i32) else { return };
         let px = img.data();
         let gray: Vec<u8> = px.chunks_exact(4).map(|p| ((77 * p[0] as u32 + 150 * p[1] as u32 + 29 * p[2] as u32 + 128) >> 8) as u8).collect();
-        let f = self.det.push(&gray);
-        let was = self.grouper.is_open();
-        let pid = self.next_peak;
-        let became_peak = Cell::new(false);
-        let closed = self.grouper.push(t, f, || {
-            became_peak.set(true);
-            pid
-        });
-        if became_peak.get() {
-            self.next_peak += 1;
-            capture(me, frame, 1920, 0.85, move |st, jpeg| {
-                st.peaks.insert(pid, (t, jpeg));
-            });
+        for want in self.rec.gray(t_us, &gray, detect::W, detect::H, detect::W) {
+            let (max_w, q) = if want.still { (1280, 0.7) } else { (1920, 0.85) };
+            capture(me, frame, max_w, q, move |st, jpeg| st.rec.jpeg(want.id, jpeg));
         }
-        // a period that reached its longest closes and the next opens in the same step
-        if was && (closed.is_some() || !self.grouper.is_open()) {
-            self.close_period(closed);
-        }
-        if self.grouper.is_open() && self.open.is_none() {
-            self.open_period(t);
-        }
-        if self.reconfigure && self.open.is_none() {
+        self.status.recording.set(self.rec.recording());
+        self.status.periods.set(self.rec.periods);
+        if !self.rec.recording() && (self.reconfigure || self.rec.encode != self.encoding) {
             self.reconfigure = false;
             start_encoder(me);
-        }
-        if let Between::Pictures { every_s } = self.settings.between {
-            if t - self.last_still >= every_s as f64 {
-                self.last_still = t;
-                let at = self.utc(t);
-                capture(me, frame, 1280, 0.7, move |st, jpeg| {
-                    let p = st.piece(Kind::Still, at, at, None, 0, &jpeg);
-                    st.put(p, jpeg);
-                });
-            }
         }
     }
 }
@@ -510,7 +261,8 @@ fn on_frame(me: &Shared, frame: VideoFrame, ctx: &OffscreenCanvasRenderingContex
     let mut st = me.borrow_mut();
     st.last_frame = mono();
     let t = mono() - st.t0;
-    let fps = st.eff().fps.clamp(1, 30);
+    let t_us = (t * 1e6).round() as i64;
+    let fps = st.encoding.1.clamp(1, 30);
     let step = 1.0 / fps as f64;
     if st.stopped || t < st.next_frame - 0.005 {
         frame.close();
@@ -522,7 +274,7 @@ fn on_frame(me: &Shared, frame: VideoFrame, ctx: &OffscreenCanvasRenderingContex
         if e.enc.state() == web_sys::CodecState::Configured && e.enc.encode_queue_size() <= 3 {
             let init = web_sys::VideoFrameInit::new();
             // web-sys declares this an i32 (35 minutes of microseconds); it is a 64-bit number
-            util::set(&init, "timestamp", (t * 1e6).round());
+            util::set(&init, "timestamp", t_us as f64);
             if let Ok(copy) = VideoFrame::new_with_video_frame_and_video_frame_init(&frame, &init) {
                 let o = web_sys::VideoEncoderEncodeOptions::new();
                 o.set_key_frame(st.frames % key_every == 0);
@@ -533,9 +285,8 @@ fn on_frame(me: &Shared, frame: VideoFrame, ctx: &OffscreenCanvasRenderingContex
             }
         }
     }
-    if t >= st.next_det {
-        st.next_det = t + 0.5;
-        st.look(t, &frame, ctx, me);
+    if st.rec.wants_gray(t_us) {
+        st.look(t_us, &frame, ctx, me);
     }
     frame.close();
 }
@@ -620,8 +371,8 @@ fn start_encoder(me: &Shared) {
     wasm_bindgen_futures::spawn_local(async move {
         let (max_h, fps, viewers, video) = {
             let st = me.borrow();
-            let s = st.eff();
-            (s.max_height, s.fps.clamp(1, 30), st.viewers.clone(), st.video.clone())
+            let (h, fps) = st.rec.encode;
+            (h, fps.clamp(1, 30), st.viewers.clone(), st.video.clone())
         };
         let (w, h) = target_size(video.video_width(), video.video_height(), max_h);
         let mut codec = codec_for("avc1", h);
@@ -660,9 +411,8 @@ fn start_encoder(me: &Shared) {
         if let Some(old) = st.enc.take() {
             let _ = old.enc.close();
         }
-        st.cur.clear();
-        st.ring.clear();
-        st.track = None;
+        st.rec.new_encoder();
+        st.encoding = st.rec.encode;
         st.frames = 0;
         st.enc = Some(Enc { enc, codec, width: w, height: h, _cbs: (on_out, on_err) });
     });
@@ -690,7 +440,7 @@ async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedRecei
 async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
     let (site, camera, status, video) = {
         let st = me.borrow();
-        (st.site.clone(), st.camera.clone(), st.status, st.video.clone())
+        (st.rec.site.clone(), st.rec.camera.clone(), st.status, st.video.clone())
     };
     let stopped = || me.borrow().stopped;
     let mut approving = false;
@@ -752,19 +502,17 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                     (welcomed, approving) = (true, false);
                     status.link.set(format!("connected to {site_name}"));
                     let mut st = me.borrow_mut();
-                    st.link = Some(link.clone());
-                    if st.power != Power::default() {
-                        let _ = link.send(&Msg::Power(st.power));
+                    st.rec.out.link = Some(link.clone());
+                    if st.rec.power != Power::default() {
+                        let _ = link.send(&Msg::Power(st.rec.power));
                     }
-                    let s = settings.unwrap_or(st.settings);
-                    let changed = s.max_height != st.settings.max_height || s.fps != st.settings.fps || codecs != st.viewers;
-                    st.settings = s;
+                    // a new size or rate follows by itself once no period is open; new codecs need a new encoder
+                    let s = settings.unwrap_or(st.rec.settings);
+                    st.reconfigure |= codecs != st.viewers;
+                    st.rec.settings = s;
                     st.viewers = codecs;
                     util::local_set("hc_settings", &serde_json::to_string(&s).unwrap_or_default());
                     util::local_set("hc_viewers", &serde_json::to_string(&st.viewers).unwrap_or_default());
-                    if changed {
-                        st.reencode(&me);
-                    }
                 }
                 In::Text(Msg::Want { hashes }) => {
                     last_progress = mono();
@@ -797,9 +545,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                     }
                 }
                 In::Text(Msg::Watch { on, .. }) => {
-                    let mut st = me.borrow_mut();
-                    st.live = on;
-                    st.live_synced = false;
+                    me.borrow_mut().rec.set_live(on);
                     status.live.set(on);
                 }
                 In::Text(Msg::Replaced) => {
@@ -823,8 +569,8 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
             }
         }
         let mut st = me.borrow_mut();
-        st.link = None;
-        st.live = false;
+        st.rec.out.link = None;
+        st.rec.set_live(false);
         status.live.set(false);
     }
     status.link.set(String::new());
@@ -972,46 +718,22 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
     let outbox = Outbox::open(&site, &camera).await?;
     let (jobs, rx) = unbounded();
     wasm_bindgen_futures::spawn_local(writer(outbox.clone(), rx, status));
-    let params = Params::default();
+    let mut rec = Rec::new(&site, &camera, settings, WebOut { jobs, link: None });
+    rec.recover(saved::<Period>(OPEN_KEY));
     let me: Shared = Rc::new(RefCell::new(State {
-        site: site.clone(),
-        camera: camera.clone(),
-        settings,
+        encoding: rec.encode,
+        rec,
         viewers: saved("hc_viewers").unwrap_or_default(),
         video: video.clone(),
         t0: mono(),
-        utc0: util::now_ms(),
-        det: Detector::new(&params),
-        grouper: Grouper::new(&params),
         next_frame: 0.0,
-        next_det: 0.0,
         last_frame: mono(),
         frames: 0,
         enc: None,
         reconfigure: false,
-        track: None,
-        init: None,
-        cur: vec![],
-        ring: VecDeque::new(),
-        open: None,
-        peaks: HashMap::new(),
-        next_peak: 0,
-        last_still: f64::MIN,
-        link: None,
-        live: false,
-        live_synced: false,
-        live_seq: 0,
         stopped: false,
-        power: Power::default(),
-        jobs,
         status,
     }));
-    // a period the page was recording when it died: closed where its chunks end
-    if let Some(mut rec) = saved::<Period>(OPEN_KEY).filter(|r| r.site == site && r.camera == camera) {
-        (rec.open, rec.rev) = (false, rec.rev + 1);
-        me.borrow().record(&rec);
-    }
-    util::local_set(OPEN_KEY, "");
     start_encoder(&me);
 
     let canvas = OffscreenCanvas::new(detect::W as u32, detect::H as u32).map_err(msg)?;
@@ -1079,7 +801,7 @@ impl Sensors {
                 let level = b.as_ref().and_then(|b| util::get(b, "level").as_f64()).map(|l| (l * 100.0).round().clamp(0.0, 100.0) as u8);
                 let charging = b.as_ref().and_then(|b| util::get(b, "charging").as_bool());
                 let p = Power { battery: level, charging, hot: hot.get(), saver: charging == Some(false) || hot.get() };
-                me.borrow_mut().set_power(p, &me);
+                me.borrow_mut().set_power(p);
             })
         };
         let nav = util::window().navigator();

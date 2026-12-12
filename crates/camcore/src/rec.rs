@@ -1,24 +1,45 @@
-//! The recording, as the web camera does it (web/src/camera.rs): the encoder runs all the time
+//! The recording of every camera (browser, Android, Linux): the encoder runs all the time
 //! (a keyframe every 2 s, one GOP per chunk piece) and the last GOPs wait in memory as the
 //! pre-roll. The detector looks at 2 frames a second. When something changes, a period opens: an
 //! open record goes out, then the pre-roll and every GOP after it, as they are made. The grouper
 //! decides when the period closes; the closed record then says where the clip ends, and stores
 //! drop the chunks past it.
 //!
-//! Times from the host are microseconds on one monotonic clock (the camera's frame timestamps,
-//! which the encoder's output keeps); the first one seen is "now" in UTC.
+//! Times from the device are microseconds on one monotonic clock (the camera's frame
+//! timestamps, which the encoder's output keeps); the first one seen is "now" in UTC.
+//!
+//! The recording touches no files, clocks or sockets itself: the device gives it an [`Out`]
+//! (native: files and a thread; the browser: OPFS and its link).
 
 use std::collections::{HashMap, VecDeque};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::Sender;
-use std::sync::Arc;
 
 use detect::{Closed, Detector, Grouper, Params};
 use media::{Codec, Sample, Track};
 use proto::{Between, CameraSettings, Kind, Ms, Period, Piece, Power};
 
-use crate::outbox::Outbox;
+/// What the recording needs from its device.
+pub trait Out {
+    /// Keep a piece until the agent has it.
+    fn put(&mut self, p: &Piece, bytes: &[u8]);
+    /// Drop a piece (a chunk past its clip's end; it may be sent already).
+    fn remove(&mut self, p: &Piece);
+    /// Remember the open period (`None`: none), to finish it after a crash ([`Rec::recover`]).
+    fn open(&mut self, rec: Option<&Period>);
+    /// A live frame for watchers.
+    fn live(&mut self, frame: Vec<u8>);
+    /// Bytes of live video still waiting to go out.
+    fn live_backlog(&self) -> usize;
+    /// UTC now, ms.
+    fn now_ms(&self) -> Ms;
+}
+
+/// A JPEG the recording wants of the frame it was just given: the peak of a period (best
+/// quality) or a still between periods.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Want {
+    pub id: u64,
+    pub still: bool,
+}
 
 /// Quality while saving power: on battery, or hot.
 const SAVER_HEIGHT: u32 = 720;
@@ -67,14 +88,8 @@ enum Ask {
     Still(Ms),
 }
 
-/// Where live frames go: the link's queue, and how many bytes wait in it.
-#[derive(Clone)]
-pub struct LiveTx {
-    pub tx: Sender<Vec<u8>>,
-    pub queued: Arc<AtomicUsize>,
-}
-
-pub struct Rec {
+pub struct Rec<O: Out> {
+    pub out: O,
     pub site: String,
     pub camera: String,
     pub settings: CameraSettings,
@@ -96,19 +111,13 @@ pub struct Rec {
     asks: HashMap<u64, Ask>,
     next_ask: u64,
     last_still: f64,
-    pub live: Option<LiveTx>,
+    /// someone is watching live
+    pub live: bool,
     live_synced: bool,
     live_seq: u32,
     pub periods: u32,
+    /// "1280×720", once the encoder said
     pub video: String,
-    pub failed: String,
-    outbox: Arc<Outbox>,
-    /// where an open period is remembered, to finish it if the app dies
-    open_file: PathBuf,
-}
-
-fn now_ms() -> Ms {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as Ms).unwrap_or(0)
 }
 
 /// The settings in use: the owner's, lowered while saving power.
@@ -170,10 +179,11 @@ pub fn avcc(config: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-impl Rec {
-    pub fn new(site: &str, camera: &str, settings: CameraSettings, outbox: Arc<Outbox>, open_file: PathBuf) -> Rec {
+impl<O: Out> Rec<O> {
+    pub fn new(site: &str, camera: &str, settings: CameraSettings, out: O) -> Rec<O> {
         let params = Params::default();
-        let rec = Rec {
+        Rec {
+            out,
             site: site.into(),
             camera: camera.into(),
             settings,
@@ -193,24 +203,22 @@ impl Rec {
             asks: HashMap::new(),
             next_ask: 1,
             last_still: f64::MIN,
-            live: None,
+            live: false,
             live_synced: false,
             live_seq: 0,
             periods: 0,
             video: String::new(),
-            failed: String::new(),
-            outbox,
-            open_file,
-        };
-        // a period the app was recording when it died: closed where its chunks end
-        if let Some(mut p) = std::fs::read(&rec.open_file).ok().and_then(|b| serde_json::from_slice::<Period>(&b).ok()) {
-            if p.site == rec.site && p.camera == rec.camera {
-                (p.open, p.rev) = (false, p.rev + 1);
-                rec.record(&p);
-            }
         }
-        let _ = std::fs::remove_file(&rec.open_file);
-        rec
+    }
+
+    /// A period the device was recording when it died (what [`Out::open`] last kept): closed
+    /// where its chunks end.
+    pub fn recover(&mut self, saved: Option<Period>) {
+        if let Some(mut p) = saved.filter(|p| p.site == self.site && p.camera == self.camera && p.open) {
+            (p.open, p.rev) = (false, p.rev + 1);
+            self.record(&p);
+        }
+        self.out.open(None);
     }
 
     pub fn eff(&self) -> CameraSettings {
@@ -223,7 +231,8 @@ impl Rec {
 
     /// Seconds since the first frame.
     fn secs(&mut self, t_us: i64) -> f64 {
-        let (b, _) = *self.base.get_or_insert((t_us, now_ms()));
+        let now = self.out.now_ms();
+        let (b, _) = *self.base.get_or_insert((t_us, now));
         (t_us - b) as f64 / 1e6
     }
 
@@ -235,31 +244,14 @@ impl Rec {
         self.base.map(|(_, u)| u).unwrap_or(0) + us / 1000
     }
 
-    fn put(&mut self, p: Piece, bytes: &[u8]) {
-        if let Err(e) = self.outbox.put(&p, bytes) {
-            self.failed = format!("storage: {e}");
-        }
-    }
-
     fn piece(&self, kind: Kind, t0: Ms, t1: Ms, period: Option<&str>, seq: u32, bytes: &[u8]) -> Piece {
         Piece::new(&self.site, &self.camera, kind, t0, t1, period, seq, bytes)
     }
 
-    fn record(&self, rec: &Period) {
+    fn record(&mut self, rec: &Period) {
         let json = serde_json::to_vec(rec).expect("records serialize");
         let p = self.piece(Kind::Period, rec.start, rec.end, Some(&rec.id), rec.rev, &json);
-        let _ = self.outbox.put(&p, &json);
-    }
-
-    fn remember_open(&self, rec: Option<&Period>) {
-        match rec {
-            Some(r) => {
-                let _ = std::fs::write(&self.open_file, serde_json::to_vec(r).unwrap_or_default());
-            }
-            None => {
-                let _ = std::fs::remove_file(&self.open_file);
-            }
-        }
+        self.out.put(&p, &json);
     }
 
     /// Stop recording: a period still open ends where its chunks do.
@@ -267,40 +259,55 @@ impl Rec {
         if let Some(o) = self.open.take() {
             let rec = Period { open: false, rev: o.rec.rev + 1, ..o.rec };
             self.record(&rec);
-            self.remember_open(None);
+            self.out.open(None);
         }
     }
 
-    /// The encoder's codec config (SPS and PPS, Annex B) for `w`×`h`: a new encoder starts.
-    pub fn config(&mut self, config: &[u8], w: u32, h: u32) {
-        let Some(avcc) = avcc(config) else {
-            self.failed = "the video encoder gave no usable H.264 setup".into();
-            return;
-        };
-        let track = Track { codec: Codec::Avc { avcc }, width: w as u16, height: h as u16 };
+    /// An H.264 encoder's codec config (SPS and PPS, Annex B) for `w`×`h`: a new encoder
+    /// starts. False if it is not usable.
+    pub fn config(&mut self, config: &[u8], w: u32, h: u32) -> bool {
+        let Some(avcc) = avcc(config) else { return false };
+        self.set_track(Track { codec: Codec::Avc { avcc }, width: w as u16, height: h as u16 });
+        true
+    }
+
+    /// The encoder's track: a new encoder started (or the same one said it again).
+    pub fn set_track(&mut self, track: Track) {
+        let (w, h) = (track.width, track.height);
         if self.track.as_ref() != Some(&track) {
             self.init = Some(media::init_segment(&track));
             self.video = format!("{w}×{h}");
             self.track = Some(track);
             self.live_synced = false;
+            self.cur.clear();
+            self.ring.clear();
         }
-        self.cur.clear();
-        self.ring.clear();
     }
 
-    /// An encoded frame (Annex B) at `t_us`.
-    pub fn sample(&mut self, t_us: i64, annexb: &[u8], key: bool) {
+    /// Forget the frames of a GOP in progress (the encoder is being replaced).
+    pub fn new_encoder(&mut self) {
+        self.cur.clear();
+        self.ring.clear();
+        self.track = None;
+    }
+
+    /// An encoded H.264 frame in Annex B (Android's encoder) at `t_us`.
+    pub fn sample_annexb(&mut self, t_us: i64, annexb: &[u8], key: bool) {
+        self.sample(t_us, media::annexb_to_avc(annexb), key);
+    }
+
+    /// An encoded frame as the track stores it (AVC with lengths, VP9, AV1) at `t_us`.
+    pub fn sample(&mut self, t_us: i64, data: Vec<u8>, key: bool) {
         if self.track.is_none() {
             return;
         }
         self.secs(t_us);
         let time = t_us - self.base.map(|(b, _)| b).unwrap_or(t_us);
-        let data = media::annexb_to_avc(annexb);
         if key && !self.cur.is_empty() {
             let samples = std::mem::take(&mut self.cur);
             self.gop(Gop { t0: samples[0].time, t1: time, samples });
         }
-        if self.live.is_some() {
+        if self.live {
             self.send_live(&data, time, key);
         }
         if key || !self.cur.is_empty() {
@@ -334,7 +341,7 @@ impl Rec {
             if let Some(init) = &self.init {
                 let bytes = media::tag_init(init, &id);
                 let p = self.piece(Kind::Init, t0, t0, Some(&id), 0, &bytes);
-                self.put(p, &bytes);
+                self.out.put(&p, &bytes);
             }
         }
         let bytes = g.fragment(seq);
@@ -344,8 +351,8 @@ impl Rec {
             o.rec.end = o.rec.end.max(t1);
         }
         let rec = self.open.as_ref().map(|o| o.rec.clone());
-        self.remember_open(rec.as_ref());
-        self.put(p, &bytes);
+        self.out.open(rec.as_ref());
+        self.out.put(&p, &bytes);
     }
 
     fn open_period(&mut self, t: f64) {
@@ -373,7 +380,7 @@ impl Rec {
             clip_end: None,
         };
         self.record(&rec);
-        self.remember_open(Some(&rec));
+        self.out.open(Some(&rec));
         self.open = Some(Open { rec, seq: 0, chunks: vec![] });
         let from = ((t - self.settings.pre_roll_s as f64) * 1e6) as i64;
         let ring: Vec<Gop> = self.ring.drain(..).filter(|g| g.t1 > from).collect();
@@ -385,7 +392,7 @@ impl Rec {
     /// The grouper closed the period: `None` if it was nothing.
     fn close_period(&mut self, closed: Option<Closed<u32>>) {
         let Some(open) = self.open.take() else { return };
-        self.remember_open(None);
+        self.out.open(None);
         let peaks = std::mem::take(&mut self.peaks);
         let mut rec = match &closed {
             Some(c) => Period::from_closed(&self.site, &self.camera, c, |t| self.utc(t)),
@@ -400,7 +407,7 @@ impl Rec {
         };
         rec.clip_end = Some(keep);
         for c in open.chunks.iter().filter(|c| c.t0 > keep) {
-            self.outbox.remove(c);
+            self.out.remove(c);
         }
         if let Some(Closed::Motion(p)) = &closed {
             if let Some((t, jpeg)) = p.peak.as_ref().and_then(|k| peaks.get(&k.at)) {
@@ -408,7 +415,7 @@ impl Rec {
                 let pic = self.piece(Kind::Picture, at, at, Some(&rec.id), 0, jpeg);
                 rec.picture = Some(pic.hash.clone());
                 let jpeg = jpeg.clone();
-                self.put(pic, &jpeg);
+                self.out.put(&pic, &jpeg);
             }
             if let Some(t) = &self.track {
                 (rec.codec, rec.width, rec.height) = (Some(t.codec_string()), t.width as u32, t.height as u32);
@@ -418,15 +425,23 @@ impl Rec {
         self.record(&rec);
     }
 
-    /// A gray frame (the Y plane) at `t_us`: looked at twice a second. Returns the JPEGs wanted
-    /// of this very frame (answer each with [`Rec::jpeg`]).
-    pub fn gray(&mut self, t_us: i64, y: &[u8], w: usize, h: usize, stride: usize) -> Vec<u64> {
+    /// Is it time to look at a frame (twice a second)? Lets a device skip making gray frames.
+    pub fn wants_gray(&self, t_us: i64) -> bool {
+        match self.base {
+            Some((b, _)) => (t_us - b) as f64 / 1e6 >= self.next_det,
+            None => true,
+        }
+    }
+
+    /// A gray frame (the Y plane, or already `detect::W`×`detect::H`) at `t_us`: looked at twice
+    /// a second. Returns the JPEGs wanted of this very frame (answer each with [`Rec::jpeg`]).
+    pub fn gray(&mut self, t_us: i64, y: &[u8], w: usize, h: usize, stride: usize) -> Vec<Want> {
         let t = self.secs(t_us);
         if t < self.next_det {
             return vec![];
         }
         self.next_det = t + 0.5;
-        let f = self.det.push(&shrink(y, w, h, stride));
+        let f = if w == detect::W && h == detect::H && stride == w { self.det.push(y) } else { self.det.push(&shrink(y, w, h, stride)) };
         let was = self.grouper.is_open();
         let pid = self.next_peak;
         let mut became_peak = false;
@@ -437,7 +452,7 @@ impl Rec {
         let mut asks = vec![];
         if became_peak {
             self.next_peak += 1;
-            asks.push(self.ask(Ask::Peak(pid, t)));
+            asks.push(Want { id: self.ask(Ask::Peak(pid, t)), still: false });
         }
         // a period that reached its longest closes and the next opens in the same step
         if was && (closed.is_some() || !self.grouper.is_open()) {
@@ -454,7 +469,7 @@ impl Rec {
             if t - self.last_still >= every_s as f64 {
                 self.last_still = t;
                 let at = self.utc(t);
-                asks.push(self.ask(Ask::Still(at)));
+                asks.push(Want { id: self.ask(Ask::Still(at)), still: true });
             }
         }
         asks
@@ -475,7 +490,7 @@ impl Rec {
             }
             Some(Ask::Still(at)) => {
                 let p = self.piece(Kind::Still, at, at, None, 0, &jpeg);
-                self.put(p, &jpeg);
+                self.out.put(&p, &jpeg);
             }
             None => {}
         }
@@ -483,15 +498,13 @@ impl Rec {
 
     /// Live video for watchers: the init segment, then one fragment per frame from a keyframe on.
     fn send_live(&mut self, data: &[u8], time: i64, key: bool) {
-        let Some(live) = self.live.clone() else { return };
-        if live.queued.load(Ordering::Relaxed) > LIVE_BACKLOG {
+        if self.out.live_backlog() > LIVE_BACKLOG {
             self.live_synced = false; // congested: drop until the next keyframe
             return;
         }
-        let send = |bytes: &[u8], init: bool, key: bool| {
+        let send = |out: &mut O, bytes: &[u8], init: bool, key: bool| {
             for f in proto::live_frames(&self.site, &self.camera, bytes, init, key, Some(time)) {
-                live.queued.fetch_add(f.len(), Ordering::Relaxed);
-                let _ = live.tx.send(f);
+                out.live(f);
             }
         };
         if !self.live_synced {
@@ -499,18 +512,18 @@ impl Rec {
                 return;
             }
             let Some(init) = &self.init else { return };
-            send(init, true, false);
+            send(&mut self.out, init, true, false);
             self.live_synced = true;
         }
         self.live_seq += 1;
         let dur = (1e6 / self.eff().fps.max(1) as f64) as u32;
         let frag = media::fragment(self.live_seq, &[Sample { data, time, duration: dur, key }]);
-        send(&frag, false, key);
+        send(&mut self.out, &frag, false, key);
     }
 
     /// Start or stop sending live video.
-    pub fn set_live(&mut self, live: Option<LiveTx>) {
-        self.live = live;
+    pub fn set_live(&mut self, on: bool) {
+        self.live = on;
         self.live_synced = false;
     }
 }
@@ -527,6 +540,77 @@ mod tests {
         assert_eq!(&a[6..8], &[0, 5]);
         assert_eq!(a[13], 1);
         assert_eq!(&a[14..16], &[0, 4]);
+    }
+
+    /// Pieces kept in memory.
+    #[derive(Default)]
+    struct Mem {
+        pieces: Vec<(Piece, Vec<u8>)>,
+        removed: usize,
+        open: Option<Period>,
+    }
+
+    impl Out for Mem {
+        fn put(&mut self, p: &Piece, bytes: &[u8]) {
+            self.pieces.push((p.clone(), bytes.to_vec()));
+        }
+        fn remove(&mut self, p: &Piece) {
+            self.pieces.retain(|(x, _)| x.hash != p.hash);
+            self.removed += 1;
+        }
+        fn open(&mut self, rec: Option<&Period>) {
+            self.open = rec.cloned();
+        }
+        fn live(&mut self, _: Vec<u8>) {}
+        fn live_backlog(&self) -> usize {
+            0
+        }
+        fn now_ms(&self) -> Ms {
+            1_800_000_000_000
+        }
+    }
+
+    /// A textured room; a bright square crosses it from 20 s to 28 s.
+    fn frame(t: f64) -> Vec<u8> {
+        let (w, h) = (detect::W, detect::H);
+        let mut f: Vec<u8> = (0..w * h).map(|i| ((i % w) * 7 + (i / w) * 13 + (i * 31 % 17)) as u8 / 2 + 40).collect();
+        if (20.0..28.0).contains(&t) {
+            let x0 = ((t - 20.0) * 30.0) as usize;
+            for y in 60..120 {
+                for x in x0..(x0 + 60).min(w) {
+                    f[y * w + x] = 250;
+                }
+            }
+        }
+        f
+    }
+
+    #[test]
+    fn a_crossing_makes_one_period_with_video_and_a_picture() {
+        let settings = CameraSettings { between: Between::Nothing, ..Default::default() };
+        let mut r = Rec::new("home", "k-1", settings, Mem::default());
+        r.set_track(Track { codec: Codec::Avc { avcc: vec![1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 0, 1, 0, 0] }, width: 640, height: 360 });
+        let fps = 10;
+        for n in 0..(60 * fps) {
+            let t_us = n as i64 * 1_000_000 / fps as i64;
+            let t = t_us as f64 / 1e6;
+            for want in r.gray(t_us, &frame(t), detect::W, detect::H, detect::W) {
+                r.jpeg(want.id, b"jpeg".to_vec());
+            }
+            r.sample(t_us, vec![0, 0, 0, 1, 0x65], n % (2 * fps) == 0);
+        }
+        let kinds = |k: Kind| r.out.pieces.iter().filter(|(p, _)| p.kind == k).count();
+        let records: Vec<Period> = r.out.pieces.iter().filter(|(p, _)| p.kind == Kind::Period).map(|(_, b)| serde_json::from_slice(b).unwrap()).collect();
+        let last = records.last().expect("a period record");
+        assert_eq!(records.len(), 2, "an open record, then the closed one");
+        assert!(!last.open && last.kind == "motion" && last.picture.is_some());
+        assert_eq!(kinds(Kind::Init), 1);
+        assert_eq!(kinds(Kind::Picture), 1);
+        // pre-roll (10 s) + 8 s of movement + post-roll (5 s), in 2 s chunks, give or take one
+        let chunks = kinds(Kind::Chunk);
+        assert!((10..=14).contains(&chunks), "{chunks} chunks");
+        assert!(r.out.open.is_none());
+        assert_eq!(r.periods, 1);
     }
 
     #[test]

@@ -45,7 +45,8 @@ fn main() {
     println!("fed {} frames, {asked} pictures asked", starts.len() - 1);
     let t = Instant::now();
     loop {
-        std::thread::sleep(Duration::from_secs(1));
+        // the outbox count is refreshed when the link offers (every 2 s)
+        std::thread::sleep(Duration::from_secs(3));
         let s: serde_json::Value = serde_json::from_str(&cam.status()).unwrap();
         if t.elapsed() > Duration::from_secs(90) || (s["outbox"][0] == 0 && s["link"].as_str().unwrap_or("").starts_with("connected")) {
             println!("{s}");

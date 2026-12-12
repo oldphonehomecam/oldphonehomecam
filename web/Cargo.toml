@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 console_error_panic_hook = "0.1.7"
+camcore = { path = "../crates/camcore", default-features = false }
 detect = { path = "../crates/detect" }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 js-sys = "0.3"

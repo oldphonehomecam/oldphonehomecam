@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use proto::{Msg, Piece, Role};
 use tungstenite::{Message, WebSocket};
 
-use crate::rec::LiveTx;
+use crate::native::LiveTx;
 use crate::Shared;
 
 /// `http://host:port` (or `host:port`) to (host:port, ws URL of `path`).
@@ -70,7 +70,11 @@ pub fn run(sh: Arc<Shared>) {
                 10
             }
         };
-        sh.rec().set_live(None);
+        {
+            let mut r = sh.rec();
+            r.out.live = None;
+            r.set_live(false);
+        }
         for _ in 0..wait * 10 {
             if stopped() {
                 break;
@@ -174,9 +178,13 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
                 let (ready, total) = sh.outbox.ready();
                 sh.set_outbox(ready.len(), total);
             }
-            Msg::Watch { on, .. } => sh.rec().set_live(on.then(|| live.clone())),
+            Msg::Watch { on, .. } => {
+                let mut r = sh.rec();
+                r.out.live = on.then(|| live.clone());
+                r.set_live(on);
+            }
             Msg::Replaced => {
-                sh.rec().failed = "stopped: this camera was started again somewhere else".into();
+                sh.rec().out.failed = "stopped: this camera was started again somewhere else".into();
                 sh.stop.store(true, Ordering::Relaxed);
                 return Ok(0);
             }
