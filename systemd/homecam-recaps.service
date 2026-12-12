@@ -1,0 +1,17 @@
+# Day recaps next to the agent (a user unit, like homecam-agent): its own process at low
+# priority, sharing the agent's store. Not installed on the kitchen laptop, whose pinned agent
+# still builds recaps itself.
+[Unit]
+Description=homecam: day recaps (homecamd-recaps)
+After=homecam-agent.service
+
+[Service]
+EnvironmentFile=%h/projects/homecam/homecam.env
+ExecStart=%h/projects/homecam/target/release/homecamd-recaps
+Nice=19
+IOSchedulingClass=idle
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

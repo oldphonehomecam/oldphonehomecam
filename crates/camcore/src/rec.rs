@@ -254,13 +254,11 @@ impl<O: Out> Rec<O> {
         self.out.put(&p, &json);
     }
 
-    /// Stop recording: a period still open ends where its chunks do.
+    /// Stop recording: a period still open is finished now.
     pub fn stop(&mut self) {
-        if let Some(o) = self.open.take() {
-            let rec = Period { open: false, rev: o.rec.rev + 1, ..o.rec };
-            self.record(&rec);
-            self.out.open(None);
-        }
+        // finished as the grouper sees it now: movement (to its last moving frame), light, or nothing
+        let closed = self.grouper.flush();
+        self.close_period(closed);
     }
 
     /// An H.264 encoder's codec config (SPS and PPS, Annex B) for `w`×`h`: a new encoder
@@ -611,6 +609,23 @@ mod tests {
         assert!((10..=14).contains(&chunks), "{chunks} chunks");
         assert!(r.out.open.is_none());
         assert_eq!(r.periods, 1);
+    }
+
+    #[test]
+    fn stopping_mid_movement_finishes_the_period_as_movement() {
+        let settings = CameraSettings { between: Between::Nothing, ..Default::default() };
+        let mut r = Rec::new("home", "k-1", settings, Mem::default());
+        for n in 0..(25 * 2) {
+            let t_us = n as i64 * 500_000;
+            for want in r.gray(t_us, &frame(t_us as f64 / 1e6), detect::W, detect::H, detect::W) {
+                r.jpeg(want.id, b"jpeg".to_vec());
+            }
+        }
+        assert!(r.recording());
+        r.stop();
+        let last: Period = r.out.pieces.iter().rev().find(|(p, _)| p.kind == Kind::Period).map(|(_, b)| serde_json::from_slice(b).unwrap()).unwrap();
+        assert!(!last.open && last.kind == "motion" && last.end > last.start, "{last:?}");
+        assert!(r.out.open.is_none() && !r.recording());
     }
 
     #[test]

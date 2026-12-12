@@ -23,7 +23,7 @@ The kitchen numbers behind the design (2026-12-06 to 12-08):
                  └──────▲───────────────────────────▲──────────────────────────────────┘
      discovery, invites │                           │ agent connects out; forwards everything
                         │                           │
-   phone/PC browser ════╪═ HTTPS + WebSocket on the LAN ═► LAN agent (Linux) ◄── homecamd capture
+   phone/PC browser ════╪═ HTTPS + WebSocket on the LAN ═► LAN agent (Linux) ◄── homecamd-camera
    (camera or viewer)   │  https://<id>.home.<domain>      store · serves the app on the LAN
    outbox when cut off ─┘  uploads + live view             owner password for changes
 ```
@@ -35,7 +35,7 @@ The kitchen numbers behind the design (2026-12-06 to 12-08):
 | **Server** | Serves the web app over HTTPS, finds homes, answers DNS for the home names and gets their certificates, relays outside viewing, keeps a full copy of every site, and holds the owner account. **Required:** a home without a server is not supported (dropped 2026-12-11). | Any Linux box with a public address and a domain |
 | **Viewer** | History, periods, playback and live view. The same web app as the camera, in a different mode. | Any browser; the app can be installed to the home screen |
 
-Agent and server are **one Rust program** (`homecamd`) with different configuration.
+Agent and server are built from one Rust crate (`crates/homecamd`), as separate programs: `homecamd-agent` and `homecamd-server` (since 2026-12-12; before, one `homecamd` with roles).
 
 A **site** is one home: one agent and its cameras. One server serves many sites, and every record carries a site id.
 
@@ -72,7 +72,7 @@ Five contexts. Each owns one job and its data; they talk **only through `proto`*
 Rules:
 - **One recording core.** Every camera records through `camcore`; a device only supplies frames, an encoder and storage. A fix lands once for all cameras.
 - **One way in for cameras.** No camera writes into a store directly: the Linux camera connects to its agent like a phone, gets approved, and shows in Health.
-- **One program per role:** `homecamd-agent`, `homecamd-server`, `homecamd-camera`, `homecamd-recaps`, each built from `crates/homecamd` with its own folder; shared code (auth, pieces exchange) sits in `crates/homecamd/src/common/`. A role's program never uses another role's folder.
+- **One program per role:** `homecamd-agent`, `homecamd-server`, `homecamd-camera`, `homecamd-recaps` (`crates/homecamd/src/bin/`), each with its own folder: `home/`, `cloud/`, `camera/`, `recaps/`; shared code in `common/` (TLS, login, piece exchange, live fan-out, disk floor, and `marks`: what the home's programs leave each other in the store, such as approvals and which recap days to rebuild). A role's program never uses another role's folder.
 - **Recaps never slow recording:** a separate process, low priority, capped threads; if it crashes, the agent goes on.
 - Tools belong to a role: `homecamd-agent password`, `homecamd-server add-site`, `homecamd-recaps add` (old days), `homecamd-camera replay` (old recordings through the detector).
 - Gone: `motionbox` (the Alfred-era file tool); its scoring of detection against the checked kitchen footage moves to `eval/`.
@@ -112,11 +112,11 @@ Rules:
 | Keeping the camera on | Screen Wake Lock; phones are documented as "plugged in, screen on". Phone browsers stop the camera when the screen locks. Screen off needs the Android app (iPhones cannot at all). |
 | Battery and heat | Battery Status API (Chrome on Android) and Compute Pressure API where present; on battery or hot the camera drops to 720p, 10 fps and reports `Power` to the agent for Health. |
 
-### The kitchen (homecamd)
+### Linux cameras (`homecamd-camera`, 2026-12-12)
 
-- homecamd keeps its own capture: the recorder ffmpeg with the MJPEG tap.
-- It stores like the new cameras: periods cut from its segments, with pre-roll, plus one picture a minute. It writes straight into the agent store on the same laptop.
-- Capture stays at today's 720p until Linux cameras join the new protocol properly.
+- ffmpeg reads the webcam and gives two streams: H.264 at the size and rate the recording asks for (the Intel GPU's encoder when it works, else x264; a keyframe every 2 s), and a JPEG twice a second, which is both the detector's frame and the picture the recording asks for.
+- `camcore` does the rest, as on phones: periods with pre-roll, the outbox on disk, the link to the agent. No camera writes into a store directly any more.
+- The kitchen still runs its old program (its own capture, writing straight into the store on the same laptop), pinned, until the owner switches it.
 
 ## Moving the bytes
 
@@ -222,7 +222,7 @@ Settled with the owner on 2026-12-10. A recap is, per camera and finished day (i
 - **Cost on the agent:** one build at a time, at low priority, with ffmpeg's threads capped. About 5 s and 160 MB per camera-day (measured on the kitchen's 1080p footage).
 - **Keeping:** pictures for good; videos 90 days. Both are pieces (`recap`, `recap_video`), forwarded to the server.
 - **Reaching you:** in the viewer only, at the top of each day. No push or email, and no combined home recap (decided 2026-12-11).
-- **Days from before the store:** a one-time `homecamd` command adds recaps built from old recordings to a store. For the kitchen, Dec 1–9 are added when the kitchen switches to the new agent.
+- **Days from before the store:** a one-time `homecamd` command adds recaps built from old recordings to a store. For the kitchen, Dec 1–9 are added when the kitchen switches to the new agent: the pinned old program still has `replay --store` (old recordings into a scratch store) and `recap`; `recap-add` then adds each day.
 
 ## Failure modes
 

@@ -3,14 +3,21 @@
 use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use std::path::PathBuf;
+
 use homecamd::camera::{self, Config};
+use homecamd::common::cli::{die, need_env};
+use store::clock;
 
 const USAGE: &str = "usage:
   homecamd-camera        records and sends to the home's agent. Environment: AGENT_URL
                          (http://host:port), CAM_NAME, INPUT_DEV (/dev/video0) and SIZE
                          (1920x1080), or INPUT_ARGS (ffmpeg's input arguments, with SIZE);
                          CAMERA_DIR (key and outbox; default ~/.local/share/homecam/camera)
-  homecamd-camera id     prints this camera's id (to approve it on the watch page)";
+  homecamd-camera id     prints this camera's id (to approve it on the watch page)
+  homecamd-camera replay [--from DATE] [--to DATE] <recordings dir> <out dir>
+                         runs recorded files (dated names) through the recording, as if
+                         this camera saw them; writes the periods to <out dir>/periods.csv";
 
 static STOPPING: AtomicBool = AtomicBool::new(false);
 
@@ -18,18 +25,14 @@ extern "C" fn on_term(_: i32) {
     STOPPING.store(true, Ordering::SeqCst);
 }
 
-fn die(msg: &str) -> ! {
-    eprintln!("homecamd-camera: {msg}");
-    std::process::exit(2)
-}
-
 fn need(k: &str) -> String {
-    env::var(k).unwrap_or_else(|_| die(&format!("{k} is not set\n\n{USAGE}")))
+    need_env(k, USAGE)
 }
 
 fn main() {
     let dir = env::var_os("CAMERA_DIR").map(Into::into).unwrap_or_else(camera::default_dir);
     match env::args().nth(1).as_deref() {
+        Some("replay") => replay(&env::args().skip(2).collect::<Vec<_>>()),
         Some("id") => match camcore::camera_id(&dir) {
             Ok(id) => println!("{id}"),
             Err(e) => die(&e),
@@ -52,5 +55,30 @@ fn main() {
             }
         }
         _ => die(USAGE),
+    }
+}
+
+fn replay(args: &[String]) {
+    let (mut from, mut to, mut pos) = (String::new(), String::new(), vec![]);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--from" => from = it.next().cloned().unwrap_or_default(),
+            "--to" => to = it.next().cloned().unwrap_or_default(),
+            _ => pos.push(PathBuf::from(a)),
+        }
+    }
+    let [dir, out] = &pos[..] else { die(USAGE) };
+    let mut files: Vec<(PathBuf, f64)> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| die(&format!("{}: {e}", dir.display())))
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".mp4") && !n.contains(".live.") && n.as_str() >= from.as_str() && (to.is_empty() || n.as_str() < to.as_str()))
+        .filter_map(|n| Some((dir.join(&n), clock::name_time(&n)?)))
+        .collect();
+    files.sort_by(|a, b| a.1.total_cmp(&b.1));
+    match camera::replay::replay(&files, out, &env::var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into())) {
+        Ok(n) => eprintln!("homecamd-camera: {} files, {n} periods", files.len()),
+        Err(e) => die(&e),
     }
 }

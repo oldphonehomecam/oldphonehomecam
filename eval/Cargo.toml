@@ -1,0 +1,14 @@
+[package]
+name = "eval"
+description = "Score detection (homecamd-camera replay) against footage checked by eye"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "score"
+path = "src/main.rs"
+
+[dependencies]
+store = { path = "../crates/store" }

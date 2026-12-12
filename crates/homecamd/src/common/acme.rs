@@ -1,5 +1,6 @@
-//! TLS certificates for the server: from files, or from an ACME CA (Let's Encrypt) with the
-//! HTTP-01 challenge served on port 80, renewed after 60 days.
+//! TLS: certificates for the server (from files, or from an ACME CA, Let's Encrypt, with the
+//! HTTP-01 challenge served on port 80, renewed after 60 days), the agent's self-signed one,
+//! and serving an app over TLS.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
 
-use crate::unix;
+use crate::common::unix;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -188,4 +189,24 @@ fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(path)?;
     f.write_all(bytes)
+}
+
+/// Serve `app` over TLS on `listener` (HTTP/2 and 1.1), with each request's peer address.
+pub async fn serve_tls(listener: tokio::net::TcpListener, tls: Arc<rustls::ServerConfig>, app: axum::Router) -> std::io::Result<()> {
+    let tls = tokio_rustls::TlsAcceptor::from(tls);
+    loop {
+        let Ok((tcp, peer)) = listener.accept().await else { continue };
+        let (tls, app) = (tls.clone(), app.clone());
+        tokio::spawn(async move {
+            let Ok(Ok(stream)) = tokio::time::timeout(Duration::from_secs(10), tls.accept(tcp)).await else { return };
+            let svc = tower::ServiceExt::map_request(app, move |mut r: hyper::Request<hyper::body::Incoming>| {
+                r.extensions_mut().insert(axum::extract::ConnectInfo(peer));
+                r
+            });
+            let svc = hyper_util::service::TowerToHyperService::new(svc);
+            let _ = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new())
+                .serve_connection_with_upgrades(hyper_util::rt::TokioIo::new(stream), svc)
+                .await;
+        });
+    }
 }

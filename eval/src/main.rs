@@ -1,10 +1,10 @@
-//! Score motionbox output against a gold set of windows checked by eye.
+//! Score detection against a gold set of windows checked by eye.
 //!
-//! usage: motionbox-eval <gold.csv> <output dir> [--min-visits N] [--none DIR]... [--some DIR]...
+//! usage: score <gold.csv> <replay dir> [--min-visits N] [--none DIR]... [--some DIR]...
 //!   gold.csv rows: start,end,expect,note   (expect = visit | empty)
-//!   output dir: a motionbox output (YYYY-MM-DD/index.csv)
-//!   --none DIR: a motionbox output that must have no motion periods (e.g. a light-change clip)
-//!   --some DIR: a motionbox output that must have at least one
+//!   replay dir: `homecamd-camera replay` outputs (periods.csv in it or in its folders)
+//!   --none DIR: a replay that must have no motion periods (e.g. a light-change clip)
+//!   --some DIR: a replay that must have at least one
 //!   --min-visits N: how many visits must be found (default: all), i.e. the accepted baseline
 //! Exit status 1 if fewer visits are found, or any empty window or --none clip has a period.
 
@@ -15,17 +15,20 @@ use store::clock::parse_datetime;
 
 const SLACK: f64 = 5.0; // seconds of tolerance at both ends of a window
 
-/// Motion periods (start, end) from every YYYY-MM-DD/index.csv under `dir`.
+/// Motion periods (start, end) from `dir/periods.csv` and every `dir/*/periods.csv`.
 fn periods(dir: &Path) -> Vec<(f64, f64)> {
+    let subdirs = fs::read_dir(dir).into_iter().flatten().flatten().map(|d| d.path());
     let mut v = vec![];
-    let Ok(days) = fs::read_dir(dir) else { return v };
-    for d in days.flatten() {
-        let Ok(text) = fs::read_to_string(d.path().join("index.csv")) else { continue };
+    for f in std::iter::once(dir.to_path_buf()).chain(subdirs).map(|d| d.join("periods.csv")) {
+        let Ok(text) = fs::read_to_string(f) else { continue };
         for line in text.lines().skip(1) {
             let f: Vec<&str> = line.split(',').collect();
-            if f.len() > 3 && f[3] != "light" {
-                if let (Some(a), Some(b)) = (parse_datetime(f[0]), parse_datetime(f[1])) {
-                    v.push((a, b));
+            // what the viewer shows: movement (`none` and `light` periods are dropped)
+            if let [a, b, kind] = f[..] {
+                if kind == "motion" || kind == "large" {
+                    if let (Ok(a), Ok(b)) = (a.parse(), b.parse()) {
+                        v.push((a, b));
+                    }
                 }
             }
         }
@@ -46,7 +49,7 @@ fn main() {
         }
     }
     if pos.len() != 2 {
-        eprintln!("usage: motionbox-eval <gold.csv> <output dir> [--min-visits N] [--none DIR]... [--some DIR]...");
+        eprintln!("usage: score <gold.csv> <output dir> [--min-visits N] [--none DIR]... [--some DIR]...");
         std::process::exit(2);
     }
     let gold = fs::read_to_string(&pos[0]).unwrap_or_else(|e| panic!("{}: {e}", pos[0]));

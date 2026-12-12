@@ -1,8 +1,7 @@
-//! JPEG in, analysis frame or period picture out.
+//! JPEG in, the detector's frame out.
 
-use std::path::Path;
 
-use detect::{box_fraction, H, W};
+use detect::{H, W};
 use jpeg_decoder::Decoder;
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -44,49 +43,6 @@ fn resize(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u8> {
         }
     }
     out
-}
-
-/// Decode the full-resolution JPEG, draw a red box around each changed area, save it as `dst`.
-pub fn picture(jpeg: &[u8], boxes: &[[usize; 4]], dst: &Path) -> Result<(), Error> {
-    let (mut rgb, w, h) = rgb(jpeg)?;
-    let t = (w / 320).max(2); // line thickness
-    for b in boxes.iter().take(12) {
-        let [fx, fy, fw, fh] = box_fraction(b);
-        let (x0, y0) = ((fx * w as f64) as usize, (fy * h as f64) as usize);
-        let (x1, y1) = ((((fx + fw) * w as f64) as usize).min(w - 1), (((fy + fh) * h as f64) as usize).min(h - 1));
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                let edge = x < x0 + t || x + t > x1 || y < y0 + t || y + t > y1;
-                if edge {
-                    rgb[(y * w + x) * 3..(y * w + x) * 3 + 3].copy_from_slice(&[255, 0, 0]);
-                }
-            }
-        }
-    }
-    let tmp = dst.with_extension("jpg.tmp");
-    jpeg_encoder::Encoder::new_file(&tmp, 85)?.encode(&rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb)?;
-    std::fs::rename(&tmp, dst)?;
-    Ok(())
-}
-
-/// Full-size RGB of a JPEG (a gray camera's is expanded to RGB).
-fn rgb(jpeg: &[u8]) -> Result<(Vec<u8>, usize, usize), Error> {
-    let mut d = Decoder::new(jpeg);
-    let mut px = d.decode()?;
-    let info = d.info().ok_or("no image info")?;
-    let (w, h) = (info.width as usize, info.height as usize);
-    if px.len() != w * h * 3 {
-        px = px.iter().flat_map(|&v| [v, v, v]).collect();
-    }
-    Ok((px, w, h))
-}
-
-/// The same picture at another JPEG quality (stills between periods are kept smaller).
-pub fn recompress(jpeg: &[u8], quality: u8) -> Result<Vec<u8>, Error> {
-    let (px, w, h) = rgb(jpeg)?;
-    let mut out = Vec::with_capacity(jpeg.len() / 2);
-    jpeg_encoder::Encoder::new(&mut out, quality).encode(&px, w as u16, h as u16, jpeg_encoder::ColorType::Rgb)?;
-    Ok(out)
 }
 
 #[cfg(test)]

@@ -16,6 +16,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
+use crate::common::marks;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
@@ -63,10 +64,6 @@ impl Day {
     }
 }
 
-/// A timezone by IANA name, else this machine's.
-pub fn zone(name: &str) -> TimeZone {
-    TimeZone::get(name).unwrap_or_else(|_| TimeZone::system())
-}
 
 /// A finished recap: the picture, the video (none if no clip could be read), and a line for logs.
 pub struct Built {
@@ -315,15 +312,7 @@ impl Basis {
     }
 }
 
-fn basis_key(camera: &str, date: Date) -> String {
-    format!("recap:{camera}:{date}")
-}
 
-/// The owner deleted something recorded at `at`: build that day's recap again.
-pub fn forget(store: &mut Store, camera: &str, at: Ms, tz: &TimeZone) -> Result<(), Error> {
-    let date = Timestamp::from_millisecond(at)?.to_zoned(tz.clone()).date();
-    Ok(store.delete_key(&basis_key(camera, date))?)
-}
 
 /// The day's movement periods whose picture this store has (old days lose pieces to the disk
 /// floor, video first).
@@ -446,7 +435,7 @@ pub fn run_once(store: &Mutex<Store>, site: &str, tz: &TimeZone, now: Timestamp)
     let today = now.to_zoned(tz.clone()).date();
     let cameras: Vec<_> = {
         let st = store.lock().expect("store lock");
-        st.cameras(site)?.into_iter().filter(|c| crate::agent::approved(&st, &c.id)).collect()
+        st.cameras(site)?.into_iter().filter(|c| marks::approved(&st, &c.id)).collect()
     };
     let work_root = store.lock().expect("store lock").root().join("recap-work");
     for cam in &cameras {
@@ -463,7 +452,7 @@ pub fn run_once(store: &Mutex<Store>, site: &str, tz: &TimeZone, now: Timestamp)
         while date > first {
             date = date.yesterday()?;
             let day = Day::of(date, tz)?;
-            let key = basis_key(&cam.id, day.date);
+            let key = marks::recap_key(&cam.id, day.date);
             let basis = {
                 let st = store.lock().expect("store lock");
                 let now = Basis::of(&st, site, &cam.id, &day)?;
@@ -528,7 +517,7 @@ fn keep(st: &mut Store, site: &str, camera: &str, day: &Day, picture: &[u8], vid
 /// `homecamd recap`. The day counts as built from what the store has of it now, so the agent's
 /// pass leaves it alone until more footage arrives.
 pub fn add(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str, dir: &Path) -> Result<(), Error> {
-    let day = Day::of(date.parse()?, &zone(tz))?;
+    let day = Day::of(date.parse()?, &marks::zone(tz))?;
     let picture = fs::read(dir.join("recap.jpg"))?;
     let video = fs::read(dir.join("recap.mp4")).ok();
     let mut st = store.lock().expect("store lock");
@@ -537,14 +526,14 @@ pub fn add(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str,
     }
     keep(&mut st, site, camera, &day, &picture, video.as_deref(), Timestamp::now())?;
     let basis = Basis::of(&st, site, camera, &day)?;
-    st.set(&basis_key(camera, day.date), &serde_json::to_string(&basis)?)?;
+    st.set(&marks::recap_key(camera, day.date), &serde_json::to_string(&basis)?)?;
     eprintln!("homecamd: recap of {camera} for {date} added: picture {} KB, video {} KB", picture.len() / 1024, video.map(|v| v.len() / 1024).unwrap_or(0));
     Ok(())
 }
 
 /// Build one day's recap into files, without touching the store's recaps (for trying it out).
 pub fn to_files(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str, out: &Path) -> Result<(), Error> {
-    let day = Day::of(date.parse()?, &zone(tz))?;
+    let day = Day::of(date.parse()?, &marks::zone(tz))?;
     let label = store.lock().expect("store lock").camera(site, camera)?.map(|c| c.name).unwrap_or(camera.to_string());
     let b = in_work(&out.join("work"), |w| build(store, site, camera, &label, &day, w))?.ok_or("nothing recorded that day")?;
     fs::write(out.join("recap.jpg"), &b.picture)?;

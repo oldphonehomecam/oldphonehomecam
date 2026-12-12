@@ -1,0 +1,47 @@
+//! homecamd-agent: the home's store on the local network (home): cameras and viewers on the
+//! LAN, approval, health, the disk floor, and the link to the server.
+
+use std::path::PathBuf;
+
+use homecamd::common::auth;
+use homecamd::common::cli::{die, need_env, opt_env, read_password, runtime};
+use homecamd::home;
+
+const USAGE: &str = "usage:
+  homecamd-agent password
+      set the owner password on an agent without a server (reads it from stdin; STORE_DIR)
+  homecamd-agent
+      the site's store on the LAN. Environment: STORE_DIR, SITE, SERVER_URL (https://host) and
+      AGENT_TOKEN (from `homecamd-server add-site`; without them, LAN only), SERVER_CA (optional
+      extra CA, PEM), AGENT_HTTP (e.g. 0.0.0.0:8766: the viewer on the LAN over HTTP),
+      AGENT_HTTPS (e.g. 0.0.0.0:8767: the whole app, cameras too, self-signed) with WEB_DIR.
+      Day recaps are `homecamd-recaps`, next to it.";
+
+fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some("password") => {
+            // a home without a server: its owner password lives on the agent (a server, once
+            // linked, replaces it with the server's)
+            let pw = read_password();
+            let mut st = store::db::Store::open(&PathBuf::from(need_env("STORE_DIR", USAGE))).unwrap_or_else(|e| die(&e.to_string()));
+            st.set("owner", &auth::hash_password(&pw)).unwrap_or_else(|e| die(&e.to_string()));
+            eprintln!("homecamd-agent: owner password set on this agent (restart it to apply to open sessions)");
+        }
+        None => {
+            let addr = |k: &str| opt_env(k).map(|v| v.parse().unwrap_or_else(|e| die(&format!("{k}: {e}"))));
+            let cfg = home::Config {
+                store: PathBuf::from(need_env("STORE_DIR", USAGE)),
+                site: need_env("SITE", USAGE),
+                server: opt_env("SERVER_URL").map(|u| (u, need_env("AGENT_TOKEN", USAGE))),
+                ca: opt_env("SERVER_CA").map(PathBuf::from),
+                http: addr("AGENT_HTTP"),
+                https: addr("AGENT_HTTPS"),
+                web: opt_env("WEB_DIR").map(PathBuf::from),
+            };
+            if let Err(e) = runtime().block_on(home::run(cfg)) {
+                die(&e.to_string());
+            }
+        }
+        _ => die(USAGE),
+    }
+}

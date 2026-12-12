@@ -21,13 +21,12 @@ Where this is going: the design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 
 | `bin/homecam-finalize` | every 2 min: remux closed `*.live.mp4` (crash-safe fragmented) into seekable `*.mp4` |
 | `bin/homecam-prune` | hourly: delete > 30 days, and delete the oldest if /home drops below 40 GB free |
 | `bin/homecam-viewer` | history page at http://127.0.0.1:8765: day picker, 24h timeline, motion events, player |
-| `bin/homecamd` | runs `homecamd`: starts the recorder and finds periods with movement live |
-| `bin/homecam-motionbox` | builds/runs the `motionbox` container (periods from recorded files) |
+| `bin/homecamd` | runs the kitchen's pinned program (below): starts the recorder and finds periods with movement live |
 | `homecam.env` | all settings (paths, bitrate, motion threshold, retention) |
 
-## Periods with movement: homecamd (live)
+## Periods with movement: the kitchen's program (pinned)
 
-`homecamd` (Rust, `crates/homecamd`) runs the recorder and finds periods with movement **as they happen**. It writes one picture per period to `~/Videos/homecam/kitchen-events/YYYY-MM-DD/` a few seconds after the movement stops (after the 15 s gap).
+The kitchen runs an older `homecamd` (copied on 2026-12-12 to `~/.local/share/homecam/kitchen-homecamd`; `bin/homecamd` runs that copy), so building the code does not change it. It stays until the kitchen switches to `homecamd-camera` (below). It runs the recorder and finds periods with movement **as they happen**. It writes one picture per period to `~/Videos/homecam/kitchen-events/YYYY-MM-DD/` a few seconds after the movement stops (after the 15 s gap).
 - Files are named by the period, e.g. `13-19-45_to_13-20-00_16s.jpg`. The picture is the full-resolution moment with the most movement, with red boxes.
 - Each day also has an `index.csv` with start, end, seconds, kind (`motion`, `large` or `light`), and the segment and second to open.
 
@@ -38,7 +37,6 @@ How it stays cheap:
 
 Operation:
 - Runs as `homecam-recorder.service` (`bin/homecamd`, which starts `bin/homecam-record`). Logs: `journalctl --user -u homecam-recorder -f`; one line per period, plus hourly frame counts.
-- After changing the code: `cargo build --release -p homecamd && systemctl --user restart homecam-recorder`.
 - Event folders follow the same `RETENTION_DAYS` as the video (`homecam-prune`).
 
 ### The piece store
@@ -51,13 +49,13 @@ It keeps everything until free space falls below the larger of 10% of the disk a
 
 ### Agent and server
 
-`homecamd agent` serves this store to the home: browser cameras and viewers on the LAN reach it over WebRTC, introduced by the server. It links out to the server, forwards every piece, and relays live video and settings changes for the owner outside. `homecamd server` is the public side: web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a full copy of every home. Setup: docs/SERVER.md.
+`homecamd-agent` serves this store to the home: browser cameras and viewers on the LAN reach it over WebRTC, introduced by the server. It links out to the server, forwards every piece, and relays live video and settings changes for the owner outside. `homecamd-server` is the public side: web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a full copy of every home. Setup: docs/SERVER.md.
 
-On this laptop the agent runs (`homecam-agent.service`) without a server yet: it serves the LAN only, including the web app's viewer over plain HTTP at **http://home-computer:8766/watch** (cameras, the day's periods with pictures, playback, live view; changes need the owner password). Live view of the kitchen follows the recorder's newest segment, about 2 s behind. With a server, put `SERVER_URL` and `AGENT_TOKEN` in `~/.config/homecam/agent.env` and restart the unit.
+On this laptop the agent runs (`homecam-agent.service`) without a server yet: it serves the LAN only, including the web app's viewer over plain HTTP at **http://home-computer:8766/watch** (cameras, the day's periods with pictures, playback, live view; changes need the owner password). The agent is the pinned program too; its live view of the kitchen follows the recorder's newest segment, about 2 s behind. With a server, put `SERVER_URL` and `AGENT_TOKEN` in `~/.config/homecam/agent.env` and restart the unit.
 
-Without a server, `echo '<password>' | STORE_DIR=… homecamd agent password` makes an owner on the agent, and `AGENT_HTTPS=0.0.0.0:8767` serves the whole app over HTTPS with a self-signed certificate (browsers warn once), so phones on the LAN can be cameras. Once a home has an owner, a new camera waits on the watch page until the owner approves it.
+Without a server, `echo '<password>' | STORE_DIR=… homecamd-agent password` makes an owner on the agent, and `AGENT_HTTPS=0.0.0.0:8767` serves the whole app over HTTPS with a self-signed certificate (browsers warn once), so phones on the LAN can be cameras. Once a home has an owner, a new camera waits on the watch page until the owner approves it.
 
-Day recaps: after midnight the agent makes, for each camera, a picture of the day's moments and a 10 s video, shown at the top of each day in the viewer (docs/ROADMAP.md). `homecamd recap <store> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>` builds one into a folder to look at; `homecamd recaps <store> <site> <time zone>` runs the agent's pass now. `homecamd recap-add <store> <site> <camera> <YYYY-MM-DD> <time zone> <dir>` adds a recap built elsewhere for a day from before the store.
+Day recaps: after midnight `homecamd-recaps` (its own low-priority process next to the agent, sharing its store; `systemd/homecam-recaps.service`) makes, for each camera, a picture of the day's moments and a 10 s video, shown at the top of each day in the viewer (docs/ROADMAP.md). `homecamd-recaps build <store> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>` builds one into a folder to look at; `homecamd-recaps once <store> <site> <time zone>` runs a pass now; `homecamd-recaps add <store> <site> <camera> <YYYY-MM-DD> <time zone> <dir>` adds a recap built elsewhere for a day from before the store. (The kitchen's pinned agent still builds its recaps itself.)
 
 Health: under each home in the viewer, how the agent, the server link, the disks and each camera are doing. Any finished period can be saved as one MP4, and a day's recap saved or shared.
 
@@ -72,11 +70,11 @@ One Leptos (Rust to wasm) app for both modes, about 250 KB compressed:
 - **Watch** (`/watch`): on the LAN straight from the agent (WebRTC, or the agent's own page), outside through the server after login.
 - Build: `web/build.sh` (rustup stable with the wasm32 target, `wasm-bindgen` 0.2.130 and `wasm-opt`), output in `web/dist`, which the agent and server serve. It is a separate crate (`web/`, out of the workspace) because it needs the wasm target and `web_sys_unstable_apis`.
 
-### motionbox (files, backfill, other cameras)
+### Linux cameras: `homecamd-camera`
 
-The same detector as a 4.5 MB container that reads recorded files: for backfills, for re-processing a range with other settings, and for cameras whose files arrive from elsewhere. See `crates/motionbox/README.md`.
-- Build: `bin/homecam-motionbox build`.
-- Re-process a range: `docker run --rm --user "$(id -u):$(id -g)" -v ~/Videos/homecam/kitchen:/in:ro -v /tmp/out:/out motionbox --ignore .live. --from 2026-12-03 --to 2026-12-04 /in /out`.
+A webcam on any Linux machine as a camera like the phones: the same recording core (`crates/camcore`), the same link to the agent (approval, Health, live view). ffmpeg reads the camera and encodes (the Intel GPU's encoder when it works, else x264); `crates/homecamd/src/camera/`.
+- Run: `AGENT_URL=http://<agent>:8766 CAM_NAME=Kitchen INPUT_DEV=/dev/video0 SIZE=1920x1080 homecamd-camera`. The key and the outbox live in `~/.local/share/homecam/camera` (`CAMERA_DIR`). `homecamd-camera id` prints the id to approve.
+- `homecamd-camera replay [--from DATE] [--to DATE] <recordings> <out>`: recorded files through the same recording, as if the camera saw them; writes the periods to `<out>/periods.csv` (used by `eval/`).
 
 ## Development
 
@@ -85,13 +83,13 @@ Rust workspace:
 - `crates/proto`: the wire format (pieces, period records, messages, binary framing), native and wasm.
 - `crates/media`: fragmented MP4: writes WebCodecs output, splits ffmpeg clips into pieces (`cargo run -p media --example fragments FILE` lists a file's fragments).
 - `crates/store`: time and the CSV period index; with the `db` feature, the piece store (SQLite index plus files, disk floor, rebuild from file names).
-- `crates/homecamd`: the live recorder (MJPEG splitting, scaled JPEG decoding, pieces), the agent (`agent.rs`, WebRTC sessions in `rtc.rs`) and the server (`server.rs`, certificates in `acme.rs`); shared: `auth.rs` (passwords, TOTP, address proofs), `sync.rs` (piece exchange, queries), `live.rs` (live fan-out).
-- `crates/motionbox`: the file tool plus `motionbox-eval`.
-- `web/`: the browser app (camera, viewer), see above; `tail.rs` in homecamd feeds the local recorder's live view.
+- `crates/camcore`: the recording core of every camera (browser, Android, Linux); natively also the outbox on disk, the camera's key and the link to the agent.
+- `crates/homecamd`: one program per role (`src/bin/`), each with its folder: `home/` (`homecamd-agent`; WebRTC sessions in `home/rtc.rs`), `cloud/` (`homecamd-server`), `recaps/` (`homecamd-recaps`), `camera/` (`homecamd-camera`); shared in `common/`: `acme.rs` (certificates, TLS), `auth.rs` (passwords, TOTP, address proofs), `sync.rs` (piece exchange, queries), `live.rs` (live fan-out), `floor.rs` (disk floor), `marks.rs` (approvals, recap days), `cli.rs`.
+- `web/`: the browser app (camera, viewer), see above.
+- `eval/`: detection scoring (`score`).
 
 - `cargo test`: synthetic scenes (lamp on/off, sunset, uneven lamp, exposure pumping, blinking, night, things walking, things left behind, burned-in clock) and date parsing. Runs in about 1 s.
-- `eval/run.sh [--homecamd]`: runs motionbox (or homecamd's live path, through `homecamd replay`) on real kitchen footage and scores against `eval/gold-kitchen.csv` (visits and sunlight windows checked by eye), plus nine generated light-change clips. Takes about 7 minutes; fails if results drop below the baseline (27/29 visits, 0 false alarms).
-- Container: `bin/homecam-motionbox build` (uses `docker/motionbox.Dockerfile`).
+- `eval/run.sh`: runs real kitchen footage through the cameras' recording (`homecamd-camera replay`) and scores against `eval/gold-kitchen.csv` (visits and sunlight windows checked by eye), plus nine generated light-change clips. Takes a few minutes; fails if results drop below the baseline (27/29 visits, 0 false alarms).
 
 ## Install (one time)
 

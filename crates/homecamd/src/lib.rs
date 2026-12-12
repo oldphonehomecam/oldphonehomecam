@@ -1,7 +1,10 @@
-//! homecamd: the programs of a homecam home and its server. Each role is its own program
-//! (`src/bin/`), built from this crate's folders; a role only uses its own folder and the
-//! shared code. See docs/ARCHITECTURE.md, Boundaries.
+//! homecamd: the programs of a homecam home and its server, one per role (`src/bin/`):
+//! `homecamd-camera` (capture), `homecamd-agent` (home), `homecamd-recaps` (recaps) and
+//! `homecamd-server` (cloud). Each role's code is its folder; a role uses only its own folder
+//! and `common`. See docs/ARCHITECTURE.md, Boundaries.
 
 pub mod camera;
-pub mod image;
-pub mod mjpeg;
+pub mod cloud;
+pub mod common;
+pub mod home;
+pub mod recaps;

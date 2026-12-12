@@ -7,6 +7,10 @@
 //! frame counts, on one clock that keeps running when ffmpeg is restarted (a new size or rate,
 //! or ffmpeg dying).
 
+pub mod image;
+pub mod mjpeg;
+pub mod replay;
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -17,8 +21,7 @@ use std::time::{Duration, Instant};
 
 use camcore::Camera;
 
-use crate::image;
-use crate::mjpeg::Splitter;
+use mjpeg::Splitter;
 
 pub struct Config {
     /// the agent, `http://host:port`

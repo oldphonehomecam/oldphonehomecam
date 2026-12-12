@@ -6,6 +6,8 @@
 //! (checked against the verifier the server sends). Sessions from outside the LAN are refused
 //! for cameras and need the owner password for viewing.
 
+pub mod rtc;
+
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -19,10 +21,11 @@ use tokio::sync::{mpsc, Notify};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::{auth, now_ms};
-use crate::live::Live;
-use crate::rtc::{self, In, Out};
-use crate::sync::{self, Inbox};
+use crate::common::marks::{self, approved, approved_key};
+use crate::common::{auth, now_ms};
+use crate::common::live::Live;
+use self::rtc::{In, Out};
+use crate::common::sync::{self, Inbox};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -41,8 +44,6 @@ pub struct Config {
     /// without a server (browsers allow cameras only on HTTPS pages)
     pub https: Option<std::net::SocketAddr>,
     pub web: Option<PathBuf>,
-    /// a recorder on this machine: its camera id and recordings folder (live view follows it)
-    pub local: Option<(String, PathBuf)>,
 }
 
 /// What the link to the server carries out.
@@ -62,8 +63,6 @@ struct Agent {
     power: Mutex<HashMap<String, Power>>,
     link: Mutex<Option<mpsc::Sender<LinkOut>>>,
     forward: Notify,
-    local: Option<(String, PathBuf)>,
-    tailer: Mutex<Option<tokio::task::JoinHandle<()>>>,
     limiter: auth::Limiter,
     /// UTC ms
     started: Ms,
@@ -88,12 +87,9 @@ impl Agent {
         let online: Vec<String> = self.cameras.lock().expect("cameras lock").keys().cloned().collect();
         let st = self.store.lock().expect("store lock");
         let mut cameras = st.cameras(&self.site).unwrap_or_default();
-        // a browser camera is online while connected; a recorder on this machine while its
-        // heartbeat (once a minute) is fresh
-        let recent = now_ms() - 150_000;
+        // a camera is online while connected
         for c in &mut cameras {
-            let beat = st.get(&crate::pieces::heartbeat_key(&self.site, &c.id)).ok().flatten().and_then(|v| v.parse::<i64>().ok());
-            c.online = online.contains(&c.id) || beat.is_some_and(|b| b > recent);
+            c.online = online.contains(&c.id);
             c.pending = !approved(&st, &c.id);
         }
         drop(st);
@@ -114,7 +110,7 @@ impl Agent {
             at: now_ms(),
             agent_online: true,
             agent_started: self.started,
-            disk: crate::pieces::disk(&st, &self.site),
+            disk: crate::common::floor::disk(&st, &self.site),
             server_disk: None,
             server_linked: self.has_server.then(|| self.link.lock().expect("link lock").is_some()),
             unsent: if self.has_server { st.unforwarded_count().unwrap_or(0) } else { 0 },
@@ -225,11 +221,11 @@ impl Agent {
             }
             Action::ApproveCamera { camera } => self.store.lock().expect("store lock").set(&approved_key(&camera), "1"),
             Action::DeletePeriod { site, camera, period } => {
-                let tz = crate::recap::zone(&self.site_tz());
+                let tz = marks::zone(&self.site_tz());
                 let mut st = self.store.lock().expect("store lock");
                 // that day's recap is built again without it
                 if let Ok(Some(p)) = st.period(&site, &camera, &period) {
-                    if let Err(e) = crate::recap::forget(&mut st, &camera, p.start, &tz) {
+                    if let Err(e) = marks::forget(&mut st, &camera, p.start, &tz) {
                         eprintln!("homecamd: recap of {camera}: {e}");
                     }
                 }
@@ -256,28 +252,13 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         lives: Mutex::default(),
         link: Mutex::default(),
         forward: Notify::new(),
-        local: cfg.local.clone(),
-        tailer: Mutex::default(),
         limiter: auth::Limiter::default(),
         started: now_ms(),
         has_server: cfg.server.is_some(),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
     // the disk floor: cameras' uploads fill it too, not only a recorder here
-    crate::pieces::floor_hourly(agent.clone(), |a| &a.store);
-    // day recaps: a pass every 10 minutes (ffmpeg work, off the async threads)
-    let a = agent.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        loop {
-            let a2 = a.clone();
-            let r = tokio::task::spawn_blocking(move || crate::recap::run_once(&a2.store, &a2.site, &crate::recap::zone(&a2.site_tz()), jiff::Timestamp::now())).await;
-            if let Ok(Err(e)) = r {
-                eprintln!("homecamd: recaps: {e}");
-            }
-            tokio::time::sleep(Duration::from_secs(600)).await;
-        }
-    });
+    crate::common::floor::floor_hourly(agent.clone(), |a| &a.store);
     let app = lan_app(agent.clone(), cfg.web.clone());
     if let Some(addr) = cfg.http {
         let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -286,10 +267,10 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await });
     }
     if let Some(addr) = cfg.https {
-        let certs = crate::acme::self_signed(&cfg.store, lan_ip)?;
+        let certs = crate::common::acme::self_signed(&cfg.store, lan_ip)?;
         let listener = tokio::net::TcpListener::bind(addr).await?;
         eprintln!("homecamd: web app for the LAN on https://{addr} (self-signed: browsers warn once)");
-        tokio::spawn(crate::server::serve_tls(listener, crate::acme::server_config(certs), app));
+        tokio::spawn(crate::common::acme::serve_tls(listener, crate::common::acme::server_config(certs), app));
     }
     let Some((server, token)) = cfg.server.clone() else {
         eprintln!("homecamd: no SERVER_URL: serving the LAN only");
@@ -321,7 +302,7 @@ fn client_tls(ca: Option<&std::path::Path>) -> Result<rustls::ClientConfig, Erro
             roots.add(c?)?;
         }
     }
-    Ok(rustls::ClientConfig::builder_with_provider(crate::acme::provider())
+    Ok(rustls::ClientConfig::builder_with_provider(crate::common::acme::provider())
         .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth())
@@ -513,7 +494,7 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
 }
 
 /// A watcher of a camera's live video; tells the camera to stream if it is the first.
-async fn start_watching(agent: &Agent, camera: &str) -> crate::live::Watcher {
+async fn start_watching(agent: &Agent, camera: &str) -> crate::common::live::Watcher {
     let (w, first) = agent.live(camera).watch();
     if first {
         tell_camera(agent, camera, true).await;
@@ -531,17 +512,6 @@ async fn tell_camera(agent: &Agent, camera: &str, on: bool) {
     let tx = agent.cameras.lock().expect("cameras lock").get(camera).cloned();
     if let Some(tx) = tx {
         let _ = tx.send(Out::Text(Msg::Watch { site: agent.site.clone(), camera: camera.into(), on }.to_json())).await;
-        return;
-    }
-    // the recorder on this machine: follow its recordings
-    if let Some((id, dir)) = agent.local.as_ref().filter(|(id, _)| id == camera) {
-        let mut t = agent.tailer.lock().expect("tailer lock");
-        if let Some(h) = t.take() {
-            h.abort();
-        }
-        if on {
-            *t = Some(tokio::spawn(crate::tail::follow(agent.live(id), agent.site.clone(), id.clone(), dir.clone())));
-        }
     }
 }
 
@@ -609,15 +579,6 @@ fn local_tz() -> Option<String> {
 /// kv prefix of LAN owner sessions (token hash -> expiry, unix seconds)
 const LAN_SESSION: &str = "lan_session:";
 
-/// Is a camera let in? Browser cameras (`k-` ids) once the owner approved them (or joined
-/// before there was an owner); cameras on the agent's machine always.
-pub(crate) fn approved(st: &Store, camera: &str) -> bool {
-    !camera.starts_with("k-") || st.get(&approved_key(camera)).ok().flatten().is_some()
-}
-
-fn approved_key(camera: &str) -> String {
-    format!("camera_ok:{camera}")
-}
 
 /// One browser session (camera or viewer).
 async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
@@ -749,7 +710,7 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                                 if ok {
                                     // a session the browser keeps, like the server's cookie
                                     let token = auth::token();
-                                    let expires = crate::unix() + 30 * 86400;
+                                    let expires = crate::common::unix() + 30 * 86400;
                                     let _ = agent.store.lock().expect("store lock").set(&format!("{LAN_SESSION}{}", auth::token_hash(&token)), &expires.to_string());
                                     let _ = s.tx.send(say(Msg::reply(id, Ok(serde_json::Value::String(token))))).await;
                                     continue;
@@ -758,7 +719,7 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                             }
                             Action::Resume { token } => {
                                 let key = format!("{LAN_SESSION}{}", auth::token_hash(&token));
-                                let ok = agent.get(&key).and_then(|e| e.parse::<u64>().ok()).is_some_and(|e| e > crate::unix());
+                                let ok = agent.get(&key).and_then(|e| e.parse::<u64>().ok()).is_some_and(|e| e > crate::common::unix());
                                 owner |= ok;
                                 if ok { Ok(()) } else { Err("the owner session ended: log in again".to_string()) }
                             }
