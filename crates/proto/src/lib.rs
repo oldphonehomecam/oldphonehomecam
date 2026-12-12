@@ -360,6 +360,33 @@ pub struct CameraHealth {
     /// its newest picture between periods, UTC ms
     #[serde(default)]
     pub last_still: Option<Ms>,
+    /// the camera's battery and heat, as it last said (phones)
+    #[serde(default)]
+    pub power: Option<Power>,
+}
+
+/// A phone camera's battery and heat, sent when it changes. On battery or when hot it records
+/// at lower quality (`saver`).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
+pub struct Power {
+    /// percent, if the device tells
+    #[serde(default)]
+    pub battery: Option<u8>,
+    #[serde(default)]
+    pub charging: Option<bool>,
+    /// the device says it is under heat or load pressure
+    #[serde(default)]
+    pub hot: bool,
+    /// recording at lower quality to save battery or cool down
+    #[serde(default)]
+    pub saver: bool,
+}
+
+impl Power {
+    /// Low and not charging.
+    pub fn low(&self) -> bool {
+        self.battery.is_some_and(|b| b < 20) && self.charging != Some(true)
+    }
 }
 
 /// One site with its cameras, as listed by [`Query::Sites`].
@@ -444,6 +471,8 @@ pub enum Msg {
     Cameras { cameras: Vec<Camera>, codecs: Vec<String> },
     /// agent -> server: how the home is doing, once a minute
     Health(Health),
+    /// camera -> agent: its battery and heat, when they change
+    Power(Power),
 }
 
 impl Msg {

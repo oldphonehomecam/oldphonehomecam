@@ -61,6 +61,8 @@ Day recaps: after midnight the agent makes, for each camera, a picture of the da
 
 Health: under each home in the viewer, how the agent, the server link, the disks and each camera are doing. Any finished period can be saved as one MP4, and a day's recap saved or shared.
 
+On a phone: the app can be added to the home screen. A phone camera must stay plugged in with the page open and the screen on (phone browsers stop the camera when the screen turns off); on battery it records at 720p, 10 fps, and its battery shows in Health.
+
 ### The web app (`web/`)
 
 One Leptos (Rust to wasm) app for both modes, about 250 KB compressed:

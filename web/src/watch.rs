@@ -262,9 +262,23 @@ pub fn Watch() -> impl IntoView {
     };
     start();
 
+    // a camera opens as its own screen: the phone's back gesture (and the browser's back
+    // button) returns to the list
+    let open = Callback::new(move |pick: (SiteInfo, Camera)| {
+        let _ = util::window().history().and_then(|h| h.push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some("#camera")));
+        selected.set(Some(pick));
+        util::window().scroll_to_with_x_and_y(0.0, 0.0);
+    });
+    let back = Callback::new(move |_: ()| {
+        let _ = util::window().history().and_then(|h| h.back());
+    });
+    let popped = window_event_listener(leptos::ev::popstate, move |_| selected.set(None));
+    on_cleanup(move || popped.remove());
+
     view! {
         <h1>"Watch"</h1>
         <p class="note">{move || mode.get()} " " <span class="error">{move || error.get()}</span></p>
+        <div style:display=move || if selected.get().is_some() { "none" } else { "" }>
         <Show when=move || need_login.get()>
             <Login on_done=Callback::new(move |_| start()) lan=false client=client />
         </Show>
@@ -281,7 +295,7 @@ pub fn Watch() -> impl IntoView {
                 <div class="cams">
                     {site.cameras.iter().filter(|c| !c.pending).map(|cam| {
                         let (s, cam) = (site.clone(), cam.clone());
-                        view! { <CamCard site=s cam=cam client=client pics=pics selected=selected /> }
+                        view! { <CamCard site=s cam=cam client=client pics=pics open=open /> }
                     }).collect_view()}
                 </div>
                 <Show when={let none = site.cameras.iter().all(|c| c.pending); move || none}>
@@ -289,12 +303,13 @@ pub fn Watch() -> impl IntoView {
                 </Show>
             </section>
         </For>
+        </div>
         {move || selected.get().map(|(site, cam)| {
             let removed = Callback::new(move |_: ()| {
-                selected.set(None);
+                back.run(());
                 refresh.run(());
             });
-            view! { <CamView site=site cam=cam client=client pics=pics owner=owner removed=removed /> }
+            view! { <CamView site=site cam=cam client=client pics=pics owner=owner removed=removed back=back /> }
         })}
     }
 }
@@ -319,10 +334,29 @@ fn problems(h: &Health) -> Vec<String> {
     if h.unsent > 500 {
         v.push(format!("{} recordings still to send to the server.", h.unsent));
     }
-    for c in h.cameras.iter().filter(|c| !c.online && !c.pending) {
-        v.push(format!("{} is offline (last seen {}).", c.name, ago_or_never(Some(c.seen))));
+    for c in h.cameras.iter().filter(|c| !c.pending) {
+        let p = c.power.unwrap_or_default();
+        if !c.online {
+            let battery = p.battery.filter(|_| p.low()).map(|b| format!(", battery was {b}%")).unwrap_or_default();
+            v.push(format!("{} is offline (last seen {}{battery}).", c.name, ago_or_never(Some(c.seen))));
+        } else if p.low() {
+            v.push(format!("{}'s battery is low ({}%): plug it in.", c.name, p.battery.unwrap_or(0)));
+        } else if p.hot {
+            v.push(format!("{} is hot: recording at lower quality.", c.name));
+        }
     }
     v
+}
+
+/// A camera's state, with its battery when it has one: "online · battery 54%, saving power".
+fn camera_now(c: &proto::CameraHealth) -> String {
+    let state = if c.pending { "waiting for approval" } else if c.online { "online" } else { "offline" };
+    let Some(p) = c.power.filter(|p| p.battery.is_some() || p.hot) else { return state.into() };
+    let mut parts = vec![];
+    parts.extend(p.battery.map(|b| format!("battery {b}%{}", if p.charging == Some(true) { ", charging" } else { "" })));
+    parts.extend(p.hot.then(|| "hot".to_string()));
+    parts.extend(p.saver.then(|| "saving power".to_string()));
+    format!("{state} · {}", parts.join(", "))
 }
 
 fn disk_line(d: &Disk, tz: &str) -> String {
@@ -375,7 +409,7 @@ fn HealthPanel(site: String, tz: String, client: RwSignal<Option<Rc<Client>>, Lo
                         {h.cameras.iter().map(|c| view! {
                             <tr>
                                 <td>{c.name.clone()}</td>
-                                <td>{if c.pending { "waiting for approval" } else if c.online { "online" } else { "offline" }}</td>
+                                <td>{camera_now(c)}</td>
                                 <td>{ago_or_never(c.last_period)}</td>
                                 <td>{ago_or_never(c.last_still)}</td>
                             </tr>
@@ -431,7 +465,7 @@ fn Login(on_done: Callback<()>, lan: bool, client: RwSignal<Option<Rc<Client>>, 
 }
 
 #[component]
-fn CamCard(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, selected: RwSignal<Option<(SiteInfo, Camera)>>) -> impl IntoView {
+fn CamCard(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, open: Callback<(SiteInfo, Camera)>) -> impl IntoView {
     let (img, set_img) = signal(None::<String>);
     {
         let (site, id) = (site.id.clone(), cam.id.clone());
@@ -445,7 +479,7 @@ fn CamCard(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
         });
     }
     let (s2, c2) = (site.clone(), cam.clone());
-    let pick = move |_| selected.set(Some((s2.clone(), c2.clone())));
+    let pick = move |_| open.run((s2.clone(), c2.clone()));
     view! {
         <button class="cam plain" on:click=pick>
             {picture(img, set_img, "no picture yet")}
@@ -455,7 +489,7 @@ fn CamCard(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
 }
 
 #[component]
-fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, owner: ReadSignal<bool>, removed: Callback<()>) -> impl IntoView {
+fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, owner: ReadSignal<bool>, removed: Callback<()>, back: Callback<()>) -> impl IntoView {
     let tz = site.tz.clone();
     let site = site.id;
     let video = NodeRef::<leptos::html::Video>::new();
@@ -464,6 +498,8 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
     let (status, set_status) = signal(String::new());
     let player = StoredValue::new_local(None::<Rc<Player>>);
     let (live, set_live) = signal(false);
+    // the period in the player
+    let playing = RwSignal::new(None::<String>);
     let epoch = StoredValue::new(0u32); // a newer playback cancels an older one
 
     // the day's recap: picture and video (object URLs), once the agent has built it, and the
@@ -539,6 +575,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
         let (site, id, stop_live, tz) = (site.clone(), cam.id.clone(), stop_live.clone(), tz.clone());
         move |p: Period| {
             stop_live();
+            playing.set(Some(p.id.clone()));
             epoch.update_value(|g| *g += 1);
             let mine = epoch.get_value();
             let (site, id, tz) = (site.clone(), id.clone(), tz.clone());
@@ -586,6 +623,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
         move |_| {
             epoch.update_value(|g| *g += 1);
             let (Some(c), Some(v)) = (client.get_untracked(), video.get_untracked()) else { return };
+            playing.set(None);
             set_live.set(true);
             set_status.set("waiting for the camera…".into());
             player.set_value(None);
@@ -729,7 +767,10 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
     let (cam_name, tz_r) = (cam.name.clone(), tz.clone());
     view! {
         <section class="camview">
-            <h2>{cam.name.clone()}</h2>
+            <div class="head">
+                <button class="plain back" on:click=move |_| back.run(())>"‹ Cameras"</button>
+                <h2>{cam.name.clone()}</h2>
+            </div>
             <video node_ref=video class="player" controls playsinline muted></video>
             <p class="note">{status}</p>
             <div class="bar">
@@ -762,7 +803,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
             }}
             <ul class="periods">
                 <For each=move || periods.get() key=|p| p.id.clone() let:p>
-                    <PeriodRow p=p tz=tz.clone() online=online client=client pics=pics play=play.clone() save=save.clone() delete=delete.clone() owner=owner />
+                    <PeriodRow p=p tz=tz.clone() online=online client=client pics=pics play=play.clone() save=save.clone() delete=delete.clone() owner=owner playing=playing />
                 </For>
             </ul>
             <Show when=move || periods.get().is_empty()><p class="note">"Nothing recorded this day."</p></Show>
@@ -774,7 +815,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
 }
 
 #[component]
-fn PeriodRow<P, S, D>(p: Period, tz: String, online: bool, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, play: P, save: S, delete: D, owner: ReadSignal<bool>) -> impl IntoView
+fn PeriodRow<P, S, D>(p: Period, tz: String, online: bool, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, play: P, save: S, delete: D, owner: ReadSignal<bool>, playing: RwSignal<Option<String>>) -> impl IntoView
 where
     P: Fn(Period) + Clone + Send + Sync + 'static,
     S: Fn(Period) + Clone + Send + Sync + 'static,
@@ -796,9 +837,10 @@ where
     };
     let (p1, p2, p3) = (p.clone(), p.clone(), p.clone());
     let closed = !p.open;
+    let id = p.id.clone();
     view! {
         <li>
-            <button class="plain period" on:click=move |_| play(p1.clone())>
+            <button class="plain period" class:on=move || playing.with(|x| x.as_deref() == Some(id.as_str())) on:click=move |_| play(p1.clone())>
                 {picture(img, set_img, "")}
                 <span><b>{time_of(p.start, &tz)}</b> " · " {length} {if p.kind == "large" { " · close to the camera" } else { "" }}</span>
             </button>

@@ -92,6 +92,24 @@ fn mb(b: u64) -> String {
     format!("{:.1} MB", b as f64 / 1e6)
 }
 
+/// The camera's battery and heat, in words.
+fn power_line(p: proto::Power) -> String {
+    let mut v = vec![];
+    match (p.battery, p.charging) {
+        (Some(b), Some(true)) => v.push(format!("battery {b}%, charging")),
+        (Some(b), _) if p.low() => v.push(format!("battery {b}%: plug the phone in")),
+        (Some(b), _) => v.push(format!("battery {b}%")),
+        _ => {}
+    }
+    if p.hot {
+        v.push("hot".into());
+    }
+    if p.saver {
+        v.push("saving power (720p, 10 fps)".into());
+    }
+    v.join(" · ")
+}
+
 #[component]
 fn CameraPage() -> impl IntoView {
     let (site, _, note) = use_site();
@@ -99,9 +117,47 @@ fn CameraPage() -> impl IntoView {
     let video = NodeRef::<leptos::html::Video>::new();
     let (name, set_name) = signal(util::local_get("hc_camera_name").unwrap_or_default());
     let running = StoredValue::new_local(None::<camera::Running>);
-    // off, starting, on
+    // the preview before recording starts (the recording then takes it over)
+    let preview = StoredValue::new_local(None::<web_sys::MediaStream>);
+    let (lens, set_lens) = signal(camera::facing());
+    let (lenses, set_lenses) = signal(0usize);
     let (on, set_on) = signal(false);
     let (starting, set_starting) = signal(false);
+    let show = move || {
+        let facing = lens.get_untracked();
+        spawn_local(async move {
+            if let Some(old) = preview.get_value() {
+                camera::close(&old);
+            }
+            match camera::open(&facing).await {
+                Ok(s) => {
+                    if let Some(v) = video.get_untracked() {
+                        v.set_src_object(Some(&s));
+                    }
+                    preview.set_value(Some(s));
+                    status.state.set(String::new());
+                    set_lenses.set(camera::camera_count().await);
+                }
+                Err(e) => status.state.set(format!("no camera: {e}")),
+            }
+        });
+    };
+    Effect::new(move |_| {
+        if video.get().is_some() {
+            show();
+        }
+    });
+    on_cleanup(move || {
+        if let Some(s) = preview.try_get_value().flatten() {
+            camera::close(&s);
+        }
+    });
+    let switch = move |_| {
+        let other = if lens.get_untracked() == "user" { "environment" } else { "user" };
+        util::local_set("hc_facing", other);
+        set_lens.set(other.into());
+        show();
+    };
     let start = move |_| {
         let Some(s) = site.get_untracked() else { return };
         let Some(v) = video.get_untracked() else { return };
@@ -113,12 +169,23 @@ fn CameraPage() -> impl IntoView {
         set_starting.set(true);
         status.reset();
         spawn_local(async move {
-            match camera::start(s.id, n, v, status).await {
-                Ok(r) => {
-                    running.set_value(Some(r));
-                    set_on.set(true);
-                }
-                Err(e) => status.state.set(format!("could not start: {e}")),
+            let stream = match preview.get_value() {
+                Some(st) => Ok(st),
+                None => camera::open(&lens.get_untracked()).await,
+            };
+            preview.set_value(None);
+            match stream {
+                Ok(stream) => match camera::start(s.id, n, v, stream, status).await {
+                    Ok(r) => {
+                        running.set_value(Some(r));
+                        set_on.set(true);
+                    }
+                    Err(e) => {
+                        status.state.set(format!("could not start: {e}"));
+                        show();
+                    }
+                },
+                Err(e) => status.state.set(format!("no camera: {e}")),
             }
             set_starting.set(false);
         });
@@ -127,6 +194,7 @@ fn CameraPage() -> impl IntoView {
         running.set_value(None);
         set_on.set(false);
         status.reset();
+        show();
     };
     let stop = move |_| {
         let_go();
@@ -143,22 +211,35 @@ fn CameraPage() -> impl IntoView {
         <Show when=move || site.get().is_none()>
             <p class="note">{note}</p>
         </Show>
-        <video node_ref=video class="preview" autoplay muted playsinline></video>
+        <div class="preview">
+            <video node_ref=video class=move || if lens.get() == "user" { "preview mirror" } else { "preview" } autoplay muted playsinline></video>
+            <Show when=move || { lenses.get() > 1 && !on.get() }>
+                <button class="plain flip" on:click=switch title="Switch camera">{move || if lens.get() == "user" { "Use back camera" } else { "Use front camera" }}</button>
+            </Show>
+        </div>
         <Show when=move || !on.get() fallback=move || view! { <button on:click=stop>"Stop"</button> }>
-            <label>"Where is this camera? " <input placeholder="e.g. Front door" maxlength="60" prop:value=name on:input=move |e| set_name.set(event_target_value(&e)) /></label>
-            <button on:click=start disabled=move || site.get().is_none() || name.get().trim().is_empty() || starting.get()>
-                {move || if starting.get() { "Starting…" } else { "Start camera" }}
-            </button>
+            <form class="start" on:submit=move |e: leptos::ev::SubmitEvent| { e.prevent_default(); start(()) }>
+                <label for="cam-name">"Where is this camera?"</label>
+                <input id="cam-name" placeholder="e.g. Front door" maxlength="60" prop:value=name on:input=move |e| set_name.set(event_target_value(&e)) />
+                <button type="submit" disabled=move || site.get().is_none() || name.get().trim().is_empty() || starting.get()>
+                    {move || if starting.get() { "Starting…" } else { "Start camera" }}
+                </button>
+            </form>
         </Show>
-        <dl class="status">
-            <dt>"State"</dt><dd>{move || status.state.get()}</dd>
-            <dt>"Agent"</dt><dd>{move || status.link.get()}</dd>
-            <dt>"Video size"</dt><dd>{move || status.video.get()}</dd>
-            <dt>"Now"</dt><dd>{move || if status.recording.get() { "movement: recording" } else { "quiet" }} {move || if status.live.get() { ", someone is watching live" } else { "" }}</dd>
-            <dt>"Periods"</dt><dd>{move || status.periods.get()}</dd>
-            <dt>"Waiting to send"</dt><dd>{move || match status.outbox.get() { (0, 0) => "nothing".to_string(), (0, b) => mb(b), (1, b) => format!("1 file, {}", mb(b)), (n, b) => format!("{n} files, {}", mb(b)) }}</dd>
-        </dl>
-        <p class="note">"Keep this page open, in front, with the phone plugged in: phones pause pages whose screen is off. Recordings wait on this device until the home's agent has them."</p>
+        <p class="note">{move || status.state.get()}</p>
+        <Show when=move || on.get()>
+            <dl class="status">
+                <dt>"Agent"</dt><dd>{move || status.link.get()}</dd>
+                <dt>"Video size"</dt><dd>{move || status.video.get()}</dd>
+                <dt>"Now"</dt><dd>{move || if status.recording.get() { "movement: recording" } else { "quiet" }} {move || if status.live.get() { ", someone is watching live" } else { "" }}</dd>
+                <dt>"Periods"</dt><dd>{move || status.periods.get()}</dd>
+                <dt>"Waiting to send"</dt><dd>{move || match status.outbox.get() { (0, 0) => "nothing".to_string(), (0, b) => mb(b), (1, b) => format!("1 file, {}", mb(b)), (n, b) => format!("{n} files, {}", mb(b)) }}</dd>
+                <Show when=move || status.power.get() != proto::Power::default()>
+                    <dt>"Power"</dt><dd class=move || if status.power.get().low() { "error" } else { "" }>{move || power_line(status.power.get())}</dd>
+                </Show>
+            </dl>
+        </Show>
+        <p class="note">"Keep this page open, in front, with the phone plugged in: phones pause pages whose screen is off. On battery it records at lower quality. Recordings wait on this device until the home's agent has them."</p>
     }
 }
 

@@ -48,3 +48,25 @@ summary { cursor: pointer; color: var(--accent); }
 .health th, .health td { text-align: left; padding: .2rem .8rem .2rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 .health th { color: var(--muted); font-weight: normal; }
 .problems { margin: .4rem 0; padding-left: 1.2rem; color: #c05621; }
+.camview .head { display: flex; align-items: center; gap: .6rem; }
+.camview .head h2 { margin: .5rem 0; }
+button.back { padding: .4rem .6rem; }
+.period.on { outline: 2px solid var(--accent); }
+div.preview { position: relative; max-width: 32rem; }
+video.mirror { transform: scaleX(-1); }
+button.flip { position: absolute; right: .5rem; bottom: 1.3rem; background: #000a; color: white; font-size: .85rem; padding: .3rem .6rem; }
+form.start { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
+form.start label { flex-basis: 100%; }
+form.start input { flex: 1; min-width: 10rem; }
+@media (max-width: 40rem) {
+  main { padding: .6rem; }
+  video.player { position: sticky; top: 0; z-index: 2; max-height: 40vh; }
+  .periods { grid-template-columns: 1fr; gap: .4rem; }
+  .periods li { flex-direction: row; align-items: center; gap: .3rem; }
+  .period { flex-direction: row; align-items: center; flex: 1; min-width: 0; }
+  .period img, .period .noimg { width: 7rem; flex: none; }
+  .period span { padding: 0 .4rem; }
+  .periods li button.small { align-self: center; }
+  .health table { font-size: .8rem; }
+  .health th, .health td { padding-right: .4rem; }
+}

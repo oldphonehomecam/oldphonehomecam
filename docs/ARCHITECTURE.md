@@ -71,7 +71,8 @@ A **site** is one home: one agent and its cameras. One server serves many sites,
 | Encoding | WebCodecs `VideoEncoder`, a keyframe every 2 s. It runs all the time, because the pre-roll is encoded video. |
 | MP4 writing | Rust compiled to WebAssembly, shared with the native side |
 | Outbox | Origin Private File System, with `navigator.storage.persist()` requested so the browser doesn't evict it |
-| Keeping the camera on | Screen Wake Lock; phones are documented as "plugged in, screen on". Phone browsers stop the camera when the screen locks. |
+| Keeping the camera on | Screen Wake Lock; phones are documented as "plugged in, screen on". Phone browsers stop the camera when the screen locks. Screen off needs the Android app (iPhones cannot at all). |
+| Battery and heat | Battery Status API (Chrome on Android) and Compute Pressure API where present; on battery or hot the camera drops to 720p, 10 fps and reports `Power` to the agent for Health. |
 
 ### The kitchen (homecamd)
 

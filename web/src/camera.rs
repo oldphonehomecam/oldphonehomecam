@@ -21,7 +21,7 @@ use futures::future::{select, Either};
 use futures::StreamExt;
 use leptos::prelude::*;
 use media::{Codec, Sample, Track};
-use proto::{Between, CameraSettings, Kind, Msg, Ms, Period, Piece, Role};
+use proto::{Between, CameraSettings, Kind, Msg, Ms, Period, Piece, Power, Role};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, MediaStreamTrack, OffscreenCanvas, OffscreenCanvasRenderingContext2d, VideoEncoder, VideoEncoderConfig, VideoFrame};
@@ -44,6 +44,7 @@ pub struct Status {
     pub periods: RwSignal<u32>,
     /// the camera stopped by itself (its state says why): the page lets go of it
     pub failed: RwSignal<bool>,
+    pub power: RwSignal<Power>,
 }
 
 impl Status {
@@ -57,6 +58,7 @@ impl Status {
             video: RwSignal::new(String::new()),
             periods: RwSignal::new(0),
             failed: RwSignal::new(false),
+            power: RwSignal::new(Power::default()),
         }
     }
 
@@ -68,6 +70,7 @@ impl Status {
         self.video.set(String::new());
         self.periods.set(0);
         self.failed.set(false);
+        self.power.set(Power::default());
     }
 }
 
@@ -155,13 +158,54 @@ struct State {
     live_synced: bool,
     live_seq: u32,
     stopped: bool,
+    /// battery and heat; `saver` lowers the quality
+    power: Power,
     jobs: UnboundedSender<Job>,
     status: Status,
 }
 
 type Shared = Rc<RefCell<State>>;
 
+/// Quality while saving power: on battery, or hot.
+const SAVER_HEIGHT: u32 = 720;
+const SAVER_FPS: u32 = 10;
+
 impl State {
+    /// The settings in use: the owner's, lowered while saving power.
+    fn eff(&self) -> CameraSettings {
+        let mut s = self.settings;
+        if self.power.saver {
+            s.max_height = s.max_height.min(SAVER_HEIGHT);
+            s.fps = s.fps.min(SAVER_FPS);
+        }
+        s
+    }
+
+    /// Start the encoder again for new settings: now, or when the open period closes.
+    fn reencode(&mut self, me: &Shared) {
+        if self.open.is_some() {
+            self.reconfigure = true;
+        } else {
+            start_encoder(me);
+        }
+    }
+
+    /// New battery or heat readings: lower or restore the quality, and tell the agent.
+    fn set_power(&mut self, p: Power, me: &Shared) {
+        if p == self.power {
+            return;
+        }
+        let saver_changed = p.saver != self.power.saver;
+        self.power = p;
+        self.status.power.set(p);
+        if let Some(l) = &self.link {
+            let _ = l.send(&Msg::Power(p));
+        }
+        if saver_changed {
+            self.reencode(me);
+        }
+    }
+
     fn utc(&self, t: f64) -> Ms {
         self.utc0 + (t * 1000.0).round() as Ms
     }
@@ -382,7 +426,7 @@ impl State {
             self.live_synced = true;
         }
         self.live_seq += 1;
-        let dur = (1e6 / self.settings.fps.max(1) as f64) as u32;
+        let dur = (1e6 / self.eff().fps.max(1) as f64) as u32;
         let frag = media::fragment(self.live_seq, &[Sample { data, time, duration: dur, key }]);
         send(&frag, false, key);
     }
@@ -466,13 +510,14 @@ fn on_frame(me: &Shared, frame: VideoFrame, ctx: &OffscreenCanvasRenderingContex
     let mut st = me.borrow_mut();
     st.last_frame = mono();
     let t = mono() - st.t0;
-    let step = 1.0 / st.settings.fps.clamp(1, 30) as f64;
+    let fps = st.eff().fps.clamp(1, 30);
+    let step = 1.0 / fps as f64;
     if st.stopped || t < st.next_frame - 0.005 {
         frame.close();
         return;
     }
     st.next_frame = if st.next_frame + step < t { t + step } else { st.next_frame + step };
-    let key_every = (st.settings.fps.max(1) * 2) as u64;
+    let key_every = (fps * 2) as u64;
     if let Some(e) = &st.enc {
         if e.enc.state() == web_sys::CodecState::Configured && e.enc.encode_queue_size() <= 3 {
             let init = web_sys::VideoFrameInit::new();
@@ -575,7 +620,8 @@ fn start_encoder(me: &Shared) {
     wasm_bindgen_futures::spawn_local(async move {
         let (max_h, fps, viewers, video) = {
             let st = me.borrow();
-            (st.settings.max_height, st.settings.fps.clamp(1, 30), st.viewers.clone(), st.video.clone())
+            let s = st.eff();
+            (s.max_height, s.fps.clamp(1, 30), st.viewers.clone(), st.video.clone())
         };
         let (w, h) = target_size(video.video_width(), video.video_height(), max_h);
         let mut codec = codec_for("avc1", h);
@@ -707,6 +753,9 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                     status.link.set(format!("connected to {site_name}"));
                     let mut st = me.borrow_mut();
                     st.link = Some(link.clone());
+                    if st.power != Power::default() {
+                        let _ = link.send(&Msg::Power(st.power));
+                    }
                     let s = settings.unwrap_or(st.settings);
                     let changed = s.max_height != st.settings.max_height || s.fps != st.settings.fps || codecs != st.viewers;
                     st.settings = s;
@@ -714,12 +763,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                     util::local_set("hc_settings", &serde_json::to_string(&s).unwrap_or_default());
                     util::local_set("hc_viewers", &serde_json::to_string(&st.viewers).unwrap_or_default());
                     if changed {
-                        if st.open.is_some() {
-                            st.reconfigure = true;
-                        } else {
-                            drop(st);
-                            start_encoder(&me);
-                        }
+                        st.reencode(&me);
                     }
                 }
                 In::Text(Msg::Want { hashes }) => {
@@ -825,6 +869,7 @@ fn keep_screen_on(wake: &Rc<RefCell<Option<JsValue>>>) {
 pub struct Running {
     _tick: Option<Interval>,
     _watchdog: Interval,
+    _sensors: Sensors,
     stream: web_sys::MediaStream,
     me: Shared,
     wake: Rc<RefCell<Option<JsValue>>>,
@@ -860,17 +905,15 @@ fn saved<T: serde::de::DeserializeOwned>(key: &str) -> Option<T> {
     serde_json::from_str(&util::local_get(key)?).ok()
 }
 
-/// Start recording on `video`. The camera's id comes from this browser's camera key.
-pub async fn start(site: String, name: String, video: HtmlVideoElement, status: Status) -> Res<Running> {
-    let release = camera_lock().await?.ok_or("this browser already runs a camera in another tab")?;
-    // let go of the lock if anything below fails
-    let mut guard = Release(Some(release.clone()));
-    let key = key::device_key().await?;
+/// The lens this device used last: "environment" (back, the default) or "user" (front).
+pub fn facing() -> String {
+    util::local_get("hc_facing").filter(|f| f == "user").unwrap_or_else(|| "environment".into())
+}
+
+/// Open this device's camera (`facing`: "environment" or "user") at the saved size and rate.
+pub async fn open(facing: &str) -> Res<web_sys::MediaStream> {
     let settings: CameraSettings = saved("hc_settings").unwrap_or_default();
-    let camera = key.id.clone();
-    status.state.set("asking for the camera…".into());
-    let nav = util::window().navigator();
-    let md = nav.media_devices().map_err(msg)?;
+    let md = util::window().navigator().media_devices().map_err(msg)?;
     let c = web_sys::MediaStreamConstraints::new();
     let v = js_sys::Object::new();
     let ideal = |x: f64| {
@@ -881,11 +924,37 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, status: 
     util::set(&v, "height", ideal(settings.max_height as f64));
     util::set(&v, "width", ideal((settings.max_height as f64 * 16.0 / 9.0).round()));
     util::set(&v, "frameRate", ideal(settings.fps as f64));
-    util::set(&v, "facingMode", ideal_str("environment"));
+    util::set(&v, "facingMode", ideal_str(facing));
     c.set_video(&v);
     c.set_audio(&JsValue::FALSE);
-    let stream: web_sys::MediaStream = wait(md.get_user_media_with_constraints(&c).map_err(msg)?).await?;
-    let track: MediaStreamTrack = stream.get_video_tracks().get(0).unchecked_into();
+    wait(md.get_user_media_with_constraints(&c).map_err(msg)?).await
+}
+
+/// How many cameras this device has (names and count are known once one is open).
+pub async fn camera_count() -> usize {
+    let Ok(p) = util::window().navigator().media_devices().and_then(|m| m.enumerate_devices()) else { return 0 };
+    let Ok(list) = wait::<js_sys::Array>(p).await else { return 0 };
+    list.iter().filter(|d| util::get(d, "kind").as_string().as_deref() == Some("videoinput")).count()
+}
+
+/// Let go of a camera stream.
+pub fn close(stream: &web_sys::MediaStream) {
+    for t in stream.get_tracks() {
+        t.unchecked_into::<MediaStreamTrack>().stop();
+    }
+}
+
+/// Start recording `stream` (from [`open`]) on `video`. The camera's id comes from this
+/// browser's camera key. The recording owns the stream: stopping it closes the stream.
+pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: web_sys::MediaStream, status: Status) -> Res<Running> {
+    let release = camera_lock().await?.ok_or("this browser already runs a camera in another tab")?;
+    // let go of the lock if anything below fails
+    let mut guard = Release(Some(release.clone()));
+    let key = key::device_key().await?;
+    let settings: CameraSettings = saved("hc_settings").unwrap_or_default();
+    let camera = key.id.clone();
+    let nav = util::window().navigator();
+    let track: MediaStreamTrack = stream.get_video_tracks().get(0).dyn_into().map_err(|_| "the camera gave no video")?;
     video.set_src_object(Some(&stream));
     video.set_muted(true);
     let _ = wait_any(video.play().map_err(msg)?).await;
@@ -933,6 +1002,7 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, status: 
         live_synced: false,
         live_seq: 0,
         stopped: false,
+        power: Power::default(),
         jobs,
         status,
     }));
@@ -981,10 +1051,79 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, status: 
     if let Some(d) = util::window().document() {
         let _ = d.add_event_listener_with_callback("visibilitychange", on_visible.as_ref().unchecked_ref());
     }
+    let sensors = Sensors::start(&me);
     status.state.set("recording periods with movement".into());
     wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key));
     guard.0 = None;
-    Ok(Running { _tick: tick, _watchdog: watchdog, stream, me, wake, on_visible, _on_ended: on_ended, release })
+    Ok(Running { _tick: tick, _watchdog: watchdog, _sensors: sensors, stream, me, wake, on_visible, _on_ended: on_ended, release })
+}
+
+/// Battery (where the browser tells: Chrome on Android) and heat (the Compute Pressure API,
+/// where there is one), checked every 10 s. On battery or hot the camera saves power.
+struct Sensors {
+    _tick: Interval,
+    pressure: Option<(JsValue, Closure<dyn FnMut(js_sys::Array)>)>,
+}
+
+impl Sensors {
+    fn start(me: &Shared) -> Sensors {
+        let battery: Rc<RefCell<Option<JsValue>>> = Rc::default();
+        let hot = Rc::new(Cell::new(false));
+        let check = {
+            let (me, battery, hot) = (me.clone(), battery.clone(), hot.clone());
+            Rc::new(move || {
+                if me.borrow().stopped {
+                    return;
+                }
+                let b = battery.borrow();
+                let level = b.as_ref().and_then(|b| util::get(b, "level").as_f64()).map(|l| (l * 100.0).round().clamp(0.0, 100.0) as u8);
+                let charging = b.as_ref().and_then(|b| util::get(b, "charging").as_bool());
+                let p = Power { battery: level, charging, hot: hot.get(), saver: charging == Some(false) || hot.get() };
+                me.borrow_mut().set_power(p, &me);
+            })
+        };
+        let nav = util::window().navigator();
+        if let Ok(f) = util::get(&nav, "getBattery").dyn_into::<js_sys::Function>() {
+            if let Ok(p) = f.call0(&nav) {
+                let (battery, check) = (battery.clone(), check.clone());
+                wasm_bindgen_futures::spawn_local(async move {
+                    if let Ok(b) = wait_any(p).await {
+                        *battery.borrow_mut() = Some(b);
+                        check();
+                    }
+                });
+            }
+        }
+        Sensors { pressure: watch_pressure(hot), _tick: Interval::new(10_000, move || check()) }
+    }
+}
+
+impl Drop for Sensors {
+    fn drop(&mut self) {
+        if let Some((obs, _)) = &self.pressure {
+            if let Ok(f) = util::get(obs, "disconnect").dyn_into::<js_sys::Function>() {
+                let _ = f.call0(obs);
+            }
+        }
+    }
+}
+
+/// Follow the CPU's pressure ("serious" or "critical" counts as hot): the observer and its
+/// callback, if this browser has the API.
+fn watch_pressure(hot: Rc<Cell<bool>>) -> Option<(JsValue, Closure<dyn FnMut(js_sys::Array)>)> {
+    let ctor: js_sys::Function = util::get(&js_sys::global(), "PressureObserver").dyn_into().ok()?;
+    let cb = Closure::<dyn FnMut(js_sys::Array)>::new(move |records: js_sys::Array| {
+        let last = records.get(records.length().saturating_sub(1));
+        hot.set(matches!(util::get(&last, "state").as_string().as_deref(), Some("serious" | "critical")));
+    });
+    let obs = js_sys::Reflect::construct(&ctor, &js_sys::Array::of1(cb.as_ref())).ok()?;
+    let observe: js_sys::Function = util::get(&obs, "observe").dyn_into().ok()?;
+    let p = observe.call1(&obs, &"cpu".into()).ok()?;
+    // a source this device lacks rejects: nothing to follow then
+    wasm_bindgen_futures::spawn_local(async move {
+        let _ = wait_any(p).await;
+    });
+    Some((obs, cb))
 }
 
 /// Lets go of the camera lock when dropped, if still holding it.

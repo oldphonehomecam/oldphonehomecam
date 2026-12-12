@@ -9,8 +9,8 @@ RUSTC="$TC/rustc" "$TC/cargo" build --release
 rm -rf dist && mkdir -p dist
 wasm-bindgen --target web --no-typescript --out-dir dist --out-name app target/wasm32-unknown-unknown/release/web.wasm
 wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-reference-types -o dist/app_bg.wasm dist/app_bg.wasm
-cp index.html style.css dist/
-for f in dist/*.{wasm,js,css,html}; do
+cp -r index.html style.css manifest.webmanifest icons dist/
+for f in dist/*.{wasm,js,css,html,webmanifest} dist/icons/*.svg; do
   brotli -f -q 11 -k "$f" 2>/dev/null || true
   gzip -f -9 -k "$f"
 done

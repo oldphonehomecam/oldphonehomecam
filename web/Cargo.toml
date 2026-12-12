@@ -33,7 +33,7 @@ features = [
   "Document", "DomException", "EncodedVideoChunk", "EncodedVideoChunkMetadata", "EncodedVideoChunkType",
   "File", "FileSystemDirectoryHandle", "FileSystemFileHandle", "FileSystemGetDirectoryOptions",
   "FileSystemGetFileOptions", "FileSystemRemoveOptions", "FileSystemWritableFileStream",
-  "HardwareAcceleration", "Headers", "HtmlCanvasElement", "HtmlVideoElement", "ImageData", "ImageEncodeOptions",
+  "HardwareAcceleration", "Headers", "History", "HtmlCanvasElement", "HtmlVideoElement", "ImageData", "ImageEncodeOptions",
   "LatencyMode", "Location", "MediaDevices", "MediaSource", "MediaStream", "MediaStreamConstraints", "MediaStreamTrack",
   "MessageEvent", "Navigator", "OffscreenCanvas", "OffscreenCanvasRenderingContext2d", "Performance",
   "RequestInit", "Response", "RtcConfiguration", "RtcDataChannel", "RtcDataChannelInit", "RtcDataChannelState", "RtcDataChannelType",

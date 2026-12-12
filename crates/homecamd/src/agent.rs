@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use proto::{Action, CameraHealth, CameraSettings, Health, Kind, Ms, Msg, Query, Role, SiteInfo};
+use proto::{Action, CameraHealth, CameraSettings, Health, Kind, Ms, Msg, Power, Query, Role, SiteInfo};
 use store::db::{safe_id, Store};
 use tokio::sync::{mpsc, Notify};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -58,6 +58,8 @@ struct Agent {
     /// online cameras: their session's sender, to tell them to stream live
     cameras: Mutex<HashMap<String, mpsc::Sender<Out>>>,
     lives: Mutex<HashMap<String, Arc<Live>>>,
+    /// what each phone camera last said about its battery and heat
+    power: Mutex<HashMap<String, Power>>,
     link: Mutex<Option<mpsc::Sender<LinkOut>>>,
     forward: Notify,
     local: Option<(String, PathBuf)>,
@@ -101,11 +103,12 @@ impl Agent {
     /// How the home is doing (the health page).
     fn health(&self) -> Health {
         let cams = self.site_info().cameras;
+        let power = self.power.lock().expect("power lock").clone();
         let st = self.store.lock().expect("store lock");
         let span = |camera: Option<&str>, kind| st.span(&self.site, camera, kind).unwrap_or_default();
         let cameras = cams
             .into_iter()
-            .map(|c| CameraHealth { last_period: span(Some(&c.id), Kind::Period).1, last_still: span(Some(&c.id), Kind::Still).1, id: c.id, name: c.name, online: c.online, pending: c.pending, seen: c.seen })
+            .map(|c| CameraHealth { last_period: span(Some(&c.id), Kind::Period).1, last_still: span(Some(&c.id), Kind::Still).1, power: power.get(&c.id).copied(), id: c.id, name: c.name, online: c.online, pending: c.pending, seen: c.seen })
             .collect();
         Health {
             at: now_ms(),
@@ -249,6 +252,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         store: Mutex::new(Store::open(&cfg.store)?),
         lan_ip,
         cameras: Mutex::default(),
+        power: Mutex::default(),
         lives: Mutex::default(),
         link: Mutex::default(),
         forward: Notify::new(),
@@ -689,6 +693,9 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                         if !ack.is_empty() {
                             let _ = s.tx.send(say(Msg::Ack { hashes: ack })).await;
                         }
+                    }
+                    (Msg::Power(p), Some(Role::Camera)) => {
+                        agent.power.lock().expect("power lock").insert(device.clone(), p);
                     }
                     (Msg::Query { id, query }, Some(Role::Viewer)) if lan || owner => {
                         let reply = match &query {
