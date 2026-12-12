@@ -1,0 +1,327 @@
+package app.homecam
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.graphics.YuvImage
+import android.media.Image
+import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaFormat
+import android.net.wifi.WifiManager
+import android.os.BatteryManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.util.Size
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+
+/**
+ * The camera, recording in the background: a foreground service, so it keeps going with the
+ * screen off. Frames come from CameraX image analysis; each goes to the hardware H.264 encoder
+ * at the set frame rate, and twice a second to the Rust core's detector. The core decides what
+ * is kept and sends it to the home's agent.
+ */
+class CamService : LifecycleService() {
+    companion object {
+        /** The running service, for the screen. */
+        @Volatile var running: CamService? = null
+        const val CHANNEL = "camera"
+    }
+
+    private var handle = 0L
+    private val main = Handler(Looper.getMainLooper())
+    private val frames = Executors.newSingleThreadExecutor()
+    private var provider: ProcessCameraProvider? = null
+    private var preview: Preview.SurfaceProvider? = null
+    @Volatile private var encode = Pair(0, 0)
+    private var encoder: Encoder? = null
+    private var nextFrameUs = 0L
+    private var wake: PowerManager.WakeLock? = null
+    private var wifi: WifiManager.WifiLock? = null
+    @Volatile var status: String = "{}"
+        private set
+    private var ticks = 0
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        super.onStartCommand(intent, flags, startId)
+        if (handle != 0L) return START_STICKY
+        val prefs = getSharedPreferences("homecam", MODE_PRIVATE)
+        val agent = prefs.getString("agent", "") ?: ""
+        val site = prefs.getString("site", "") ?: ""
+        val name = prefs.getString("name", "") ?: ""
+        startForeground(1, notification("Starting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
+        try {
+            handle = Native.start(filesDir.resolve("cam").path, agent, site, name)
+        } catch (e: IllegalStateException) {
+            status = JSONObject().put("failed", "could not start: ${e.message}").toString()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        running = this
+        wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homecam:camera").apply { acquire() }
+        @Suppress("DEPRECATION")
+        wifi = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "homecam:upload").apply { acquire() }
+        ProcessCameraProvider.getInstance(this).addListener({
+            provider = ProcessCameraProvider.getInstance(this).get()
+            tick()
+        }, ContextCompat.getMainExecutor(this))
+        return START_STICKY
+    }
+
+    /** Once a second: status, power every 10 s, and a new pipeline when the size or rate changes. */
+    private fun tick() {
+        if (handle == 0L) return
+        status = Native.status(handle)
+        val s = JSONObject(status)
+        if (s.optString("failed").isNotEmpty()) {
+            stopSelf()
+            return
+        }
+        if (ticks % 10 == 0) power()
+        val e = s.getJSONArray("encode").let { Pair(it.getInt(0), it.getInt(1)) }
+        if (e != encode) {
+            encode = e
+            bind()
+        }
+        if (ticks % 5 == 0) {
+            val text = buildString {
+                append(if (s.optBoolean("recording")) "Movement: recording" else "Watching")
+                append(" · ").append(s.optString("link").ifEmpty { "connecting…" })
+            }
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(1, notification(text))
+        }
+        ticks++
+        main.postDelayed({ tick() }, 1000)
+    }
+
+    private fun power() {
+        val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = b?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val plugged = b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
+        val pct = if (level >= 0 && scale > 0) level * 100 / scale else -1
+        val charging = if (plugged < 0) -1 else if (plugged > 0) 1 else 0
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        val hot = pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        Native.power(handle, pct, charging, hot)
+    }
+
+    /** Show the camera on [p] (the screen is open), or stop showing it (null). */
+    fun showOn(p: Preview.SurfaceProvider?) {
+        preview = p
+        if (provider != null && encode.first > 0) bind()
+    }
+
+    /** (Re)connect the camera with the current size, and the preview if the screen shows one. */
+    private fun bind() {
+        val prov = provider ?: return
+        val (height, _) = encode
+        val size = when {
+            height >= 1080 -> Size(1920, 1080)
+            height >= 720 -> Size(1280, 720)
+            else -> Size(854, 480)
+        }
+        val res = ResolutionSelector.Builder()
+            .setResolutionStrategy(ResolutionStrategy(size, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+            .build()
+        val analysis = ImageAnalysis.Builder()
+            .setResolutionSelector(res)
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+            .build()
+        analysis.setAnalyzer(frames) { onFrame(it) }
+        val front = getSharedPreferences("homecam", MODE_PRIVATE).getBoolean("front", false)
+        val lens = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+        val cases = mutableListOf<androidx.camera.core.UseCase>(analysis)
+        preview?.let { p -> cases.add(Preview.Builder().setResolutionSelector(res).build().also { it.surfaceProvider = p }) }
+        frames.execute { encoder?.stop(); encoder = null }
+        prov.unbindAll()
+        prov.bindToLifecycle(this, lens, *cases.toTypedArray())
+    }
+
+    private fun onFrame(img: ImageProxy) {
+        img.use {
+            val h = handle
+            if (h == 0L) return
+            val tUs = img.imageInfo.timestamp / 1000
+            val fps = encode.second.coerceIn(1, 30)
+            val step = 1_000_000L / fps
+            var enc = encoder
+            if (enc == null || enc.w != img.width || enc.h != img.height || enc.fps != fps) {
+                enc?.stop()
+                enc = Encoder(h, img.width, img.height, fps)
+                encoder = enc
+                nextFrameUs = 0
+            }
+            if (tUs >= nextFrameUs - step / 10) {
+                nextFrameUs = if (nextFrameUs + step < tUs) tUs + step else nextFrameUs + step
+                enc.put(img, tUs)
+            }
+            val y = img.planes[0]
+            for (ask in Native.gray(h, tUs, y.buffer, img.width, img.height, y.rowStride)) {
+                Native.jpeg(h, ask, jpeg(img))
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        running = null
+        main.removeCallbacksAndMessages(null)
+        provider?.unbindAll()
+        val h = handle
+        handle = 0
+        frames.execute {
+            encoder?.stop()
+            encoder = null
+            if (h != 0L) Native.stop(h)
+        }
+        frames.shutdown()
+        wake?.release()
+        wifi?.release()
+        super.onDestroy()
+    }
+
+    private fun notification(text: String): Notification {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Camera", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setContentTitle("homecam camera is on")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            .setOngoing(true)
+            .setContentIntent(open)
+            .build()
+    }
+}
+
+/** The hardware H.264 encoder: frames in, Annex B out to the core (a thread drains it). */
+private class Encoder(val handle: Long, val w: Int, val h: Int, val fps: Int) {
+    private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+    @Volatile private var on = true
+    private val drain: Thread
+
+    init {
+        val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h)
+        f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
+        f.setInteger(MediaFormat.KEY_BIT_RATE, if (h > 720) 4_000_000 else if (h > 480) 2_500_000 else 1_200_000)
+        f.setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+        f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+        codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        codec.start()
+        drain = Thread({ drainLoop() }, "homecam-encoder").apply { start() }
+    }
+
+    fun put(img: ImageProxy, tUs: Long) {
+        if (!on) return
+        val i = codec.dequeueInputBuffer(10_000)
+        if (i < 0) return // the encoder is behind: skip this frame
+        val dst = codec.getInputImage(i) ?: return codec.queueInputBuffer(i, 0, 0, tUs, 0)
+        copy(img, dst)
+        codec.queueInputBuffer(i, 0, w * h * 3 / 2, tUs, 0)
+    }
+
+    private fun drainLoop() {
+        val info = MediaCodec.BufferInfo()
+        while (on) {
+            val i = try { codec.dequeueOutputBuffer(info, 20_000) } catch (e: IllegalStateException) { break }
+            if (i < 0) continue
+            val buf = codec.getOutputBuffer(i)
+            if (buf != null && info.size > 0) {
+                if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
+                    val b = ByteArray(info.size)
+                    buf.position(info.offset)
+                    buf.get(b)
+                    Native.config(handle, b, w, h)
+                } else {
+                    Native.sample(handle, info.presentationTimeUs, buf, info.offset, info.size, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0)
+                }
+            }
+            codec.releaseOutputBuffer(i, false)
+        }
+    }
+
+    fun stop() {
+        on = false
+        drain.join(500)
+        try { codec.stop() } catch (_: IllegalStateException) {}
+        codec.release()
+    }
+}
+
+/** Copy a YUV 4:2:0 frame plane by plane, whatever the strides. */
+private fun copy(src: ImageProxy, dst: Image) {
+    for (p in 0..2) {
+        val s = src.planes[p]
+        val d = dst.planes[p]
+        val pw = if (p == 0) src.width else src.width / 2
+        val ph = if (p == 0) src.height else src.height / 2
+        val sb = s.buffer.duplicate()
+        val db = d.buffer.duplicate()
+        if (s.pixelStride == d.pixelStride && s.rowStride == d.rowStride) {
+            sb.limit(minOf(sb.capacity(), db.capacity()))
+            sb.position(0)
+            db.position(0)
+            db.put(sb)
+        } else if (s.pixelStride == d.pixelStride) {
+            val row = (pw - 1) * s.pixelStride + 1
+            for (y in 0 until ph) {
+                sb.limit(y * s.rowStride + row).position(y * s.rowStride)
+                db.position(y * d.rowStride)
+                db.put(sb)
+                sb.limit(sb.capacity())
+            }
+        } else {
+            for (y in 0 until ph) {
+                for (x in 0 until pw) {
+                    db.put(y * d.rowStride + x * d.pixelStride, sb.get(y * s.rowStride + x * s.pixelStride))
+                }
+            }
+        }
+    }
+}
+
+/** A JPEG of the frame (NV21 through YuvImage). */
+private fun jpeg(img: ImageProxy): ByteArray {
+    val w = img.width
+    val h = img.height
+    val nv21 = ByteArray(w * h * 3 / 2)
+    val y = img.planes[0]
+    val yb = y.buffer
+    for (r in 0 until h) {
+        yb.position(r * y.rowStride)
+        yb.get(nv21, r * w, w)
+    }
+    val u = img.planes[1]
+    val v = img.planes[2]
+    var o = w * h
+    for (r in 0 until h / 2) {
+        for (c in 0 until w / 2) {
+            nv21[o++] = v.buffer.get(r * v.rowStride + c * v.pixelStride)
+            nv21[o++] = u.buffer.get(r * u.rowStride + c * u.pixelStride)
+        }
+    }
+    val out = ByteArrayOutputStream()
+    YuvImage(nv21, ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), 80, out)
+    return out.toByteArray()
+}

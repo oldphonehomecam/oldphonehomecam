@@ -63,6 +63,8 @@ Health: under each home in the viewer, how the agent, the server link, the disks
 
 On a phone: the app can be added to the home screen. A phone camera must stay plugged in with the page open and the screen on (phone browsers stop the camera when the screen turns off); on battery it records at 720p, 10 fps, and its battery shows in Health.
 
+Android phones can instead run the app in `android/` (see android/README.md), which keeps recording with the screen off.
+
 ### The web app (`web/`)
 
 One Leptos (Rust to wasm) app for both modes, about 250 KB compressed:

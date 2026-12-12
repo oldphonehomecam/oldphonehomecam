@@ -1,6 +1,6 @@
 [workspace]
 exclude = ["spikes", "web"]
-members = ["crates/detect", "crates/homecamd", "crates/media", "crates/motionbox", "crates/proto", "crates/store"]
+members = ["crates/camcore", "crates/detect", "crates/homecamd", "crates/media", "crates/motionbox", "crates/proto", "crates/store"]
 resolver = "2"
 
 [workspace.package]

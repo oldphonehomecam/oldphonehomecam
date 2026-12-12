@@ -30,7 +30,7 @@ The kitchen numbers behind the design (2026-12-06 to 12-08):
 
 | Role | What it is | Runs on |
 |---|---|---|
-| **Camera** | Captures and detects movement. It **decides what leaves the device**, encodes once, and uploads to its agent. | Browser (v1); homecamd on Linux (the kitchen, today's capture); later native Android, Linux and RTSP cameras on the new protocol |
+| **Camera** | Captures and detects movement. It **decides what leaves the device**, encodes once, and uploads to its agent. | Browser (v1); the Android app (records with the screen off; Rust core `crates/camcore`); homecamd on Linux (the kitchen, today's capture); later Linux and RTSP cameras on the new protocol |
 | **Agent** | The store on the local network: keeps the site's recordings, serves LAN viewing, and forwards everything to the server. One per site. | Linux (static binary + systemd) |
 | **Server** | Serves the web app over HTTPS, finds homes, answers DNS for the home names and gets their certificates, relays outside viewing, keeps a full copy of every site, and holds the owner account. **Required:** a home without a server is not supported (dropped 2026-12-11). | Any Linux box with a public address and a domain |
 | **Viewer** | History, periods, playback and live view. The same web app as the camera, in a different mode. | Any browser; the app can be installed to the home screen |

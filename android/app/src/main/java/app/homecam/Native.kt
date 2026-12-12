@@ -1,0 +1,36 @@
+package app.homecam
+
+import java.nio.ByteBuffer
+
+/** The Rust core (crates/camcore): recording, outbox, and the link to the home's agent. */
+object Native {
+    init {
+        System.loadLibrary("camcore")
+    }
+
+    /** `{"id", "name"}` of the home the agent at [agent] (`http://host:port`) serves. */
+    @JvmStatic external fun discover(agent: String): String
+
+    @JvmStatic external fun cameraId(dir: String): String
+
+    /** A running camera's handle. */
+    @JvmStatic external fun start(dir: String, agent: String, site: String, name: String): Long
+
+    @JvmStatic external fun stop(h: Long)
+
+    /** A frame's Y plane; returns the JPEGs wanted of this frame (answer with [jpeg]). */
+    @JvmStatic external fun gray(h: Long, tUs: Long, y: ByteBuffer, w: Int, ht: Int, stride: Int): LongArray
+
+    @JvmStatic external fun jpeg(h: Long, ask: Long, bytes: ByteArray)
+
+    /** The encoder's codec config (SPS and PPS): a new encoder of [w]×[ht] starts. */
+    @JvmStatic external fun config(h: Long, config: ByteArray, w: Int, ht: Int)
+
+    @JvmStatic external fun sample(h: Long, tUs: Long, data: ByteBuffer, off: Int, len: Int, key: Boolean)
+
+    /** [battery] percent or -1; [charging] 1, 0 or -1 (unknown). */
+    @JvmStatic external fun power(h: Long, battery: Int, charging: Int, hot: Boolean)
+
+    /** JSON: link, recording, live, periods, video, outbox [n, bytes], encode [height, fps], power, failed. */
+    @JvmStatic external fun status(h: Long): String
+}
