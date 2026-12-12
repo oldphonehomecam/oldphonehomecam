@@ -5,7 +5,7 @@ Agreed on 2026-12-09, in a question-by-question review. Every decision below was
 ## Requirements
 
 - Any device with a camera, in a **browser** (later also a native app), can be a camera.
-- Recordings are saved on a machine on the **local network** (the agent) and on a **remote server**. We build both.
+- Recordings are saved where the owner chooses: **inside the camera**, on a machine on the **local network** (the agent), and/or on a **remote server** (settled 2026-12-12, see Where video is kept). We build all three.
 - **Store and send as little video as possible, at the best quality possible.**
 - Self-hosted. Built for one household first, and installable by others. We never host other people's video.
 
@@ -32,7 +32,7 @@ The kitchen numbers behind the design (2026-12-06 to 12-08):
 |---|---|---|
 | **Camera** | Captures and detects movement. It **decides what leaves the device**, encodes once, and uploads to its agent. | Browser (v1); the Android app (records with the screen off; Rust core `crates/camcore`); homecamd on Linux (the kitchen, today's capture); later Linux and RTSP cameras on the new protocol |
 | **Agent** | The store on the local network: keeps the site's recordings, serves LAN viewing, and forwards everything to the server. One per site. | Linux (static binary + systemd) |
-| **Server** | Serves the web app over HTTPS, finds homes, answers DNS for the home names and gets their certificates, relays outside viewing, keeps a full copy of every site, and holds the owner account. **Required:** a home without a server is not supported (dropped 2026-12-11). | Any Linux box with a public address and a domain |
+| **Server** | Serves the web app over HTTPS, finds homes, answers DNS for the home names and gets their certificates, relays outside viewing, keeps a copy of every site that ticks Server, and holds the owner account. **Optional** (2026-12-12; it was required from 2026-12-11): without one, the home is LAN-only or the agent opens a port, see Where video is kept. | Any Linux box with a public address and a domain |
 | **Viewer** | History, periods, playback and live view. The same web app as the camera, in a different mode. | Any browser; the app can be installed to the home screen |
 
 Agent and server are built from one Rust crate (`crates/homecamd`), as separate programs: `homecamd-agent` and `homecamd-server` (since 2026-12-12; before, one `homecamd` with roles).
@@ -173,7 +173,28 @@ Period clips are sent while they are still being recorded, chunk by chunk. A sto
   - Always leave the larger of **10% of the disk and 20 GB** free.
   - Delete oldest first: video first, period pictures and the index last.
   - Each store applies this on its own, so the server may hold older video than the agent, or the reverse.
-- **Deletes are local:** an owner deleting something on one store does not delete it on the other.
+- **Deletes reach everywhere** (2026-12-12; before, deletes were local): an owner deleting a period removes it from the cameras, the agent and the server. The disk floor and days limits stay local: each place applies its own.
+
+## Where video is kept (settled 2026-12-12)
+
+A setting per home, which a camera can override (e.g. a bedroom camera that never leaves the house): tick where **full video** is kept, at least one.
+
+| Place | What it is | Limit |
+|---|---|---|
+| **Camera** | Inside the device: the Android app and `homecamd-camera` on disk, browser cameras in browser storage (OPFS). | The disk floor, plus a cap the owner sets (default 8 GB on phones); browsers get what the browser grants. Oldest first. |
+| **Home** | The agent's store on the LAN. | The disk floor. |
+| **Server** | The remote server's copy. | The disk floor. |
+
+- **Default:** Home, plus Server when the home has one. Cameras keep only their outbox, as before.
+- Every place can also have a **days limit** (e.g. Home 30 days, Server 7).
+- **The list, pictures and stills always go to every store** the home has (agent and/or server), whatever is ticked: the history stays browsable everywhere.
+- **Video kept on a camera is fetched on demand.** The store lists the period and its picture; when someone watches, it asks the camera for the clip and streams it through, **keeping nothing**. A camera that is off shows "on the camera, offline"; a lost or broken camera loses its video. Browser cameras can serve it only while their page is open.
+- **A home needs one always-on store:** the agent, or a server. A home of cameras alone is not supported.
+- **The server is optional.** Without one:
+  - On the LAN the agent serves `https://<lan ip>` with a self-signed certificate (each phone accepts a warning once: browsers allow cameras only on secure pages); watching also works on plain `http://<lan ip>`. The Android app and Linux cameras use plain `http://` either way.
+  - From outside: the agent can **open a port** (forwarded on the router). Our server offers a free subdomain for it (DNS only, never video), the agent keeps it pointed at the home's address and gets its own Let's Encrypt certificate. Scaling that free DNS is for later.
+  - Or LAN only.
+- We still never host anyone's video: the free subdomain is a name, nothing more.
 
 ## Access
 
