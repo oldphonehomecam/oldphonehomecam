@@ -297,8 +297,9 @@ impl Default for Places {
 }
 
 impl Places {
-    pub fn any(&self) -> bool {
-        self.camera || self.home || self.server
+    /// Kept anywhere, in a home that has a server or not.
+    pub fn somewhere(&self, has_server: bool) -> bool {
+        self.camera || self.home || (self.server && has_server)
     }
 }
 
@@ -460,6 +461,9 @@ pub struct SiteInfo {
     pub codecs: Vec<String>,
     #[serde(default)]
     pub keep: Keep,
+    /// whether the home has a server (without one, video is kept on the cameras or at home)
+    #[serde(default)]
+    pub server: bool,
 }
 
 /// Owner actions; refused unless the session is the owner's.

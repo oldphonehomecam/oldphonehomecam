@@ -49,7 +49,7 @@ It keeps everything until free space falls below the larger of 10% of the disk a
 
 ### Agent and server
 
-`homecamd-agent` serves this store to the home: browser cameras and viewers on the LAN reach it over WebRTC, introduced by the server. It links out to the server, forwards every piece, and relays live video and settings changes for the owner outside. `homecamd-server` is the public side: web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a full copy of every home. Setup: docs/SERVER.md.
+`homecamd-agent` serves this store to the home: browser cameras and viewers on the LAN reach it over WebRTC, introduced by the server. If the home has a server, it links out to it, forwards the lists and pictures plus the video the home keeps there, and relays live video and settings changes for the owner outside. `homecamd-server` is optional: the public side with the web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a copy of each home. Where video is kept (cameras, home, server) and for how long is the owner's choice in the viewer's "Video kept" panel; an owner's delete reaches every place. Setup: docs/SERVER.md.
 
 On this laptop the agent runs (`homecam-agent.service`) without a server yet: it serves the LAN only, including the web app's viewer over plain HTTP at **http://home-computer:8766/watch** (cameras, the day's periods with pictures, playback, live view; changes need the owner password). The agent is the pinned program too; its live view of the kitchen follows the recorder's newest segment, about 2 s behind. With a server, put `SERVER_URL` and `AGENT_TOKEN` in `~/.config/homecam/agent.env` and restart the unit.
 

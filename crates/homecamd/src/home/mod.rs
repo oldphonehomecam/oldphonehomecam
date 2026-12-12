@@ -98,7 +98,7 @@ impl Agent {
             c.pending = !approved(&st, &c.id);
         }
         drop(st);
-        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep() }
+        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep(), server: self.has_server }
     }
 
     /// How the home is doing (the health page).
@@ -238,14 +238,14 @@ impl Agent {
         let r = match action {
             Action::Login { .. } | Action::Resume { .. } => Ok(()),
             Action::SetKeep { keep, .. } => {
-                if !keep.places.any() {
-                    return Err("keep the video somewhere: the camera, the home or the server".into());
+                if !keep.places.somewhere(self.has_server) {
+                    return Err("tick at least one place to keep the video".into());
                 }
                 self.store.lock().expect("store lock").set("keep", &serde_json::to_string(&keep).expect("keep serializes"))
             }
             Action::SetCamera { camera, name, settings } => {
-                if settings.keep.is_some_and(|p| !p.any()) {
-                    return Err("keep this camera's video somewhere: the camera, the home or the server".into());
+                if settings.keep.is_some_and(|p| !p.somewhere(self.has_server)) {
+                    return Err("tick at least one place to keep this camera's video".into());
                 }
                 let r = self.store.lock().expect("store lock").upsert_camera(&self.site, &camera, &name, Some(&settings), None).map(|_| ());
                 if r.is_ok() {

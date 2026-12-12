@@ -492,7 +492,7 @@ fn CamCard(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
 #[component]
 fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, owner: ReadSignal<bool>, removed: Callback<()>, back: Callback<()>) -> impl IntoView {
     let tz = site.tz.clone();
-    let home_keep = site.keep.places;
+    let (home_keep, has_server) = (site.keep.places, site.server);
     let site = site.id;
     let video = NodeRef::<leptos::html::Video>::new();
     let day = RwSignal::new(midnight(util::now_ms(), &tz));
@@ -810,7 +810,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
             </ul>
             <Show when=move || periods.get().is_empty()><p class="note">"Nothing recorded this day."</p></Show>
             <Show when=move || owner.get()>
-                <Settings site=site.clone() cam=cam.clone() home_keep=home_keep client=client removed=removed />
+                <Settings site=site.clone() cam=cam.clone() home_keep=home_keep has_server=has_server client=client removed=removed />
             </Show>
         </section>
     }
@@ -857,7 +857,7 @@ where
 }
 
 #[component]
-fn Settings(site: String, cam: Camera, home_keep: Places, client: RwSignal<Option<Rc<Client>>, LocalStorage>, removed: Callback<()>) -> impl IntoView {
+fn Settings(site: String, cam: Camera, home_keep: Places, has_server: bool, client: RwSignal<Option<Rc<Client>>, LocalStorage>, removed: Callback<()>) -> impl IntoView {
     let s = cam.settings;
     // where its video is kept: the home's choice, or its own
     let (own, set_own) = signal(s.keep.is_some());
@@ -926,7 +926,7 @@ fn Settings(site: String, cam: Camera, home_keep: Places, client: RwSignal<Optio
                 <fieldset class="keep">
                     <legend>"Video kept"</legend>
                     <label><input type="checkbox" prop:checked=move || !own.get() on:change=move |e| set_own.set(!event_target_checked(&e)) /> "as the home says"</label>
-                    <Show when=move || own.get()>{places_boxes(places)}</Show>
+                    <Show when=move || own.get()>{places_boxes(places, has_server)}</Show>
                 </fieldset>
                 <button type="submit">"Save"</button> <span class="note">{note}</span>
             </form>
@@ -937,21 +937,21 @@ fn Settings(site: String, cam: Camera, home_keep: Places, client: RwSignal<Optio
 }
 
 /// Three boxes: where video is kept.
-fn places_boxes(places: RwSignal<Places>) -> impl IntoView {
+fn places_boxes(places: RwSignal<Places>, has_server: bool) -> impl IntoView {
     let boxed = move |label: &'static str, get: fn(&Places) -> bool, set: fn(&mut Places, bool)| {
         view! { <label><input type="checkbox" prop:checked=move || places.with(get) on:change=move |e| places.update(|p| set(p, event_target_checked(&e))) /> {label}</label> }
     };
     view! {
         {boxed("on the camera", |p| p.camera, |p, v| p.camera = v)}
         {boxed("at home (the agent)", |p| p.home, |p, v| p.home = v)}
-        {boxed("on the server", |p| p.server, |p, v| p.server = v)}
+        {has_server.then(|| boxed("on the server", |p| p.server, |p, v| p.server = v))}
     }
 }
 
 /// Where the home's video is kept, and for how long (owner only).
 #[component]
 fn Storage(site: SiteInfo, client: RwSignal<Option<Rc<Client>>, LocalStorage>, refresh: Callback<()>) -> impl IntoView {
-    let k = site.keep;
+    let (k, has_server) = (site.keep, site.server);
     let places = RwSignal::new(k.places);
     let (camera_days, set_camera_days) = signal(k.camera_days);
     let (home_days, set_home_days) = signal(k.home_days);
@@ -968,7 +968,7 @@ fn Storage(site: SiteInfo, client: RwSignal<Option<Rc<Client>>, LocalStorage>, r
             server_days: server_days.get_untracked(),
             camera_gb: camera_gb.get_untracked().max(1),
         };
-        if !keep.places.any() {
+        if !keep.places.somewhere(has_server) {
             return set_note.set("tick at least one place".into());
         }
         let site = site.id.clone();
@@ -984,24 +984,24 @@ fn Storage(site: SiteInfo, client: RwSignal<Option<Rc<Client>>, LocalStorage>, r
         });
     };
     view! {
-        <details class="storage"><summary>{move || format!("Video kept: {}", places_words(&places.get()))}</summary>
+        <details class="storage"><summary>{move || format!("Video kept: {}", places_words(&places.get(), has_server))}</summary>
             <form on:submit=save>
-                <fieldset class="keep"><legend>"Where (a camera can choose otherwise)"</legend>{places_boxes(places)}</fieldset>
+                <fieldset class="keep"><legend>"Where (a camera can choose otherwise)"</legend>{places_boxes(places, has_server)}</fieldset>
                 <fieldset class="keep"><legend>"How long (days, 0 = until the disk is nearly full)"</legend>
                     <label>"camera " <input type="number" min="0" prop:value=camera_days on:input=move |e| set_camera_days.set(num(&e)) /></label>
                     <label>"home " <input type="number" min="0" prop:value=home_days on:input=move |e| set_home_days.set(num(&e)) /></label>
-                    <label>"server " <input type="number" min="0" prop:value=server_days on:input=move |e| set_server_days.set(num(&e)) /></label>
+                    {has_server.then(|| view! { <label>"server " <input type="number" min="0" prop:value=server_days on:input=move |e| set_server_days.set(num(&e)) /></label> })}
                     <label>"most on a camera (GB) " <input type="number" min="1" prop:value=camera_gb on:input=move |e| set_camera_gb.set(num(&e)) /></label>
                 </fieldset>
                 <button type="submit">"Save"</button> <span class="note">{note}</span>
             </form>
-            <p class="note">"Pictures and the list of periods always go to the home and the server; this is about the video."</p>
+            <p class="note">{if has_server { "Pictures and the list of periods always go to the home and the server; this is about the video." } else { "This home has no server: video stays on the cameras or at home." }}</p>
         </details>
     }
 }
 
 /// "at home and on the server"
-fn places_words(p: &Places) -> String {
+fn places_words(p: &Places, has_server: bool) -> String {
     let mut w: Vec<&str> = vec![];
     if p.camera {
         w.push("on the camera");
@@ -1009,7 +1009,7 @@ fn places_words(p: &Places) -> String {
     if p.home {
         w.push("at home");
     }
-    if p.server {
+    if p.server && has_server {
         w.push("on the server");
     }
     match w.len() {
