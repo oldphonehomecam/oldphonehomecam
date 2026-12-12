@@ -76,6 +76,8 @@ pub(crate) struct Shared {
     pub(crate) stop: AtomicBool,
     /// the link's state in words, and the outbox (pieces, bytes)
     pub(crate) link: Mutex<(String, usize, u64)>,
+    /// keep sent clips for the home, within these limits (the agent says so on each connect)
+    pub(crate) hold: Mutex<Option<proto::Hold>>,
 }
 
 impl Shared {
@@ -130,6 +132,7 @@ impl Camera {
             dir: dir.into(),
             stop: AtomicBool::new(false),
             link: Mutex::new((String::new(), 0, 0)),
+            hold: Mutex::default(),
         });
         let (ready, total) = sh.outbox.ready();
         sh.set_outbox(ready.len(), total);

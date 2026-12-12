@@ -274,6 +274,7 @@ version = "0.1.0"
 dependencies = [
  "detect",
  "jni 0.21.1",
+ "libc",
  "media",
  "proto",
  "ring",

@@ -85,10 +85,12 @@ fn row_piece(r: &rusqlite::Row) -> rusqlite::Result<Piece> {
         period: r.get(6)?,
         seq: r.get(7)?,
         size: r.get::<_, i64>(8)? as u64,
+        held: r.get(9)?,
     })
 }
 
-const PIECE_COLS: &str = "hash, site, camera, kind, t0, t1, period, seq, size";
+/// A held piece (bytes on the camera) has an empty path.
+const PIECE_COLS: &str = "hash, site, camera, kind, t0, t1, period, seq, size, path = ''";
 
 /// Site and camera ids become folder names: keep them to a safe alphabet.
 pub fn safe_id(s: &str) -> bool {
@@ -111,6 +113,19 @@ impl Store {
 
     fn rel_path(p: &Piece) -> PathBuf {
         PathBuf::from(&p.site).join(&p.camera).join(p.day_path()).join(p.file_name())
+    }
+
+    /// List a piece whose bytes stay on the camera ([`Piece::held`]; video only). Returns
+    /// `false` if it was already there.
+    pub fn put_held(&mut self, p: &Piece) -> Result<bool> {
+        if !safe_id(&p.site) || !safe_id(&p.camera) || p.period.as_deref().is_some_and(|x| !safe_id(x)) || !p.kind.is_video() {
+            return Err(Error::Corrupt(format!("piece {} cannot be held on a camera", p.hash)));
+        }
+        if self.has(&p.hash)? || self.past_clip(p)? {
+            return Ok(false);
+        }
+        self.index(p, "", &[])?;
+        Ok(true)
     }
 
     /// Store a piece. Returns `false` if it was already there. The bytes must match the hash.
@@ -224,8 +239,8 @@ impl Store {
     pub fn read(&self, hash: &str) -> Result<Option<Vec<u8>>> {
         let path: Option<String> = self.db.query_row("SELECT path FROM pieces WHERE hash = ?1", [hash], |r| r.get(0)).optional()?;
         match path {
-            Some(p) => Ok(Some(fs::read(self.root.join(p))?)),
-            None => Ok(None),
+            Some(p) if !p.is_empty() => Ok(Some(fs::read(self.root.join(p))?)),
+            _ => Ok(None),
         }
     }
 
@@ -348,6 +363,11 @@ impl Store {
         let mut freed = 0;
         let tx = self.db.transaction()?;
         for (hash, rel) in rows {
+            if rel.is_empty() {
+                // held on the camera: only the entry goes
+                tx.execute("DELETE FROM pieces WHERE hash = ?1", [hash])?;
+                continue;
+            }
             let path = self.root.join(rel);
             freed += fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
             match fs::remove_file(&path) {
@@ -381,14 +401,15 @@ impl Store {
         Ok(())
     }
 
-    /// Delete a camera's video (chunks, init segments, recap videos) recorded before `before`;
-    /// with `forwarded_only`, only what the next store has acknowledged. Returns bytes freed.
-    pub fn delete_video(&mut self, site: &str, camera: &str, before: Ms, forwarded_only: bool) -> Result<u64> {
+    /// Delete a camera's video (chunks, init segments, recap videos) recorded before `before`:
+    /// what this store holds, or with `held` the entries of video held on the camera. With
+    /// `forwarded_only`, only what the next store has acknowledged. Returns bytes freed.
+    pub fn delete_video(&mut self, site: &str, camera: &str, before: Ms, forwarded_only: bool, held: bool) -> Result<u64> {
         let rows: Vec<(String, String)> = {
             let mut st = self.db.prepare(
-                "SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND kind IN ('chunk', 'init', 'recap_video') AND t0 < ?3 AND (?4 = 0 OR forwarded = 1)",
+                "SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND kind IN ('chunk', 'init', 'recap_video') AND t0 < ?3 AND (?4 = 0 OR forwarded = 1) AND (path = '') = ?5",
             )?;
-            let r = st.query_map(params![site, camera, before, forwarded_only as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let r = st.query_map(params![site, camera, before, forwarded_only as i64, held], |r| Ok((r.get(0)?, r.get(1)?)))?;
             r.collect::<rusqlite::Result<_>>()?
         };
         self.delete_rows(&rows)
@@ -646,5 +667,22 @@ mod tests {
     fn s_count(root: &Path) -> u64 {
         let c = Connection::open(root.join("index.sqlite")).unwrap();
         c.query_row("SELECT count(*) FROM pieces", [], |r| r.get::<_, i64>(0)).unwrap() as u64
+    }
+
+    #[test]
+    fn a_held_piece_is_listed_without_bytes() {
+        let root = tmp("held");
+        let mut s = Store::open(&root).unwrap();
+        let p = Piece { held: true, ..Piece::new("home", "cam", Kind::Chunk, 1000, 3000, Some("p1"), 1, b"on the camera") };
+        assert!(s.put_held(&p).unwrap());
+        assert!(!s.put_held(&p).unwrap());
+        assert!(s.put_held(&Piece { kind: Kind::Picture, ..p.clone() }).is_err(), "only video stays on a camera");
+        assert!(s.piece(&p.hash).unwrap().unwrap().held);
+        assert_eq!(s.read(&p.hash).unwrap(), None);
+        assert_eq!(s.period_video("home", "cam", "p1").unwrap().len(), 1);
+        assert_eq!(s.delete_video("home", "cam", i64::MAX, false, false).unwrap(), 0);
+        assert!(s.has(&p.hash).unwrap(), "stored-video deletes leave held entries");
+        s.delete_period("home", "cam", "p1").unwrap();
+        assert!(!s.has(&p.hash).unwrap());
     }
 }

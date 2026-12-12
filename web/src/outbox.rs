@@ -4,7 +4,9 @@
 //! Layout, under `outbox/<site>/<camera>/`:
 //! - `ready/<name>`: between-period pieces (stills, light records), ready to send;
 //! - `p/<period>/<name>`: a period's pieces; written while it is open, ready once its record is
-//!   there (a period that turns out to be nothing is deleted).
+//!   there (a period that turns out to be nothing is deleted);
+//! - `kept/<name>`: sent clips kept for the home when it keeps video on the camera, which the
+//!   agent asks for when someone watches, until the cap, the days limit or the browser's quota.
 //!
 //! `<name>` is `<t0>_<t1>_<kind>_<period|->_<seq>_<hash>`.
 
@@ -51,6 +53,7 @@ fn parse(site: &str, camera: &str, name: &str, size: u64) -> Option<Piece> {
         period: (period != "-").then(|| period.to_string()),
         seq: seq.parse().ok()?,
         size,
+        held: false,
     })
 }
 
@@ -72,6 +75,14 @@ async fn entries(d: &FileSystemDirectoryHandle) -> Res<Vec<(String, JsValue)>> {
         let pair: js_sys::Array = Reflect::get(&r, &"value".into()).map_err(msg)?.unchecked_into();
         out.push((pair.get(0).as_string().unwrap_or_default(), pair.get(1)));
     }
+}
+
+/// (bytes used, bytes granted) by the browser for this site; (0, MAX) if it won't say.
+async fn storage_estimate() -> (u64, u64) {
+    let Ok(promise) = util::window().navigator().storage().estimate() else { return (0, u64::MAX) };
+    let Ok(e) = wait_any(promise).await else { return (0, u64::MAX) };
+    let field = |k: &str| Reflect::get(&e, &k.into()).ok().and_then(|v| v.as_f64()).map(|v| v as u64);
+    (field("usage").unwrap_or(0), field("quota").unwrap_or(u64::MAX))
 }
 
 async fn file_size(h: &JsValue) -> u64 {
@@ -137,6 +148,75 @@ impl Outbox {
         o.set_recursive(true);
         let p = subdir(&self.dir, "p").await?;
         wait_any(p.remove_entry_with_options(period, &o)).await.map(|_| ())
+    }
+
+    /// A sent clip, kept for the home: moved out of the way of sending.
+    pub async fn keep(&self, e: &Entry) -> Res<()> {
+        let bytes = self.read(e).await?;
+        let kept = subdir(&self.dir, "kept").await?;
+        let o = FileSystemGetFileOptions::new();
+        o.set_create(true);
+        let f: FileSystemFileHandle = wait(kept.get_file_handle_with_options(&name(&e.piece), &o)).await?;
+        let w: FileSystemWritableFileStream = wait(f.create_writable()).await?;
+        wait_any(w.write_with_u8_array(&bytes).map_err(msg)?).await?;
+        wait_any(w.close()).await?;
+        self.remove(e).await
+    }
+
+    /// Kept clips, oldest first: (piece, its file name).
+    async fn kept_list(&self) -> Res<Vec<(Piece, String)>> {
+        let mut list = vec![];
+        for (n, h) in entries(&subdir(&self.dir, "kept").await?).await? {
+            let size = file_size(&h).await;
+            if let Some(p) = parse(&self.site, &self.camera, &n, size) {
+                list.push((p, n));
+            }
+        }
+        list.sort_by_key(|(p, _)| (p.t0, p.seq));
+        Ok(list)
+    }
+
+    /// A kept clip's bytes, by hash.
+    pub async fn kept(&self, hash: &str) -> Option<Vec<u8>> {
+        let (_, n) = self.kept_list().await.ok()?.into_iter().find(|(p, _)| p.hash == hash)?;
+        let kept = subdir(&self.dir, "kept").await.ok()?;
+        let f: FileSystemFileHandle = wait(kept.get_file_handle(&n)).await.ok()?;
+        let file: web_sys::File = wait(f.get_file()).await.ok()?;
+        Some(util::bytes(&wait_any(file.array_buffer()).await.ok()?))
+    }
+
+    /// Delete kept clips, oldest first, past `gb`, older than `days` (0: no limit), or while
+    /// this site uses more than 80% of what the browser grants it.
+    pub async fn prune_kept(&self, gb: u32, days: u32, now: proto::Ms) -> Res<()> {
+        let list = self.kept_list().await?;
+        let mut total: u64 = list.iter().map(|(p, _)| p.size).sum();
+        let (mut usage, quota) = storage_estimate().await;
+        let kept = subdir(&self.dir, "kept").await?;
+        for (p, n) in list {
+            let old = days > 0 && p.t0 < now - days as i64 * 86_400_000;
+            if !(old || total > (gb as u64) << 30 || usage > quota / 10 * 8) {
+                break;
+            }
+            wait_any(kept.remove_entry(&n)).await?;
+            total -= p.size;
+            usage = usage.saturating_sub(p.size);
+        }
+        Ok(())
+    }
+
+    /// The owner deleted a period: whatever of it is waiting or kept goes.
+    pub async fn forget(&self, period: &str) -> Res<()> {
+        let (ready, _) = self.ready().await?;
+        for e in ready.iter().filter(|e| e.piece.period.as_deref() == Some(period)) {
+            self.remove(e).await?;
+        }
+        let kept = subdir(&self.dir, "kept").await?;
+        for (p, n) in self.kept_list().await? {
+            if p.period.as_deref() == Some(period) {
+                wait_any(kept.remove_entry(&n)).await?;
+            }
+        }
+        Ok(())
     }
 
     /// Pieces to send, oldest first, and the outbox's size. Over [`CAP`], the oldest go first.

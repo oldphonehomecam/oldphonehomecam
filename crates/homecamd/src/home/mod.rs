@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use proto::{Action, CameraHealth, CameraSettings, Keep, Health, Kind, Ms, Msg, Power, Query, Role, SiteInfo};
+use proto::{Action, CameraHealth, CameraSettings, Hold, Keep, Places, Health, Kind, Ms, Msg, Power, Query, Role, SiteInfo};
 use store::db::{safe_id, Store};
 use tokio::sync::{mpsc, Notify};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -62,11 +62,20 @@ struct Agent {
     /// what each phone camera last said about its battery and heat
     power: Mutex<HashMap<String, Power>>,
     link: Mutex<Option<mpsc::Sender<LinkOut>>>,
+    /// clips held on a camera that someone is waiting for: their frames go straight through
+    pulls: Mutex<HashMap<String, Vec<Waiter>>>,
     forward: Notify,
     limiter: auth::Limiter,
     /// UTC ms
     started: Ms,
     has_server: bool,
+}
+
+/// Who waits for a clip pulled from a camera.
+#[derive(Clone)]
+enum Waiter {
+    Viewer(mpsc::Sender<Out>),
+    Server(mpsc::Sender<LinkOut>),
 }
 
 impl Agent {
@@ -81,6 +90,49 @@ impl Agent {
     /// Where the home's video is kept (the owner's storage setting).
     fn keep(&self) -> Keep {
         self.get("keep").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
+    }
+
+    /// Where one camera's video is kept.
+    fn places(&self, camera: &str) -> Places {
+        let settings = self.store.lock().expect("store lock").camera(&self.site, camera).ok().flatten().map(|c| c.settings).unwrap_or_default();
+        self.keep().places_for(&settings)
+    }
+
+    /// Tell a connected camera (or all) whether to keep its clips.
+    async fn send_hold(&self, camera: Option<&str>) {
+        let keep = self.keep();
+        let txs: Vec<(String, mpsc::Sender<Out>)> =
+            self.cameras.lock().expect("cameras lock").iter().filter(|(id, _)| camera.is_none_or(|c| c == id.as_str())).map(|(id, tx)| (id.clone(), tx.clone())).collect();
+        for (id, tx) in txs {
+            let hold = self.places(&id).camera.then_some(Hold { gb: keep.camera_gb, days: keep.camera_days });
+            let _ = tx.send(Out::Text(Msg::Hold { hold }.to_json())).await;
+        }
+    }
+
+    /// Someone wants a clip held on its camera: ask the camera, and pass its frames to them.
+    async fn pull(&self, hash: &str, who: Waiter) -> Result<(), String> {
+        let piece = self.store.lock().expect("store lock").piece(hash).map_err(|e| e.to_string())?;
+        let Some(p) = piece.filter(|p| p.held) else { return Err("not stored here".into()) };
+        let tx = self.cameras.lock().expect("cameras lock").get(&p.camera).cloned();
+        let Some(tx) = tx else { return Err("this video is kept on the camera, which is offline".into()) };
+        self.pulls.lock().expect("pulls lock").entry(hash.to_string()).or_default().push(who);
+        tx.send(Out::Text(Msg::Want { hashes: vec![hash.to_string()] }.to_json())).await.map_err(|_| "the camera just went offline".to_string())
+    }
+
+    /// A frame from a camera: true if it was a pulled clip's (passed on, not stored).
+    async fn pulled_frame(&self, h: &proto::Bin, len: usize, frame: &[u8]) -> bool {
+        let Some(waiters) = sync::pull_waiters(&self.pulls, h, len) else { return false };
+        for w in waiters {
+            match w {
+                Waiter::Viewer(tx) => {
+                    let _ = tx.send(Out::Binary(frame.to_vec())).await;
+                }
+                Waiter::Server(tx) => {
+                    let _ = tx.send(LinkOut::Bin(Arc::new(frame.to_vec()))).await;
+                }
+            }
+        }
+        true
     }
 
     /// This machine's address on the home network now.
@@ -241,7 +293,9 @@ impl Agent {
                 if !keep.places.somewhere(self.has_server) {
                     return Err("tick at least one place to keep the video".into());
                 }
-                self.store.lock().expect("store lock").set("keep", &serde_json::to_string(&keep).expect("keep serializes"))
+                let r = self.store.lock().expect("store lock").set("keep", &serde_json::to_string(&keep).expect("keep serializes"));
+                self.send_hold(None).await;
+                r
             }
             Action::SetCamera { camera, name, settings } => {
                 if settings.keep.is_some_and(|p| !p.somewhere(self.has_server)) {
@@ -255,6 +309,7 @@ impl Agent {
                         let w = Msg::Welcome { site: self.site.clone(), site_name: self.get("site_name").unwrap_or_default(), tz: self.get("site_tz").unwrap_or_default(), owner: false, settings: Some(settings), codecs: self.codecs() };
                         let _ = tx.send(Out::Text(w.to_json())).await;
                     }
+                    self.send_hold(Some(&camera)).await;
                 }
                 r
             }
@@ -297,6 +352,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         power: Mutex::default(),
         lives: Mutex::default(),
         link: Mutex::default(),
+        pulls: Mutex::default(),
         forward: Notify::new(),
         limiter: auth::Limiter::default(),
         started: now_ms(),
@@ -473,6 +529,8 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
                                 Ok(Some(frames)) => for f in frames {
                                     if tx.send(LinkOut::Bin(Arc::new(f))).await.is_err() { break; }
                                 },
+                                // held on a camera: someone watching through the server
+                                Ok(None) if agent.pull(&h, Waiter::Server(tx.clone())).await.is_ok() => {}
                                 _ => { inflight.remove(&h); }
                             }
                         }
@@ -541,7 +599,7 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
                 (st.unforwarded(200).unwrap_or_default(), st.cameras(&agent.site).unwrap_or_default())
             };
             // video of cameras whose video is not kept on the server never goes there
-            let to_server = |p: &proto::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| keep.places_for(&c.settings).server);
+            let to_server = |p: &proto::Piece| p.held || !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| keep.places_for(&c.settings).server);
             let (todo, held): (Vec<_>, Vec<_>) = todo.into_iter().partition(to_server);
             if !held.is_empty() {
                 let hashes: Vec<String> = held.into_iter().map(|p| p.hash).collect();
@@ -716,6 +774,7 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                         role = Some(Role::Camera);
                         device = id;
                         let _ = s.tx.send(say(agent.welcome(owner, Some(settings)))).await;
+                        agent.send_hold(Some(&device)).await;
                         for m in agent.recent_forgets(Some(&device)) {
                             let _ = s.tx.send(Out::Text(m)).await;
                         }
@@ -723,7 +782,10 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                     }
                     (Msg::Have { pieces }, Some(Role::Camera)) => {
                         let (site, cam) = (agent.site.clone(), device.clone());
-                        let (want, ack) = inbox.have(&agent.store, pieces, |p| p.site == site && p.camera == cam && !p.kind.is_recap());
+                        // video kept on the camera only: listed here, the bytes stay there
+                        let places = agent.places(&cam);
+                        let on_camera_only = !places.home && !places.server;
+                        let (want, ack) = inbox.have(&agent.store, pieces, |p| p.site == site && p.camera == cam && !p.kind.is_recap(), |_| on_camera_only);
                         if !want.is_empty() {
                             let _ = s.tx.send(say(Msg::Want { hashes: want })).await;
                         }
@@ -747,7 +809,7 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                                     }
                                     Ok(serde_json::Value::Null)
                                 }
-                                Ok(None) => Err("not stored here".to_string()),
+                                Ok(None) => agent.pull(hash, Waiter::Viewer(s.tx.clone())).await.map(|_| serde_json::Value::Null),
                                 Err(e) => Err(e),
                             },
                             q => sync::query(&agent.store, q),
@@ -814,6 +876,9 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                 let Some((h, payload)) = proto::decode_bin(&b) else { continue };
                 if h.id.starts_with("live/") {
                     agent.live(&device).publish(b);
+                    continue;
+                }
+                if agent.pulled_frame(&h, payload.len(), &b).await {
                     continue;
                 }
                 match inbox.frame(&agent.store, &h, payload) {

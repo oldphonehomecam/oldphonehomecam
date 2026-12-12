@@ -14,22 +14,29 @@ pub enum Here {
 
 /// The video this store must not keep (docs/ARCHITECTURE.md, Where video is kept): older than
 /// its days limit, or of a camera whose video is not kept here. The home's agent lets go of
-/// video only once the server has it.
+/// video only once the server has it. Entries of video held on a camera go with the camera's
+/// days limit.
 pub fn apply_keep(store: &mut Store, site: &str, keep: &Keep, cameras: &[Camera], here: Here) {
     let days = match here {
         Here::Home => keep.home_days,
         Here::Server => keep.server_days,
     };
     let now = crate::common::now_ms();
+    let before = |days: u32| now - days as i64 * 86_400_000;
     let mut freed = 0;
     for c in cameras {
         let p = keep.places_for(&c.settings);
         let r = match here {
-            Here::Server if !p.server => store.delete_video(site, &c.id, i64::MAX, false),
-            Here::Home if !p.home && p.server => store.delete_video(site, &c.id, i64::MAX, true),
-            _ if days > 0 => store.delete_video(site, &c.id, now - days as i64 * 86_400_000, false),
+            Here::Server if !p.server => store.delete_video(site, &c.id, i64::MAX, false, false),
+            Here::Home if !p.home && p.server => store.delete_video(site, &c.id, i64::MAX, true, false),
+            _ if days > 0 => store.delete_video(site, &c.id, before(days), false, false),
             _ => Ok(0),
         };
+        if keep.camera_days > 0 {
+            if let Err(e) = store.delete_video(site, &c.id, before(keep.camera_days), false, true) {
+                eprintln!("homecamd: keeping {site}/{}: {e}", c.id);
+            }
+        }
         match r {
             Ok(n) => freed += n,
             Err(e) => eprintln!("homecamd: keeping {site}/{}: {e}", c.id),

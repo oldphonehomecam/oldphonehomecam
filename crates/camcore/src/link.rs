@@ -155,14 +155,18 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
             Msg::Want { hashes } => {
                 last_progress = Instant::now();
                 for h in hashes {
-                    let Some(p) = inflight.get(&h) else { continue };
-                    match sh.outbox.read(p) {
-                        Ok(bytes) => {
+                    // offered now, or a kept clip someone is watching
+                    let bytes = match inflight.get(&h) {
+                        Some(p) => sh.outbox.read(p).ok(),
+                        None => sh.outbox.kept(&h),
+                    };
+                    match bytes {
+                        Some(bytes) => {
                             for f in proto::piece_frames(&h, &bytes) {
                                 ws.send(Message::Binary(f.into())).map_err(|e| e.to_string())?;
                             }
                         }
-                        Err(_) => {
+                        None => {
                             inflight.remove(&h);
                         }
                     }
@@ -170,10 +174,17 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
             }
             Msg::Ack { hashes } => {
                 last_progress = Instant::now();
+                let hold = *sh.hold.lock().unwrap_or_else(|e| e.into_inner());
                 for h in hashes {
                     if let Some(p) = inflight.remove(&h) {
-                        sh.outbox.remove(&p);
+                        match hold {
+                            Some(_) if p.kind.is_video() => sh.outbox.keep(&p),
+                            _ => sh.outbox.remove(&p),
+                        }
                     }
+                }
+                if let Some(h) = hold {
+                    sh.outbox.prune_kept(h.gb, h.days, crate::rec::Out::now_ms(&sh.rec().out));
                 }
                 let (ready, total) = sh.outbox.ready();
                 sh.set_outbox(ready.len(), total);
@@ -184,14 +195,14 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
                 r.set_live(on);
             }
             Msg::Forget { period, .. } => {
-                // the owner deleted it: what is still waiting here is not sent
-                let (ready, _) = sh.outbox.ready();
-                for p in ready.iter().filter(|p| p.period.as_deref() == Some(period.as_str())) {
-                    inflight.remove(&p.hash);
-                    sh.outbox.remove(p);
-                }
+                // the owner deleted it: what is still waiting or kept here goes
+                inflight.retain(|_, p| p.period.as_deref() != Some(period.as_str()));
+                sh.outbox.forget(&period);
                 let (ready, total) = sh.outbox.ready();
                 sh.set_outbox(ready.len(), total);
+            }
+            Msg::Hold { hold } => {
+                *sh.hold.lock().unwrap_or_else(|e| e.into_inner()) = hold;
             }
             Msg::Replaced => {
                 sh.rec().out.failed = "stopped: this camera was started again somewhere else".into();

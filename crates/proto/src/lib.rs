@@ -104,6 +104,10 @@ pub struct Piece {
     #[serde(default)]
     pub seq: u32,
     pub size: u64,
+    /// the bytes stay on the camera (its video is kept there only): stores list the piece, and
+    /// ask the camera for it when someone watches
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 impl Piece {
@@ -119,6 +123,7 @@ impl Piece {
             period: period.map(Into::into),
             seq,
             size: bytes.len() as u64,
+            held: false,
         }
     }
 
@@ -167,7 +172,7 @@ impl Piece {
         if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
-        Some(Piece { hash: hash.into(), site: site.into(), camera: camera.into(), kind, t0, t1: t0 + dur, period, seq, size })
+        Some(Piece { hash: hash.into(), site: site.into(), camera: camera.into(), kind, t0, t1: t0 + dur, period, seq, size, held: false })
     }
 }
 
@@ -549,6 +554,18 @@ pub enum Msg {
     /// the server both ways, and from the agent to the camera; sent again on each (re)connect
     /// for the deletes of the last days.
     Forget { camera: String, period: String },
+    /// agent -> camera: keep your clips once sent, within these limits (the home's storage
+    /// setting ticks Camera), or not (`None`). Sent after `Welcome` and when it changes.
+    Hold { hold: Option<Hold> },
+}
+
+/// How a camera keeps its clips (oldest go first past either limit, or the disk floor).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Hold {
+    /// most GB of kept clips
+    pub gb: u32,
+    /// days a clip is kept; 0 = until the cap or the disk floor
+    pub days: u32,
 }
 
 impl Msg {

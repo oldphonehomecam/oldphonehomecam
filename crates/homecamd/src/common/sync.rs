@@ -15,10 +15,11 @@ pub struct Inbox {
 
 impl Inbox {
     /// Pieces offered by the peer: (wanted, already stored). `allowed` rejects pieces the peer
-    /// may not send (another site or camera).
-    pub fn have(&mut self, store: &Mutex<Store>, pieces: Vec<Piece>, allowed: impl Fn(&Piece) -> bool) -> (Vec<String>, Vec<String>) {
+    /// may not send (another site or camera); `held` ones are only listed (their bytes stay on
+    /// the camera) and acknowledged.
+    pub fn have(&mut self, store: &Mutex<Store>, pieces: Vec<Piece>, allowed: impl Fn(&Piece) -> bool, held: impl Fn(&Piece) -> bool) -> (Vec<String>, Vec<String>) {
         let (mut want, mut ack) = (vec![], vec![]);
-        let st = store.lock().expect("store lock");
+        let mut st = store.lock().expect("store lock");
         for p in pieces {
             if !allowed(&p) || p.size > max_size(p.kind) {
                 continue;
@@ -26,6 +27,14 @@ impl Inbox {
             // the owner deleted its period: the sender may drop it
             if p.period.as_deref().is_some_and(|per| crate::common::marks::is_deleted(&st, &p.site, &p.camera, per)) {
                 ack.push(p.hash);
+                continue;
+            }
+            if p.kind.is_video() && held(&p) {
+                let p = Piece { held: true, ..p };
+                match st.put_held(&p) {
+                    Ok(_) => ack.push(p.hash),
+                    Err(e) => eprintln!("homecamd: index: {e}"),
+                }
                 continue;
             }
             match st.has(&p.hash) {
@@ -51,6 +60,17 @@ impl Inbox {
         let piece = self.offered.remove(&hash).expect("checked above");
         store.lock().expect("store lock").put(&piece, &bytes).map_err(|e| e.to_string())?;
         Ok(Some(hash))
+    }
+}
+
+/// Who waits for a frame of a clip pulled from a camera (`pulls`: hash -> waiters); the last
+/// frame of a clip ends the wait. `None`: not a pulled clip's frame.
+pub fn pull_waiters<T: Clone>(pulls: &Mutex<HashMap<String, Vec<T>>>, h: &proto::Bin, len: usize) -> Option<Vec<T>> {
+    let mut pulls = pulls.lock().expect("pulls lock");
+    if h.off + len as u64 >= h.total {
+        pulls.remove(&h.id)
+    } else {
+        pulls.get(&h.id).cloned()
     }
 }
 

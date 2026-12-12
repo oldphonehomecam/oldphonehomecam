@@ -106,7 +106,7 @@ mod tests {
 
         // a piece of it the camera still had: acknowledged so it lets go, but not stored
         let store = Mutex::new(st);
-        let (want, ack) = crate::common::sync::Inbox::default().have(&store, vec![chunk(1)], |_| true);
+        let (want, ack) = crate::common::sync::Inbox::default().have(&store, vec![chunk(1)], |_| true, |_| false);
         assert!(want.is_empty());
         assert_eq!(ack, vec![chunk(1).hash]);
     }

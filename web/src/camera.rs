@@ -463,6 +463,8 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
         let codecs = encodable(video.video_width(), video.video_height()).await;
         let _ = link.send(&Msg::Hello { role: Role::Camera, version: 1, site: site.clone(), camera: Some(camera.clone()), name: Some(name.clone()), codecs, key: Some(key.public.clone()) });
         let mut inflight: HashMap<String, Entry> = HashMap::new();
+        // keep sent clips for the home (the agent says so on each connect)
+        let mut hold: Option<proto::Hold> = None;
         let (mut last_offer, mut last_progress, mut welcomed) = (f64::MIN, mono(), false);
         while !stopped() {
             if welcomed && inflight.is_empty() && mono() - last_offer > 2.0 {
@@ -517,16 +519,20 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                 In::Text(Msg::Want { hashes }) => {
                     last_progress = mono();
                     for h in hashes {
-                        let Some(e) = inflight.get(&h) else { continue };
-                        match outbox.read(e).await {
-                            Ok(bytes) => {
+                        // offered now, or a kept clip someone is watching
+                        let bytes = match inflight.get(&h) {
+                            Some(e) => outbox.read(e).await.ok(),
+                            None => outbox.kept(&h).await,
+                        };
+                        match bytes {
+                            Some(bytes) => {
                                 for f in proto::piece_frames(&h, &bytes) {
                                     if link.send_bin(&f).await.is_err() {
                                         break;
                                     }
                                 }
                             }
-                            Err(_) => {
+                            None => {
                                 inflight.remove(&h);
                             }
                         }
@@ -536,26 +542,29 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                     last_progress = mono();
                     for h in hashes {
                         if let Some(e) = inflight.remove(&h) {
-                            let _ = outbox.remove(&e).await;
+                            let _ = match hold {
+                                Some(_) if e.piece.kind.is_video() => outbox.keep(&e).await,
+                                _ => outbox.remove(&e).await,
+                            };
                             status.outbox.update(|o| {
                                 o.0 = o.0.saturating_sub(1);
                                 o.1 = o.1.saturating_sub(e.piece.size);
                             });
                         }
                     }
+                    if let Some(h) = hold {
+                        let _ = outbox.prune_kept(h.gb, h.days, util::now_ms()).await;
+                    }
                 }
+                In::Text(Msg::Hold { hold: h }) => hold = h,
                 In::Text(Msg::Watch { on, .. }) => {
                     me.borrow_mut().rec.set_live(on);
                     status.live.set(on);
                 }
                 In::Text(Msg::Forget { period, .. }) => {
-                    // the owner deleted it: what is still waiting here is not sent
-                    if let Ok((ready, _)) = outbox.ready().await {
-                        for e in ready.iter().filter(|e| e.piece.period.as_deref() == Some(period.as_str())) {
-                            inflight.remove(&e.piece.hash);
-                            let _ = outbox.remove(e).await;
-                        }
-                    }
+                    // the owner deleted it: what is still waiting or kept here goes
+                    inflight.retain(|_, e| e.piece.period.as_deref() != Some(period.as_str()));
+                    let _ = outbox.forget(&period).await;
                     if let Ok((ready, total)) = outbox.ready().await {
                         status.outbox.set((ready.len(), total));
                     }
