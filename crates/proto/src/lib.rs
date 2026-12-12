@@ -39,6 +39,13 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Video, which goes only where the storage setting keeps it (the rest goes everywhere).
+    pub fn is_video(self) -> bool {
+        matches!(self, Kind::Init | Kind::Chunk | Kind::RecapVideo)
+    }
+}
+
+impl Kind {
     pub fn ext(self) -> &'static str {
         match self {
             Kind::Init => "init.mp4",
@@ -260,11 +267,63 @@ pub struct CameraSettings {
     pub audio: bool,
     pub pre_roll_s: u32,
     pub post_roll_s: u32,
+    /// where this camera's video is kept, if not where the home's setting says
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<Places>,
 }
 
 impl Default for CameraSettings {
     fn default() -> Self {
-        CameraSettings { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5 }
+        CameraSettings { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None }
+    }
+}
+
+/// Where full video is kept (docs/ARCHITECTURE.md, Where video is kept). Period records,
+/// pictures and stills go to every store the home has, whatever is ticked.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Places {
+    /// inside the camera device
+    pub camera: bool,
+    /// the home's agent
+    pub home: bool,
+    /// the remote server (when the home has one)
+    pub server: bool,
+}
+
+impl Default for Places {
+    fn default() -> Self {
+        Places { camera: false, home: true, server: true }
+    }
+}
+
+impl Places {
+    pub fn any(&self) -> bool {
+        self.camera || self.home || self.server
+    }
+}
+
+/// A home's storage setting: where video is kept, and the days limits (0: only the disk floor).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(default)]
+pub struct Keep {
+    pub places: Places,
+    pub camera_days: u32,
+    pub home_days: u32,
+    pub server_days: u32,
+    /// the most a camera keeps inside itself, GB
+    pub camera_gb: u32,
+}
+
+impl Default for Keep {
+    fn default() -> Self {
+        Keep { places: Places::default(), camera_days: 0, home_days: 0, server_days: 0, camera_gb: 8 }
+    }
+}
+
+impl Keep {
+    /// Where a camera's video is kept: its own choice, else the home's.
+    pub fn places_for(&self, s: &CameraSettings) -> Places {
+        s.keep.unwrap_or(self.places)
     }
 }
 
@@ -399,6 +458,8 @@ pub struct SiteInfo {
     /// codecs every viewer of the site has said it can decode
     #[serde(default)]
     pub codecs: Vec<String>,
+    #[serde(default)]
+    pub keep: Keep,
 }
 
 /// Owner actions; refused unless the session is the owner's.
@@ -414,6 +475,8 @@ pub enum Action {
     /// let a new camera's recordings in
     ApproveCamera { camera: String },
     DeletePeriod { site: String, camera: String, period: String },
+    /// where the home's video is kept, and for how long
+    SetKeep { site: String, keep: Keep },
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
@@ -468,7 +531,12 @@ pub enum Msg {
     Addresses { proofs: Vec<String> },
     /// agent -> server: the site's cameras and the codecs its viewers can decode, on connect
     /// and whenever they change
-    Cameras { cameras: Vec<Camera>, codecs: Vec<String> },
+    Cameras {
+        cameras: Vec<Camera>,
+        codecs: Vec<String>,
+        #[serde(default)]
+        keep: Keep,
+    },
     /// agent -> server: how the home is doing, once a minute
     Health(Health),
     /// camera -> agent: its battery and heat, when they change

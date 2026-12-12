@@ -381,6 +381,19 @@ impl Store {
         Ok(())
     }
 
+    /// Delete a camera's video (chunks, init segments, recap videos) recorded before `before`;
+    /// with `forwarded_only`, only what the next store has acknowledged. Returns bytes freed.
+    pub fn delete_video(&mut self, site: &str, camera: &str, before: Ms, forwarded_only: bool) -> Result<u64> {
+        let rows: Vec<(String, String)> = {
+            let mut st = self.db.prepare(
+                "SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND kind IN ('chunk', 'init', 'recap_video') AND t0 < ?3 AND (?4 = 0 OR forwarded = 1)",
+            )?;
+            let r = st.query_map(params![site, camera, before, forwarded_only as i64], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            r.collect::<rusqlite::Result<_>>()?
+        };
+        self.delete_rows(&rows)
+    }
+
     /// Delete oldest pieces until `free_bytes()` is at least `floor`. Video first; pictures and
     /// period records only when no video is left. Returns bytes freed.
     pub fn enforce_floor(&mut self, floor: u64, free_bytes: impl Fn() -> io::Result<u64>) -> Result<u64> {

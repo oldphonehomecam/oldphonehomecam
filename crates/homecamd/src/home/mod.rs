@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
-use proto::{Action, CameraHealth, CameraSettings, Health, Kind, Ms, Msg, Power, Query, Role, SiteInfo};
+use proto::{Action, CameraHealth, CameraSettings, Keep, Health, Kind, Ms, Msg, Power, Query, Role, SiteInfo};
 use store::db::{safe_id, Store};
 use tokio::sync::{mpsc, Notify};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -78,6 +78,11 @@ impl Agent {
         self.store.lock().expect("store lock").get(key).ok().flatten()
     }
 
+    /// Where the home's video is kept (the owner's storage setting).
+    fn keep(&self) -> Keep {
+        self.get("keep").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
+    }
+
     /// This machine's address on the home network now.
     fn lan_ip(&self) -> std::net::IpAddr {
         rtc::lan_ip().unwrap_or(self.lan_ip)
@@ -93,7 +98,7 @@ impl Agent {
             c.pending = !approved(&st, &c.id);
         }
         drop(st);
-        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs() }
+        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep() }
     }
 
     /// How the home is doing (the health page).
@@ -187,14 +192,23 @@ impl Agent {
 
     async fn announce_cameras(&self) {
         let info = self.site_info();
-        self.to_server(LinkOut::Text(Msg::Cameras { cameras: info.cameras, codecs: info.codecs }.to_json())).await;
+        self.to_server(LinkOut::Text(Msg::Cameras { cameras: info.cameras, codecs: info.codecs, keep: info.keep }.to_json())).await;
     }
 
     /// Apply an owner action; returns an error message on failure.
     async fn act(&self, action: Action) -> Result<(), String> {
         let r = match action {
             Action::Login { .. } | Action::Resume { .. } => Ok(()),
+            Action::SetKeep { keep, .. } => {
+                if !keep.places.any() {
+                    return Err("keep the video somewhere: the camera, the home or the server".into());
+                }
+                self.store.lock().expect("store lock").set("keep", &serde_json::to_string(&keep).expect("keep serializes"))
+            }
             Action::SetCamera { camera, name, settings } => {
+                if settings.keep.is_some_and(|p| !p.any()) {
+                    return Err("keep this camera's video somewhere: the camera, the home or the server".into());
+                }
                 let r = self.store.lock().expect("store lock").upsert_camera(&self.site, &camera, &name, Some(&settings), None).map(|_| ());
                 if r.is_ok() {
                     // a connected camera gets its new settings at once
@@ -259,6 +273,14 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
     // the disk floor: cameras' uploads fill it too, not only a recorder here
     crate::common::floor::floor_hourly(agent.clone(), |a| &a.store);
+    // the storage setting: days limits, and video this home does not keep, every 10 minutes
+    let a = agent.clone();
+    crate::common::floor::every(Duration::from_secs(600), move || {
+        let keep = a.keep();
+        let mut st = a.store.lock().expect("store lock");
+        let cameras = st.cameras(&a.site).unwrap_or_default();
+        crate::common::floor::apply_keep(&mut st, &a.site, &keep, &cameras, crate::common::floor::Here::Home);
+    });
     let app = lan_app(agent.clone(), cfg.web.clone());
     if let Some(addr) = cfg.http {
         let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -473,7 +495,18 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
             inflight.clear(); // the server never answered: offer again
         }
         if inflight.len() < 20 {
-            let todo = agent.store.lock().expect("store lock").unforwarded(200).unwrap_or_default();
+            let keep = agent.keep();
+            let (todo, cameras) = {
+                let st = agent.store.lock().expect("store lock");
+                (st.unforwarded(200).unwrap_or_default(), st.cameras(&agent.site).unwrap_or_default())
+            };
+            // video of cameras whose video is not kept on the server never goes there
+            let to_server = |p: &proto::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| keep.places_for(&c.settings).server);
+            let (todo, held): (Vec<_>, Vec<_>) = todo.into_iter().partition(to_server);
+            if !held.is_empty() {
+                let hashes: Vec<String> = held.into_iter().map(|p| p.hash).collect();
+                let _ = agent.store.lock().expect("store lock").mark_forwarded(&hashes);
+            }
             let pieces: Vec<_> = todo.into_iter().filter(|p| !inflight.contains(&p.hash)).take(40).collect();
             if !pieces.is_empty() {
                 progress = Instant::now();

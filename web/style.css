@@ -26,6 +26,10 @@ h2 { font-size: 1.1rem; margin: 1rem 0 .5rem; }
 .pending { border: 1px solid var(--line); padding: .5rem .8rem; margin-bottom: .8rem; }
 .pending ul { list-style: none; padding: 0; margin: .3rem 0; }
 .pending li { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .2rem 0; }
+details.storage { margin-bottom: .8rem; }
+fieldset.keep { border: 0; padding: 0; margin: .4rem 0; display: flex; flex-wrap: wrap; gap: .3rem 1rem; align-items: center; }
+fieldset.keep legend { padding: 0; margin-bottom: .2rem; color: var(--muted, inherit); }
+fieldset.keep input[type=number] { width: 4.5rem; }
 .cam span { padding: .2rem .6rem .5rem; }
 .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--muted); margin-right: .4rem; }
 .dot.on { background: #38a169; }
