@@ -6,8 +6,7 @@ Description=homecam: day recaps (homecamd-recaps)
 After=homecam-agent.service
 
 [Service]
-EnvironmentFile=%h/projects/homecam/homecam.env
-ExecStart=%h/projects/homecam/target/release/homecamd-recaps
+ExecStart=%h/projects/homecam/bin/homecamd recaps
 Nice=19
 IOSchedulingClass=idle
 Restart=always

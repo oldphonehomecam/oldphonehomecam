@@ -1,48 +1,38 @@
 # homecam
 
-Local 24/7 recording, periods with movement and history for our cameras. It is being built to replace Alfred; until live view and alerts exist, the kitchen still feeds Alfred through a virtual camera.
+Periods with movement, live view, day recaps and history for our cameras. It replaced Alfred in the kitchen on 2026-12-12; outside viewing comes back with the public server.
 
 Where this is going: the design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (a free agent at home that cameras send to, our paid server, and later a hosted agent; full-quality periods only) and the phases in [docs/ROADMAP.md](docs/ROADMAP.md).
 
-- **Kitchen cam** = this laptop (HP webcam). Built and tested here.
-- **Living room cam** = a Windows PC on the LAN. Not set up yet; it needs remote access (see below).
+- **Kitchen cam** = this laptop (HP webcam): `homecamd-camera` sending to `homecamd-agent`, both on this laptop.
+- **Living room cam** = a Windows PC on the LAN. Not set up yet: it joins as a browser camera once the agent serves HTTPS.
 
-## How the kitchen cam works
+## How the kitchen runs (since 2026-12-12)
 
 ```
-/dev/video0 (webcam) ─ ffmpeg ─┬─► /dev/video10 "Kitchen Cam" (v4l2loopback) ─► Chrome / Alfred
-                               ├─► ~/Videos/homecam/kitchen/YYYY-MM-DD_HH-MM-SS.mp4  (10-min, 720p@10fps, ~500 kbps, timestamp burned in)
-                               └─► ~/Videos/homecam/kitchen/motion-<epoch>.log        (scene-change score)
+/dev/video0 ─ ffmpeg (VAAPI H.264, 2 JPEG/s) ─ homecamd-camera ─► homecamd-agent ─► ~/Videos/homecam/store
+                                                                    ├─► http://home-computer:8766/watch
+                                                                    └── homecamd-recaps (day recaps)
 ```
 
-| piece | what it does |
-|---|---|
-| `bin/homecam-record` | one ffmpeg owns the webcam and fans it out (VAAPI on the Intel iGPU, libx264 fallback) |
-| `bin/homecam-finalize` | every 2 min: remux closed `*.live.mp4` (crash-safe fragmented) into seekable `*.mp4` |
-| `bin/homecam-prune` | hourly: delete > 30 days, and delete the oldest if /home drops below 40 GB free |
-| `bin/homecam-viewer` | history page at http://127.0.0.1:8765: day picker, 24h timeline, motion events, player |
-| `bin/homecamd` | runs the kitchen's pinned program (below): starts the recorder and finds periods with movement live |
-| `homecam.env` | all settings (paths, bitrate, motion threshold, retention) |
+| unit | runs | what |
+|---|---|---|
+| `homecam-camera.service` | `bin/homecamd camera` | the webcam: periods with pre-roll at 720p, a still a minute, live view on demand |
+| `homecam-agent.service` | `bin/homecamd agent` | the store, the viewer on the LAN, approvals, the disk floor |
+| `homecam-recaps.service` | `bin/homecamd recaps` | day recaps, at low priority |
 
-## Periods with movement: the kitchen's program (pinned)
+`bin/homecamd <role>` reads `homecam.env` and runs `target/release/homecamd-<role>` (build with `cargo build --release -p homecamd`, and `web/build.sh` for the app). Logs: `journalctl --user -u homecam-camera -u homecam-agent -f`. The camera costs about 10% of a core and 280 MB (mostly ffmpeg). History from before the switch is the camera "Kitchen (before Dec 12)" (id `kitchen`); the new one is "Kitchen".
 
-The kitchen runs an older `homecamd` (copied on 2026-12-12 to `~/.local/share/homecam/kitchen-homecamd`; `bin/homecamd` runs that copy), so building the code does not change it. It stays until the kitchen switches to `homecamd-camera` (below). It runs the recorder and finds periods with movement **as they happen**. It writes one picture per period to `~/Videos/homecam/kitchen-events/YYYY-MM-DD/` a few seconds after the movement stops (after the 15 s gap).
-- Files are named by the period, e.g. `13-19-45_to_13-20-00_16s.jpg`. The picture is the full-resolution moment with the most movement, with red boxes.
-- Each day also has an `index.csv` with start, end, seconds, kind (`motion`, `large` or `light`), and the segment and second to open.
+### The old stack (until 2027-01-11)
 
-How it stays cheap:
-- The recorder also writes the camera's own MJPEG frames to homecamd (`HOMECAM_TAP=1`, a stream copy).
-- homecamd takes 2 frames per second and decodes them at 1/4 scale in-process. There is no second pass over the video files.
-- The detector (`crates/detect`) compares structure rather than brightness, so lamps, sun and auto-exposure do not count as movement. It needs movement in bursts (3 moving frames, each within 3 s of the previous one), so scattered flicker does not count either.
+Until 2026-12-12 one ffmpeg (`bin/homecam-record`) recorded 24/7 and fed Alfred's virtual camera, and a pinned older `homecamd` found the periods. The recorder is off. Its 24/7 recordings (56 GB in `~/Videos/homecam/kitchen`) age out with `homecam-prune` (30 days) and stay viewable at http://127.0.0.1:8765 (`homecam-viewer`). After that, `bin/homecam-record`, `-finalize`, `-prune`, `-viewer`, their units and the pinned program (`~/.local/share/homecam/kitchen-homecamd`, kept for a rollback) go. The index as it was before the switch: `~/Videos/homecam/index-backup-2026-12-12.sqlite`.
 
-Operation:
-- Runs as `homecam-recorder.service` (`bin/homecamd`, which starts `bin/homecam-record`). Logs: `journalctl --user -u homecam-recorder -f`; one line per period, plus hourly frame counts.
-- Event folders follow the same `RETENTION_DAYS` as the video (`homecam-prune`).
+How the detector stays cheap: the camera decodes 2 frames per second at a small size; the detector (`crates/detect`) compares structure rather than brightness, so lamps, sun and auto-exposure do not count as movement, and it needs movement in bursts (3 moving frames, each within 3 s of the previous one).
 
 ### The piece store
 
-homecamd also writes the new format (docs/ARCHITECTURE.md) to `~/Videos/homecam/store/home/kitchen/YYYY/MM/DD/`, in UTC:
-- per period: a record (JSON), its picture, and its clip from 10 s before to 5 s after, as an init segment plus 2-second fragments, cut from the recording without re-encoding;
+The store (docs/ARCHITECTURE.md) is `~/Videos/homecam/store/home/<camera>/YYYY/MM/DD/`, in UTC:
+- per period: a record (JSON), its picture, and its clip from 10 s before to 5 s after, as an init segment plus 2-second fragments;
 - between periods: one still a minute.
 
 It keeps everything until free space falls below the larger of 10% of the disk and 20 GB, then deletes the oldest video first. `index.sqlite` can be rebuilt from the file names. Inspect it with `sqlite3 ~/Videos/homecam/store/index.sqlite "select kind, count(*) from pieces group by kind"`.
@@ -51,11 +41,11 @@ It keeps everything until free space falls below the larger of 10% of the disk a
 
 `homecamd-agent` serves this store to the home: browser cameras and viewers on the LAN reach it over WebRTC, introduced by the server. If the home has a server, it links out to it, forwards the lists and pictures plus the video the home keeps there, and relays live video and settings changes for the owner outside. `homecamd-server` is optional: the public side with the web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a copy of each home. Where video is kept (cameras, home, server) and for how long is the owner's choice in the viewer's "Video kept" panel; an owner's delete reaches every place. Setup: docs/SERVER.md.
 
-On this laptop the agent runs (`homecam-agent.service`) without a server yet: it serves the LAN only, including the web app's viewer over plain HTTP at **http://home-computer:8766/watch** (cameras, the day's periods with pictures, playback, live view; changes need the owner password). The agent is the pinned program too; its live view of the kitchen follows the recorder's newest segment, about 2 s behind. With a server, put `SERVER_URL` and `AGENT_TOKEN` in `~/.config/homecam/agent.env` and restart the unit.
+On this laptop the agent runs (`homecam-agent.service`) without a server yet: it serves the LAN only, including the web app's viewer over plain HTTP at **http://home-computer:8766/watch** (cameras, the day's periods with pictures, playback, live view; changes need the owner password). With a server, put `SERVER_URL` and `AGENT_TOKEN` in `~/.config/homecam/agent.env` and restart the unit.
 
 Without a server, `echo '<password>' | STORE_DIR=… homecamd-agent password` makes an owner on the agent, and `AGENT_HTTPS=0.0.0.0:8767` serves the whole app over HTTPS with a self-signed certificate (browsers warn once), so phones on the LAN can be cameras. Once a home has an owner, a new camera waits on the watch page until the owner approves it.
 
-Day recaps: after midnight `homecamd-recaps` (its own low-priority process next to the agent, sharing its store; `systemd/homecam-recaps.service`) makes, for each camera, a picture of the day's moments and a 10 s video, shown at the top of each day in the viewer (docs/ROADMAP.md). `homecamd-recaps build <store> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>` builds one into a folder to look at; `homecamd-recaps once <store> <site> <time zone>` runs a pass now; `homecamd-recaps add <store> <site> <camera> <YYYY-MM-DD> <time zone> <dir>` adds a recap built elsewhere for a day from before the store. (The kitchen's pinned agent still builds its recaps itself.)
+Day recaps: after midnight `homecamd-recaps` (its own low-priority process next to the agent, sharing its store; `systemd/homecam-recaps.service`) makes, for each camera, a picture of the day's moments and a 10 s video, shown at the top of each day in the viewer (docs/ROADMAP.md). `homecamd-recaps build <store> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>` builds one into a folder to look at; `homecamd-recaps once <store> <site> <time zone>` runs a pass now; `homecamd-recaps add <store> <site> <camera> <YYYY-MM-DD> <time zone> <dir>` adds a recap built elsewhere for a day from before the store.
 
 Health: under each home in the viewer, how the agent, the server link, the disks and each camera are doing. Any finished period can be saved as one MP4, and a day's recap saved or shared.
 

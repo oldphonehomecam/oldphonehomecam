@@ -134,7 +134,7 @@ Rules:
 
 - ffmpeg reads the webcam and gives two streams: H.264 at the size and rate the recording asks for (the Intel GPU's encoder when it works, else x264; a keyframe every 2 s), and a JPEG twice a second, which is both the detector's frame and the picture the recording asks for.
 - `camcore` does the rest, as on phones: periods with pre-roll, the outbox on disk, the link to the agent. No camera writes into a store directly any more.
-- The kitchen still runs its old program (its own capture, writing straight into the store on the same laptop), pinned, until the owner switches it.
+- The kitchen switched to it on 2026-12-12 (before: an older program with its own capture, writing straight into the store).
 
 ## Moving the bytes
 

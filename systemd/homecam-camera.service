@@ -6,8 +6,7 @@ Description=homecam: this machine's webcam as a camera (homecamd-camera)
 After=network-online.target
 
 [Service]
-EnvironmentFile=%h/.config/homecam/camera.env
-ExecStart=%h/projects/homecam/target/release/homecamd-camera
+ExecStart=%h/projects/homecam/bin/homecamd camera
 Restart=always
 RestartSec=5
 

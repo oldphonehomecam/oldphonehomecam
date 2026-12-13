@@ -564,7 +564,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
     let stop_live = {
         let (site, id) = (site.clone(), cam.id.clone());
         move || {
-            if live.get_untracked() {
+            if live.try_get_untracked() == Some(true) {
                 if let Some(c) = client.get_untracked() {
                     c.watch(&site, &id, None);
                 }
@@ -595,22 +595,22 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                     player.set_value(Some(Rc::new(pl)));
                     for (i, ch) in chunks.iter().enumerate() {
                         let b = c.fetch(&ch.hash).await?;
-                        if epoch.get_value() != mine {
+                        if epoch.try_get_value() != Some(mine) {
                             return Ok(());
                         }
-                        let pl = player.get_value().ok_or("stopped")?;
+                        let pl = player.try_get_value().flatten().ok_or("stopped")?;
                         pl.append(&b).await?;
                         if i == 0 {
                             pl.seek_start();
                         }
                     }
-                    if let Some(pl) = player.get_value() {
+                    if let Some(pl) = player.try_get_value().flatten() {
                         pl.finish();
                     }
                     Ok(())
                 }
                 .await;
-                if epoch.get_value() == mine {
+                if epoch.try_get_value() == Some(mine) {
                     set_status.set(match r {
                         Ok(()) => format!("{} · {}", day_of(p.start, &tz), time_of(p.start, &tz)),
                         Err(e) => e,
@@ -655,7 +655,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
             let stop_live = stop_live.clone();
             spawn_local(async move {
                 let mut opened = false;
-                while epoch.get_value() == mine && live.get_untracked() {
+                while epoch.try_get_value() == Some(mine) && live.try_get_untracked() == Some(true) {
                     // a frozen picture must not pass for a quiet room
                     let quiet = util::mono() - last.get();
                     let why = if c.closed.get() {
@@ -686,13 +686,13 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                                 Err(e) => set_status.set(e),
                             }
                         } else if opened {
-                            if let Some(pl) = player.get_value() {
+                            if let Some(pl) = player.try_get_value().flatten() {
                                 let _ = pl.append(&bytes).await;
                             }
                         }
                     }
                     if opened {
-                        if let Some(pl) = player.get_value() {
+                        if let Some(pl) = player.try_get_value().flatten() {
                             pl.follow().await;
                         }
                     }

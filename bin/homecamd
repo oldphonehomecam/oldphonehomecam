@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Runs homecamd with this checkout's settings (homecam.env). No arguments: `homecamd live`, the
-# recorder with live analysis. `bin/homecamd agent` runs the LAN agent; its link to the server
-# (SERVER_URL, AGENT_TOKEN, from `homecamd server add-site`) is kept out of the repository, in
-# ~/.config/homecam/agent.env (chmod 600).
+# Runs one homecam program with this checkout's settings (homecam.env):
+#   bin/homecamd agent|camera|recaps [args]
+# The agent's link to a server (SERVER_URL, AGENT_TOKEN, from `homecamd-server add-site`) is kept
+# out of the repository, in ~/.config/homecam/agent.env (chmod 600).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+role="${1:?usage: homecamd agent|camera|recaps [args]}"
+shift
 set -a
 source "${HOMECAM_ENV:-$ROOT/homecam.env}"
 AGENT_ENV="${HOMECAM_AGENT_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/homecam/agent.env}"
-if [[ "${1:-}" == agent && -f "$AGENT_ENV" ]]; then source "$AGENT_ENV"; fi
+if [[ $role == agent && -f "$AGENT_ENV" ]]; then source "$AGENT_ENV"; fi
 set +a
-export HOMECAM_RECORD_CMD="$ROOT/bin/homecam-record"
-# the kitchen stays on the program it runs now until it switches to the per-role programs
-# (pinned 2026-12-12 from the running process)
-PINNED="${XDG_DATA_HOME:-$HOME/.local/share}/homecam/kitchen-homecamd"
-if [[ -x "$PINNED" ]]; then DEFAULT_BIN="$PINNED"; else DEFAULT_BIN="$ROOT/target/release/homecamd"; fi
-exec "${HOMECAMD_BIN:-$DEFAULT_BIN}" "${@:-live}"
+if [[ $role == camera ]]; then
+  # this machine's webcam, sending to the agent on this machine
+  export CAM_NAME="$CAMERA_NAME" AGENT_URL="${AGENT_URL:-http://127.0.0.1:${AGENT_HTTP##*:}}"
+fi
+exec "$ROOT/target/release/homecamd-$role" "$@"

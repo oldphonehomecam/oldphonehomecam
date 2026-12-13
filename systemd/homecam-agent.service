@@ -1,5 +1,5 @@
 [Unit]
-Description=homecam: the home's store; links out to the homecam server (homecamd agent)
+Description=homecam: the home's store; links out to the homecam server (homecamd-agent)
 After=network-online.target
 StartLimitIntervalSec=0
 
