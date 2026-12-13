@@ -13,6 +13,7 @@
 
     <application
         android:label="homecam"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
         <!-- landscape: the video is recorded the way the camera sensor sits -->

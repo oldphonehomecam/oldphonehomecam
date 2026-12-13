@@ -113,7 +113,7 @@ pub fn camera_id(dir: &Path) -> Result<String, String> {
 
 impl Camera {
     /// Start recording into `dir` (the app's private folder) for home `site`, sending to the
-    /// agent at `agent` (`http://host:port`).
+    /// agent at `agent` (`http://host:port`, or several, space-separated: tried in turn).
     pub fn start(dir: &Path, agent: &str, site: &str, name: &str) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let key = key::DeviceKey::load(&dir.join("camera.key"))?;

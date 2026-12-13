@@ -8,7 +8,15 @@ and heat, and the screen.
 
 On the phone: type the home's address (the agent on the home Wi-Fi, e.g.
 `http://192.168.1.10:8766`) and where the camera is, then Start. The owner approves it on the
-watch page, as with browser cameras. Place the phone sideways (landscape), plugged in; on
+watch page, as with browser cameras.
+
+If the agent doesn't answer within 10 s (the phone is away, or the address is unknown), a phone
+that joined before starts anyway: it records into itself and sends once it finds the home. A new
+phone is offered the homecam server: the owner logs in there on the phone, picks the home, and the
+server approves the camera on the home's agent (now, or when the agent links next) and gives the
+phone the agent's addresses on the home network. The video never goes through the server. The
+phone keeps looking for the home meanwhile. The server's address must be HTTPS (plain HTTP only
+to the emulator's host, for testing). Place the phone sideways (landscape), plugged in; on
 battery or when hot it records at 720p, 10 fps. "Let it run in the background" turns off the
 phone's battery limits for the app.
 

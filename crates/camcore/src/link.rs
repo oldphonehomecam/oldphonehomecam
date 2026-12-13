@@ -60,15 +60,26 @@ fn send(ws: &mut WebSocket<TcpStream>, m: &Msg) -> Result<(), String> {
 }
 
 /// Runs until the camera stops.
+/// `sh.agent` may hold several addresses (space-separated, e.g. the agent's addresses the server
+/// gave): each failed try moves to the next.
 pub fn run(sh: &Arc<Shared>) {
     let stopped = || sh.stop.load(Ordering::Relaxed);
+    let addrs: Vec<&str> = sh.agent.split_whitespace().filter(|a| endpoint(a, "").is_ok()).collect();
+    let mut i = 0;
     while !stopped() {
-        let wait = match session(sh) {
-            Ok(w) => w,
-            Err(e) => {
-                sh.set_link(&format!("not connected ({e}); recording into this device, retrying"));
+        let wait = match addrs.get(i % addrs.len().max(1)) {
+            None => {
+                sh.set_link("no address for the home's agent");
                 10
             }
+            Some(addr) => match session(sh, addr) {
+                Ok(w) => w,
+                Err(e) => {
+                    i += 1;
+                    sh.set_link(&format!("not connected ({e}); recording into this device, retrying"));
+                    10
+                }
+            },
         };
         {
             let mut r = sh.rec();
@@ -86,8 +97,8 @@ pub fn run(sh: &Arc<Shared>) {
 }
 
 /// One connection: Ok(seconds to wait before the next).
-fn session(sh: &Arc<Shared>) -> Result<u64, String> {
-    let (hp, url) = endpoint(&sh.agent, "/ws/view")?;
+fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
+    let (hp, url) = endpoint(agent, "/ws/view")?;
     let stream = tcp(&hp)?;
     let (mut ws, _) = tungstenite::client(url.as_str(), stream).map_err(|e| e.to_string())?;
     ws.get_ref().set_read_timeout(Some(Duration::from_millis(100))).ok();

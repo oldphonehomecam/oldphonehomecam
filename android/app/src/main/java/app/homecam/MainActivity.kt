@@ -29,6 +29,10 @@ import kotlin.concurrent.thread
  * Set up and watch this phone's camera: the home's address (the agent, on the home Wi-Fi), where
  * the camera is, front or back lens; Start and Stop. Recording runs in [CamService], so it
  * goes on with the screen off.
+ *
+ * Start looks for the home's agent for 10 s. A phone that joined before starts anyway (it records
+ * into itself and sends once it finds the home). A new one is offered the homecam server, which
+ * helps it join ([Join]); meanwhile it keeps looking for the home.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var agent: EditText
@@ -39,8 +43,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var battery: Button
     private lateinit var state: TextView
     private lateinit var preview: PreviewView
+    private lateinit var serverBox: LinearLayout
+    private lateinit var server: EditText
+    private lateinit var password: EditText
+    private lateinit var code: EditText
     private val main = Handler(Looper.getMainLooper())
     private var note = ""
+
+    /** looking for the home's agent in the background, while the server is offered */
+    @Volatile private var searching = false
 
     private val prefs get() = getSharedPreferences("homecam", MODE_PRIVATE)
 
@@ -71,6 +82,31 @@ class MainActivity : AppCompatActivity() {
                 startActivity(i)
             }
         }
+        server = EditText(this).apply {
+            hint = "Server, e.g. https://homecam.example.com"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            isSingleLine = true
+            setText(prefs.getString("server", ""))
+        }
+        password = EditText(this).apply {
+            hint = "Owner password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        code = EditText(this).apply {
+            hint = "6-digit code (only if you set one)"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+        }
+        serverBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            addView(TextView(this@MainActivity).apply {
+                text = "Can't find your home's agent on this Wi-Fi. Connect through the homecam server? It helps this phone join your home; the video still goes only to your home, once the phone is on its Wi-Fi."
+            })
+            for (v in listOf(server, password, code)) addView(v)
+            addView(Button(this@MainActivity).apply { text = "Connect through the server"; setOnClickListener { viaServer() } })
+        }
         state = TextView(this).apply { setTextIsSelectable(true) }
         val hint = TextView(this).apply {
             text = "Place the phone sideways, plugged in. The camera keeps recording with the screen off; on battery it records at 720p, 10 fps."
@@ -79,7 +115,7 @@ class MainActivity : AppCompatActivity() {
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            for (v in listOf(agent, name, lens, start, stop, battery, state, hint)) addView(v)
+            for (v in listOf(agent, name, lens, start, stop, serverBox, battery, state, hint)) addView(v)
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -101,6 +137,11 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        searching = false
+        super.onDestroy()
+    }
+
     private fun loop() {
         refresh()
         main.postDelayed({ loop() }, 1000)
@@ -111,6 +152,7 @@ class MainActivity : AppCompatActivity() {
         val svc = CamService.running
         val on = svc != null
         for (v in listOf(agent, name, lens, start)) v.isEnabled = !on
+        if (on) serverBox.visibility = View.GONE
         stop.visibility = if (on) View.VISIBLE else View.GONE
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         battery.visibility = if (pm.isIgnoringBatteryOptimizations(packageName)) View.GONE else View.VISIBLE
@@ -141,10 +183,12 @@ class MainActivity : AppCompatActivity() {
         ).joinToString("\n")
     }
 
+    /** The typed home address, as a URL (empty if none). */
+    private fun typedAgent(): String = agent.text.toString().trim().let { if (it.isEmpty() || it.startsWith("http")) it else "http://$it" }
+
     private fun begin() {
-        val a = agent.text.toString().trim().let { if (it.startsWith("http")) it else "http://$it" }
-        val n = name.text.toString().trim()
-        if (n.isEmpty()) {
+        val a = typedAgent()
+        if (name.text.toString().trim().isEmpty()) {
             note = "Say where this camera is."
             refresh()
             return
@@ -155,22 +199,120 @@ class MainActivity : AppCompatActivity() {
             requestPermissions(need.toTypedArray(), 1)
             return
         }
-        note = "Looking for the home at $a…"
+        note = if (a.isEmpty()) "" else "Looking for the home at $a…"
         refresh()
         thread {
-            val r = try {
-                Result.success(JSONObject(Native.discover(a)))
-            } catch (e: IllegalStateException) {
-                Result.failure(e)
+            // 10 s for the home's agent
+            val until = System.currentTimeMillis() + 10_000
+            var home = find(a)
+            while (home == null && a.isNotEmpty() && System.currentTimeMillis() < until) {
+                Thread.sleep(2_000)
+                home = find(a)
             }
             runOnUiThread {
-                r.onSuccess { home ->
-                    prefs.edit().putString("agent", a).putString("name", n).putString("site", home.getString("id")).apply()
-                    note = "Home: ${home.getString("name")}"
-                    ContextCompat.startForegroundService(this, Intent(this, CamService::class.java))
-                    main.postDelayed({ CamService.running?.showOn(preview.surfaceProvider) }, 500)
-                }.onFailure { note = "Could not reach the home: ${it.message}" }
-                refresh()
+                val saved = prefs.getString("site", "") ?: ""
+                when {
+                    home != null -> go(a, home.getString("id"), "Home: ${home.getString("name")}")
+                    // joined before: record now, send once the home is found
+                    saved.isNotEmpty() -> go(addresses(listOf(a, prefs.getString("agent", "") ?: "")), saved, "Can't reach the home now: recording into this phone; it sends once it finds the home.")
+                    else -> offerServer(a)
+                }
+            }
+        }
+    }
+
+    /** Agent addresses as the camera takes them: space-separated, each once. */
+    private fun addresses(list: List<String>): String = list.flatMap { it.split(' ') }.filter { it.isNotBlank() }.distinct().joinToString(" ")
+
+    /** The home the agent at [a] serves, or null. */
+    private fun find(a: String): JSONObject? {
+        if (a.isEmpty()) return null
+        return try {
+            JSONObject(Native.discover(a))
+        } catch (e: IllegalStateException) {
+            null
+        }
+    }
+
+    /** Start recording for home [site], sending to [agents] (space-separated addresses). */
+    private fun go(agents: String, site: String, msg: String) {
+        searching = false
+        prefs.edit().putString("agent", agents).putString("name", name.text.toString().trim()).putString("site", site).apply()
+        note = msg
+        ContextCompat.startForegroundService(this, Intent(this, CamService::class.java))
+        main.postDelayed({ CamService.running?.showOn(preview.surfaceProvider) }, 500)
+        refresh()
+    }
+
+    /** The home is not found: offer the server (and use it right away if logged in), and keep
+     *  looking for the home meanwhile. */
+    private fun offerServer(a: String) {
+        serverBox.visibility = View.VISIBLE
+        note = ""
+        refresh()
+        if (!prefs.getString("cookie", "").isNullOrEmpty() && server.text.isNotBlank()) viaServer()
+        if (a.isEmpty() || searching) return
+        searching = true
+        thread {
+            while (searching && CamService.running == null) {
+                Thread.sleep(5_000)
+                val home = find(a) ?: continue
+                runOnUiThread { if (searching && CamService.running == null) go(a, home.getString("id"), "Home: ${home.getString("name")}") }
+                break
+            }
+        }
+    }
+
+    private fun viaServer() {
+        val typed = server.text.toString()
+        val pass = password.text.toString()
+        val c = code.text.toString().trim()
+        note = "Connecting to the server…"
+        refresh()
+        thread {
+            val r = runCatching {
+                val srv = Join.server(typed)
+                var cookie = prefs.getString("cookie", "") ?: ""
+                if (pass.isNotEmpty() || cookie.isEmpty()) {
+                    if (pass.isEmpty()) throw IllegalStateException("type the owner's password")
+                    cookie = Join.login(srv, pass, c)
+                }
+                prefs.edit().putString("server", srv).putString("cookie", cookie).apply()
+                val homes = Join.homes(srv, cookie)
+                if (homes == null) {
+                    prefs.edit().remove("cookie").apply()
+                    throw IllegalStateException("log in again with the owner's password")
+                }
+                if (homes.isEmpty()) throw IllegalStateException("no homes on this server yet")
+                Triple(srv, cookie, homes)
+            }
+            runOnUiThread {
+                r.onSuccess { (srv, cookie, homes) ->
+                    password.setText("")
+                    code.setText("")
+                    if (homes.size == 1) {
+                        joinHome(srv, cookie, homes[0])
+                    } else {
+                        android.app.AlertDialog.Builder(this).setTitle("Which home?")
+                            .setItems(homes.map { it.name }.toTypedArray()) { _, i -> joinHome(srv, cookie, homes[i]) }
+                            .show()
+                    }
+                }.onFailure { note = "Server: ${it.message}"; refresh() }
+            }
+        }
+    }
+
+    private fun joinHome(srv: String, cookie: String, home: Join.Home) {
+        note = "Joining ${home.name}…"
+        refresh()
+        thread {
+            val r = runCatching { Join.join(srv, cookie, home.id, Native.cameraId(filesDir.resolve("cam").path)) }
+            runOnUiThread {
+                r.onSuccess {
+                    // the agent's plain addresses on the home network (the camera does not speak HTTPS)
+                    val agents = addresses(home.lan.filter { it.startsWith("http://") } + typedAgent())
+                    go(agents, home.id, "Joined ${home.name} through the server. This phone records now and sends to the home once it is on the home Wi-Fi.")
+                }.onFailure { note = "Server: ${it.message}"; refresh() }
             }
         }
     }
