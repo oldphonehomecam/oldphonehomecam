@@ -36,6 +36,12 @@ pub struct Entry {
     pub folder: Option<String>,
 }
 
+impl camcore::uplink::Pending for Entry {
+    fn piece(&self) -> &Piece {
+        &self.piece
+    }
+}
+
 fn name(p: &Piece) -> String {
     format!("{}_{}_{}_{}_{}_{}", p.t0, p.t1, p.kind.name(), p.period.as_deref().unwrap_or("-"), p.seq, p.hash)
 }

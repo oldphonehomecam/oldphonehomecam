@@ -1,0 +1,219 @@
+//! The camera's side of the exchange with its agent, without I/O, so every camera (browser,
+//! Android, Linux) follows the same rules. After the agent's welcome, offer what the outbox holds
+//! (40 pieces at a time, at most every 2 s, while nothing is in flight); send what the agent
+//! wants; on its ack, drop each piece, or keep its video when the home keeps clips on the camera;
+//! offer again if the agent goes quiet for a minute. The camera does the I/O for each [`Step`].
+
+use std::collections::HashMap;
+
+use proto::{CameraSettings, Hold, Msg, Piece};
+
+/// A piece waiting in a camera's outbox, as the camera's outbox names it.
+pub trait Pending: Clone {
+    fn piece(&self) -> &Piece;
+}
+
+impl Pending for Piece {
+    fn piece(&self) -> &Piece {
+        self
+    }
+}
+
+/// What a message from the agent asks of the camera.
+pub enum Step<P> {
+    /// sign this nonce with the camera's key and answer with `Msg::Proof`
+    Prove(String),
+    /// in: the home's name, the owner's settings for this camera (if any), the codecs its viewers
+    /// play
+    Welcome {
+        site_name: String,
+        settings: Option<CameraSettings>,
+        codecs: Vec<String>,
+    },
+    /// send these pieces' frames: `Some`, offered now (read it from the outbox); `None`, a kept
+    /// clip someone is watching. Call [`Uplink::lost`] for one that cannot be read.
+    Send(Vec<(String, Option<P>)>),
+    /// the agent has these: drop each, or keep it (`true`, video kept on the camera); then, with
+    /// `prune`, trim what is kept to its limits
+    Done {
+        pieces: Vec<(P, bool)>,
+        prune: Option<Hold>,
+    },
+    /// start or stop live video
+    Live(bool),
+    /// the owner deleted this period: drop what is waiting or kept of it
+    Forget(String),
+    /// this camera was started again elsewhere: stop
+    Replaced,
+    /// the agent refused the camera: show `status`, close, and try again after `wait_s`
+    Refused {
+        status: String,
+        approving: bool,
+        wait_s: u64,
+    },
+    Nothing,
+}
+
+/// One connection's state. Times are seconds on any steady clock.
+pub struct Uplink<P> {
+    /// offered and not yet acknowledged, by hash
+    inflight: HashMap<String, P>,
+    last_offer: Option<f64>,
+    /// the agent's last sign of taking pieces
+    last_progress: f64,
+    welcomed: bool,
+    /// keep sent clips for the home (the agent says so on each connect)
+    hold: Option<Hold>,
+}
+
+impl<P: Pending> Uplink<P> {
+    pub fn new(now: f64) -> Self {
+        Self { inflight: HashMap::new(), last_offer: None, last_progress: now, welcomed: false, hold: None }
+    }
+
+    pub const fn welcomed(&self) -> bool {
+        self.welcomed
+    }
+
+    /// Is it time to offer more? Then read the outbox's ready pieces and call [`Self::offer`].
+    /// Also starts over when the agent went quiet with pieces in flight.
+    pub fn due(&mut self, now: f64) -> bool {
+        let due = self.welcomed && self.inflight.is_empty() && self.last_offer.is_none_or(|t| now - t > 2.0);
+        if due {
+            self.last_offer = Some(now);
+        }
+        if !self.inflight.is_empty() && now - self.last_progress > 60.0 {
+            self.inflight.clear(); // the agent went quiet: offer again
+        }
+        due
+    }
+
+    /// The offer of the first 40 ready pieces, if there are any.
+    pub fn offer(&mut self, ready: Vec<P>, now: f64) -> Option<Msg> {
+        let batch: Vec<P> = ready.into_iter().take(40).collect();
+        if batch.is_empty() {
+            return None;
+        }
+        let pieces = batch.iter().map(|p| p.piece().clone()).collect();
+        self.inflight = batch.into_iter().map(|p| (p.piece().hash.clone(), p)).collect();
+        self.last_progress = now;
+        Some(Msg::Have { pieces })
+    }
+
+    /// A wanted piece could not be read: it is no longer in flight.
+    pub fn lost(&mut self, hash: &str) {
+        self.inflight.remove(hash);
+    }
+
+    pub fn on_message(&mut self, m: Msg, now: f64) -> Step<P> {
+        match m {
+            Msg::Challenge { nonce } => Step::Prove(nonce),
+            Msg::Welcome { site_name, settings, codecs, .. } => {
+                self.welcomed = true;
+                Step::Welcome { site_name, settings, codecs }
+            }
+            Msg::Want { hashes } => {
+                self.last_progress = now;
+                Step::Send(hashes.into_iter().map(|h| (h.clone(), self.inflight.get(&h).cloned())).collect())
+            }
+            Msg::Ack { hashes } => {
+                self.last_progress = now;
+                let pieces = hashes
+                    .iter()
+                    .filter_map(|h| self.inflight.remove(h))
+                    .map(|p| {
+                        let keep = self.hold.is_some() && p.piece().kind.is_video();
+                        (p, keep)
+                    })
+                    .collect();
+                Step::Done { pieces, prune: self.hold }
+            }
+            Msg::Hold { hold } => {
+                self.hold = hold;
+                Step::Nothing
+            }
+            Msg::Watch { on, .. } => Step::Live(on),
+            Msg::Forget { period, .. } => {
+                self.inflight.retain(|_, p| p.piece().period.as_deref() != Some(period.as_str()));
+                Step::Forget(period)
+            }
+            Msg::Replaced => Step::Replaced,
+            Msg::Error { message } if message.contains("approve") => Step::Refused { status: "waiting for the owner to approve this camera (on the watch page)".into(), approving: true, wait_s: 5 },
+            Msg::Error { message } => Step::Refused { status: format!("the agent refused: {message}"), approving: false, wait_s: 20 },
+            _ => Step::Nothing,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proto::Kind;
+
+    fn piece(hash: &str, kind: Kind, period: Option<&str>) -> Piece {
+        Piece { hash: hash.into(), site: "home".into(), camera: "c".into(), kind, t0: 0, t1: 0, period: period.map(Into::into), seq: 0, size: 1, held: false }
+    }
+
+    fn welcome() -> Msg {
+        Msg::Welcome { site: "home".into(), site_name: "Home".into(), tz: String::new(), owner: false, settings: None, codecs: vec![] }
+    }
+
+    #[test]
+    fn offers_after_welcome_then_waits_for_the_ack() {
+        let mut u = Uplink::<Piece>::new(0.0);
+        assert!(!u.due(0.0), "nothing before the welcome");
+        u.on_message(welcome(), 0.0);
+        assert!(u.due(1.0));
+        let ready: Vec<Piece> = (0..50).map(|i| piece(&format!("h{i}"), Kind::Still, None)).collect();
+        let Some(Msg::Have { pieces }) = u.offer(ready, 1.0) else { panic!("an offer") };
+        assert_eq!(pieces.len(), 40);
+        assert!(!u.due(5.0), "not while pieces are in flight");
+        let Step::Done { pieces, prune } = u.on_message(Msg::Ack { hashes: pieces.iter().map(|p| p.hash.clone()).collect() }, 6.0) else { panic!("done") };
+        assert_eq!(pieces.len(), 40);
+        assert!(pieces.iter().all(|(_, keep)| !keep) && prune.is_none());
+        assert!(u.due(6.5), "all acknowledged: the next offer");
+        assert!(u.offer(vec![], 6.5).is_none(), "nothing left");
+        assert!(!u.due(7.0), "the outbox is looked at every 2 s");
+        assert!(u.due(8.6));
+    }
+
+    #[test]
+    fn keeps_video_when_the_home_holds_clips_on_the_camera() {
+        let mut u = Uplink::<Piece>::new(0.0);
+        u.on_message(welcome(), 0.0);
+        u.on_message(Msg::Hold { hold: Some(Hold { gb: 2, days: 7 }) }, 0.0);
+        assert!(u.due(1.0));
+        u.offer(vec![piece("v", Kind::Chunk, Some("p1")), piece("s", Kind::Still, None)], 1.0);
+        let Step::Done { pieces, prune } = u.on_message(Msg::Ack { hashes: vec!["v".into(), "s".into()] }, 2.0) else { panic!("done") };
+        let keep: HashMap<String, bool> = pieces.into_iter().map(|(p, k)| (p.hash, k)).collect();
+        assert_eq!((keep["v"], keep["s"]), (true, false));
+        assert!(prune.is_some());
+    }
+
+    #[test]
+    fn wanted_lost_forgotten_and_quiet() {
+        let mut u = Uplink::<Piece>::new(0.0);
+        u.on_message(welcome(), 0.0);
+        assert!(u.due(1.0));
+        u.offer(vec![piece("a", Kind::Chunk, Some("p1")), piece("b", Kind::Chunk, Some("p2"))], 1.0);
+        let Step::Send(want) = u.on_message(Msg::Want { hashes: vec!["a".into(), "kept".into()] }, 2.0) else { panic!("send") };
+        assert!(want[0].1.is_some() && want[1].1.is_none(), "offered, then a kept clip");
+        u.lost("a");
+        let Step::Forget(p) = u.on_message(Msg::Forget { camera: "c".into(), period: "p2".into() }, 3.0) else { panic!("forget") };
+        assert_eq!(p, "p2");
+        assert!(u.due(5.0), "both gone: offer again");
+        u.offer(vec![piece("c", Kind::Still, None)], 5.0);
+        assert!(!u.due(60.0));
+        assert!(!u.due(66.0), "the quiet agent is noticed first");
+        assert!(u.due(70.0), "then offered again");
+    }
+
+    #[test]
+    fn refusals() {
+        let mut u = Uplink::<Piece>::new(0.0);
+        let Step::Refused { approving, wait_s, .. } = u.on_message(Msg::Error { message: "waiting for the owner to approve this camera".into() }, 0.0) else { panic!() };
+        assert!(approving && wait_s == 5);
+        let Step::Refused { approving, wait_s, status } = u.on_message(Msg::Error { message: "cameras must be on the home network".into() }, 0.0) else { panic!() };
+        assert!(!approving && wait_s == 20 && status.contains("home network"));
+    }
+}

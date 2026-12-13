@@ -10,9 +10,9 @@
 //! tab, where timers slow down), else from the video element on a timer.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 
+use camcore::uplink::{Step, Uplink};
 use camcore::{Out, Rec};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
@@ -444,9 +444,9 @@ async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedRecei
     }
 }
 
-#[expect(clippy::too_many_lines, reason = "to split (2026-12-12 refactor)")]
-/// Talks to the agent: hello and the key's proof, settings, sending what the outbox holds,
-/// live requests. Ends when the camera stops.
+/// Talks to the agent: hello and the key's proof, then the exchange every camera follows
+/// (`camcore::uplink`): settings, sending what the outbox holds, live requests. Ends when the
+/// camera stops.
 async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
     let (site, camera, status, video) = {
         let st = me.borrow();
@@ -472,36 +472,30 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
         let link = Rc::new(link);
         let codecs = encodable(video.video_width(), video.video_height()).await;
         let _ = link.send(&Msg::Hello { role: Role::Camera, version: 1, site: site.clone(), camera: Some(camera.clone()), name: Some(name.clone()), codecs, key: Some(key.public.clone()) });
-        let mut inflight: HashMap<String, Entry> = HashMap::new();
-        // keep sent clips for the home (the agent says so on each connect)
-        let mut hold: Option<proto::Hold> = None;
-        let (mut last_offer, mut last_progress, mut welcomed) = (f64::MIN, mono(), false);
+        let mut up = Uplink::<Entry>::new(mono());
         while !stopped() {
-            if welcomed && inflight.is_empty() && mono() - last_offer > 2.0 {
-                last_offer = mono();
+            if up.due(mono()) {
                 match outbox.ready().await {
                     Ok((ready, total)) => {
                         status.outbox.set((ready.len(), total));
-                        let batch: Vec<Entry> = ready.into_iter().take(40).collect();
-                        if !batch.is_empty() {
-                            let pieces = batch.iter().map(|e| e.piece.clone()).collect();
-                            inflight = batch.into_iter().map(|e| (e.piece.hash.clone(), e)).collect();
-                            last_progress = mono();
-                            let _ = link.send(&Msg::Have { pieces });
+                        if let Some(have) = up.offer(ready, mono()) {
+                            let _ = link.send(&have);
                         }
                     }
                     Err(e) => status.state.set(format!("storage: {e}")),
                 }
             }
-            if !inflight.is_empty() && mono() - last_progress > 60.0 {
-                inflight.clear(); // the agent went quiet: offer again
-            }
             let m = match select(Box::pin(inc.recv()), Box::pin(sleep(1000))).await {
                 Either::Left((m, _)) => m,
                 Either::Right(_) => continue,
             };
-            match m {
-                In::Text(Msg::Challenge { nonce }) => match key.sign(&nonce).await {
+            let m = match m {
+                In::Text(m) => m,
+                In::Closed => break,
+                In::Bin(_) => continue,
+            };
+            match up.on_message(m, mono()) {
+                Step::Prove(nonce) => match key.sign(&nonce).await {
                     Ok(sig) => {
                         let _ = link.send(&Msg::Proof { sig });
                     }
@@ -510,93 +504,34 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                         break;
                     }
                 },
-                In::Text(Msg::Welcome { site_name, settings, codecs, .. }) => {
-                    (welcomed, approving) = (true, false);
+                Step::Welcome { site_name, settings, codecs } => {
+                    approving = false;
                     status.link.set(format!("connected to {site_name}"));
-                    let mut st = me.borrow_mut();
-                    st.rec.out.link = Some(link.clone());
-                    if st.rec.power != Power::default() {
-                        let _ = link.send(&Msg::Power(st.rec.power));
-                    }
-                    // a new size or rate follows by itself once no period is open; new codecs need a new encoder
-                    let s = settings.unwrap_or(st.rec.settings);
-                    st.reconfigure |= codecs != st.viewers;
-                    st.rec.settings = s;
-                    st.viewers = codecs;
-                    util::local_set("hc_settings", &serde_json::to_string(&s).unwrap_or_default());
-                    util::local_set("hc_viewers", &serde_json::to_string(&st.viewers).unwrap_or_default());
+                    welcome(&me, &link, settings, codecs);
                 }
-                In::Text(Msg::Want { hashes }) => {
-                    last_progress = mono();
-                    for h in hashes {
-                        // offered now, or a kept clip someone is watching
-                        let bytes = match inflight.get(&h) {
-                            Some(e) => outbox.read(e).await.ok(),
-                            None => outbox.kept(&h).await,
-                        };
-                        match bytes {
-                            Some(bytes) => {
-                                for f in proto::piece_frames(&h, &bytes) {
-                                    if link.send_bin(&f).await.is_err() {
-                                        break;
-                                    }
-                                }
-                            }
-                            None => {
-                                inflight.remove(&h);
-                            }
-                        }
-                    }
-                }
-                In::Text(Msg::Ack { hashes }) => {
-                    last_progress = mono();
-                    for h in hashes {
-                        if let Some(e) = inflight.remove(&h) {
-                            let _ = match hold {
-                                Some(_) if e.piece.kind.is_video() => outbox.keep(&e).await,
-                                _ => outbox.remove(&e).await,
-                            };
-                            status.outbox.update(|o| {
-                                o.0 = o.0.saturating_sub(1);
-                                o.1 = o.1.saturating_sub(e.piece.size);
-                            });
-                        }
-                    }
-                    if let Some(h) = hold {
-                        let _ = outbox.prune_kept(h.gb, h.days, util::now_ms()).await;
-                    }
-                }
-                In::Text(Msg::Hold { hold: h }) => hold = h,
-                In::Text(Msg::Watch { on, .. }) => {
+                Step::Send(wanted) => send_wanted(&outbox, &link, &mut up, wanted).await,
+                Step::Done { pieces, prune } => sent(&outbox, status, pieces, prune).await,
+                Step::Live(on) => {
                     me.borrow_mut().rec.set_live(on);
                     status.live.set(on);
                 }
-                In::Text(Msg::Forget { period, .. }) => {
-                    // the owner deleted it: what is still waiting or kept here goes
-                    inflight.retain(|_, e| e.piece.period.as_deref() != Some(period.as_str()));
+                Step::Forget(period) => {
                     let _ = outbox.forget(&period).await;
                     if let Ok((ready, total)) = outbox.ready().await {
                         status.outbox.set((ready.len(), total));
                     }
                 }
-                In::Text(Msg::Replaced) => {
+                Step::Replaced => {
                     me.borrow_mut().fail("stopped: this camera was started again somewhere else");
                     break;
                 }
-                In::Text(Msg::Error { message }) => {
-                    approving = message.contains("approve");
-                    let wait = if approving {
-                        status.link.set("waiting for the owner to approve this camera (on the watch page)".into());
-                        5_000
-                    } else {
-                        status.link.set(format!("the agent refused: {message}"));
-                        20_000
-                    };
-                    sleep(wait).await;
+                Step::Refused { status: why, approving: a, wait_s } => {
+                    approving = a;
+                    status.link.set(why);
+                    sleep(wait_s as i32 * 1000).await;
                     break;
                 }
-                In::Closed => break,
-                _ => {}
+                Step::Nothing => {}
             }
         }
         let mut st = me.borrow_mut();
@@ -605,6 +540,56 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
         status.live.set(false);
     }
     status.link.set(String::new());
+}
+
+/// Send what the agent wants: offered now, or a kept clip someone is watching.
+async fn send_wanted(outbox: &Outbox, link: &Link, up: &mut Uplink<Entry>, wanted: Vec<(String, Option<Entry>)>) {
+    for (h, offered) in wanted {
+        let bytes = match offered {
+            Some(e) => outbox.read(&e).await.ok(),
+            None => outbox.kept(&h).await,
+        };
+        let Some(bytes) = bytes else {
+            up.lost(&h);
+            continue;
+        };
+        for f in proto::piece_frames(&h, &bytes) {
+            if link.send_bin(&f).await.is_err() {
+                break;
+            }
+        }
+    }
+}
+
+/// The agent has these: drop each, or keep its video on the camera, within the home's limits.
+async fn sent(outbox: &Outbox, status: Status, pieces: Vec<(Entry, bool)>, prune: Option<proto::Hold>) {
+    for (e, keep) in pieces {
+        let _ = if keep { outbox.keep(&e).await } else { outbox.remove(&e).await };
+        status.outbox.update(|o| {
+            o.0 = o.0.saturating_sub(1);
+            o.1 = o.1.saturating_sub(e.piece.size);
+        });
+    }
+    if let Some(h) = prune {
+        let _ = outbox.prune_kept(h.gb, h.days, util::now_ms()).await;
+    }
+}
+
+/// In with the agent: send pieces and power on this link, and take the owner's settings and the
+/// codecs the home's viewers play. A new size or rate follows by itself once no period is open;
+/// new codecs need a new encoder.
+fn welcome(me: &Shared, link: &Rc<Link>, settings: Option<CameraSettings>, codecs: Vec<String>) {
+    let mut st = me.borrow_mut();
+    st.rec.out.link = Some(link.clone());
+    if st.rec.power != Power::default() {
+        let _ = link.send(&Msg::Power(st.rec.power));
+    }
+    let s = settings.unwrap_or(st.rec.settings);
+    st.reconfigure |= codecs != st.viewers;
+    st.rec.settings = s;
+    st.viewers = codecs;
+    util::local_set("hc_settings", &serde_json::to_string(&s).unwrap_or_default());
+    util::local_set("hc_viewers", &serde_json::to_string(&st.viewers).unwrap_or_default());
 }
 
 /// Hold this browser's camera lock (one camera page at a time: they would share one key).

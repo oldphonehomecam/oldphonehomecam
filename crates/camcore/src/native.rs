@@ -76,8 +76,6 @@ pub(crate) struct Shared {
     pub(crate) stop: AtomicBool,
     /// the link's state in words, and the outbox (pieces, bytes)
     pub(crate) link: Mutex<(String, usize, u64)>,
-    /// keep sent clips for the home, within these limits (the agent says so on each connect)
-    pub(crate) hold: Mutex<Option<proto::Hold>>,
 }
 
 impl Shared {
@@ -89,9 +87,12 @@ impl Shared {
         self.link.lock().unwrap_or_else(std::sync::PoisonError::into_inner).0 = s.into();
     }
 
-    pub(crate) fn set_outbox(&self, n: usize, bytes: u64) {
+    /// The outbox's ready pieces, counted for the status line.
+    pub(crate) fn outbox_ready(&self) -> Vec<Piece> {
+        let (ready, total) = self.outbox.ready();
         let mut l = self.link.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        (l.1, l.2) = (n, bytes);
+        (l.1, l.2) = (ready.len(), total);
+        ready
     }
 }
 
@@ -123,19 +124,8 @@ impl Camera {
         let out = NativeOut { outbox: outbox.clone(), open_file, live: None, failed: String::new() };
         let mut rec = rec::Rec::new(site, &key.id, settings, out);
         rec.recover(saved);
-        let sh = Arc::new(Shared {
-            rec: Mutex::new(rec),
-            outbox,
-            key,
-            agent: agent.into(),
-            name: name.into(),
-            dir: dir.into(),
-            stop: AtomicBool::new(false),
-            link: Mutex::new((String::new(), 0, 0)),
-            hold: Mutex::default(),
-        });
-        let (ready, total) = sh.outbox.ready();
-        sh.set_outbox(ready.len(), total);
+        let sh = Arc::new(Shared { rec: Mutex::new(rec), outbox, key, agent: agent.into(), name: name.into(), dir: dir.into(), stop: AtomicBool::new(false), link: Mutex::new((String::new(), 0, 0)) });
+        sh.outbox_ready();
         let s = sh.clone();
         let link = std::thread::Builder::new().name("homecam-link".into()).spawn(move || link::run(&s)).map_err(|e| e.to_string())?;
         Ok(Self { sh, link: Some(link) })

@@ -1,9 +1,8 @@
-//! The link to the home's agent, as the web camera's uploader does it: a WebSocket to the
-//! agent's `/ws/view`, hello and the key's proof, then offering what the outbox holds (have,
-//! want, ack), live video on request, and settings from the owner. It reconnects until the
-//! camera stops.
+//! The native camera's link to the home's agent: a WebSocket to the agent's `/ws/view`, hello and
+//! the key's proof, then the exchange every camera follows ([`crate::uplink`]): offering what the
+//! outbox holds, live video on request, settings from the owner. It reconnects until the camera
+//! stops.
 
-use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::Ordering;
@@ -15,6 +14,7 @@ use proto::{Msg, Piece, Role};
 use tungstenite::{Message, WebSocket};
 
 use crate::native::LiveTx;
+use crate::uplink::{Step, Uplink};
 use crate::Shared;
 
 /// `http://host:port` (or `host:port`) to (host:port, ws URL of `path`).
@@ -86,7 +86,6 @@ pub fn run(sh: &Arc<Shared>) {
 }
 
 /// One connection: Ok(seconds to wait before the next).
-#[expect(clippy::too_many_lines, reason = "to split (2026-12-12 refactor)")]
 fn session(sh: &Arc<Shared>) -> Result<u64, String> {
     let (hp, url) = endpoint(&sh.agent, "/ws/view")?;
     let stream = tcp(&hp)?;
@@ -99,8 +98,9 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
     send(&mut ws, &Msg::Hello { role: Role::Camera, version: 1, site, camera: Some(camera), name: Some(sh.name.clone()), codecs: vec!["avc1".into()], key: Some(sh.key.public.clone()) })?;
     let (live_tx, live_rx) = channel::<Vec<u8>>();
     let live = LiveTx { tx: live_tx, queued: Arc::default() };
-    let mut inflight: HashMap<String, Piece> = HashMap::new();
-    let (mut last_offer, mut last_progress, mut welcomed) = (None::<Instant>, Instant::now(), false);
+    let t0 = Instant::now();
+    let now = || t0.elapsed().as_secs_f64();
+    let mut up = Uplink::<Piece>::new(now());
     let mut sent_power = None;
     loop {
         if sh.stop.load(Ordering::Relaxed) {
@@ -112,26 +112,17 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
             live.queued.fetch_sub(f.len(), Ordering::Relaxed);
             ws.send(Message::Binary(f.into())).map_err(|e| e.to_string())?;
         }
-        if welcomed {
+        if up.welcomed() {
             let p = sh.rec().power;
             if sent_power != Some(p) {
                 send(&mut ws, &Msg::Power(p))?;
                 sent_power = Some(p);
             }
         }
-        if welcomed && inflight.is_empty() && last_offer.is_none_or(|t| t.elapsed() > Duration::from_secs(2)) {
-            last_offer = Some(Instant::now());
-            let (ready, total) = sh.outbox.ready();
-            sh.set_outbox(ready.len(), total);
-            let batch: Vec<Piece> = ready.into_iter().take(40).collect();
-            if !batch.is_empty() {
-                inflight = batch.iter().map(|p| (p.hash.clone(), p.clone())).collect();
-                last_progress = Instant::now();
-                send(&mut ws, &Msg::Have { pieces: batch })?;
+        if up.due(now()) {
+            if let Some(have) = up.offer(sh.outbox_ready(), now()) {
+                send(&mut ws, &have)?;
             }
-        }
-        if !inflight.is_empty() && last_progress.elapsed() > Duration::from_secs(60) {
-            inflight.clear(); // the agent went quiet: offer again
         }
         let m = match ws.read() {
             Ok(Message::Text(t)) => match Msg::from_json(&t) {
@@ -143,85 +134,71 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
             Err(tungstenite::Error::Io(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
             Err(e) => return Err(e.to_string()),
         };
-        match m {
-            Msg::Challenge { nonce } => send(&mut ws, &Msg::Proof { sig: sh.key.sign(&nonce)? })?,
-            Msg::Welcome { site_name, settings, .. } => {
-                welcomed = true;
+        match up.on_message(m, now()) {
+            Step::Prove(nonce) => send(&mut ws, &Msg::Proof { sig: sh.key.sign(&nonce)? })?,
+            Step::Welcome { site_name, settings, .. } => {
                 sh.set_link(&format!("connected to {site_name}"));
                 if let Some(s) = settings {
                     sh.rec().settings = s;
                     let _ = std::fs::write(sh.dir.join("settings.json"), serde_json::to_vec(&s).unwrap_or_default());
                 }
             }
-            Msg::Want { hashes } => {
-                last_progress = Instant::now();
-                for h in hashes {
-                    // offered now, or a kept clip someone is watching
-                    let bytes = match inflight.get(&h) {
-                        Some(p) => sh.outbox.read(p).ok(),
-                        None => sh.outbox.kept(&h),
-                    };
-                    match bytes {
-                        Some(bytes) => {
-                            for f in proto::piece_frames(&h, &bytes) {
-                                ws.send(Message::Binary(f.into())).map_err(|e| e.to_string())?;
-                            }
-                        }
-                        None => {
-                            inflight.remove(&h);
-                        }
-                    }
-                }
-            }
-            Msg::Ack { hashes } => {
-                last_progress = Instant::now();
-                let hold = *sh.hold.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                for h in hashes {
-                    if let Some(p) = inflight.remove(&h) {
-                        match hold {
-                            Some(_) if p.kind.is_video() => sh.outbox.keep(&p),
-                            _ => sh.outbox.remove(&p),
-                        }
-                    }
-                }
-                if let Some(h) = hold {
-                    sh.outbox.prune_kept(h.gb, h.days, crate::rec::Out::now_ms(&sh.rec().out));
-                }
-                let (ready, total) = sh.outbox.ready();
-                sh.set_outbox(ready.len(), total);
-            }
-            Msg::Watch { on, .. } => {
+            Step::Send(wanted) => send_wanted(sh, &mut ws, &mut up, wanted)?,
+            Step::Done { pieces, prune } => sent(sh, pieces, prune),
+            Step::Live(on) => {
                 let mut r = sh.rec();
                 r.out.live = on.then(|| live.clone());
                 r.set_live(on);
             }
-            Msg::Forget { period, .. } => {
-                // the owner deleted it: what is still waiting or kept here goes
-                inflight.retain(|_, p| p.period.as_deref() != Some(period.as_str()));
+            Step::Forget(period) => {
                 sh.outbox.forget(&period);
-                let (ready, total) = sh.outbox.ready();
-                sh.set_outbox(ready.len(), total);
+                sh.outbox_ready();
             }
-            Msg::Hold { hold } => {
-                *sh.hold.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = hold;
-            }
-            Msg::Replaced => {
+            Step::Replaced => {
                 sh.rec().out.failed = "stopped: this camera was started again somewhere else".into();
                 sh.stop.store(true, Ordering::Relaxed);
                 return Ok(0);
             }
-            Msg::Error { message } => {
-                return if message.contains("approve") {
-                    sh.set_link("waiting for the owner to approve this camera (on the watch page)");
-                    Ok(5)
-                } else {
-                    sh.set_link(&format!("the agent refused: {message}"));
-                    Ok(20)
-                };
+            Step::Refused { status, wait_s, .. } => {
+                sh.set_link(&status);
+                return Ok(wait_s);
             }
-            _ => {}
+            Step::Nothing => {}
         }
     }
+}
+
+/// Send what the agent wants: offered now, or a kept clip someone is watching.
+fn send_wanted(sh: &Shared, ws: &mut WebSocket<TcpStream>, up: &mut Uplink<Piece>, wanted: Vec<(String, Option<Piece>)>) -> Result<(), String> {
+    for (h, offered) in wanted {
+        let bytes = match offered {
+            Some(p) => sh.outbox.read(&p).ok(),
+            None => sh.outbox.kept(&h),
+        };
+        let Some(bytes) = bytes else {
+            up.lost(&h);
+            continue;
+        };
+        for f in proto::piece_frames(&h, &bytes) {
+            ws.send(Message::Binary(f.into())).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// The agent has these: drop each, or keep its video on the camera, within the home's limits.
+fn sent(sh: &Shared, pieces: Vec<(Piece, bool)>, prune: Option<proto::Hold>) {
+    for (p, keep) in pieces {
+        if keep {
+            sh.outbox.keep(&p);
+        } else {
+            sh.outbox.remove(&p);
+        }
+    }
+    if let Some(h) = prune {
+        sh.outbox.prune_kept(h.gb, h.days, crate::rec::Out::now_ms(&sh.rec().out));
+    }
+    sh.outbox_ready();
 }
 
 #[cfg(test)]
