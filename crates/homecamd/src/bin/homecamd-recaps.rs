@@ -1,11 +1,11 @@
 //! homecamd-recaps: the day recaps (recaps), its own low-priority process next to the agent,
 //! sharing the home's store: a picture and a 10 s video per camera and finished day.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use homecamd::common::cli::{die, need_env};
+use homecamd::common::cli::{die, need_env, open_store};
 use homecamd::common::marks::zone;
 use homecamd::recaps;
 use store::db::Store;
@@ -13,7 +13,7 @@ use store::db::Store;
 const USAGE: &str = "usage:
   homecamd-recaps
       every 10 minutes, build the recaps of finished days that lack one, at low priority.
-      Environment: STORE_DIR and SITE (as the agent's)
+      Environment: STORE_DIR, SITE and INDEX_FILE (as the agent's)
   homecamd-recaps build <store dir> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>
       build one day's recap (recap.jpg, recap.mp4) into a folder, for trying it out
   homecamd-recaps once <store dir> <site> <time zone> [YYYY-MM-DD]
@@ -23,7 +23,7 @@ const USAGE: &str = "usage:
       store (e.g. built from old recordings)";
 
 fn open(path: &str) -> Mutex<Store> {
-    Mutex::new(Store::open(&PathBuf::from(path)).unwrap_or_else(|e| die(&e.to_string())))
+    Mutex::new(open_store(Path::new(path)))
 }
 
 fn main() {

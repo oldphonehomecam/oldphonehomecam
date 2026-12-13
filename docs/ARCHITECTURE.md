@@ -26,9 +26,9 @@ Three levels. Each works on its own; the next one adds to it.
 | **3+. Hosted agent** | A higher plan, for homes without an agent. | The server does the agent's job: cameras send to it, and it keeps the video and makes the recaps. | Paid, higher |
 
 **The folder is the contract.**
-- Same layout as every store (see Storage): `<folder>/<site>/<camera>/YYYY/MM/DD/<piece file>`. Each file name carries the time, length, kind, period, seq and hash, so listing the folder is the history. Reading it needs no list file and no database. A `homecam.json` at the top holds the home's id and name; the first camera writes it.
+- Same layout as every store (see Storage): `<folder>/<site>/<camera>/YYYY/MM/DD/<piece file>`. Each file name carries the time, length, kind, period, seq and hash, so listing the folder is the history. Reading it needs no list file and no database. A `homecam.json` at the top holds the home's id and name (the first camera or the agent writes it; an agent refuses a folder of another home), and a `camera.json` in each camera's folder its name.
 - **Writers:** a computer's browser camera writes the folder directly (File System Access API: Chrome and Edge on desktop). Phones, the Android app and Linux cameras send to the agent, which writes the same layout. Each camera writes only its own subfolder, so many cameras can share one folder.
-- **Readers:** the viewer opens the folder (it asks once, or gets the folder from the agent) and plays the files. The agent indexes the folder. Its SQLite index is only a speed-up that can be rebuilt, and it lives on the agent's own disk, never on a network share.
+- **Readers:** the viewer opens the folder (it asks once, or gets the folder from the agent) and plays the files. The agent indexes the folder. Its SQLite index (the pieces can be rebuilt from the files; it also holds the agent's own settings) goes on the agent's own disk with `INDEX_FILE` when the folder is a network share. Every 30 s the agent takes in what cameras wrote.
 - **Cleanup without an agent:** each camera prunes its own subfolder by a days limit and a size cap. A browser can't see how much space a picked folder has left. With an agent, its disk floor applies.
 
 **Without an agent:**

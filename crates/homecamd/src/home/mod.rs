@@ -7,6 +7,7 @@
 //! for cameras and need the owner password for viewing.
 
 pub mod rtc;
+mod folder;
 
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
@@ -30,7 +31,10 @@ use crate::common::sync::{self, Inbox};
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 pub struct Config {
+    /// the home folder
     pub store: PathBuf,
+    /// the index, when not in the folder (a folder on a network share)
+    pub index: Option<PathBuf>,
     pub site: String,
     /// the server, `https://host[:port]` (or `http://` for local tests), and the agent's token;
     /// without one the agent serves the LAN only
@@ -344,9 +348,10 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     }
     // read again for every session (DHCP renewals, Wi-Fi reconnects); this is the fallback
     let lan_ip = rtc::lan_ip().unwrap_or(std::net::IpAddr::from([127, 0, 0, 1]));
+    store::db::claim_folder(&cfg.store, &cfg.site)?;
     let agent = Arc::new(Agent {
         site: cfg.site.clone(),
-        store: Mutex::new(Store::open(&cfg.store)?),
+        store: Mutex::new(Store::open_with(&cfg.store, cfg.index.as_deref())?),
         lan_ip,
         cameras: Mutex::default(),
         power: Mutex::default(),
@@ -361,6 +366,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
     // the disk floor: cameras' uploads fill it too, not only a recorder here
     crate::common::floor::floor_hourly(agent.clone(), |a| &a.store);
+    folder::take_in_loop(agent.clone());
     // the storage setting: days limits, and video this home does not keep, every 10 minutes
     let a = agent.clone();
     crate::common::floor::every(Duration::from_secs(600), move || {

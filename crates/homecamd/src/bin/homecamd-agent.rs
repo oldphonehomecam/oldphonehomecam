@@ -4,14 +4,16 @@
 use std::path::PathBuf;
 
 use homecamd::common::auth;
-use homecamd::common::cli::{die, need_env, opt_env, read_password, runtime};
+use homecamd::common::cli::{die, need_env, open_store, opt_env, read_password, runtime};
 use homecamd::home;
 
 const USAGE: &str = "usage:
   homecamd-agent password
       set the owner password on an agent without a server (reads it from stdin; STORE_DIR)
   homecamd-agent
-      the site's store on the LAN. Environment: STORE_DIR, SITE, SERVER_URL (https://host) and
+      the site's store on the LAN. Environment: STORE_DIR (the home folder; cameras on computers
+      may write it too), INDEX_FILE (optional: the index elsewhere, needed when STORE_DIR is a
+      network share), SITE, SERVER_URL (https://host) and
       AGENT_TOKEN (from `homecamd-server add-site`; without them, LAN only), SERVER_CA (optional
       extra CA, PEM), AGENT_HTTP (e.g. 0.0.0.0:8766: the viewer on the LAN over HTTP),
       AGENT_HTTPS (e.g. 0.0.0.0:8767: the whole app, cameras too, self-signed) with WEB_DIR.
@@ -23,7 +25,7 @@ fn main() {
             // a home without a server: its owner password lives on the agent (a server, once
             // linked, replaces it with the server's)
             let pw = read_password();
-            let mut st = store::db::Store::open(&PathBuf::from(need_env("STORE_DIR", USAGE))).unwrap_or_else(|e| die(&e.to_string()));
+            let mut st = open_store(&PathBuf::from(need_env("STORE_DIR", USAGE)));
             st.set("owner", &auth::hash_password(&pw)).unwrap_or_else(|e| die(&e.to_string()));
             eprintln!("homecamd-agent: owner password set on this agent (restart it to apply to open sessions)");
         }
@@ -31,6 +33,7 @@ fn main() {
             let addr = |k: &str| opt_env(k).map(|v| v.parse().unwrap_or_else(|e| die(&format!("{k}: {e}"))));
             let cfg = home::Config {
                 store: PathBuf::from(need_env("STORE_DIR", USAGE)),
+                index: opt_env("INDEX_FILE").map(PathBuf::from),
                 site: need_env("SITE", USAGE),
                 server: opt_env("SERVER_URL").map(|u| (u, need_env("AGENT_TOKEN", USAGE))),
                 ca: opt_env("SERVER_CA").map(PathBuf::from),
