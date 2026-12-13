@@ -40,10 +40,10 @@ fn parse(site: &str, camera: &str, name: &str, size: u64) -> Option<Piece> {
 }
 
 impl Outbox {
-    pub fn open(dir: PathBuf, site: &str, camera: &str) -> Result<Outbox, String> {
+    pub fn open(dir: PathBuf, site: &str, camera: &str) -> Result<Self, String> {
         let kept = dir.join("kept");
         fs::create_dir_all(&kept).map_err(|e| format!("outbox: {e}"))?;
-        Ok(Outbox { dir, kept, site: site.into(), camera: camera.into() })
+        Ok(Self { dir, kept, site: site.into(), camera: camera.into() })
     }
 
     pub fn put(&self, p: &Piece, bytes: &[u8]) -> Result<(), String> {
@@ -68,7 +68,7 @@ impl Outbox {
                 rd.flatten()
                     .filter_map(|e| {
                         let n = e.file_name().to_string_lossy().to_string();
-                        let m = e.metadata().ok().filter(|m| m.is_file())?;
+                        let m = e.metadata().ok().filter(fs::Metadata::is_file)?;
                         parse(&self.site, &self.camera, &n, m.len())
                     })
                     .collect()
@@ -96,8 +96,8 @@ impl Outbox {
         let mut total: u64 = list.iter().map(|p| p.size).sum();
         let low_disk = || disk_space(&self.kept).is_some_and(|(free, all)| free < (all / 10).max(1 << 30));
         for p in list {
-            let old = days > 0 && p.t0 < now - days as i64 * 86_400_000;
-            if !(old || total > (gb as u64) << 30 || low_disk()) {
+            let old = days > 0 && p.t0 < now - i64::from(days) * 86_400_000;
+            if !(old || total > u64::from(gb) << 30 || low_disk()) {
                 break;
             }
             let _ = fs::remove_file(self.kept.join(name(&p)));
@@ -132,8 +132,11 @@ impl Outbox {
 fn disk_space(path: &std::path::Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: statvfs is plain old data (all zeros is a valid value), and statvfs() only writes
+    // into it, given a NUL-terminated path
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+    // SAFETY: as above
+    if unsafe { libc::statvfs(c.as_ptr(), &raw mut s) } != 0 {
         return None;
     }
     let frsize = s.f_frsize as u64;
@@ -153,7 +156,7 @@ mod tests {
         o.put(&a, b"abc").unwrap();
         o.put(&b, b"defg").unwrap();
         let (list, total) = o.ready();
-        assert_eq!(list.iter().map(|p| p.hash.clone()).collect::<Vec<_>>(), vec![b.hash.clone(), a.hash.clone()]);
+        assert_eq!(list.iter().map(|p| p.hash.clone()).collect::<Vec<_>>(), vec![b.hash.clone(), a.hash]);
         assert_eq!(total, 7);
         assert_eq!(o.read(&list[0]).unwrap(), b"defg");
         o.remove(&b);

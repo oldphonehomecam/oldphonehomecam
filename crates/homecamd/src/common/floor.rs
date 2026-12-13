@@ -6,7 +6,7 @@ use proto::{Camera, Keep};
 use store::db::{default_floor, disk_space, Store};
 
 /// Which store this is, for [`apply_keep`].
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Here {
     Home,
     Server,
@@ -22,7 +22,7 @@ pub fn apply_keep(store: &mut Store, site: &str, keep: &Keep, cameras: &[Camera]
         Here::Server => keep.server_days,
     };
     let now = crate::common::now_ms();
-    let before = |days: u32| now - days as i64 * 86_400_000;
+    let before = |days: u32| now - i64::from(days) * 86_400_000;
     let mut freed = 0;
     for c in cameras {
         let p = keep.places_for(&c.settings);
@@ -125,7 +125,9 @@ mod tests {
         let keep = Keep { home_days: 7, ..Default::default() };
 
         let mut home = store("home");
-        cameras.iter().for_each(|c| record(&mut home, &c.id, now));
+        for c in &cameras {
+            record(&mut home, &c.id, now);
+        }
         apply_keep(&mut home, "h", &keep, &cameras, Here::Home);
         assert_eq!(count(&home, "both", Kind::Chunk), 2, "the 7-day limit drops the two old ones");
         assert_eq!(count(&home, "srv", Kind::Chunk), 3, "not kept at home: only what the server has goes");
@@ -133,7 +135,9 @@ mod tests {
         assert!(cameras.iter().all(|c| count(&home, &c.id, Kind::Picture) == 1), "pictures stay");
 
         let mut server = store("server");
-        cameras.iter().for_each(|c| record(&mut server, &c.id, now));
+        for c in &cameras {
+            record(&mut server, &c.id, now);
+        }
         apply_keep(&mut server, "h", &keep, &cameras, Here::Server);
         assert_eq!(count(&server, "both", Kind::Chunk), 4, "no days limit on the server");
         assert_eq!(count(&server, "home", Kind::Chunk), 0, "not kept on the server");

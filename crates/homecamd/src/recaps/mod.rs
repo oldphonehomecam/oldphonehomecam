@@ -50,9 +50,9 @@ pub struct Day {
 }
 
 impl Day {
-    pub fn of(date: Date, tz: &TimeZone) -> Result<Day, Error> {
+    pub fn of(date: Date, tz: &TimeZone) -> Result<Self, Error> {
         let at = |d: Date| -> Result<Ms, Error> { Ok(d.to_zoned(tz.clone())?.timestamp().as_millisecond()) };
-        Ok(Day { date, start: at(date)?, end: at(date.tomorrow()?)?, tz: tz.clone() })
+        Ok(Self { date, start: at(date)?, end: at(date.tomorrow()?)?, tz: tz.clone() })
     }
 
     fn clock(&self, ms: Ms) -> jiff::Zoned {
@@ -64,7 +64,6 @@ impl Day {
     }
 }
 
-
 /// A finished recap: the picture, the video (none if no clip could be read), and a line for logs.
 pub struct Built {
     pub picture: Vec<u8>,
@@ -73,7 +72,7 @@ pub struct Built {
 }
 
 fn score(p: &Period) -> f64 {
-    p.peak_pct as f64 * (1.0 + (p.moving_frames as f64).ln_1p())
+    f64::from(p.peak_pct) * (1.0 + f64::from(p.moving_frames).ln_1p())
 }
 
 /// The `n` best periods, spread over the day, in time order.
@@ -101,11 +100,11 @@ fn crop(boxes: &[[f32; 4]], aspect: f64) -> (f64, f64, f64, f64) {
     let (cx, cy, mut cw) = if boxes.is_empty() {
         (w_full / 2.0, 0.5, w_full)
     } else {
-        let x0 = boxes.iter().map(|b| b[0]).fold(1.0, f32::min) as f64;
-        let y0 = boxes.iter().map(|b| b[1]).fold(1.0, f32::min) as f64;
-        let x1 = boxes.iter().map(|b| b[2]).fold(0.0, f32::max) as f64;
-        let y1 = boxes.iter().map(|b| b[3]).fold(0.0, f32::max) as f64;
-        ((x0 + x1) / 2.0 * w_full, (y0 + y1) / 2.0, ((x1 - x0) * w_full * 1.6).max((y1 - y0) * 1.6 * ratio).max(w_full * 0.45))
+        let x0 = f64::from(boxes.iter().map(|b| b[0]).fold(1.0, f32::min));
+        let y0 = f64::from(boxes.iter().map(|b| b[1]).fold(1.0, f32::min));
+        let x1 = f64::from(boxes.iter().map(|b| b[2]).fold(0.0, f32::max));
+        let y1 = f64::from(boxes.iter().map(|b| b[3]).fold(0.0, f32::max));
+        (f64::midpoint(x0, x1) * w_full, f64::midpoint(y0, y1), ((x1 - x0) * w_full * 1.6).max((y1 - y0) * 1.6 * ratio).max(w_full * 0.45))
     };
     cw = cw.min(w_full);
     let mut ch = cw / ratio;
@@ -127,6 +126,7 @@ struct Fonts {
 
 fn fonts(work: &Path) -> Fonts {
     let find = |pattern: &str, name: &str| -> String {
+        #[allow(clippy::literal_string_with_formatting_args, reason = "fc-match's own format")]
         let file = Command::new("fc-match").args(["-f", "%{file}", pattern]).stderr(Stdio::null()).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
         match file.filter(|f| !f.is_empty()).and_then(|f| fs::copy(&f, work.join(name)).ok()) {
             Some(_) => format!("fontfile={name}"),
@@ -137,7 +137,7 @@ fn fonts(work: &Path) -> Fonts {
 }
 
 fn ffmpeg(work: &Path, args: &[String]) -> Result<(), Error> {
-    let out = Command::new(std::env::var("FFMPEG").unwrap_or("ffmpeg".into()))
+    let out = Command::new(std::env::var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into()))
         .current_dir(work)
         .args(["-v", "error", "-nostdin", "-y", "-filter_complex_threads", "1"])
         .args(args)
@@ -176,12 +176,12 @@ fn picture(work: &Path, f: &Fonts, title: &str, subtitle: &str, per_hour: &[f64;
         GAP + 8
     );
     // one cell per hour, brighter for more movement
-    let peak = per_hour.iter().cloned().fold(0.0, f64::max).max(1e-9);
-    let cell = (w - 2 * GAP) as f64 / 24.0;
+    let peak = per_hour.iter().copied().fold(0.0, f64::max).max(1e-9);
+    let cell = f64::from(w - 2 * GAP) / 24.0;
     for (hr, m) in per_hour.iter().enumerate() {
         let a = if *m <= 0.0 { 0.0 } else { 0.25 + 0.75 * m / peak };
         let mix = |c0: f64, c1: f64| (c1 * a + c0 * (1.0 - a)) as u8;
-        let x = GAP as f64 + hr as f64 * cell;
+        let x = f64::from(GAP) + hr as f64 * cell;
         let _ = write!(g, ",drawbox=x={}:y={HEAD}:w={}:h=26:color=0x{:02x}{:02x}{:02x}:t=fill", (x + 1.0) as u32, (cell - 3.0) as u32, mix(40.0, 255.0), mix(40.0, 180.0), mix(44.0, 60.0));
         if hr % 3 == 0 {
             let _ = write!(g, ",drawtext={regular}:text={hr:02}:fontsize=18:fontcolor=0x8c8c91:x={}:y={}", (x + 2.0) as u32, HEAD + 30);
@@ -299,20 +299,18 @@ struct Basis {
 }
 
 impl Basis {
-    fn of(store: &Store, site: &str, camera: &str, day: &Day) -> Result<Basis, Error> {
+    fn of(store: &Store, site: &str, camera: &str, day: &Day) -> Result<Self, Error> {
         let periods = moving(store, site, camera, day)?.iter().map(|p| format!("{}:{}", p.id, p.rev)).collect();
-        Ok(Basis { periods, stills: store.pieces(site, camera, Kind::Still, day.start, day.end)?.len() })
+        Ok(Self { periods, stills: store.pieces(site, camera, Kind::Still, day.start, day.end)?.len() })
     }
 
     /// Footage arrived that the recap lacks: a new or changed period, or (for a quiet day's
     /// time-lapse) 10 more stills. Footage that went away does not count: the disk floor takes
     /// old video, and the recap is all that is left of it.
-    fn grew(&self, now: &Basis) -> bool {
+    fn grew(&self, now: &Self) -> bool {
         now.periods.iter().any(|p| !self.periods.contains(p)) || now.stills >= self.stills + 10
     }
 }
-
-
 
 /// The day's movement periods whose picture this store has (old days lose pieces to the disk
 /// floor, video first).
@@ -350,7 +348,7 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
         for (i, p) in chosen.iter().enumerate() {
             let file = format!("pic{i}.jpg");
             fs::write(work.join(&file), bytes(&st, p.picture.as_deref().unwrap_or_default())?)?;
-            let aspect = if p.width > 0 && p.height > 0 { p.width as f64 / p.height as f64 } else { 16.0 / 9.0 };
+            let aspect = if p.width > 0 && p.height > 0 { f64::from(p.width) / f64::from(p.height) } else { 16.0 / 9.0 };
             let secs = ((p.end - p.start) / 1000).max(1);
             tiles.push(Tile { file, crop: crop(&p.boxes, aspect), label: format!("{}  ·  {secs} s", day.hhmm(p.start)) });
         }
@@ -364,12 +362,12 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
             let Some(mp4) = clip_bytes(&st, &pieces)? else { continue };
             let chunks: Vec<&Piece> = pieces.iter().filter(|x| x.kind == Kind::Chunk).collect();
             let (Some(first), Some(last), Ok(split)) = (chunks.first(), chunks.last(), media::split(&mp4)) else { continue };
-            let frames: u64 = split.fragments.iter().map(|f| f.samples as u64).sum();
+            let frames: u64 = split.fragments.iter().map(|f| u64::from(f.samples)).sum();
             let secs = (last.t1 - first.t0) as f64 / 1000.0;
             if frames == 0 || secs <= 0.0 {
                 continue;
             }
-            let peak_at = p.picture.as_deref().and_then(|h| st.piece(h).ok().flatten()).map(|x| x.t0).unwrap_or(p.start);
+            let peak_at = p.picture.as_deref().and_then(|h| st.piece(h).ok().flatten()).map_or(p.start, |x| x.t0);
             let file = format!("clip{}.mp4", clips.len());
             fs::write(work.join(&file), &mp4)?;
             clips.push(Clip { file, frames, secs, peak_s: (peak_at - first.t0) as f64 / 1000.0, label: day.hhmm(p.start) });
@@ -405,7 +403,7 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
     let tiles: Vec<Tile> = spread(&stills, MAX_TILES).into_iter().map(|(file, t)| Tile { file, crop: crop(&[], 16.0 / 9.0), label: day.hhmm(t) }).collect();
     let picture = picture(work, &fonts, &format!("{label}  ·  {date}"), "No movement this day", &per_hour, &tiles)?;
     let files: Vec<String> = stills.iter().map(|(f, _)| f.clone()).collect();
-    let (from, to) = (stills.first().map(|s| s.1).unwrap_or(day.start), stills.last().map(|s| s.1).unwrap_or(day.end));
+    let (from, to) = (stills.first().map_or(day.start, |s| s.1), stills.last().map_or(day.end, |s| s.1));
     let video = timelapse(work, &fonts, &files, &format!("{}–{} time-lapse", day.hhmm(from), day.hhmm(to)))?;
     Ok(Some(Built { picture, video: Some(video), summary: format!("quiet, {} stills", files.len()) }))
 }
@@ -467,14 +465,7 @@ pub fn run_once(store: &Mutex<Store>, site: &str, tz: &TimeZone, now: Timestamp)
             match built {
                 Ok(Some(b)) => {
                     keep(&mut st, site, &cam.id, &day, &b.picture, b.video.as_deref(), now)?;
-                    eprintln!(
-                        "homecamd: recap of {} for {}: {}, picture {} KB, video {} KB",
-                        cam.name,
-                        day.date,
-                        b.summary,
-                        b.picture.len() / 1024,
-                        b.video.as_ref().map(|v| v.len() / 1024).unwrap_or(0)
-                    );
+                    eprintln!("homecamd: recap of {} for {}: {}, picture {} KB, video {} KB", cam.name, day.date, b.summary, b.picture.len() / 1024, b.video.as_ref().map_or(0, |v| v.len() / 1024));
                 }
                 Ok(None) => {
                     for kind in [Kind::Recap, Kind::RecapVideo] {
@@ -527,20 +518,20 @@ pub fn add(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str,
     keep(&mut st, site, camera, &day, &picture, video.as_deref(), Timestamp::now())?;
     let basis = Basis::of(&st, site, camera, &day)?;
     st.set(&marks::recap_key(camera, day.date), &serde_json::to_string(&basis)?)?;
-    eprintln!("homecamd: recap of {camera} for {date} added: picture {} KB, video {} KB", picture.len() / 1024, video.map(|v| v.len() / 1024).unwrap_or(0));
+    eprintln!("homecamd: recap of {camera} for {date} added: picture {} KB, video {} KB", picture.len() / 1024, video.map_or(0, |v| v.len() / 1024));
     Ok(())
 }
 
 /// Build one day's recap into files, without touching the store's recaps (for trying it out).
 pub fn to_files(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str, out: &Path) -> Result<(), Error> {
     let day = Day::of(date.parse()?, &marks::zone(tz))?;
-    let label = store.lock().expect("store lock").camera(site, camera)?.map(|c| c.name).unwrap_or(camera.to_string());
+    let label = store.lock().expect("store lock").camera(site, camera)?.map_or_else(|| camera.to_string(), |c| c.name);
     let b = in_work(&out.join("work"), |w| build(store, site, camera, &label, &day, w))?.ok_or("nothing recorded that day")?;
     fs::write(out.join("recap.jpg"), &b.picture)?;
     if let Some(v) = &b.video {
         fs::write(out.join("recap.mp4"), v)?;
     }
-    eprintln!("homecamd: recap {}: picture {} KB, video {} KB", b.summary, b.picture.len() / 1024, b.video.map(|v| v.len() / 1024).unwrap_or(0));
+    eprintln!("homecamd: recap {}: picture {} KB, video {} KB", b.summary, b.picture.len() / 1024, b.video.map_or(0, |v| v.len() / 1024));
     Ok(())
 }
 
@@ -550,7 +541,7 @@ mod tests {
 
     #[test]
     fn only_new_footage_rebuilds() {
-        let b = |p: &[&str], stills: usize| Basis { periods: p.iter().map(|s| s.to_string()).collect(), stills };
+        let b = |p: &[&str], stills: usize| Basis { periods: p.iter().map(ToString::to_string).collect(), stills };
         let built = b(&["a:1", "b:1"], 100);
         assert!(!built.grew(&b(&["a:1", "b:1"], 100)), "nothing changed");
         assert!(!built.grew(&b(&["a:1"], 20)), "the disk floor took a period and stills");
@@ -573,7 +564,24 @@ mod tests {
 
     #[test]
     fn picks_spread_over_the_day() {
-        let p = |start: Ms, pct: f32| Period { id: format!("p{start}"), site: "h".into(), camera: "c".into(), start, end: start + 10_000, open: false, rev: 1, kind: "motion".into(), peak_pct: pct, moving_frames: 10, boxes: vec![], picture: None, codec: None, width: 0, height: 0, clip_end: None };
+        let p = |start: Ms, pct: f32| Period {
+            id: format!("p{start}"),
+            site: "h".into(),
+            camera: "c".into(),
+            start,
+            end: start + 10_000,
+            open: false,
+            rev: 1,
+            kind: "motion".into(),
+            peak_pct: pct,
+            moving_frames: 10,
+            boxes: vec![],
+            picture: None,
+            codec: None,
+            width: 0,
+            height: 0,
+            clip_end: None,
+        };
         // three strong periods within a minute, one weaker hours away: the far one makes the cut
         let v = vec![p(0, 10.0), p(20_000, 9.9), p(40_000, 9.8), p(4 * 3_600_000, 5.0)];
         let got: Vec<Ms> = pick(&v, 2).iter().map(|p| p.start).collect();

@@ -1,6 +1,5 @@
 //! JPEG in, the detector's frame out.
 
-
 use detect::{H, W};
 use jpeg_decoder::Decoder;
 
@@ -15,7 +14,7 @@ pub fn gray(jpeg: &[u8]) -> Result<Vec<u8>, Error> {
     let (w, h) = (w as usize, h as usize);
     let y: Vec<u8> = match px.len() / (w * h).max(1) {
         1 => px,
-        3 => px.as_chunks::<3>().0.iter().map(|&[r, g, b]| ((77 * r as u32 + 150 * g as u32 + 29 * b as u32 + 128) >> 8) as u8).collect(),
+        3 => px.as_chunks::<3>().0.iter().map(|&[r, g, b]| ((77 * u32::from(r) + 150 * u32::from(g) + 29 * u32::from(b) + 128) >> 8) as u8).collect(),
         n => return Err(format!("unexpected {n} bytes per pixel").into()),
     };
     Ok(resize(&y, w, h, W, H))
@@ -36,7 +35,7 @@ fn resize(src: &[u8], sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u8> {
             let sx = ((x as f32 + 0.5) * fx - 0.5).clamp(0.0, (sw - 1) as f32);
             let (x0, tx) = (sx as usize, sx.fract());
             let x1 = (x0 + 1).min(sw - 1);
-            let p = |xx: usize, yy: usize| src[yy * sw + xx] as f32;
+            let p = |xx: usize, yy: usize| f32::from(src[yy * sw + xx]);
             let top = p(x0, y0) * (1.0 - tx) + p(x1, y0) * tx;
             let bot = p(x0, y1) * (1.0 - tx) + p(x1, y1) * tx;
             out[y * dw + x] = (top * (1.0 - ty) + bot * ty).round() as u8;
@@ -58,7 +57,7 @@ mod tests {
         jpeg_encoder::Encoder::new(&mut jpg, 90).encode(&px, w, h, jpeg_encoder::ColorType::Rgb).unwrap();
         let g = gray(&jpg).unwrap();
         assert_eq!(g.len(), W * H);
-        let (l, r) = (g[H / 2 * W + 40] as i32, g[H / 2 * W + W - 40] as i32);
+        let (l, r) = (i32::from(g[H / 2 * W + 40]), i32::from(g[H / 2 * W + W - 40]));
         assert!((l - 40).abs() <= 3 && (r - 200).abs() <= 3, "left {l} right {r}");
     }
 }

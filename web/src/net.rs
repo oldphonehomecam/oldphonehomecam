@@ -1,14 +1,14 @@
 //! Links to a store: a WebSocket to the page's own origin, which is the home's agent (on the
 //! home network) or the server (the owner, from outside).
 
-use futures::channel::mpsc::{unbounded, UnboundedReceiver, UnboundedSender};
 use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use proto::Msg;
-use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
 use web_sys::{BinaryType, MessageEvent, WebSocket};
 
-use crate::util::{self, msg, sleep, Res};
+use crate::util::{self, Res, msg, sleep};
 
 pub enum In {
     Text(Msg),
@@ -46,7 +46,7 @@ pub fn ws_url(path: &str) -> String {
     format!("{}{path}", origin.replacen("http", "ws", 1))
 }
 
-fn handlers(tx: UnboundedSender<In>) -> (Closure<dyn FnMut(JsValue)>, Closure<dyn FnMut(JsValue)>) {
+fn handlers(tx: UnboundedSender<In>) -> (util::Handler, util::Handler) {
     let t = tx.clone();
     let on_msg = Closure::<dyn FnMut(JsValue)>::new(move |e: JsValue| {
         let e: MessageEvent = e.unchecked_into();
@@ -68,16 +68,16 @@ fn handlers(tx: UnboundedSender<In>) -> (Closure<dyn FnMut(JsValue)>, Closure<dy
 
 impl Link {
     /// The home's agent: this page's own socket, when the agent serves the page.
-    pub async fn home() -> Res<(Link, Incoming)> {
+    pub async fn home() -> Res<(Self, Incoming)> {
         if !served_by_agent().await {
             return Err("cameras send to the home's agent: open this page from the agent's address".into());
         }
-        Link::server().await
+        Self::server().await
     }
 
     /// Connect to the server's viewer socket (needs the owner's session cookie), or, on a page
     /// the agent serves, to the agent.
-    pub async fn server() -> Res<(Link, Incoming)> {
+    pub async fn server() -> Res<(Self, Incoming)> {
         let ws = WebSocket::new(&ws_url("/ws/view")).map_err(msg)?;
         ws.set_binary_type(BinaryType::Arraybuffer);
         let (tx, rx) = unbounded();
@@ -86,7 +86,7 @@ impl Link {
         ws.set_onclose(Some(on_close.as_ref().unchecked_ref()));
         for _ in 0..200 {
             match ws.ready_state() {
-                WebSocket::OPEN => return Ok((Link { ws, _handlers: vec![on_msg, on_close] }, Incoming(rx))),
+                WebSocket::OPEN => return Ok((Self { ws, _handlers: vec![on_msg, on_close] }, Incoming(rx))),
                 WebSocket::CONNECTING => sleep(50).await,
                 _ => break,
             }
@@ -118,6 +118,6 @@ impl Link {
 
 /// Is this page served by a home's agent (on the LAN, without the server)?
 pub async fn served_by_agent() -> bool {
-    let Ok(t) = crate::util::fetch_text("/api/me", None).await else { return false };
+    let Ok(t) = util::fetch_text("/api/me", None).await else { return false };
     serde_json::from_str::<serde_json::Value>(&t).is_ok_and(|me| me["lan"].as_bool() == Some(true))
 }

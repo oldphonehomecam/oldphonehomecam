@@ -46,7 +46,7 @@ struct Encoder {
 
 /// The Intel GPU's encoder where it works, else x264.
 fn encoder(ffmpeg: &str) -> Encoder {
-    let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let s = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
     for e in std::fs::read_dir("/dev/dri").into_iter().flatten().flatten() {
         let node = e.file_name().to_string_lossy().into_owned();
         let intel = std::fs::read_to_string(format!("/sys/class/drm/{node}/device/vendor")).is_ok_and(|v| v.trim() == "0x8086");
@@ -72,12 +72,12 @@ fn encoder(ffmpeg: &str) -> Encoder {
 /// The encoded size for at most `max_h` lines: the input's shape, even numbers.
 pub fn out_size((w, h): (u32, u32), max_h: u32) -> (u32, u32) {
     let oh = h.min(max_h.max(2)) & !1;
-    let ow = ((w as u64 * oh as u64 / h.max(1) as u64) as u32 + 1) & !1;
+    let ow = ((u64::from(w) * u64::from(oh) / u64::from(h.max(1))) as u32 + 1) & !1;
     (ow, oh)
 }
 
 /// Bits per second at a height (the architecture's H.264 targets).
-fn bitrate(h: u32) -> u32 {
+const fn bitrate(h: u32) -> u32 {
     match h {
         1000.. => 4_000_000,
         700.. => 2_500_000,
@@ -118,12 +118,13 @@ struct Run {
 }
 
 impl Run {
-    fn start(c: &Config, enc: &Encoder, cam: &Arc<Camera>, encode: (u32, u32), t0_us: i64) -> Result<Run, String> {
+    fn start(c: &Config, enc: &Encoder, cam: &Arc<Camera>, encode: (u32, u32), t0_us: i64) -> Result<Self, String> {
         let (max_h, fps) = (encode.0, encode.1.clamp(1, 30));
         let (w, h) = out_size(c.size, max_h);
         let fifo = c.dir.join("pictures.fifo");
         let _ = std::fs::remove_file(&fifo);
         let path = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
+        // SAFETY: `path` is a NUL-terminated string that outlives the call
         if unsafe { libc::mkfifo(path.as_ptr(), 0o600) } != 0 {
             return Err(format!("mkfifo {}: {}", fifo.display(), std::io::Error::last_os_error()));
         }
@@ -154,7 +155,7 @@ impl Run {
                         v.config(au, w, h);
                         configured = true;
                     }
-                    v.sample(t0_us + n * 1_000_000 / fps as i64, au, has_nal(au, 5));
+                    v.sample(t0_us + n * 1_000_000 / i64::from(fps), au, has_nal(au, 5));
                     n += 1;
                 });
             }
@@ -175,7 +176,7 @@ impl Run {
                 });
             }
         });
-        Ok(Run { child, readers: vec![video_reader, pictures], encode })
+        Ok(Self { child, readers: vec![video_reader, pictures], encode })
     }
 
     fn stop(mut self) {
@@ -196,7 +197,7 @@ fn encode_of(s: &serde_json::Value) -> Option<(u32, u32)> {
 }
 
 /// Record until `stop` is set: the period open then ends where its chunks do.
-pub fn run(c: Config, stop: &AtomicBool) -> Result<(), String> {
+pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     std::fs::create_dir_all(&c.dir).map_err(|e| format!("{}: {e}", c.dir.display()))?;
     let (site, home) = camcore::discover(&c.agent)?;
     eprintln!("homecamd-camera: {} for {home} ({site}); camera {}", c.name, camcore::camera_id(&c.dir)?);
@@ -228,7 +229,7 @@ pub fn run(c: Config, stop: &AtomicBool) -> Result<(), String> {
             }
         }
         if run.is_none() && Instant::now() >= retry_at {
-            match Run::start(&c, &enc, &cam, want, now_us()) {
+            match Run::start(c, &enc, &cam, want, now_us()) {
                 Ok(r) => run = Some(r),
                 Err(e) => {
                     eprintln!("homecamd-camera: {e}; trying again in 10 s");
@@ -251,7 +252,7 @@ pub fn run(c: Config, stop: &AtomicBool) -> Result<(), String> {
 
 /// The default folder for the camera's key and outbox.
 pub fn default_dir() -> PathBuf {
-    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
+    let data = std::env::var_os("XDG_DATA_HOME").map_or_else(|| Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/share"), PathBuf::from);
     data.join("homecam/camera")
 }
 

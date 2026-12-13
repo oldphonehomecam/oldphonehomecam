@@ -16,7 +16,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::JsValue;
 use web_sys::{FileSystemDirectoryHandle, FileSystemFileHandle, FileSystemGetDirectoryOptions, FileSystemGetFileOptions, FileSystemRemoveOptions, FileSystemWritableFileStream};
 
-use crate::util::{self, msg, wait, wait_any, Res};
+use crate::util::{self, Res, msg, wait, wait_any};
 
 /// Most bytes the outbox keeps; past it, the oldest stills go first, then the oldest periods.
 pub const CAP: u64 = 2 << 30;
@@ -69,7 +69,7 @@ async fn entries(d: &FileSystemDirectoryHandle) -> Res<Vec<(String, JsValue)>> {
     let mut out = vec![];
     loop {
         let r = wait_any(it.next().map_err(msg)?).await?;
-        if Reflect::get(&r, &"done".into()).map(|v| v.is_truthy()).unwrap_or(true) {
+        if Reflect::get(&r, &"done".into()).map_or(true, |v| v.is_truthy()) {
             return Ok(out);
         }
         let pair: js_sys::Array = Reflect::get(&r, &"value".into()).map_err(msg)?.unchecked_into();
@@ -94,14 +94,14 @@ async fn file_size(h: &JsValue) -> u64 {
 }
 
 impl Outbox {
-    pub async fn open(site: &str, camera: &str) -> Res<Outbox> {
+    pub async fn open(site: &str, camera: &str) -> Res<Self> {
         let storage = util::window().navigator().storage();
         let root: FileSystemDirectoryHandle = wait(storage.get_directory()).await?;
         let mut dir = subdir(&root, "outbox").await?;
         for part in [site, camera] {
             dir = subdir(&dir, part).await?;
         }
-        Ok(Outbox { dir, site: site.into(), camera: camera.into() })
+        Ok(Self { dir, site: site.into(), camera: camera.into() })
     }
 
     async fn folder(&self, folder: Option<&str>) -> Res<FileSystemDirectoryHandle> {
@@ -193,8 +193,8 @@ impl Outbox {
         let (mut usage, quota) = storage_estimate().await;
         let kept = subdir(&self.dir, "kept").await?;
         for (p, n) in list {
-            let old = days > 0 && p.t0 < now - days as i64 * 86_400_000;
-            if !(old || total > (gb as u64) << 30 || usage > quota / 10 * 8) {
+            let old = days > 0 && p.t0 < now - i64::from(days) * 86_400_000;
+            if !(old || total > u64::from(gb) << 30 || usage > quota / 10 * 8) {
                 break;
             }
             wait_any(kept.remove_entry(&n)).await?;

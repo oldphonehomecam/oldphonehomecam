@@ -78,6 +78,7 @@ Rust workspace:
 - `web/`: the browser app (camera, viewer), see above.
 - `eval/`: detection scoring (`score`).
 
+- `./check.sh`: what every change passes: rustfmt (`rustfmt.toml`), strict clippy with warnings as errors (pedantic and nursery, set in `Cargo.toml` and `web/Cargo.toml`), and the tests.
 - `cargo test`: synthetic scenes (lamp on/off, sunset, uneven lamp, exposure pumping, blinking, night, things walking, things left behind, burned-in clock) and date parsing. Runs in about 1 s.
 - `eval/run.sh`: runs real kitchen footage through the cameras' recording (`homecamd-camera replay`) and scores against `eval/gold-kitchen.csv` (visits and sunlight windows checked by eye), plus nine generated light-change clips. Takes a few minutes; fails if results drop below the baseline (27/29 visits, 0 false alarms).
 

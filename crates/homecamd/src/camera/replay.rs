@@ -2,6 +2,7 @@
 //! watching them, to check detection against footage checked by eye (`eval/`). Writes the
 //! periods found to `<out>/periods.csv`: `start,end,kind`, seconds on the files' clock.
 
+use std::fmt::Write as _;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -65,7 +66,7 @@ pub fn replay(files: &[(PathBuf, f64)], out: &Path, ffmpeg: &str) -> Result<usiz
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let mut csv = String::from("start,end,kind\n");
     for p in &rec.out.found {
-        csv += &format!("{:.1},{:.1},{}\n", p.start as f64 / 1000.0, p.end as f64 / 1000.0, p.kind);
+        let _ = writeln!(csv, "{:.1},{:.1},{}", p.start as f64 / 1000.0, p.end as f64 / 1000.0, p.kind);
     }
     std::fs::write(out.join("periods.csv"), csv).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(rec.out.found.len())

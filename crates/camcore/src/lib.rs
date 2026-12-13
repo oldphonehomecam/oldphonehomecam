@@ -22,9 +22,9 @@ mod outbox;
 #[cfg(feature = "native")]
 pub use link::discover;
 #[cfg(feature = "native")]
-pub use native::{camera_id, Camera};
-#[cfg(feature = "native")]
 pub(crate) use native::Shared;
+#[cfg(feature = "native")]
+pub use native::{camera_id, Camera};
 
 #[cfg(all(feature = "native", target_os = "android"))]
 mod android;

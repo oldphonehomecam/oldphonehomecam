@@ -1,28 +1,28 @@
 //! Fragmented MP4 (CMAF-style), one video track.
 //!
-//! - [`init_segment`] + [`fragment`] write what a browser camera's WebCodecs encoder produces,
+//! - [`init_segment`] + [`fragment`] write what a browser camera's `WebCodecs` encoder produces,
 //!   one fragment per group of pictures (a keyframe every 2 s), so each fragment is a piece.
 //! - [`split`] cuts an existing fragmented MP4 (e.g. an ffmpeg clip of the kitchen recording)
 //!   into its init segment and fragments, with their times.
 //!
 //! An init segment followed by any run of its fragments, in order, is a playable file and can be
-//! fed to Media Source Extensions as is. Times use a 1 µs timescale, like WebCodecs.
+//! fed to Media Source Extensions as is. Times use a 1 µs timescale, like `WebCodecs`.
 
 pub const TIMESCALE: u32 = 1_000_000;
 
 /// The track's codec and its configuration record.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Codec {
-    /// H.264; `avcc` is the AVCDecoderConfigurationRecord (WebCodecs `decoderConfig.description`
+    /// H.264; `avcc` is the `AVCDecoderConfigurationRecord` (`WebCodecs` `decoderConfig.description`
     /// with `avc: { format: "avc" }`)
     Avc { avcc: Vec<u8> },
-    /// VP9; `codec` is the WebCodecs string, e.g. `vp09.00.40.08`
+    /// VP9; `codec` is the `WebCodecs` string, e.g. `vp09.00.40.08`
     Vp9 { codec: String },
-    /// AV1; `codec` is the WebCodecs string, e.g. `av01.0.08M.08`; `av1c` the description if any
+    /// AV1; `codec` is the `WebCodecs` string, e.g. `av01.0.08M.08`; `av1c` the description if any
     Av1 { codec: String, av1c: Option<Vec<u8>> },
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Track {
     pub codec: Codec,
     pub width: u16,
@@ -30,7 +30,7 @@ pub struct Track {
 }
 
 impl Track {
-    /// The RFC 6381 / WebCodecs codec string (what `MediaSource.isTypeSupported` wants).
+    /// The RFC 6381 / `WebCodecs` codec string (what `MediaSource.isTypeSupported` wants).
     pub fn codec_string(&self) -> String {
         match &self.codec {
             Codec::Avc { avcc } if avcc.len() >= 4 => format!("avc1.{:02x}{:02x}{:02x}", avcc[1], avcc[2], avcc[3]),
@@ -45,7 +45,7 @@ impl Track {
 pub struct Sample<'a> {
     /// for H.264: length-prefixed NAL units (AVC format), see [`annexb_to_avc`]
     pub data: &'a [u8],
-    /// decode time, µs (WebCodecs `timestamp`; no B-frames, so decode order = presentation order)
+    /// decode time, µs (`WebCodecs` `timestamp`; no B-frames, so decode order = presentation order)
     pub time: i64,
     /// µs
     pub duration: u32,
@@ -58,8 +58,8 @@ pub struct Sample<'a> {
 struct W(Vec<u8>);
 
 impl W {
-    fn new() -> W {
-        W(Vec::with_capacity(1024))
+    fn new() -> Self {
+        Self(Vec::with_capacity(1024))
     }
     fn u8(&mut self, v: u8) -> &mut Self {
         self.0.push(v);
@@ -86,19 +86,19 @@ impl W {
         self
     }
     /// a box: size, type, then whatever `body` writes
-    fn boxed(&mut self, kind: &[u8; 4], body: impl FnOnce(&mut W)) -> &mut Self {
+    fn boxed(&mut self, kind: [u8; 4], body: impl FnOnce(&mut Self)) -> &mut Self {
         let at = self.0.len();
-        self.u32(0).bytes(kind);
+        self.u32(0).bytes(&kind);
         body(self);
         let size = (self.0.len() - at) as u32;
         self.0[at..at + 4].copy_from_slice(&size.to_be_bytes());
         self
     }
     /// a full box: as `boxed`, with version and flags first
-    fn full(&mut self, kind: &[u8; 4], version: u8, flags: u32, body: impl FnOnce(&mut W)) -> &mut Self {
+    fn full(&mut self, kind: [u8; 4], version: u8, flags: u32, body: impl FnOnce(&mut Self)) -> &mut Self {
         self.boxed(kind, |w| {
-            w.u32((version as u32) << 24 | (flags & 0xff_ffff));
-            body(w)
+            w.u32(u32::from(version) << 24 | (flags & 0xff_ffff));
+            body(w);
         })
     }
     fn matrix(&mut self) -> &mut Self {
@@ -112,60 +112,60 @@ impl W {
 /// `ftyp` + `moov` for one video track, no samples (they all live in fragments).
 pub fn init_segment(t: &Track) -> Vec<u8> {
     let mut w = W::new();
-    w.boxed(b"ftyp", |w| {
+    w.boxed(*b"ftyp", |w| {
         w.bytes(b"isom").u32(0x200).bytes(b"isomiso6mp41");
         if matches!(t.codec, Codec::Av1 { .. }) {
             w.bytes(b"av01");
         }
     });
-    w.boxed(b"moov", |w| {
-        w.full(b"mvhd", 0, 0, |w| {
+    w.boxed(*b"moov", |w| {
+        w.full(*b"mvhd", 0, 0, |w| {
             w.u32(0).u32(0).u32(1000).u32(0).u32(0x0001_0000).u16(0x0100).zeros(10).matrix().zeros(24).u32(2);
         });
-        w.boxed(b"trak", |w| {
-            w.full(b"tkhd", 0, 3, |w| {
+        w.boxed(*b"trak", |w| {
+            w.full(*b"tkhd", 0, 3, |w| {
                 w.u32(0).u32(0).u32(1).u32(0).u32(0).zeros(8).u16(0).u16(0).u16(0).u16(0).matrix();
-                w.u32((t.width as u32) << 16).u32((t.height as u32) << 16);
+                w.u32(u32::from(t.width) << 16).u32(u32::from(t.height) << 16);
             });
-            w.boxed(b"mdia", |w| {
-                w.full(b"mdhd", 0, 0, |w| {
+            w.boxed(*b"mdia", |w| {
+                w.full(*b"mdhd", 0, 0, |w| {
                     w.u32(0).u32(0).u32(TIMESCALE).u32(0).u16(0x55c4).u16(0);
                 });
-                w.full(b"hdlr", 0, 0, |w| {
+                w.full(*b"hdlr", 0, 0, |w| {
                     w.u32(0).bytes(b"vide").zeros(12).bytes(b"homecam\0");
                 });
-                w.boxed(b"minf", |w| {
-                    w.full(b"vmhd", 0, 1, |w| {
+                w.boxed(*b"minf", |w| {
+                    w.full(*b"vmhd", 0, 1, |w| {
                         w.zeros(8);
                     });
-                    w.boxed(b"dinf", |w| {
-                        w.full(b"dref", 0, 0, |w| {
-                            w.u32(1).full(b"url ", 0, 1, |_| {});
+                    w.boxed(*b"dinf", |w| {
+                        w.full(*b"dref", 0, 0, |w| {
+                            w.u32(1).full(*b"url ", 0, 1, |_| {});
                         });
                     });
-                    w.boxed(b"stbl", |w| {
-                        w.full(b"stsd", 0, 0, |w| {
+                    w.boxed(*b"stbl", |w| {
+                        w.full(*b"stsd", 0, 0, |w| {
                             w.u32(1);
                             sample_entry(w, t);
                         });
-                        w.full(b"stts", 0, 0, |w| {
+                        w.full(*b"stts", 0, 0, |w| {
                             w.u32(0);
                         });
-                        w.full(b"stsc", 0, 0, |w| {
+                        w.full(*b"stsc", 0, 0, |w| {
                             w.u32(0);
                         });
-                        w.full(b"stsz", 0, 0, |w| {
+                        w.full(*b"stsz", 0, 0, |w| {
                             w.u32(0).u32(0);
                         });
-                        w.full(b"stco", 0, 0, |w| {
+                        w.full(*b"stco", 0, 0, |w| {
                             w.u32(0);
                         });
                     });
                 });
             });
         });
-        w.boxed(b"mvex", |w| {
-            w.full(b"trex", 0, 0, |w| {
+        w.boxed(*b"mvex", |w| {
+            w.full(*b"trex", 0, 0, |w| {
                 w.u32(1).u32(1).u32(0).u32(0).u32(0);
             });
         });
@@ -179,7 +179,7 @@ fn sample_entry(w: &mut W, t: &Track) {
         Codec::Vp9 { .. } => b"vp09",
         Codec::Av1 { .. } => b"av01",
     };
-    w.boxed(kind, |w| {
+    w.boxed(*kind, |w| {
         w.zeros(6).u16(1).zeros(16).u16(t.width).u16(t.height).u32(0x0048_0000).u32(0x0048_0000).u32(0).u16(1);
         let mut name = [0u8; 32];
         name[0] = 7;
@@ -187,7 +187,7 @@ fn sample_entry(w: &mut W, t: &Track) {
         w.bytes(&name).u16(0x18).u16(0xffff);
         match &t.codec {
             Codec::Avc { avcc } => {
-                w.boxed(b"avcC", |w| {
+                w.boxed(*b"avcC", |w| {
                     w.bytes(avcc);
                 });
             }
@@ -195,16 +195,15 @@ fn sample_entry(w: &mut W, t: &Track) {
                 // vp09.PP.LL.DD: profile, level, bit depth; 4:2:0, BT.709, limited range
                 let p: Vec<u8> = codec.split('.').skip(1).filter_map(|x| x.parse().ok()).collect();
                 let (profile, level, depth) = (*p.first().unwrap_or(&0), *p.get(1).unwrap_or(&40), *p.get(2).unwrap_or(&8));
-                w.full(b"vpcC", 1, 0, |w| {
+                w.full(*b"vpcC", 1, 0, |w| {
                     w.u8(profile).u8(level).u8(depth << 4 | 1 << 1).u8(1).u8(1).u8(1).u16(0);
                 });
             }
             Codec::Av1 { codec, av1c } => {
-                w.boxed(b"av1C", |w| match av1c {
-                    Some(c) => {
+                w.boxed(*b"av1C", |w| {
+                    if let Some(c) = av1c {
                         w.bytes(c);
-                    }
-                    None => {
+                    } else {
                         // av01.P.LLT.DD
                         let f: Vec<&str> = codec.split('.').collect();
                         let profile: u8 = f.get(1).and_then(|x| x.parse().ok()).unwrap_or(0);
@@ -222,23 +221,23 @@ fn sample_entry(w: &mut W, t: &Track) {
 }
 
 /// `moof` + `mdat` holding `samples` (in decode order, starting with a keyframe for a piece).
-pub fn fragment(sequence: u32, samples: &[Sample]) -> Vec<u8> {
-    let base = samples.first().map(|s| s.time.max(0) as u64).unwrap_or(0);
+pub fn fragment(sequence: u32, samples: &[Sample<'_>]) -> Vec<u8> {
+    let base = samples.first().map_or(0, |s| s.time.max(0) as u64);
     let mut w = W::new();
     let mut offset_at = 0;
-    w.boxed(b"moof", |w| {
-        w.full(b"mfhd", 0, 0, |w| {
+    w.boxed(*b"moof", |w| {
+        w.full(*b"mfhd", 0, 0, |w| {
             w.u32(sequence);
         });
-        w.boxed(b"traf", |w| {
-            w.full(b"tfhd", 0, 0x02_0000, |w| {
+        w.boxed(*b"traf", |w| {
+            w.full(*b"tfhd", 0, 0x02_0000, |w| {
                 w.u32(1);
             });
-            w.full(b"tfdt", 1, 0, |w| {
+            w.full(*b"tfdt", 1, 0, |w| {
                 w.u64(base);
             });
             // data offset, sample duration, size and flags present
-            w.full(b"trun", 0, 0x0001 | 0x0100 | 0x0200 | 0x0400, |w| {
+            w.full(*b"trun", 0, 0x0001 | 0x0100 | 0x0200 | 0x0400, |w| {
                 w.u32(samples.len() as u32);
                 offset_at = w.0.len();
                 w.u32(0);
@@ -269,8 +268,8 @@ pub fn tag_init(init: &[u8], tag: &str) -> Vec<u8> {
     for (kind, whole, _) in boxes(init) {
         if &kind == b"moov" {
             let mut w = W::new();
-            w.boxed(b"udta", |w| {
-                w.boxed(b"hcam", |w| {
+            w.boxed(*b"udta", |w| {
+                w.boxed(*b"hcam", |w| {
                     w.bytes(tag.as_bytes());
                 });
             });
@@ -308,7 +307,7 @@ fn annexb_nals(data: &[u8]) -> Vec<&[u8]> {
     }
     let mut nals = vec![];
     for (k, &s) in starts.iter().enumerate() {
-        let mut e = starts.get(k + 1).map(|&n| n - 3).unwrap_or(data.len());
+        let mut e = starts.get(k + 1).map_or(data.len(), |&n| n - 3);
         while e > s && data[e - 1] == 0 {
             e -= 1; // trailing zero of a 4-byte start code
         }
@@ -324,7 +323,7 @@ fn annexb_nals(data: &[u8]) -> Vec<&[u8]> {
 
 /// A fragment found by [`split`]: its bytes, time and duration in µs, and whether it starts with
 /// a keyframe.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fragment {
     pub bytes: Vec<u8>,
     pub start: i64,
@@ -333,7 +332,7 @@ pub struct Fragment {
     pub samples: u32,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Split {
     pub init: Vec<u8>,
     pub track: Option<Track>,
@@ -368,7 +367,7 @@ pub fn rebase(frag: &[u8], add: u64) -> Vec<u8> {
             let v = u64::from_be_bytes(out[o + 4..o + 12].try_into().expect("tfdt v1 has 8 bytes")).wrapping_add(add);
             out[o + 4..o + 12].copy_from_slice(&v.to_be_bytes());
         } else {
-            let v = (u32::from_be_bytes(out[o + 4..o + 8].try_into().expect("tfdt v0 has 4 bytes")) as u64).wrapping_add(add) as u32;
+            let v = u64::from(u32::from_be_bytes(out[o + 4..o + 8].try_into().expect("tfdt v0 has 4 bytes"))).wrapping_add(add) as u32;
             out[o + 4..o + 8].copy_from_slice(&v.to_be_bytes());
         }
     }
@@ -384,7 +383,7 @@ fn first_tfdt(frag: &[u8]) -> Option<u64> {
         for (_, _, traf) in boxes(body).filter(|b| &b.0 == b"traf") {
             for (k, _, t) in boxes(traf) {
                 if &k == b"tfdt" && t.len() >= 8 {
-                    return Some(if t[0] == 1 { u64::from_be_bytes(t.get(4..12)?.try_into().ok()?) } else { u32::from_be_bytes(t[4..8].try_into().ok()?) as u64 });
+                    return Some(if t[0] == 1 { u64::from_be_bytes(t.get(4..12)?.try_into().ok()?) } else { u64::from(u32::from_be_bytes(t[4..8].try_into().ok()?)) });
                 }
             }
         }
@@ -429,8 +428,8 @@ fn boxes(b: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8], &[u8])> {
     })
 }
 
-fn child<'a>(b: &'a [u8], kind: &[u8; 4]) -> Option<&'a [u8]> {
-    boxes(b).find(|(k, ..)| k == kind).map(|(_, _, body)| body)
+fn child(b: &[u8], kind: [u8; 4]) -> Option<&[u8]> {
+    boxes(b).find(|(k, ..)| *k == kind).map(|(_, _, body)| body)
 }
 
 fn be32(b: &[u8], at: usize) -> Option<u32> {
@@ -447,26 +446,34 @@ struct TrakInfo {
 }
 
 fn read_moov(moov: &[u8]) -> Option<TrakInfo> {
-    let trak = child(moov, b"trak")?;
-    let mdia = child(trak, b"mdia")?;
-    let mdhd = child(mdia, b"mdhd")?;
+    let trak = child(moov, *b"trak")?;
+    let mdia = child(trak, *b"mdia")?;
+    let mdhd = child(mdia, *b"mdhd")?;
     let timescale = if mdhd[0] == 1 { be32(mdhd, 20)? } else { be32(mdhd, 12)? };
-    let default_duration = child(moov, b"mvex").and_then(|m| child(m, b"trex")).and_then(|t| be32(t, 12)).unwrap_or(0);
-    let stsd = child(mdia, b"minf").and_then(|m| child(m, b"stbl")).and_then(|s| child(s, b"stsd"));
+    let default_duration = child(moov, *b"mvex").and_then(|m| child(m, *b"trex")).and_then(|t| be32(t, 12)).unwrap_or(0);
+    let stsd = child(mdia, *b"minf").and_then(|m| child(m, *b"stbl")).and_then(|s| child(s, *b"stsd"));
     let track = stsd.and_then(|s| {
         let (kind, _, entry) = boxes(s.get(8..)?).next()?;
         let (width, height) = (u16::from_be_bytes(entry.get(24..26)?.try_into().ok()?), u16::from_be_bytes(entry.get(26..28)?.try_into().ok()?));
         let config = entry.get(78..)?;
         let codec = match &kind {
-            b"avc1" | b"avc3" => Codec::Avc { avcc: child(config, b"avcC")?.to_vec() },
+            b"avc1" | b"avc3" => Codec::Avc { avcc: child(config, *b"avcC")?.to_vec() },
             b"vp09" => {
-                let c = child(config, b"vpcC")?;
+                let c = child(config, *b"vpcC")?;
                 Codec::Vp9 { codec: format!("vp09.{:02}.{:02}.{:02}", c.get(4)?, c.get(5)?, c.get(6)? >> 4) }
             }
             b"av01" => {
-                let c = child(config, b"av1C")?;
+                let c = child(config, *b"av1C")?;
                 let (profile, level, tier) = (c.get(1)? >> 5, c.get(1)? & 0x1f, c.get(2)? >> 7);
-                let depth = if c.get(2)? & 0x40 != 0 { if c.get(2)? & 0x20 != 0 { 12 } else { 10 } } else { 8 };
+                let depth = if c.get(2)? & 0x40 != 0 {
+                    if c.get(2)? & 0x20 != 0 {
+                        12
+                    } else {
+                        10
+                    }
+                } else {
+                    8
+                };
                 Codec::Av1 { codec: format!("av01.{profile}.{level:02}{}.{depth:02}", if tier == 1 { 'H' } else { 'M' }), av1c: Some(c.to_vec()) }
             }
             _ => return None,
@@ -478,8 +485,8 @@ fn read_moov(moov: &[u8]) -> Option<TrakInfo> {
 
 /// (base decode time, total duration, sample count, first sample is a keyframe), in track units.
 fn read_moof(moof: &[u8], default_duration: u32) -> Option<(u64, u64, u32, bool)> {
-    let traf = child(moof, b"traf")?;
-    let tfhd = child(traf, b"tfhd")?;
+    let traf = child(moof, *b"traf")?;
+    let tfhd = child(traf, *b"tfhd")?;
     let tf_flags = be32(tfhd, 0)? & 0xff_ffff;
     let mut at = 8; // version/flags + track id
     if tf_flags & 0x01 != 0 {
@@ -496,7 +503,7 @@ fn read_moof(moof: &[u8], default_duration: u32) -> Option<(u64, u64, u32, bool)
         at += 4;
     }
     let tf_sample_flags = if tf_flags & 0x20 != 0 { be32(tfhd, at) } else { None };
-    let base = child(traf, b"tfdt").and_then(|t| if t[0] == 1 { be64(t, 4) } else { be32(t, 4).map(u64::from) }).unwrap_or(0);
+    let base = child(traf, *b"tfdt").and_then(|t| if t[0] == 1 { be64(t, 4) } else { be32(t, 4).map(u64::from) }).unwrap_or(0);
     let (mut total, mut count, mut key) = (0u64, 0u32, true);
     for (k, _, trun) in boxes(traf) {
         if &k != b"trun" {
@@ -533,9 +540,9 @@ fn read_moof(moof: &[u8], default_duration: u32) -> Option<(u64, u64, u32, bool)
             }
             if i == 0 && count == 0 {
                 let f = first_flags.or(sf);
-                key = f.map(|f| f & 0x0001_0000 == 0).unwrap_or(true);
+                key = f.is_none_or(|f| f & 0x0001_0000 == 0);
             }
-            total += d as u64;
+            total += u64::from(d);
         }
         count += n;
     }
@@ -565,8 +572,8 @@ pub fn split(mp4: &[u8]) -> Result<Split, String> {
             b"mdat" => {
                 let (mut bytes, base, dur, n, key) = cur.take().ok_or("mdat without moof")?;
                 bytes.extend_from_slice(whole);
-                let ts = info.as_ref().map(|i| i.timescale as i64).unwrap_or(TIMESCALE as i64).max(1);
-                let us = |v: u64| (v as i128 * 1_000_000 / ts as i128) as i64;
+                let ts = info.as_ref().map_or_else(|| i64::from(TIMESCALE), |i| i64::from(i.timescale)).max(1);
+                let us = |v: u64| (i128::from(v) * 1_000_000 / i128::from(ts)) as i64;
                 fragments.push(Fragment { bytes, start: us(base), duration: us(dur), key, samples: n });
             }
             b"styp" | b"sidx" | b"prft" => pending.extend_from_slice(whole),
@@ -582,7 +589,7 @@ pub fn split(mp4: &[u8]) -> Result<Split, String> {
             fragments[i].duration = fragments[i + 1].start - fragments[i].start;
         }
     }
-    let timescale = info.as_ref().map(|i| i.timescale).unwrap_or(TIMESCALE);
+    let timescale = info.as_ref().map_or(TIMESCALE, |i| i.timescale);
     Ok(Split { init, track: info.and_then(|i| i.track), fragments, timescale })
 }
 
@@ -602,7 +609,7 @@ mod tests {
         let mut file = init_segment(&t);
         // two fragments 390 s into a recording
         for g in 0..2i64 {
-            let samples: Vec<Sample> = (0..10).map(|i| Sample { data: &frame, time: 390_000_000 + (g * 10 + i) * 100_000, duration: 100_000, key: i == 0 }).collect();
+            let samples: Vec<Sample<'_>> = (0..10).map(|i| Sample { data: &frame, time: 390_000_000 + (g * 10 + i) * 100_000, duration: 100_000, key: i == 0 }).collect();
             file.extend(fragment(g as u32 + 1, &samples));
         }
         assert_eq!(split(&file).unwrap().fragments[0].start, 390_000_000);
@@ -617,7 +624,7 @@ mod tests {
         let mut file = init_segment(&t);
         let frame = vec![0, 0, 0, 2, 0x65, 0x88];
         for g in 0..3 {
-            let samples: Vec<Sample> = (0..30).map(|i| Sample { data: &frame, time: (g * 30 + i) * 66_667, duration: 66_667, key: i == 0 }).collect();
+            let samples: Vec<Sample<'_>> = (0..30).map(|i| Sample { data: &frame, time: (g * 30 + i) * 66_667, duration: 66_667, key: i == 0 }).collect();
             file.extend(fragment(g as u32 + 1, &samples));
         }
         let s = split(&file).unwrap();
@@ -635,9 +642,9 @@ mod tests {
     fn rebase_moves_fragments_later() {
         let t = Track { codec: Codec::Avc { avcc: avcc() }, width: 1280, height: 720 };
         let frame = vec![0, 0, 0, 2, 0x65, 0x88];
-        let samples: Vec<Sample> = (0..30).map(|i| Sample { data: &frame, time: i * 66_667, duration: 66_667, key: i == 0 }).collect();
+        let samples: Vec<Sample<'_>> = (0..30).map(|i| Sample { data: &frame, time: i * 66_667, duration: 66_667, key: i == 0 }).collect();
         let mut file = init_segment(&t);
-        file.extend(rebase(&fragment(1, &samples), 600 * TIMESCALE as u64));
+        file.extend(rebase(&fragment(1, &samples), 600 * u64::from(TIMESCALE)));
         let s = split(&file).unwrap();
         assert_eq!(s.fragments[0].start, 600_000_000);
     }

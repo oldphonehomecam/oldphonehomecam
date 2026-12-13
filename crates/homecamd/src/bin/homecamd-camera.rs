@@ -3,7 +3,7 @@
 use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use homecamd::camera::{self, Config};
 use homecamd::common::cli::{die, need_env};
@@ -30,7 +30,7 @@ fn need(k: &str) -> String {
 }
 
 fn main() {
-    let dir = env::var_os("CAMERA_DIR").map(Into::into).unwrap_or_else(camera::default_dir);
+    let dir = env::var_os("CAMERA_DIR").map_or_else(camera::default_dir, Into::into);
     match env::args().nth(1).as_deref() {
         Some("replay") => replay(&env::args().skip(2).collect::<Vec<_>>()),
         Some("id") => match camcore::camera_id(&dir) {
@@ -45,12 +45,20 @@ fn main() {
                 Ok(a) => a.split_whitespace().map(String::from).collect(),
                 Err(_) => ["-f", "v4l2", "-input_format", "mjpeg", "-video_size", &size_arg, "-framerate", "30", "-i", &need("INPUT_DEV")].map(String::from).to_vec(),
             };
-            let c = Config { agent: need("AGENT_URL"), name: env::var("CAM_NAME").unwrap_or_else(|_| "Linux camera".into()), dir, input, size, ffmpeg: env::var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into()) };
+            let c = Config {
+                agent: need("AGENT_URL"),
+                name: env::var("CAM_NAME").unwrap_or_else(|_| "Linux camera".into()),
+                dir,
+                input,
+                size,
+                ffmpeg: env::var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into()),
+            };
+            // SAFETY: the handler only stores to an atomic, which is signal-safe
             unsafe {
                 libc::signal(libc::SIGTERM, on_term as *const () as libc::sighandler_t);
                 libc::signal(libc::SIGINT, on_term as *const () as libc::sighandler_t);
             }
-            if let Err(e) = camera::run(c, &STOPPING) {
+            if let Err(e) = camera::run(&c, &STOPPING) {
                 die(&e);
             }
         }
@@ -73,7 +81,7 @@ fn replay(args: &[String]) {
         .unwrap_or_else(|e| die(&format!("{}: {e}", dir.display())))
         .flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|n| n.ends_with(".mp4") && !n.contains(".live.") && n.as_str() >= from.as_str() && (to.is_empty() || n.as_str() < to.as_str()))
+        .filter(|n| Path::new(n).extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4")) && !n.contains(".live.") && n.as_str() >= from.as_str() && (to.is_empty() || n.as_str() < to.as_str()))
         .filter_map(|n| Some((dir.join(&n), clock::name_time(&n)?)))
         .collect();
     files.sort_by(|a, b| a.1.total_cmp(&b.1));

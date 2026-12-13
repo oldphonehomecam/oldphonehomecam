@@ -35,7 +35,7 @@ pub fn playable() -> Vec<String> {
     let Some(check) = check else { return vec![] };
     [("avc1", "avc1.640028"), ("vp09", "vp09.00.40.08"), ("av01", "av01.0.08M.08")]
         .iter()
-        .filter(|(_, c)| check.call1(&ms, &format!("video/mp4; codecs=\"{c}\"").into()).map(|v| v.is_truthy()).unwrap_or(false))
+        .filter(|(_, c)| check.call1(&ms, &format!("video/mp4; codecs=\"{c}\"").into()).is_ok_and(|v| v.is_truthy()))
         .map(|(f, _)| f.to_string())
         .collect()
 }
@@ -44,8 +44,8 @@ use wasm_bindgen::JsCast;
 
 impl Client {
     /// Say hello on a new link and start routing what comes back.
-    pub async fn start(link: Link, mut inc: Incoming, site: &str) -> Res<Rc<Client>> {
-        let c = Rc::new(Client {
+    pub async fn start(link: Link, mut inc: Incoming, site: &str) -> Res<Rc<Self>> {
+        let c = Rc::new(Self {
             link,
             next: Cell::new(1),
             replies: RefCell::default(),
@@ -118,7 +118,7 @@ impl Client {
         self.link.send(&m(id))?;
         match rx.await {
             Ok(Msg::Reply { ok: true, data, .. }) => Ok(data),
-            Ok(Msg::Reply { error, .. }) => Err(error.unwrap_or("refused".into())),
+            Ok(Msg::Reply { error, .. }) => Err(error.unwrap_or_else(|| "refused".into())),
             _ => Err("disconnected".into()),
         }
     }

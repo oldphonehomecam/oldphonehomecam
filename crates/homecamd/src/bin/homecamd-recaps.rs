@@ -43,7 +43,7 @@ fn main() {
             let [store, site, tz] = [1, 2, 3].map(arg);
             let zone = zone(&tz);
             let now = match args.get(4) {
-                Some(d) => d.parse::<jiff::civil::Date>().and_then(|d| d.to_zoned(zone.clone())).map(|z| z.timestamp() + jiff::SignedDuration::from_hours(12)).unwrap_or_else(|e| die(&e.to_string())),
+                Some(d) => d.parse::<jiff::civil::Date>().and_then(|d| d.to_zoned(zone.clone())).map_or_else(|e| die(&e.to_string()), |z| z.timestamp() + jiff::SignedDuration::from_hours(12)),
                 None => jiff::Timestamp::now(),
             };
             recaps::run_once(&open(&store), &site, &zone, now).unwrap_or_else(|e| die(&e.to_string()));
@@ -51,6 +51,7 @@ fn main() {
         None => {
             // recording and the agent come first: lowest CPU priority, for this process and
             // the ffmpeg it starts
+            // SAFETY: a plain system call on this process
             unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 19) };
             let (store, site) = (open(&need_env("STORE_DIR", USAGE)), need_env("SITE", USAGE));
             eprintln!("homecamd-recaps: day recaps for site {site}");

@@ -28,7 +28,7 @@ fn endpoint(agent: &str, path: &str) -> Result<(String, String), String> {
 }
 
 fn tcp(hp: &str) -> Result<TcpStream, String> {
-    let addr = hp.to_socket_addrs().map_err(|e| format!("{hp}: {e}"))?.next().ok_or(format!("{hp}: no address"))?;
+    let addr = hp.to_socket_addrs().map_err(|e| format!("{hp}: {e}"))?.next().ok_or_else(|| format!("{hp}: no address"))?;
     let s = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).map_err(|e| format!("{hp}: {e}"))?;
     s.set_read_timeout(Some(Duration::from_secs(10))).ok();
     s.set_write_timeout(Some(Duration::from_secs(20))).ok();
@@ -60,13 +60,13 @@ fn send(ws: &mut WebSocket<TcpStream>, m: &Msg) -> Result<(), String> {
 }
 
 /// Runs until the camera stops.
-pub fn run(sh: Arc<Shared>) {
+pub fn run(sh: &Arc<Shared>) {
     let stopped = || sh.stop.load(Ordering::Relaxed);
     while !stopped() {
-        let wait = match session(&sh) {
+        let wait = match session(sh) {
             Ok(w) => w,
             Err(e) => {
-                sh.set_link(&format!("not connected ({e}); recording into this phone, retrying"));
+                sh.set_link(&format!("not connected ({e}); recording into this device, retrying"));
                 10
             }
         };
@@ -86,6 +86,7 @@ pub fn run(sh: Arc<Shared>) {
 }
 
 /// One connection: Ok(seconds to wait before the next).
+#[expect(clippy::too_many_lines, reason = "to split (2026-12-12 refactor)")]
 fn session(sh: &Arc<Shared>) -> Result<u64, String> {
     let (hp, url) = endpoint(&sh.agent, "/ws/view")?;
     let stream = tcp(&hp)?;
@@ -97,7 +98,7 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
     };
     send(&mut ws, &Msg::Hello { role: Role::Camera, version: 1, site, camera: Some(camera), name: Some(sh.name.clone()), codecs: vec!["avc1".into()], key: Some(sh.key.public.clone()) })?;
     let (live_tx, live_rx) = channel::<Vec<u8>>();
-    let live = LiveTx { tx: live_tx, queued: Default::default() };
+    let live = LiveTx { tx: live_tx, queued: Arc::default() };
     let mut inflight: HashMap<String, Piece> = HashMap::new();
     let (mut last_offer, mut last_progress, mut welcomed) = (None::<Instant>, Instant::now(), false);
     let mut sent_power = None;
@@ -174,7 +175,7 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
             }
             Msg::Ack { hashes } => {
                 last_progress = Instant::now();
-                let hold = *sh.hold.lock().unwrap_or_else(|e| e.into_inner());
+                let hold = *sh.hold.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 for h in hashes {
                     if let Some(p) = inflight.remove(&h) {
                         match hold {
@@ -202,7 +203,7 @@ fn session(sh: &Arc<Shared>) -> Result<u64, String> {
                 sh.set_outbox(ready.len(), total);
             }
             Msg::Hold { hold } => {
-                *sh.hold.lock().unwrap_or_else(|e| e.into_inner()) = hold;
+                *sh.hold.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = hold;
             }
             Msg::Replaced => {
                 sh.rec().out.failed = "stopped: this camera was started again somewhere else".into();

@@ -4,28 +4,23 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Between, Camera, CameraSettings, Disk, Health, Keep, Kind, Ms, Period, Piece, Places, Query, SiteInfo};
+use proto::{Action, Between, Camera, CameraSettings, Disk, Health, Keep, Kind, Ms, Period, Piece, Places, Query, SiteInfo, days_from_civil};
 
 use crate::client::Client;
 use crate::net::Link;
-use crate::player::{mime_of, Player};
+use crate::player::{Player, mime_of};
 use crate::util::{self, Res};
 use wasm_bindgen::JsCast;
 
 const DAY: Ms = 86_400_000;
 
-/// Days since 1970-01-01 of a calendar date (proleptic Gregorian).
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
-    era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468
-}
+/// A live segment waiting for the player: (is the init segment, its bytes).
+type Segment = (bool, Vec<u8>);
 
 /// The wall clock at `ms` in the home's timezone `tz` (the browser's own if empty or unknown):
 /// year, month, day, hour, minute, second.
@@ -38,7 +33,9 @@ fn clock(ms: Ms, tz: &str) -> [i64; 6] {
     let ctor = js_sys::Reflect::get(&js_sys::Reflect::get(&js_sys::global(), &"Intl".into()).unwrap_or_default(), &"DateTimeFormat".into()).unwrap_or_default();
     let ctor: js_sys::Function = ctor.unchecked_into();
     let make = |o: &js_sys::Object| js_sys::Reflect::construct(&ctor, &js_sys::Array::of2(&"en-US".into(), o));
-    let f = if tz.is_empty() { make(&o) } else {
+    let f = if tz.is_empty() {
+        make(&o)
+    } else {
         let with = js_sys::Object::assign(&js_sys::Object::new(), &o);
         util::set(&with, "timeZone", tz);
         make(&with).or_else(|_| make(&o)) // an unknown zone: the browser's
@@ -94,7 +91,7 @@ fn ago(ms: Ms) -> String {
 
 /// [`ago`], or "never" (no time, or zero).
 fn ago_or_never(ms: Option<Ms>) -> String {
-    ms.filter(|&t| t > 0).map(ago).unwrap_or_else(|| "never".into())
+    ms.filter(|&t| t > 0).map_or_else(|| "never".into(), ago)
 }
 
 /// A day's recap as a file: `kitchen-cam-2026-12-10-recap.jpg`.
@@ -126,8 +123,8 @@ fn blob_url(bytes: &[u8], mime: &str) -> Option<String> {
 struct Pics(StoredValue<HashMap<String, String>, LocalStorage>);
 
 impl Pics {
-    fn new() -> Pics {
-        Pics(StoredValue::new_local(HashMap::new()))
+    fn new() -> Self {
+        Self(StoredValue::new_local(HashMap::new()))
     }
 
     async fn url(self, c: &Client, hash: &str) -> Option<String> {
@@ -158,6 +155,7 @@ async fn connect() -> Res<(Rc<Client>, String)> {
 }
 
 #[component]
+#[expect(clippy::too_many_lines, reason = "to split (2026-12-12 refactor)")]
 pub fn Watch() -> impl IntoView {
     let client = RwSignal::new_local(None::<Rc<Client>>);
     let (mode, set_mode) = signal(String::new());
@@ -170,7 +168,7 @@ pub fn Watch() -> impl IntoView {
     // a newer connection loop ends an older one (and leaving the page ends both)
     let generation = StoredValue::new(0u32);
 
-    let refresh = Callback::new(move |_: ()| {
+    let refresh = Callback::new(move |(): ()| {
         spawn_local(async move {
             let Some(c) = client.get_untracked() else { return };
             match c.query::<Vec<SiteInfo>>(Query::Sites).await {
@@ -198,12 +196,13 @@ pub fn Watch() -> impl IntoView {
                         backoff = 2_000;
                         had_lan |= c.is_lan();
                         let mut o = matches!(&*c.welcome.borrow(), Some(proto::Msg::Welcome { owner: true, .. }));
-                        if !o && c.is_lan() {
-                            if let Some(token) = util::local_get(&lan_session_key(&c)).filter(|t| !t.is_empty()) {
-                                o = c.act(Action::Resume { token }).await.is_ok();
-                                if !o {
-                                    util::local_set(&lan_session_key(&c), "");
-                                }
+                        if !o
+                            && c.is_lan()
+                            && let Some(token) = util::local_get(&lan_session_key(&c)).filter(|t| !t.is_empty())
+                        {
+                            o = c.act(Action::Resume { token }).await.is_ok();
+                            if !o {
+                                util::local_set(&lan_session_key(&c), "");
                             }
                         }
                         set_owner.set(o);
@@ -257,7 +256,7 @@ pub fn Watch() -> impl IntoView {
         selected.set(Some(pick));
         util::window().scroll_to_with_x_and_y(0.0, 0.0);
     });
-    let back = Callback::new(move |_: ()| {
+    let back = Callback::new(move |(): ()| {
         let _ = util::window().history().and_then(|h| h.back());
     });
     let popped = window_event_listener(leptos::ev::popstate, move |_| selected.set(None));
@@ -268,14 +267,17 @@ pub fn Watch() -> impl IntoView {
         <p class="note">{move || mode.get()} " " <span class="error">{move || error.get()}</span></p>
         <div style:display=move || if selected.get().is_some() { "none" } else { "" }>
         <Show when=move || need_login.get()>
-            <Login on_done=Callback::new(move |_| start()) lan=false client=client />
+            <Login on_done=Callback::new(move |()| start()) lan=false client=client />
         </Show>
         <Show when=move || client.get().is_some_and(|c| c.is_lan()) && !owner.get()>
             <details class="owner"><summary>"Owner"</summary>
-                <Login on_done=Callback::new(move |_| set_owner.set(true)) lan=true client=client />
+                <Login on_done=Callback::new(move |()| set_owner.set(true)) lan=true client=client />
             </details>
         </Show>
-        <For each=move || sites.get() key=|s| (s.id.clone(), s.cameras.iter().map(|c| format!("{}{}{}{:?}", c.id, c.online, c.pending, c.settings.keep)).collect::<String>(), format!("{:?}", s.keep)) let:site>
+        <For each=move || sites.get() key=|s| (s.id.clone(), s.cameras.iter().fold(String::new(), |mut k, c| {
+            let _ = write!(k, "{}{}{}{:?}", c.id, c.online, c.pending, c.settings.keep);
+            k
+        }), format!("{:?}", s.keep)) let:site>
             <section>
                 <h2>{site.name.clone()}</h2>
                 <HealthPanel site=site.id.clone() tz=site.tz.clone() client=client />
@@ -294,7 +296,7 @@ pub fn Watch() -> impl IntoView {
         </For>
         </div>
         {move || selected.get().map(|(site, cam)| {
-            let removed = Callback::new(move |_: ()| {
+            let removed = Callback::new(move |(): ()| {
                 back.run(());
                 refresh.run(());
             });
@@ -326,7 +328,7 @@ fn problems(h: &Health) -> Vec<String> {
     for c in h.cameras.iter().filter(|c| !c.pending) {
         let p = c.power.unwrap_or_default();
         if !c.online {
-            let battery = p.battery.filter(|_| p.low()).map(|b| format!(", battery was {b}%")).unwrap_or_default();
+            let battery = p.battery.filter(|_| p.low()).map_or_default(|b| format!(", battery was {b}%"));
             v.push(format!("{} is offline (last seen {}{battery}).", c.name, ago_or_never(Some(c.seen))));
         } else if p.low() {
             v.push(format!("{}'s battery is low ({}%): plug it in.", c.name, p.battery.unwrap_or(0)));
@@ -339,7 +341,13 @@ fn problems(h: &Health) -> Vec<String> {
 
 /// A camera's state, with its battery when it has one: "online · battery 54%, saving power".
 fn camera_now(c: &proto::CameraHealth) -> String {
-    let state = if c.pending { "waiting for approval" } else if c.online { "online" } else { "offline" };
+    let state = if c.pending {
+        "waiting for approval"
+    } else if c.online {
+        "online"
+    } else {
+        "offline"
+    };
     let Some(p) = c.power.filter(|p| p.battery.is_some() || p.hot) else { return state.into() };
     let mut parts = vec![];
     parts.extend(p.battery.map(|b| format!("battery {b}%{}", if p.charging == Some(true) { ", charging" } else { "" })));
@@ -349,7 +357,7 @@ fn camera_now(c: &proto::CameraHealth) -> String {
 }
 
 fn disk_line(d: &Disk, tz: &str) -> String {
-    let back = d.oldest_video.map(|t| format!(" · video since {}", day_of(t, tz))).unwrap_or_default();
+    let back = d.oldest_video.map_or_default(|t| format!(" · video since {}", day_of(t, tz)));
     format!("{} free of {} (keeps {} free){back}", gb(d.free), gb(d.total), gb(d.floor))
 }
 
@@ -369,7 +377,7 @@ fn HealthPanel(site: String, tz: String, client: RwSignal<Option<Rc<Client>>, Lo
     };
     load();
     view! {
-        <details class="health" on:toggle={let load = load.clone(); move |_| load()}>
+        <details class="health" on:toggle=move |_| load()>
             <summary>{move || match health.get() {
                 None => "Health".to_string(),
                 Some(h) => match problems(&h).len() {
@@ -470,7 +478,7 @@ fn CamCard(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
             }
         });
     }
-    let (s2, c2) = (site.clone(), cam.clone());
+    let (s2, c2) = (site, cam.clone());
     let pick = move |_| open.run((s2.clone(), c2.clone()));
     view! {
         <button class="cam plain" on:click=pick>
@@ -518,11 +526,17 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                 // the newest build of each
                 let newest = |k: Kind| pieces.iter().filter(|p| p.kind == k).max_by_key(|p| p.seq).cloned();
                 let (mut urls, mut files) = ((None, None), vec![]);
-                if let Some(b) = match newest(Kind::Recap) { Some(p) => c.fetch(&p.hash).await.ok(), None => None } {
+                if let Some(b) = match newest(Kind::Recap) {
+                    Some(p) => c.fetch(&p.hash).await.ok(),
+                    None => None,
+                } {
                     urls.0 = blob_url(&b, "image/jpeg");
                     files.extend(util::file(&b, &file("jpg"), "image/jpeg"));
                 }
-                if let Some(b) = match newest(Kind::RecapVideo) { Some(p) => c.fetch(&p.hash).await.ok(), None => None } {
+                if let Some(b) = match newest(Kind::RecapVideo) {
+                    Some(p) => c.fetch(&p.hash).await.ok(),
+                    None => None,
+                } {
                     urls.1 = blob_url(&b, "video/mp4");
                     files.extend(util::file(&b, &file("mp4"), "video/mp4"));
                 }
@@ -580,7 +594,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                     pieces.sort_by_key(|x| x.seq);
                     let (init, chunks) = pieces.split_first().ok_or("this period has no video")?;
                     let init = c.fetch(&init.hash).await?;
-                    let mime = mime_of(&init).or(p.codec.map(|c| format!("video/mp4; codecs=\"{c}\""))).ok_or("unknown codec")?;
+                    let mime = mime_of(&init).or_else(|| p.codec.map(|c| format!("video/mp4; codecs=\"{c}\""))).ok_or("unknown codec")?;
                     let pl = Player::open(&v, &mime).await?;
                     pl.append(&init).await?;
                     player.set_value(Some(Rc::new(pl)));
@@ -621,27 +635,32 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
             set_status.set("waiting for the camera…".into());
             player.set_value(None);
             // frames arrive split; rebuild each fragment, then append in order
-            let queue: Rc<RefCell<Vec<(bool, Vec<u8>)>>> = Rc::default();
+            // (is init, bytes) waiting for the player
+            let queue: Rc<RefCell<Vec<Segment>>> = Rc::default();
             let partial: Rc<RefCell<Vec<u8>>> = Rc::default();
-            let (q, part) = (queue.clone(), partial.clone());
+            let (q, part) = (queue.clone(), partial);
             let last = Rc::new(std::cell::Cell::new(util::mono()));
             let l = last.clone();
             let mut init_flag = false;
-            c.watch(&site, &id, Some(Box::new(move |h, payload| {
-                l.set(util::mono());
-                let mut b = part.borrow_mut();
-                if h.off == 0 {
-                    b.clear();
-                    init_flag = h.init;
-                } else if b.len() as u64 != h.off {
-                    b.clear(); // lost a part: wait for the next fragment
-                    return;
-                }
-                b.extend_from_slice(payload);
-                if b.len() as u64 >= h.total {
-                    q.borrow_mut().push((init_flag, std::mem::take(&mut *b)));
-                }
-            })));
+            c.watch(
+                &site,
+                &id,
+                Some(Box::new(move |h, payload| {
+                    l.set(util::mono());
+                    let mut b = part.borrow_mut();
+                    if h.off == 0 {
+                        b.clear();
+                        init_flag = h.init;
+                    } else if b.len() as u64 != h.off {
+                        b.clear(); // lost a part: wait for the next fragment
+                        return;
+                    }
+                    b.extend_from_slice(payload);
+                    if b.len() as u64 >= h.total {
+                        q.borrow_mut().push((init_flag, std::mem::take(&mut *b)));
+                    }
+                })),
+            );
             let mine = epoch.get_value();
             let stop_live = stop_live.clone();
             spawn_local(async move {
@@ -676,16 +695,12 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                                 }
                                 Err(e) => set_status.set(e),
                             }
-                        } else if opened {
-                            if let Some(pl) = player.try_get_value().flatten() {
-                                let _ = pl.append(&bytes).await;
-                            }
+                        } else if opened && let Some(pl) = player.try_get_value().flatten() {
+                            let _ = pl.append(&bytes).await;
                         }
                     }
-                    if opened {
-                        if let Some(pl) = player.try_get_value().flatten() {
-                            pl.follow().await;
-                        }
+                    if opened && let Some(pl) = player.try_get_value().flatten() {
+                        pl.follow().await;
                     }
                     util::sleep(100).await;
                 }
@@ -699,10 +714,9 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
         move |_| stop_live()
     });
     on_cleanup({
-        let stop_live = stop_live.clone();
         move || {
             hide.remove();
-            stop_live()
+            stop_live();
         }
     });
 
@@ -786,9 +800,8 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                         {recap_files.with_value(|f| util::can_share(f)).then(|| view! {
                             <button class="plain small" on:click=move |_| spawn_local(async move {
                                 let files = recap_files.get_value();
-                                if let Err(e) = util::share(&files).await {
-                                    if !e.contains("Abort") { set_status.set(e); }
-                                }
+                                if let Err(e) = util::share(&files).await
+                                    && !e.contains("Abort") { set_status.set(e); }
                             })>"Share"</button>
                         })}
                     </p>
@@ -808,7 +821,18 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
 }
 
 #[component]
-fn PeriodRow<P, S, D>(p: Period, tz: String, online: bool, client: RwSignal<Option<Rc<Client>>, LocalStorage>, pics: Pics, play: P, save: S, delete: D, owner: ReadSignal<bool>, playing: RwSignal<Option<String>>) -> impl IntoView
+fn PeriodRow<P, S, D>(
+    p: Period,
+    tz: String,
+    online: bool,
+    client: RwSignal<Option<Rc<Client>>, LocalStorage>,
+    pics: Pics,
+    play: P,
+    save: S,
+    delete: D,
+    owner: ReadSignal<bool>,
+    playing: RwSignal<Option<String>>,
+) -> impl IntoView
 where
     P: Fn(Period) + Clone + Send + Sync + 'static,
     S: Fn(Period) + Clone + Send + Sync + 'static,
@@ -975,7 +999,7 @@ fn Storage(site: SiteInfo, client: RwSignal<Option<Rc<Client>>, LocalStorage>, r
         });
     };
     view! {
-        <details class="storage"><summary>{move || format!("Video kept: {}", places_words(&places.get(), has_server))}</summary>
+        <details class="storage"><summary>{move || format!("Video kept: {}", places_words(places.get(), has_server))}</summary>
             <form on:submit=save>
                 <fieldset class="keep"><legend>"Where (a camera can choose otherwise)"</legend>{places_boxes(places, has_server)}</fieldset>
                 <fieldset class="keep"><legend>"How long (days, 0 = until the disk is nearly full)"</legend>
@@ -992,7 +1016,7 @@ fn Storage(site: SiteInfo, client: RwSignal<Option<Rc<Client>>, LocalStorage>, r
 }
 
 /// "at home and on the server"
-fn places_words(p: &Places, has_server: bool) -> String {
+fn places_words(p: Places, has_server: bool) -> String {
     let mut w: Vec<&str> = vec![];
     if p.camera {
         w.push("on the camera");
@@ -1020,11 +1044,7 @@ fn picture(img: ReadSignal<Option<String>>, set_img: WriteSignal<Option<String>>
 
 /// A camera as an owner action names it: through the server, with its site.
 fn cam_ref(c: &Client, site: &str, id: &str) -> String {
-    if c.is_lan() {
-        id.to_string()
-    } else {
-        format!("{site}/{id}")
-    }
+    if c.is_lan() { id.to_string() } else { format!("{site}/{id}") }
 }
 
 /// New cameras waiting for the owner: approve or remove.
@@ -1044,24 +1064,26 @@ fn Pending(site: SiteInfo, client: RwSignal<Option<Rc<Client>>, LocalStorage>, r
             }
         });
     };
-    (!waiting.is_empty()).then(|| view! {
-        <div class="pending">
-            <p><b>"New cameras want to join"</b> " (only approve ones you just set up)"</p>
-            <ul>
-                {waiting.into_iter().map(|cam| {
-                    let (a, b) = (act.clone(), act.clone());
-                    let (i1, i2) = (cam.id.clone(), cam.id.clone());
-                    view! {
-                        <li>
-                            {cam.name.clone()} {if cam.online { " · online now" } else { "" }} " "
-                            <button on:click=move |_| a(true, i1.clone())>"Approve"</button>
-                            <button class="plain small" on:click=move |_| b(false, i2.clone())>"Remove"</button>
-                        </li>
-                    }
-                }).collect_view()}
-            </ul>
-            <span class="error">{note}</span>
-        </div>
+    (!waiting.is_empty()).then(|| {
+        view! {
+            <div class="pending">
+                <p><b>"New cameras want to join"</b> " (only approve ones you just set up)"</p>
+                <ul>
+                    {waiting.into_iter().map(|cam| {
+                        let (a, b) = (act.clone(), act.clone());
+                        let (i1, i2) = (cam.id.clone(), cam.id.clone());
+                        view! {
+                            <li>
+                                {cam.name.clone()} {if cam.online { " · online now" } else { "" }} " "
+                                <button on:click=move |_| a(true, i1.clone())>"Approve"</button>
+                                <button class="plain small" on:click=move |_| b(false, i2.clone())>"Remove"</button>
+                            </li>
+                        }
+                    }).collect_view()}
+                </ul>
+                <span class="error">{note}</span>
+            </div>
+        }
     })
 }
 

@@ -43,13 +43,13 @@ impl Certs {
     }
 
     pub fn has_cert(&self) -> bool {
-        self.current.read().map(|c| c.is_some()).unwrap_or(false)
+        self.current.read().is_ok_and(|c| c.is_some())
     }
 }
 
 /// A self-signed certificate for this machine on the home network (its address, its host name,
 /// `<host>.local`, localhost), made once and kept in `dir`. Browsers warn about it once.
-pub fn self_signed(dir: &std::path::Path, ip: std::net::IpAddr) -> Result<Arc<Certs>, Error> {
+pub fn self_signed(dir: &Path, ip: std::net::IpAddr) -> Result<Arc<Certs>, Error> {
     let (crt, key) = (dir.join("agent-tls.crt"), dir.join("agent-tls.key"));
     if !crt.exists() || !key.exists() {
         let host = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_default();
@@ -75,11 +75,8 @@ pub fn provider() -> Arc<rustls::crypto::CryptoProvider> {
 }
 
 pub fn server_config(certs: Arc<Certs>) -> Arc<rustls::ServerConfig> {
-    let mut c = rustls::ServerConfig::builder_with_provider(provider())
-        .with_safe_default_protocol_versions()
-        .expect("ring supports the default versions")
-        .with_no_client_auth()
-        .with_cert_resolver(certs);
+    let mut c =
+        rustls::ServerConfig::builder_with_provider(provider()).with_safe_default_protocol_versions().expect("ring supports the default versions").with_no_client_auth().with_cert_resolver(certs);
     c.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Arc::new(c)
 }
@@ -117,9 +114,9 @@ impl Acme {
             match self.order(&certs).await {
                 Ok((c, k)) => {
                     let saved = std::fs::create_dir_all(&self.dir)
-                        .and_then(|_| write_private(&key, k.as_bytes()))
-                        .and_then(|_| std::fs::write(&cert, c.as_bytes()))
-                        .and_then(|_| std::fs::write(&issued, unix().to_string()));
+                        .and_then(|()| write_private(&key, k.as_bytes()))
+                        .and_then(|()| std::fs::write(&cert, c.as_bytes()))
+                        .and_then(|()| std::fs::write(&issued, unix().to_string()));
                     if let Err(e) = saved {
                         eprintln!("homecamd: certificate not saved: {e}");
                     }
@@ -185,8 +182,8 @@ impl Acme {
 }
 
 fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
     use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
     let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(path)?;
     f.write_all(bytes)
 }
@@ -204,9 +201,7 @@ pub async fn serve_tls(listener: tokio::net::TcpListener, tls: Arc<rustls::Serve
                 r
             });
             let svc = hyper_util::service::TowerToHyperService::new(svc);
-            let _ = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new())
-                .serve_connection_with_upgrades(hyper_util::rt::TokioIo::new(stream), svc)
-                .await;
+            let _ = hyper_util::server::conn::auto::Builder::new(hyper_util::rt::TokioExecutor::new()).serve_connection_with_upgrades(hyper_util::rt::TokioIo::new(stream), svc).await;
         });
     }
 }

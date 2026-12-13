@@ -26,23 +26,23 @@ pub enum Error {
 }
 
 impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Error::Io(e) => write!(f, "{e}"),
-            Error::Db(e) => write!(f, "index: {e}"),
-            Error::Corrupt(m) => write!(f, "{m}"),
+            Self::Io(e) => write!(f, "{e}"),
+            Self::Db(e) => write!(f, "index: {e}"),
+            Self::Corrupt(m) => write!(f, "{m}"),
         }
     }
 }
 impl std::error::Error for Error {}
 impl From<io::Error> for Error {
     fn from(e: io::Error) -> Self {
-        Error::Io(e)
+        Self::Io(e)
     }
 }
 impl From<rusqlite::Error> for Error {
     fn from(e: rusqlite::Error) -> Self {
-        Error::Db(e)
+        Self::Db(e)
     }
 }
 
@@ -75,7 +75,7 @@ fn kind_of(s: &str) -> Kind {
     Kind::parse(s).unwrap_or(Kind::Chunk)
 }
 
-fn row_piece(r: &rusqlite::Row) -> rusqlite::Result<Piece> {
+fn row_piece(r: &rusqlite::Row<'_>) -> rusqlite::Result<Piece> {
     Ok(Piece {
         hash: r.get(0)?,
         site: r.get(1)?,
@@ -99,14 +99,14 @@ pub fn safe_id(s: &str) -> bool {
 }
 
 impl Store {
-    pub fn open(root: &Path) -> Result<Store> {
+    pub fn open(root: &Path) -> Result<Self> {
         Self::open_with(root, None)
     }
 
     /// A store whose index may live elsewhere (`None`: in the folder). A home folder on a
     /// network share keeps its files there and the agent's index on the agent's own disk
     /// (SQLite over a share is unsafe).
-    pub fn open_with(root: &Path, index: Option<&Path>) -> Result<Store> {
+    pub fn open_with(root: &Path, index: Option<&Path>) -> Result<Self> {
         let index = index.map_or_else(|| root.join("index.sqlite"), Path::to_path_buf);
         fs::create_dir_all(root)?;
         if let Some(dir) = index.parent() {
@@ -116,7 +116,7 @@ impl Store {
         // the recorder and the agent are separate processes writing the same store
         db.busy_timeout(std::time::Duration::from_secs(10))?;
         db.execute_batch(SCHEMA)?;
-        Ok(Store { root: root.to_path_buf(), db })
+        Ok(Self { root: root.to_path_buf(), db })
     }
 
     pub fn root(&self) -> &Path {
@@ -176,11 +176,10 @@ impl Store {
         if !p.kind.is_recap() {
             return Ok(false);
         }
-        let n: i64 = self.db.query_row(
-            "SELECT COUNT(*) FROM pieces WHERE site = ?1 AND camera = ?2 AND kind = ?3 AND t0 = ?4 AND seq >= ?5",
-            params![p.site, p.camera, p.kind.name(), p.t0, p.seq],
-            |r| r.get(0),
-        )?;
+        let n: i64 =
+            self.db.query_row("SELECT COUNT(*) FROM pieces WHERE site = ?1 AND camera = ?2 AND kind = ?3 AND t0 = ?4 AND seq >= ?5", params![p.site, p.camera, p.kind.name(), p.t0, p.seq], |r| {
+                r.get(0)
+            })?;
         Ok(n > 0)
     }
 
@@ -277,18 +276,14 @@ impl Store {
 
     /// The first and last `t0` of a kind of piece: of one camera, or of the whole store.
     pub fn span(&self, site: &str, camera: Option<&str>, kind: Kind) -> Result<(Option<Ms>, Option<Ms>)> {
-        Ok(self.db.query_row(
-            "SELECT min(t0), max(t0) FROM pieces WHERE site = ?1 AND (?2 IS NULL OR camera = ?2) AND kind = ?3",
-            params![site, camera, kind.name()],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?)
+        Ok(self
+            .db
+            .query_row("SELECT min(t0), max(t0) FROM pieces WHERE site = ?1 AND (?2 IS NULL OR camera = ?2) AND kind = ?3", params![site, camera, kind.name()], |r| Ok((r.get(0)?, r.get(1)?)))?)
     }
 
     /// The video of one period: its init segment(s) and chunks, in order.
     pub fn period_video(&self, site: &str, camera: &str, period: &str) -> Result<Vec<Piece>> {
-        let mut st = self.db.prepare(&format!(
-            "SELECT {PIECE_COLS} FROM pieces WHERE site = ?1 AND camera = ?2 AND period = ?3 AND kind IN ('init', 'chunk') ORDER BY seq, kind = 'chunk', t0"
-        ))?;
+        let mut st = self.db.prepare(&format!("SELECT {PIECE_COLS} FROM pieces WHERE site = ?1 AND camera = ?2 AND period = ?3 AND kind IN ('init', 'chunk') ORDER BY seq, kind = 'chunk', t0"))?;
         let rows = st.query_map(params![site, camera, period], row_piece)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -296,9 +291,7 @@ impl Store {
     /// Pieces not yet acknowledged by the next store (the server), oldest first: period records
     /// and pictures before video, so the viewer on the server sees a period as soon as possible.
     pub fn unforwarded(&self, limit: usize) -> Result<Vec<Piece>> {
-        let mut st = self.db.prepare(&format!(
-            "SELECT {PIECE_COLS} FROM pieces WHERE forwarded = 0 ORDER BY kind NOT IN ('period', 'picture'), t0 LIMIT ?1"
-        ))?;
+        let mut st = self.db.prepare(&format!("SELECT {PIECE_COLS} FROM pieces WHERE forwarded = 0 ORDER BY kind NOT IN ('period', 'picture'), t0 LIMIT ?1"))?;
         let rows = st.query_map([limit as i64], row_piece)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -333,8 +326,8 @@ impl Store {
     /// Add or rename a camera, or change its settings; `seen` is updated when given.
     pub fn upsert_camera(&mut self, site: &str, id: &str, name: &str, settings: Option<&CameraSettings>, seen: Option<Ms>) -> Result<Camera> {
         let current = self.camera(site, id)?;
-        let settings = settings.cloned().or(current.as_ref().map(|c| c.settings)).unwrap_or_default();
-        let seen = seen.or(current.as_ref().map(|c| c.seen)).unwrap_or(0);
+        let settings = settings.copied().or_else(|| current.as_ref().map(|c| c.settings)).unwrap_or_default();
+        let seen = seen.or_else(|| current.as_ref().map(|c| c.seen)).unwrap_or(0);
         self.db.execute(
             "INSERT INTO cameras (site, id, name, settings, seen) VALUES (?1,?2,?3,?4,?5)
              ON CONFLICT (site, id) DO UPDATE SET name = excluded.name, settings = excluded.settings, seen = excluded.seen",
@@ -381,7 +374,7 @@ impl Store {
                 continue;
             }
             let path = self.root.join(rel);
-            freed += fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+            freed += fs::metadata(&path).map_or(0, |m| m.len());
             match fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -418,10 +411,10 @@ impl Store {
     /// `forwarded_only`, only what the next store has acknowledged. Returns bytes freed.
     pub fn delete_video(&mut self, site: &str, camera: &str, before: Ms, forwarded_only: bool, held: bool) -> Result<u64> {
         let rows: Vec<(String, String)> = {
-            let mut st = self.db.prepare(
-                "SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND kind IN ('chunk', 'init', 'recap_video') AND t0 < ?3 AND (?4 = 0 OR forwarded = 1) AND (path = '') = ?5",
-            )?;
-            let r = st.query_map(params![site, camera, before, forwarded_only as i64, held], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let mut st = self
+                .db
+                .prepare("SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND kind IN ('chunk', 'init', 'recap_video') AND t0 < ?3 AND (?4 = 0 OR forwarded = 1) AND (path = '') = ?5")?;
+            let r = st.query_map(params![site, camera, before, i64::from(forwarded_only), held], |r| Ok((r.get(0)?, r.get(1)?)))?;
             r.collect::<rusqlite::Result<_>>()?
         };
         self.delete_rows(&rows)
@@ -446,7 +439,10 @@ impl Store {
                 break;
             }
             freed += self.delete_rows(&batch)?;
-            self.db.execute("DELETE FROM periods WHERE NOT EXISTS (SELECT 1 FROM pieces p WHERE p.kind = 'period' AND p.site = periods.site AND p.camera = periods.camera AND p.period = periods.id)", [])?;
+            self.db.execute(
+                "DELETE FROM periods WHERE NOT EXISTS (SELECT 1 FROM pieces p WHERE p.kind = 'period' AND p.site = periods.site AND p.camera = periods.camera AND p.period = periods.id)",
+                [],
+            )?;
         }
         Ok(freed)
     }
@@ -464,7 +460,7 @@ impl Store {
                             let dir = root.join(&site).join(&camera).join(&day);
                             for e in fs::read_dir(&dir)?.flatten() {
                                 let name = e.file_name().to_string_lossy().into_owned();
-                                let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+                                let size = e.metadata().map_or(0, |m| m.len());
                                 let Some(p) = Piece::parse_file_name(&site, &camera, &day, &name, size) else { continue };
                                 if self.has(&p.hash)? {
                                     continue;
@@ -517,8 +513,11 @@ pub fn disk_space(path: &Path) -> io::Result<(u64, u64)> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
     let c = CString::new(path.as_os_str().as_bytes()).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    // SAFETY: statvfs is plain old data (all zeros is a valid value), and statvfs() only writes
+    // into it, given a NUL-terminated path
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
+    // SAFETY: as above
+    if unsafe { libc::statvfs(c.as_ptr(), &raw mut s) } != 0 {
         return Err(io::Error::last_os_error());
     }
     let frsize = s.f_frsize as u64;
@@ -574,12 +573,12 @@ mod tests {
         out.push(ip);
         for i in 0..3u32 {
             let c = vec![tag, 9, i as u8];
-            let cp = Piece::new("home", "kitchen", Kind::Chunk, start - 10_000 + i as Ms * 2000, start - 8000 + i as Ms * 2000, Some(&id), i + 1, &c);
+            let cp = Piece::new("home", "kitchen", Kind::Chunk, start - 10_000 + Ms::from(i) * 2000, start - 8000 + Ms::from(i) * 2000, Some(&id), i + 1, &c);
             s.put(&cp, &c).unwrap();
             out.push(cp);
         }
         for rev in 0..2 {
-            let rec = serde_json::to_vec(&period(&id, start, start + 5000 + rev as Ms, rev, Some(pp.hash.clone()))).unwrap();
+            let rec = serde_json::to_vec(&period(&id, start, start + 5000 + Ms::from(rev), rev, Some(pp.hash.clone()))).unwrap();
             let rp = Piece::new("home", "kitchen", Kind::Period, start, start + 5000, Some(&id), rev, &rec);
             s.put(&rp, &rec).unwrap();
             out.push(rp);
@@ -618,7 +617,7 @@ mod tests {
         let id = Period::id_for(t);
         let chunk = |i: u32| {
             let c = vec![7, i as u8];
-            (Piece::new("home", "kitchen", Kind::Chunk, t + i as Ms * 2000, t + (i + 1) as Ms * 2000, Some(&id), i + 1, &c), c)
+            (Piece::new("home", "kitchen", Kind::Chunk, t + Ms::from(i) * 2000, t + Ms::from(i + 1) * 2000, Some(&id), i + 1, &c), c)
         };
         // an open record and 4 chunks, as a camera sends them while the period lasts
         let mut rec = period(&id, t, t, 0, None);

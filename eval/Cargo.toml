@@ -12,3 +12,6 @@ path = "src/main.rs"
 
 [dependencies]
 store = { path = "../crates/store" }
+
+[lints]
+workspace = true

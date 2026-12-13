@@ -54,7 +54,7 @@ pub struct Params {
 
 impl Default for Params {
     fn default() -> Self {
-        Params { fps: 2.0, min_blocks: 2, absorb_secs: 10.0, masks: vec![], gap_secs: 15.0, min_moving: 3, burst_secs: 3.0, max_secs: 600.0 }
+        Self { fps: 2.0, min_blocks: 2, absorb_secs: 10.0, masks: vec![], gap_secs: 15.0, min_moving: 3, burst_secs: 3.0, max_secs: 600.0 }
     }
 }
 
@@ -75,12 +75,7 @@ pub struct Frame {
 
 /// A box in block coordinates as fractions of the frame: x, y, w, h.
 pub fn box_fraction(b: &[usize; 4]) -> [f64; 4] {
-    [
-        (b[0] * B) as f64 / W as f64,
-        (b[1] * B) as f64 / H as f64,
-        ((b[2] - b[0] + 1) * B) as f64 / W as f64,
-        ((b[3] - b[1] + 1) * B) as f64 / H as f64,
-    ]
+    [(b[0] * B) as f64 / W as f64, (b[1] * B) as f64 / H as f64, ((b[2] - b[0] + 1) * B) as f64 / W as f64, ((b[3] - b[1] + 1) * B) as f64 / H as f64]
 }
 
 #[derive(Clone, Copy, Default)]
@@ -101,7 +96,7 @@ fn block_stats(a: &[f32], b: &[f32], out: &mut [BlockPair]) {
             for y in by * B..(by + 1) * B {
                 let r = y * W + bx * B;
                 for (&p, &q) in a[r..r + B].iter().zip(&b[r..r + B]) {
-                    let (p, q) = (p as f64, q as f64);
+                    let (p, q) = (f64::from(p), f64::from(q));
                     sa += p;
                     sb += q;
                     saa += p * p;
@@ -112,14 +107,7 @@ fn block_stats(a: &[f32], b: &[f32], out: &mut [BlockPair]) {
             let (ma, mb) = (sa / n, sb / n);
             let (va, vb, cov) = ((saa / n - ma * ma).max(0.0), (sbb / n - mb * mb).max(0.0), sab / n - ma * mb);
             let corr = if va > 0.0 && vb > 0.0 { cov / (va * vb).sqrt() } else { 0.0 };
-            out[by * GW + bx] = BlockPair {
-                ma: ma as f32,
-                sa: va.sqrt() as f32,
-                mb: mb as f32,
-                sb: vb.sqrt() as f32,
-                corr: corr as f32,
-                dsd: (va + vb - 2.0 * cov).max(0.0).sqrt() as f32,
-            };
+            out[by * GW + bx] = BlockPair { ma: ma as f32, sa: va.sqrt() as f32, mb: mb as f32, sb: vb.sqrt() as f32, corr: corr as f32, dsd: (va + vb - 2.0 * cov).max(0.0).sqrt() as f32 };
         }
     }
 }
@@ -136,7 +124,7 @@ fn local_gain(s: &[BlockPair], out: &mut [f32]) {
                     win.push(ratio[y * GW + x]);
                 }
             }
-            win.sort_by(|p, q| p.total_cmp(q));
+            win.sort_by(f32::total_cmp);
             out[by * GW + bx] = win[win.len() / 2].clamp(0.1, 10.0);
         }
     }
@@ -147,9 +135,9 @@ fn differs(s: &BlockPair, g: f32, n: f32) -> bool {
     let tex = (3.0 * n).max(4.0); // below this std a block has no usable structure
     let expect = g * s.sb; // b's contrast under a's light
     match (s.sa >= tex, expect >= tex) {
-        (true, true) => s.corr < 0.5,                                      // same texture?
+        (true, true) => s.corr < 0.5,                                                                   // same texture?
         (false, false) => (s.ma - g * s.mb).abs() > (4.0 * n).max(12.0).max(0.25 * s.ma.max(g * s.mb)), // same tone?
-        _ => s.sa > 2.5 * expect.max(tex) || expect > 2.5 * s.sa.max(tex), // texture appeared or vanished
+        _ => s.sa > 2.5 * expect.max(tex) || expect > 2.5 * s.sa.max(tex),                              // texture appeared or vanished
     }
 }
 
@@ -216,7 +204,7 @@ pub struct Detector {
 }
 
 impl Detector {
-    pub fn new(p: &Params) -> Detector {
+    pub fn new(p: &Params) -> Self {
         let mut user_mask = vec![false; NB];
         for m in &p.masks {
             let (x0, y0) = ((m[0] * GW as f32) as usize, (m[1] * GH as f32) as usize);
@@ -227,7 +215,7 @@ impl Detector {
                 }
             }
         }
-        Detector {
+        Self {
             bg: vec![0.0; W * H],
             prev: vec![0.0; W * H],
             cur: vec![0.0; W * H],
@@ -253,7 +241,7 @@ impl Detector {
     pub fn push(&mut self, gray: &[u8]) -> Frame {
         assert_eq!(gray.len(), W * H, "frames must be {W}x{H} gray");
         for (d, &s) in self.cur.iter_mut().zip(gray) {
-            *d = s as f32;
+            *d = f32::from(s);
         }
         self.frames += 1;
         if self.frames == 1 {
@@ -268,7 +256,7 @@ impl Detector {
 
         // sensor noise: median frame-to-frame residual (most blocks are still)
         let mut d: Vec<f32> = self.s_prev.iter().map(|s| s.dsd / std::f32::consts::SQRT_2).collect();
-        d.sort_by(|p, q| p.total_cmp(q));
+        d.sort_by(f32::total_cmp);
         self.noise = 0.9 * self.noise + 0.1 * d[NB / 2];
 
         let n = self.noise;
@@ -282,12 +270,12 @@ impl Detector {
             let mut neigh = 0;
             for ny in y.saturating_sub(1)..(y + 2).min(GH) {
                 for nx in x.saturating_sub(1)..(x + 2).min(GW) {
-                    neigh += (ny * GW + nx != b && mov_raw[ny * GW + nx]) as u32;
+                    neigh += u32::from(ny * GW + nx != b && mov_raw[ny * GW + nx]);
                 }
             }
-            let lone = (mov_raw[b] && neigh <= 1) as u32 as f32;
+            let lone = u32::from(mov_raw[b] && neigh <= 1) as f32;
             self.flicker[b] += (lone - self.flicker[b]) / 60.0;
-            self.activity[b] += (mov_raw[b] as u32 as f32 - self.activity[b]) * self.slow_alpha;
+            self.activity[b] += (u32::from(mov_raw[b]) as f32 - self.activity[b]) * self.slow_alpha;
             let m = &mut self.auto_mask[b];
             if !*m && (self.flicker[b] > 0.35 || self.activity[b] > 0.5) {
                 *m = true;
@@ -295,7 +283,7 @@ impl Detector {
                 *m = false;
             }
             let watched = !self.user_mask[b] && !self.auto_mask[b];
-            watched_n += watched as usize;
+            watched_n += usize::from(watched);
             chg[b] = watched && differs(&self.s_bg[b], self.g_bg[b], n);
             mov[b] = watched && mov_raw[b];
         }
@@ -322,7 +310,13 @@ impl Detector {
                 self.still[b] = 0;
                 false
             };
-            let alpha = if absorb { 1.0 } else if chg[b] { 0.0 } else { 0.05 };
+            let alpha = if absorb {
+                1.0
+            } else if chg[b] {
+                0.0
+            } else {
+                0.05
+            };
             if absorb {
                 self.still[b] = 0;
             }
@@ -397,8 +391,8 @@ pub struct Grouper<S> {
 }
 
 impl<S> Grouper<S> {
-    pub fn new(p: &Params) -> Self {
-        Grouper { gap: p.gap_secs, min_moving: p.min_moving, burst_secs: p.burst_secs, max_secs: p.max_secs, open: None }
+    pub const fn new(p: &Params) -> Self {
+        Self { gap: p.gap_secs, min_moving: p.min_moving, burst_secs: p.burst_secs, max_secs: p.max_secs, open: None }
     }
 
     /// Add the frame seen at time `t`; `at` is only called when the frame becomes the peak.
@@ -419,12 +413,12 @@ impl<S> Grouper<S> {
                 p.run = if t - p.last_moving <= self.burst_secs { p.run + 1 } else { 1 };
                 p.burst = p.burst.max(p.run);
                 p.last_moving = t;
-                if p.peak.as_ref().map(|k| f.blocks > k.blocks).unwrap_or(true) {
+                if p.peak.as_ref().is_none_or(|k| f.blocks > k.blocks) {
                     p.peak = Some(Peak { blocks: f.blocks, frac: f.frac, boxes: f.boxes, at: at() });
                 }
             }
             None
-        } else if self.open.as_ref().map(|p| t - p.end > self.gap).unwrap_or(false) {
+        } else if self.open.as_ref().is_some_and(|p| t - p.end > self.gap) {
             self.flush()
         } else {
             None
@@ -443,7 +437,7 @@ impl<S> Grouper<S> {
         }
     }
 
-    pub fn is_open(&self) -> bool {
+    pub const fn is_open(&self) -> bool {
         self.open.is_some()
     }
 }
@@ -458,7 +452,7 @@ mod max_tests {
         let moving = || Frame { active: true, moving: true, blocks: 5, frac: 0.1, ..Frame::default() };
         let mut closed = 0;
         for i in 0..300 {
-            if let Some(Closed::Motion(p)) = g.push(i as f64 * 0.5, moving(), || i) {
+            if let Some(Closed::Motion(p)) = g.push(f64::from(i) * 0.5, moving(), || i) {
                 assert!(p.end - p.start < 60.0);
                 closed += 1;
             }

@@ -17,9 +17,7 @@ pub fn random<const N: usize>() -> [u8; N] {
     b
 }
 
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
+pub use proto::hex;
 
 /// SHA-256 of a token, hex: what is stored instead of the token itself.
 pub fn token_hash(token: &str) -> String {
@@ -40,7 +38,7 @@ pub fn base32(b: &[u8]) -> String {
     const A: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     let (mut out, mut buf, mut bits) = (String::new(), 0u32, 0);
     for &x in b {
-        buf = buf << 8 | x as u32;
+        buf = buf << 8 | u32::from(x);
         bits += 8;
         while bits >= 5 {
             out.push(A[(buf >> (bits - 5) & 31) as usize] as char);
@@ -61,7 +59,7 @@ fn unbase32(s: &str) -> Option<Vec<u8>> {
             c @ b'2'..=b'7' => c - b'2' + 26,
             _ => return None,
         };
-        buf = buf << 5 | v as u32;
+        buf = buf << 5 | u32::from(v);
         bits += 5;
         if bits >= 8 {
             out.push((buf >> (bits - 8)) as u8);
@@ -105,19 +103,14 @@ mod tests {
     fn totp_matches_rfc6238() {
         // RFC 6238 appendix B, SHA-1 secret "12345678901234567890"
         let secret = base32(b"12345678901234567890");
-        assert_eq!(totp(&secret, 59), Some(287082));
-        assert_eq!(totp(&secret, 1111111109), Some(81804));
-        assert!(verify_totp(&secret, "081804", 1111111109 + 25));
-        assert!(!verify_totp(&secret, "081805", 1111111109));
+        assert_eq!(totp(&secret, 59), Some(287_082));
+        assert_eq!(totp(&secret, 1_111_111_109), Some(81804));
+        assert!(verify_totp(&secret, "081804", 1_111_111_109 + 25));
+        assert!(!verify_totp(&secret, "081805", 1_111_111_109));
     }
 }
 
-fn unhex(s: &str) -> Option<Vec<u8>> {
-    if !s.len().is_multiple_of(2) {
-        return None;
-    }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
-}
+use proto::unhex;
 
 /// A browser camera's id for its public key (hex, raw P-256 point).
 pub fn camera_id(key_hex: &str) -> String {
@@ -156,7 +149,7 @@ impl Limiter {
         if ok {
             t.remove(&ip);
         } else {
-            let e = t.entry(ip).or_insert((0, std::time::Instant::now()));
+            let e = t.entry(ip).or_insert_with(|| (0, std::time::Instant::now()));
             *e = (e.0 + 1, std::time::Instant::now());
         }
         if t.len() > 10_000 {

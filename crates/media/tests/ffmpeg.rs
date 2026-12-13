@@ -3,7 +3,6 @@ use std::process::Command;
 
 use media::{fragment, init_segment, split, Codec, Sample, Track};
 
-
 fn ffmpeg(args: &[&str]) -> Option<Vec<u8>> {
     let out = Command::new("ffmpeg").args(["-v", "error", "-nostdin"]).args(args).output().ok()?;
     assert!(out.status.success(), "ffmpeg failed: {}", String::from_utf8_lossy(&out.stderr));
@@ -38,7 +37,27 @@ fn nals(b: &[u8]) -> Vec<&[u8]> {
 #[test]
 fn ffmpeg_decodes_what_we_write() {
     // 6 s of baseline H.264, 10 fps, a keyframe every 2 s, with access unit delimiters
-    let Some(es) = ffmpeg(&["-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=6", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-profile:v", "baseline", "-g", "20", "-bsf:v", "h264_metadata=aud=insert", "-f", "h264", "-"]) else { return };
+    let Some(es) = ffmpeg(&[
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=size=320x240:rate=10:duration=6",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:v",
+        "libx264",
+        "-profile:v",
+        "baseline",
+        "-g",
+        "20",
+        "-bsf:v",
+        "h264_metadata=aud=insert",
+        "-f",
+        "h264",
+        "-",
+    ]) else {
+        return;
+    };
     let (mut sps, mut pps) = (None, None);
     let mut aus: Vec<(Vec<u8>, bool)> = vec![];
     for n in nals(&es) {
@@ -65,7 +84,7 @@ fn ffmpeg_decodes_what_we_write() {
 
     let track = Track { codec: Codec::Avc { avcc }, width: 320, height: 240 };
     let mut file = media::tag_init(&init_segment(&track), "p1796845997000");
-    let samples: Vec<Sample> = aus.iter().enumerate().map(|(i, (d, key))| Sample { data: d, time: i as i64 * 100_000, duration: 100_000, key: *key }).collect();
+    let samples: Vec<Sample<'_>> = aus.iter().enumerate().map(|(i, (d, key))| Sample { data: d, time: i as i64 * 100_000, duration: 100_000, key: *key }).collect();
     for (g, gop) in samples.chunks(20).enumerate() {
         assert!(gop[0].key);
         file.extend(fragment(g as u32 + 1, gop));
@@ -95,7 +114,25 @@ fn ffmpeg_decodes_what_we_write() {
 
 #[test]
 fn splits_an_ffmpeg_fragmented_mp4() {
-    let Some(mp4) = ffmpeg(&["-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=6", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-g", "20", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "-"]) else { return };
+    let Some(mp4) = ffmpeg(&[
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=size=320x240:rate=10:duration=6",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:v",
+        "libx264",
+        "-g",
+        "20",
+        "-movflags",
+        "frag_keyframe+empty_moov+default_base_moof",
+        "-f",
+        "mp4",
+        "-",
+    ]) else {
+        return;
+    };
     let s = split(&mp4).unwrap();
     let t = s.track.unwrap();
     assert_eq!((t.width, t.height), (320, 240));

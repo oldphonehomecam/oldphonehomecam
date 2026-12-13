@@ -2,8 +2,8 @@
 //! device as one of its cameras, or watch.
 
 mod camera;
-mod key;
 mod client;
+mod key;
 mod net;
 mod outbox;
 mod player;
@@ -12,7 +12,7 @@ mod watch;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_router::components::{Route, Router, Routes, A};
+use leptos_router::components::{A, Route, Router, Routes};
 use leptos_router::path;
 use serde::Deserialize;
 
@@ -138,7 +138,7 @@ fn CameraPage() -> impl IntoView {
         set_lens.set(other.into());
         show();
     };
-    let start = move |_| {
+    let start = move |()| {
         let Some(s) = site.get_untracked() else { return };
         let Some(v) = video.get_untracked() else { return };
         let n = name.get_untracked().trim().to_string();
@@ -238,5 +238,5 @@ fn main() {
                 </main>
             </Router>
         }
-    })
+    });
 }

@@ -67,7 +67,7 @@ fn scan(b: &[u8]) -> Scan {
 
 impl Splitter {
     pub fn new() -> Self {
-        Splitter { buf: Vec::with_capacity(1 << 20) }
+        Self { buf: Vec::with_capacity(1 << 20) }
     }
 
     /// Add bytes; `on_frame` gets every complete JPEG found so far.
@@ -76,13 +76,12 @@ impl Splitter {
         let mut start = 0;
         loop {
             // find the next SOI
-            match self.buf[start..].windows(2).position(|w| w == [0xFF, 0xD8]) {
-                Some(p) => start += p,
-                None => {
-                    // keep a trailing FF, it may be the first half of an SOI
-                    start = self.buf.len().saturating_sub((self.buf.last() == Some(&0xFF)) as usize);
-                    break;
-                }
+            if let Some(p) = self.buf[start..].windows(2).position(|w| w == [0xFF, 0xD8]) {
+                start += p;
+            } else {
+                // keep a trailing FF, it may be the first half of an SOI
+                start = self.buf.len().saturating_sub(usize::from(self.buf.last() == Some(&0xFF)));
+                break;
             }
             match scan(&self.buf[start..]) {
                 Scan::Complete(n) => {

@@ -15,25 +15,22 @@ pub struct DeviceKey {
     pair: EcdsaKeyPair,
 }
 
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
+pub use proto::hex;
 
 impl DeviceKey {
     /// The key in `file`, made there the first time.
-    pub fn load(file: &Path) -> Result<DeviceKey, String> {
+    pub fn load(file: &Path) -> Result<Self, String> {
         let rng = SystemRandom::new();
-        let pkcs8 = match std::fs::read(file) {
-            Ok(b) => b,
-            Err(_) => {
-                let doc = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).map_err(|_| "cannot make a key")?;
-                std::fs::write(file, doc.as_ref()).map_err(|e| format!("cannot keep the key: {e}"))?;
-                doc.as_ref().to_vec()
-            }
+        let pkcs8 = if let Ok(b) = std::fs::read(file) {
+            b
+        } else {
+            let doc = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).map_err(|_| "cannot make a key")?;
+            std::fs::write(file, doc.as_ref()).map_err(|e| format!("cannot keep the key: {e}"))?;
+            doc.as_ref().to_vec()
         };
         let pair = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &pkcs8, &rng).map_err(|_| "the stored key is damaged")?;
         let raw = pair.public_key().as_ref();
-        Ok(DeviceKey { id: format!("k-{}", &proto::hash(raw)[..24]), public: hex(raw), pair })
+        Ok(Self { id: format!("k-{}", &proto::hash(raw)[..24]), public: hex(raw), pair })
     }
 
     /// The proof for the agent's challenge: `homecam-camera:` + nonce, signed (r||s, hex).
@@ -56,8 +53,7 @@ mod tests {
         assert_eq!(k.id, again.id);
         assert!(k.id.starts_with("k-") && k.id.len() == 26);
         let sig = k.sign("abc").unwrap();
-        let unhex = |s: &str| (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect::<Vec<u8>>();
-        assert!(UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, unhex(&k.public)).verify(b"homecam-camera:abc", &unhex(&sig)).is_ok());
+        assert!(UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, proto::unhex(&k.public).unwrap()).verify(b"homecam-camera:abc", &proto::unhex(&sig).unwrap()).is_ok());
         let _ = std::fs::remove_file(f);
     }
 }

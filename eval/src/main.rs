@@ -64,11 +64,18 @@ fn main() {
         match f[2] {
             "visit" => {
                 visits += 1;
-                if overlaps(a, b) { hit += 1 } else { missed.push(format!("{} {}", &f[0][11..], f.get(3).unwrap_or(&""))) }
+                if overlaps(a, b) {
+                    hit += 1;
+                } else {
+                    missed.push(format!("{} {}", &f[0][11..], f.get(3).unwrap_or(&"")));
+                }
             }
             "empty" => {
                 empties += 1;
-                if overlaps(a, b) { false_alarms += 1; missed.push(format!("{} FALSE ALARM {}", &f[0][11..], f.get(3).unwrap_or(&""))) }
+                if overlaps(a, b) {
+                    false_alarms += 1;
+                    missed.push(format!("{} FALSE ALARM {}", &f[0][11..], f.get(3).unwrap_or(&"")));
+                }
             }
             _ => {}
         }
@@ -81,7 +88,7 @@ fn main() {
     }
     let mut bad = hit < need || false_alarms > 0;
     for (dirs, want_some) in [(&none, false), (&some, true)] {
-        for d in dirs.iter() {
+        for d in dirs {
             let n = periods(Path::new(d)).len();
             let ok = (n > 0) == want_some;
             bad |= !ok;
@@ -89,5 +96,5 @@ fn main() {
             println!("{} {name}: {n} periods (want {})", if ok { "ok  " } else { "FAIL" }, if want_some { "some" } else { "none" });
         }
     }
-    std::process::exit(bad as i32);
+    std::process::exit(i32::from(bad));
 }

@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
-use std::sync::mpsc::Sender;
 use std::sync::atomic::AtomicUsize;
+use std::sync::mpsc::Sender;
 
 use proto::{CameraSettings, Ms, Period, Piece, Power};
 
@@ -57,11 +57,11 @@ impl Out for NativeOut {
     }
 
     fn live_backlog(&self) -> usize {
-        self.live.as_ref().map(|l| l.queued.load(Ordering::Relaxed)).unwrap_or(0)
+        self.live.as_ref().map_or(0, |l| l.queued.load(Ordering::Relaxed))
     }
 
     fn now_ms(&self) -> Ms {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as Ms).unwrap_or(0)
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as Ms)
     }
 }
 
@@ -82,15 +82,15 @@ pub(crate) struct Shared {
 
 impl Shared {
     pub(crate) fn rec(&self) -> MutexGuard<'_, rec::Rec<NativeOut>> {
-        self.rec.lock().unwrap_or_else(|e| e.into_inner())
+        self.rec.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     pub(crate) fn set_link(&self, s: &str) {
-        self.link.lock().unwrap_or_else(|e| e.into_inner()).0 = s.into();
+        self.link.lock().unwrap_or_else(std::sync::PoisonError::into_inner).0 = s.into();
     }
 
     pub(crate) fn set_outbox(&self, n: usize, bytes: u64) {
-        let mut l = self.link.lock().unwrap_or_else(|e| e.into_inner());
+        let mut l = self.link.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         (l.1, l.2) = (n, bytes);
     }
 }
@@ -113,7 +113,7 @@ pub fn camera_id(dir: &Path) -> Result<String, String> {
 impl Camera {
     /// Start recording into `dir` (the app's private folder) for home `site`, sending to the
     /// agent at `agent` (`http://host:port`).
-    pub fn start(dir: &Path, agent: &str, site: &str, name: &str) -> Result<Camera, String> {
+    pub fn start(dir: &Path, agent: &str, site: &str, name: &str) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let key = key::DeviceKey::load(&dir.join("camera.key"))?;
         let settings: CameraSettings = std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -137,8 +137,8 @@ impl Camera {
         let (ready, total) = sh.outbox.ready();
         sh.set_outbox(ready.len(), total);
         let s = sh.clone();
-        let link = std::thread::Builder::new().name("homecam-link".into()).spawn(move || link::run(s)).map_err(|e| e.to_string())?;
-        Ok(Camera { sh, link: Some(link) })
+        let link = std::thread::Builder::new().name("homecam-link".into()).spawn(move || link::run(&s)).map_err(|e| e.to_string())?;
+        Ok(Self { sh, link: Some(link) })
     }
 
     /// A frame's Y plane at `t_us`. Returns the JPEGs wanted of this frame.
@@ -172,7 +172,7 @@ impl Camera {
     /// For the screen and the encoder, as JSON: link, recording, live, periods, video, outbox
     /// (pieces, bytes), encode (height, fps), power, failed (why it stopped by itself).
     pub fn status(&self) -> String {
-        let (link, n, bytes) = self.sh.link.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let (link, n, bytes) = self.sh.link.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let r = self.sh.rec();
         serde_json::json!({
             "camera": r.camera,

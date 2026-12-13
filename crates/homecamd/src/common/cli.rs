@@ -24,7 +24,7 @@ pub fn opt_env(k: &str) -> Option<String> {
     std::env::var(k).ok().filter(|v| !v.is_empty())
 }
 
-/// The store in `dir`, with its index at INDEX_FILE when that is set (a home folder on a network
+/// The store in `dir`, with its index at `INDEX_FILE` when that is set (a home folder on a network
 /// share: the index stays on this machine's disk).
 pub fn open_store(dir: &Path) -> Store {
     Store::open_with(dir, opt_env("INDEX_FILE").as_deref().map(Path::new)).unwrap_or_else(|e| die(&e.to_string()))

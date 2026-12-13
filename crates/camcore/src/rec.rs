@@ -35,7 +35,7 @@ pub trait Out {
 
 /// A JPEG the recording wants of the frame it was just given: the peak of a period (best
 /// quality) or a still between periods.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Want {
     pub id: u64,
     pub still: bool,
@@ -63,12 +63,12 @@ struct Gop {
 
 impl Gop {
     fn fragment(&self, seq: u32) -> Vec<u8> {
-        let samples: Vec<Sample> = self
+        let samples: Vec<Sample<'_>> = self
             .samples
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                let next = self.samples.get(i + 1).map(|n| n.time).unwrap_or(self.t1);
+                let next = self.samples.get(i + 1).map_or(self.t1, |n| n.time);
                 Sample { data: &s.data, time: s.time, duration: (next - s.time).max(1) as u32, key: s.key }
             })
             .collect();
@@ -143,7 +143,7 @@ pub fn shrink(y: &[u8], w: usize, h: usize, stride: usize) -> Vec<u8> {
             let (x0, x1) = (tx * w / tw, ((tx + 1) * w / tw).max(tx * w / tw + 1));
             let mut sum = 0u32;
             for row in y0..y1 {
-                sum += y[row * stride + x0..row * stride + x1].iter().map(|&v| v as u32).sum::<u32>();
+                sum += y[row * stride + x0..row * stride + x1].iter().map(|&v| u32::from(v)).sum::<u32>();
             }
             out[ty * tw + tx] = (sum / ((y1 - y0) * (x1 - x0)) as u32) as u8;
         }
@@ -180,9 +180,9 @@ pub fn avcc(config: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl<O: Out> Rec<O> {
-    pub fn new(site: &str, camera: &str, settings: CameraSettings, out: O) -> Rec<O> {
+    pub fn new(site: &str, camera: &str, settings: CameraSettings, out: O) -> Self {
         let params = Params::default();
-        Rec {
+        Self {
             out,
             site: site.into(),
             camera: camera.into(),
@@ -225,7 +225,7 @@ impl<O: Out> Rec<O> {
         effective(self.settings, self.power)
     }
 
-    pub fn recording(&self) -> bool {
+    pub const fn recording(&self) -> bool {
         self.open.is_some()
     }
 
@@ -237,11 +237,11 @@ impl<O: Out> Rec<O> {
     }
 
     fn utc(&self, t: f64) -> Ms {
-        self.base.map(|(_, u)| u).unwrap_or(0) + (t * 1000.0).round() as Ms
+        self.base.map_or(0, |(_, u)| u) + (t * 1000.0).round() as Ms
     }
 
     fn utc_us(&self, us: i64) -> Ms {
-        self.base.map(|(_, u)| u).unwrap_or(0) + us / 1000
+        self.base.map_or(0, |(_, u)| u) + us / 1000
     }
 
     fn piece(&self, kind: Kind, t0: Ms, t1: Ms, period: Option<&str>, seq: u32, bytes: &[u8]) -> Piece {
@@ -258,7 +258,7 @@ impl<O: Out> Rec<O> {
     pub fn stop(&mut self) {
         // finished as the grouper sees it now: movement (to its last moving frame), light, or nothing
         let closed = self.grouper.flush();
-        self.close_period(closed);
+        self.close_period(closed.as_ref());
     }
 
     /// An H.264 encoder's codec config (SPS and PPS, Annex B) for `w`×`h`: a new encoder
@@ -300,7 +300,7 @@ impl<O: Out> Rec<O> {
             return;
         }
         self.secs(t_us);
-        let time = t_us - self.base.map(|(b, _)| b).unwrap_or(t_us);
+        let time = t_us - self.base.map_or(t_us, |(b, _)| b);
         if key && !self.cur.is_empty() {
             let samples = std::mem::take(&mut self.cur);
             self.gop(Gop { t0: samples[0].time, t1: time, samples });
@@ -320,8 +320,8 @@ impl<O: Out> Rec<O> {
             return;
         }
         self.ring.push_back(g);
-        let keep_us = ((self.settings.pre_roll_s as f64 + 2.0) * 1e6) as i64;
-        let newest = self.ring.back().map(|g| g.t1).unwrap_or(0);
+        let keep_us = ((f64::from(self.settings.pre_roll_s) + 2.0) * 1e6) as i64;
+        let newest = self.ring.back().map_or(0, |g| g.t1);
         while self.ring.len() > 1 && self.ring[1].t0 < newest - keep_us {
             self.ring.pop_front();
         }
@@ -356,7 +356,7 @@ impl<O: Out> Rec<O> {
     fn open_period(&mut self, t: f64) {
         let start = self.utc(t);
         let (codec, width, height) = match &self.track {
-            Some(tr) => (Some(tr.codec_string()), tr.width as u32, tr.height as u32),
+            Some(tr) => (Some(tr.codec_string()), u32::from(tr.width), u32::from(tr.height)),
             None => (None, 0, 0),
         };
         let rec = Period {
@@ -380,7 +380,7 @@ impl<O: Out> Rec<O> {
         self.record(&rec);
         self.out.open(Some(&rec));
         self.open = Some(Open { rec, seq: 0, chunks: vec![] });
-        let from = ((t - self.settings.pre_roll_s as f64) * 1e6) as i64;
+        let from = ((t - f64::from(self.settings.pre_roll_s)) * 1e6) as i64;
         let ring: Vec<Gop> = self.ring.drain(..).filter(|g| g.t1 > from).collect();
         for g in &ring {
             self.write_chunk(g);
@@ -388,19 +388,19 @@ impl<O: Out> Rec<O> {
     }
 
     /// The grouper closed the period: `None` if it was nothing.
-    fn close_period(&mut self, closed: Option<Closed<u32>>) {
+    fn close_period(&mut self, closed: Option<&Closed<u32>>) {
         let Some(open) = self.open.take() else { return };
         self.out.open(None);
         let peaks = std::mem::take(&mut self.peaks);
-        let mut rec = match &closed {
+        let mut rec = match closed {
             Some(c) => Period::from_closed(&self.site, &self.camera, c, |t| self.utc(t)),
             None => Period { kind: "none".into(), ..open.rec.clone() },
         };
-        rec.id = open.rec.id.clone();
+        rec.id.clone_from(&open.rec.id);
         (rec.open, rec.rev) = (false, open.rec.rev + 1);
         // the clip ends with the post-roll; light changes and nothing keep no clip
         let keep = match &closed {
-            Some(Closed::Motion(p)) => self.utc(p.end + self.settings.post_roll_s as f64),
+            Some(Closed::Motion(p)) => self.utc(p.end + f64::from(self.settings.post_roll_s)),
             _ => 0,
         };
         rec.clip_end = Some(keep);
@@ -416,7 +416,7 @@ impl<O: Out> Rec<O> {
                 self.out.put(&pic, &jpeg);
             }
             if let Some(t) = &self.track {
-                (rec.codec, rec.width, rec.height) = (Some(t.codec_string()), t.width as u32, t.height as u32);
+                (rec.codec, rec.width, rec.height) = (Some(t.codec_string()), u32::from(t.width), u32::from(t.height));
             }
             self.periods += 1;
         }
@@ -454,7 +454,7 @@ impl<O: Out> Rec<O> {
         }
         // a period that reached its longest closes and the next opens in the same step
         if was && (closed.is_some() || !self.grouper.is_open()) {
-            self.close_period(closed);
+            self.close_period(closed.as_ref());
         }
         if self.grouper.is_open() && self.open.is_none() {
             self.open_period(t);
@@ -464,7 +464,7 @@ impl<O: Out> Rec<O> {
             self.encode = (e.max_height, e.fps);
         }
         if let Between::Pictures { every_s } = self.settings.between {
-            if t - self.last_still >= every_s as f64 {
+            if t - self.last_still >= f64::from(every_s) {
                 self.last_still = t;
                 let at = self.utc(t);
                 asks.push(Want { id: self.ask(Ask::Still(at)), still: true });
@@ -514,13 +514,13 @@ impl<O: Out> Rec<O> {
             self.live_synced = true;
         }
         self.live_seq += 1;
-        let dur = (1e6 / self.eff().fps.max(1) as f64) as u32;
+        let dur = (1e6 / f64::from(self.eff().fps.max(1))) as u32;
         let frag = media::fragment(self.live_seq, &[Sample { data, time, duration: dur, key }]);
         send(&mut self.out, &frag, false, key);
     }
 
     /// Start or stop sending live video.
-    pub fn set_live(&mut self, on: bool) {
+    pub const fn set_live(&mut self, on: bool) {
         self.live = on;
         self.live_synced = false;
     }
@@ -590,7 +590,7 @@ mod tests {
         r.set_track(Track { codec: Codec::Avc { avcc: vec![1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 0, 1, 0, 0] }, width: 640, height: 360 });
         let fps = 10;
         for n in 0..(60 * fps) {
-            let t_us = n as i64 * 1_000_000 / fps as i64;
+            let t_us = i64::from(n) * 1_000_000 / i64::from(fps);
             let t = t_us as f64 / 1e6;
             for want in r.gray(t_us, &frame(t), detect::W, detect::H, detect::W) {
                 r.jpeg(want.id, b"jpeg".to_vec());
@@ -616,7 +616,7 @@ mod tests {
         let settings = CameraSettings { between: Between::Nothing, ..Default::default() };
         let mut r = Rec::new("home", "k-1", settings, Mem::default());
         for n in 0..(25 * 2) {
-            let t_us = n as i64 * 500_000;
+            let t_us = i64::from(n) * 500_000;
             for want in r.gray(t_us, &frame(t_us as f64 / 1e6), detect::W, detect::H, detect::W) {
                 r.jpeg(want.id, b"jpeg".to_vec());
             }

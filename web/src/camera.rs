@@ -2,7 +2,7 @@
 //! post-roll, plus a still a minute, into its outbox, and uploads them to the home's agent.
 //!
 //! The recording itself is `camcore` (the same core as the Android app and the Linux camera):
-//! this page gives it frames (gray, twice a second, for the detector), the WebCodecs encoder's
+//! this page gives it frames (gray, twice a second, for the detector), the `WebCodecs` encoder's
 //! output, the JPEGs it asks for, and battery and heat; and keeps what it makes in the OPFS
 //! outbox until the agent has it.
 //!
@@ -14,20 +14,20 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use camcore::{Out, Rec};
-use futures::channel::mpsc::{unbounded, UnboundedSender};
-use futures::future::{select, Either};
 use futures::StreamExt;
+use futures::channel::mpsc::{UnboundedSender, unbounded};
+use futures::future::{Either, select};
 use leptos::prelude::*;
 use media::{Codec, Track};
-use proto::{CameraSettings, Msg, Ms, Period, Piece, Power, Role};
-use wasm_bindgen::prelude::*;
+use proto::{CameraSettings, Ms, Msg, Period, Piece, Power, Role};
 use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
 use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, MediaStreamTrack, OffscreenCanvas, OffscreenCanvasRenderingContext2d, VideoEncoder, VideoEncoderConfig, VideoFrame};
 
 use crate::key::{self, DeviceKey};
 use crate::net::{In, Link};
 use crate::outbox::{Entry, Outbox};
-use crate::util::{self, mono, msg, sleep, wait, wait_any, Interval, Res};
+use crate::util::{self, Interval, Res, mono, msg, sleep, wait, wait_any};
 
 /// What the page shows.
 #[derive(Clone, Copy)]
@@ -46,8 +46,8 @@ pub struct Status {
 }
 
 impl Status {
-    pub fn new() -> Status {
-        Status {
+    pub fn new() -> Self {
+        Self {
             state: RwSignal::new(String::new()),
             link: RwSignal::new(String::new()),
             outbox: RwSignal::new((0, 0)),
@@ -107,7 +107,7 @@ impl Out for WebOut {
     }
 
     fn live_backlog(&self) -> usize {
-        self.link.as_ref().map(|l| l.buffered() as usize).unwrap_or(0)
+        self.link.as_ref().map_or(0, |l| l.buffered() as usize)
     }
 
     fn now_ms(&self) -> Ms {
@@ -116,11 +116,11 @@ impl Out for WebOut {
 }
 
 struct Enc {
-    enc: VideoEncoder,
+    encoder: VideoEncoder,
     codec: String,
     width: u32,
     height: u32,
-    _cbs: (Closure<dyn FnMut(JsValue, JsValue)>, Closure<dyn FnMut(JsValue)>),
+    _cbs: (Closure<dyn FnMut(JsValue, JsValue)>, util::Handler),
 }
 
 struct State {
@@ -128,10 +128,10 @@ struct State {
     /// codec families every viewer of the site can decode
     viewers: Vec<String>,
     video: HtmlVideoElement,
-    /// mono() at start: frame times count from here
+    /// `mono()` at start: frame times count from here
     t0: f64,
     next_frame: f64,
-    /// mono() of the last frame from the camera
+    /// `mono()` of the last frame from the camera
     last_frame: f64,
     frames: u64,
     enc: Option<Enc>,
@@ -177,6 +177,7 @@ impl State {
     }
 
     /// An encoded frame.
+    #[allow(clippy::needless_pass_by_value, reason = "the encoder's callback hands the chunk over")]
     fn chunk(&mut self, chunk: EncodedVideoChunk, meta: JsValue) {
         let mut data = vec![0u8; chunk.byte_length() as usize];
         if chunk.copy_to_with_u8_slice(&mut data).is_err() {
@@ -214,7 +215,7 @@ impl State {
         }
         let Ok(img) = ctx.get_image_data(0, 0, detect::W as i32, detect::H as i32) else { return };
         let px = img.data();
-        let gray: Vec<u8> = px.chunks_exact(4).map(|p| ((77 * p[0] as u32 + 150 * p[1] as u32 + 29 * p[2] as u32 + 128) >> 8) as u8).collect();
+        let gray: Vec<u8> = px.as_chunks::<4>().0.iter().map(|p| ((77 * u32::from(p[0]) + 150 * u32::from(p[1]) + 29 * u32::from(p[2]) + 128) >> 8) as u8).collect();
         for want in self.rec.gray(t_us, &gray, detect::W, detect::H, detect::W) {
             let (max_w, q) = if want.still { (1280, 0.7) } else { (1920, 0.85) };
             capture(me, frame, max_w, q, move |st, jpeg| st.rec.jpeg(want.id, jpeg));
@@ -232,11 +233,11 @@ impl State {
 fn capture(me: &Shared, frame: &VideoFrame, max_w: u32, q: f64, then: impl FnOnce(&mut State, Vec<u8>) + 'static) {
     let (vw, vh) = (frame.display_width().max(1), frame.display_height().max(1));
     let w = vw.min(max_w);
-    let h = (vh as f64 * w as f64 / vw as f64).round() as u32;
+    let h = (f64::from(vh) * f64::from(w) / f64::from(vw)).round() as u32;
     let drawn = (|| -> Res<OffscreenCanvas> {
         let c = OffscreenCanvas::new(w, h).map_err(msg)?;
         let ctx: OffscreenCanvasRenderingContext2d = c.get_context("2d").map_err(msg)?.ok_or("no 2d context")?.unchecked_into();
-        ctx.draw_image_with_video_frame_and_dw_and_dh(frame, 0.0, 0.0, w as f64, h as f64).map_err(msg)?;
+        ctx.draw_image_with_video_frame_and_dw_and_dh(frame, 0.0, 0.0, f64::from(w), f64::from(h)).map_err(msg)?;
         Ok(c)
     })();
     let me = me.clone();
@@ -257,32 +258,34 @@ fn capture(me: &Shared, frame: &VideoFrame, max_w: u32, q: f64, then: impl FnOnc
 }
 
 /// One frame from the camera: encoded at the set rate, looked at twice a second.
+#[allow(clippy::needless_pass_by_value, reason = "the frame is handed over: it is closed here")]
 fn on_frame(me: &Shared, frame: VideoFrame, ctx: &OffscreenCanvasRenderingContext2d) {
     let mut st = me.borrow_mut();
     st.last_frame = mono();
     let t = mono() - st.t0;
     let t_us = (t * 1e6).round() as i64;
     let fps = st.encoding.1.clamp(1, 30);
-    let step = 1.0 / fps as f64;
+    let step = 1.0 / f64::from(fps);
     if st.stopped || t < st.next_frame - 0.005 {
         frame.close();
         return;
     }
     st.next_frame = if st.next_frame + step < t { t + step } else { st.next_frame + step };
-    let key_every = (fps * 2) as u64;
-    if let Some(e) = &st.enc {
-        if e.enc.state() == web_sys::CodecState::Configured && e.enc.encode_queue_size() <= 3 {
-            let init = web_sys::VideoFrameInit::new();
-            // web-sys declares this an i32 (35 minutes of microseconds); it is a 64-bit number
-            util::set(&init, "timestamp", t_us as f64);
-            if let Ok(copy) = VideoFrame::new_with_video_frame_and_video_frame_init(&frame, &init) {
-                let o = web_sys::VideoEncoderEncodeOptions::new();
-                o.set_key_frame(st.frames % key_every == 0);
-                if e.enc.encode_with_options(&copy, &o).is_ok() {
-                    st.frames += 1;
-                }
-                copy.close();
+    let key_every = u64::from(fps * 2);
+    if let Some(e) = &st.enc
+        && e.encoder.state() == web_sys::CodecState::Configured
+        && e.encoder.encode_queue_size() <= 3
+    {
+        let init = web_sys::VideoFrameInit::new();
+        // web-sys declares this an i32 (35 minutes of microseconds); it is a 64-bit number
+        util::set(&init, "timestamp", t_us as f64);
+        if let Ok(copy) = VideoFrame::new_with_video_frame_and_video_frame_init(&frame, &init) {
+            let o = web_sys::VideoEncoderEncodeOptions::new();
+            o.set_key_frame(st.frames.is_multiple_of(key_every));
+            if e.encoder.encode_with_options(&copy, &o).is_ok() {
+                st.frames += 1;
             }
+            copy.close();
         }
     }
     if st.rec.wants_gray(t_us) {
@@ -329,10 +332,16 @@ fn codec_for(family: &str, height: u32) -> String {
 
 fn encoder_config(codec: &str, w: u32, h: u32, fps: u32) -> VideoEncoderConfig {
     let c = VideoEncoderConfig::new(codec, h, w);
-    let base = if h > 720 { 4e6 } else if h > 480 { 2.5e6 } else { 1.2e6 };
+    let base = if h > 720 {
+        4e6
+    } else if h > 480 {
+        2.5e6
+    } else {
+        1.2e6
+    };
     // VP9 and AV1 reach the same quality with less
     c.set_bitrate(if codec.starts_with("avc1") { base } else { base * 0.6 } as u32);
-    c.set_framerate(fps as f64);
+    c.set_framerate(f64::from(fps));
     c.set_bitrate_mode(web_sys::VideoEncoderBitrateMode::Variable);
     c.set_latency_mode(web_sys::LatencyMode::Quality);
     // H.264 comes as AVC (length-prefixed, avcC in decoderConfig.description): WebCodecs' default
@@ -360,7 +369,7 @@ pub async fn encodable(w: u32, h: u32) -> Vec<String> {
 /// The encoder size for this video under `max_height` (even numbers).
 fn target_size(vw: u32, vh: u32, max_h: u32) -> (u32, u32) {
     let h = vh.min(max_h.max(240));
-    let w = (vw as f64 * h as f64 / vh.max(1) as f64).round() as u32;
+    let w = (f64::from(vw) * f64::from(h) / f64::from(vh.max(1))).round() as u32;
     (w & !1, h & !1)
 }
 
@@ -409,12 +418,12 @@ fn start_encoder(me: &Shared) {
             return;
         }
         if let Some(old) = st.enc.take() {
-            let _ = old.enc.close();
+            let _ = old.encoder.close();
         }
         st.rec.new_encoder();
         st.encoding = st.rec.encode;
         st.frames = 0;
-        st.enc = Some(Enc { enc, codec, width: w, height: h, _cbs: (on_out, on_err) });
+        st.enc = Some(Enc { encoder: enc, codec, width: w, height: h, _cbs: (on_out, on_err) });
     });
 }
 
@@ -435,6 +444,7 @@ async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedRecei
     }
 }
 
+#[expect(clippy::too_many_lines, reason = "to split (2026-12-12 refactor)")]
 /// Talks to the agent: hello and the key's proof, settings, sending what the outbox holds,
 /// live requests. Ends when the camera stops.
 async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
@@ -650,7 +660,7 @@ impl Drop for Running {
         let mut st = self.me.borrow_mut();
         st.stop();
         if let Some(e) = st.enc.take() {
-            let _ = e.enc.close();
+            let _ = e.encoder.close();
         }
         drop(st);
         for t in self.stream.get_tracks() {
@@ -659,10 +669,10 @@ impl Drop for Running {
             t.stop();
         }
         let _ = util::window().document().map(|d| d.remove_event_listener_with_callback("visibilitychange", self.on_visible.as_ref().unchecked_ref()));
-        if let Some(w) = self.wake.borrow_mut().take() {
-            if let Ok(f) = util::get(&w, "release").dyn_into::<js_sys::Function>() {
-                let _ = f.call0(&w);
-            }
+        if let Some(w) = self.wake.borrow_mut().take()
+            && let Ok(f) = util::get(&w, "release").dyn_into::<js_sys::Function>()
+        {
+            let _ = f.call0(&w);
         }
         let _ = self.release.call0(&JsValue::NULL);
     }
@@ -688,9 +698,9 @@ pub async fn open(facing: &str) -> Res<web_sys::MediaStream> {
         util::set(&o, "ideal", x);
         o
     };
-    util::set(&v, "height", ideal(settings.max_height as f64));
-    util::set(&v, "width", ideal((settings.max_height as f64 * 16.0 / 9.0).round()));
-    util::set(&v, "frameRate", ideal(settings.fps as f64));
+    util::set(&v, "height", ideal(f64::from(settings.max_height)));
+    util::set(&v, "width", ideal((f64::from(settings.max_height) * 16.0 / 9.0).round()));
+    util::set(&v, "frameRate", ideal(f64::from(settings.fps)));
     util::set(&v, "facingMode", ideal_str(facing));
     c.set_video(&v);
     c.set_audio(&JsValue::FALSE);
@@ -765,10 +775,10 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
     let tick = (!processor).then(|| {
         let (m, v) = (me.clone(), video.clone());
         Interval::new((1000 / settings.fps.clamp(1, 30)) as i32, move || {
-            if v.ready_state() >= 2 {
-                if let Ok(f) = VideoFrame::new_with_html_video_element(&v) {
-                    on_frame(&m, f, &ctx);
-                }
+            if v.ready_state() >= 2
+                && let Ok(f) = VideoFrame::new_with_html_video_element(&v)
+            {
+                on_frame(&m, f, &ctx);
             }
         })
     });
@@ -805,11 +815,11 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
 /// where there is one), checked every 10 s. On battery or hot the camera saves power.
 struct Sensors {
     _tick: Interval,
-    pressure: Option<(JsValue, Closure<dyn FnMut(js_sys::Array)>)>,
+    pressure: Option<Pressure>,
 }
 
 impl Sensors {
-    fn start(me: &Shared) -> Sensors {
+    fn start(me: &Shared) -> Self {
         let battery: Rc<RefCell<Option<JsValue>>> = Rc::default();
         let hot = Rc::new(Cell::new(false));
         let check = {
@@ -826,34 +836,37 @@ impl Sensors {
             })
         };
         let nav = util::window().navigator();
-        if let Ok(f) = util::get(&nav, "getBattery").dyn_into::<js_sys::Function>() {
-            if let Ok(p) = f.call0(&nav) {
-                let (battery, check) = (battery.clone(), check.clone());
-                wasm_bindgen_futures::spawn_local(async move {
-                    if let Ok(b) = wait_any(p).await {
-                        *battery.borrow_mut() = Some(b);
-                        check();
-                    }
-                });
-            }
+        if let Ok(f) = util::get(&nav, "getBattery").dyn_into::<js_sys::Function>()
+            && let Ok(p) = f.call0(&nav)
+        {
+            let (battery, check) = (battery, check.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                if let Ok(b) = wait_any(p).await {
+                    *battery.borrow_mut() = Some(b);
+                    check();
+                }
+            });
         }
-        Sensors { pressure: watch_pressure(hot), _tick: Interval::new(10_000, move || check()) }
+        Self { pressure: watch_pressure(hot), _tick: Interval::new(10_000, move || check()) }
     }
 }
 
 impl Drop for Sensors {
     fn drop(&mut self) {
-        if let Some((obs, _)) = &self.pressure {
-            if let Ok(f) = util::get(obs, "disconnect").dyn_into::<js_sys::Function>() {
-                let _ = f.call0(obs);
-            }
+        if let Some((obs, _)) = &self.pressure
+            && let Ok(f) = util::get(obs, "disconnect").dyn_into::<js_sys::Function>()
+        {
+            let _ = f.call0(obs);
         }
     }
 }
 
 /// Follow the CPU's pressure ("serious" or "critical" counts as hot): the observer and its
 /// callback, if this browser has the API.
-fn watch_pressure(hot: Rc<Cell<bool>>) -> Option<(JsValue, Closure<dyn FnMut(js_sys::Array)>)> {
+/// The pressure observer and its callback (kept alive while the camera runs).
+type Pressure = (JsValue, Closure<dyn FnMut(js_sys::Array)>);
+
+fn watch_pressure(hot: Rc<Cell<bool>>) -> Option<Pressure> {
     let ctor: js_sys::Function = util::get(&js_sys::global(), "PressureObserver").dyn_into().ok()?;
     let cb = Closure::<dyn FnMut(js_sys::Array)>::new(move |records: js_sys::Array| {
         let last = records.get(records.length().saturating_sub(1));

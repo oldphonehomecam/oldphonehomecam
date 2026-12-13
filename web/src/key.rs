@@ -1,13 +1,15 @@
 //! This device's camera key: a P-256 key pair made once, its private half not extractable,
-//! kept in IndexedDB. A camera's id is derived from its public key, and the agent checks a
+//! kept in `IndexedDB`. A camera's id is derived from its public key, and the agent checks a
 //! signature on every connection, so no other device can take a camera's place.
 
 use js_sys::{Object, Promise, Uint8Array};
-use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
 use web_sys::{CryptoKey, IdbDatabase, IdbOpenDbRequest, IdbRequest, IdbTransactionMode};
 
-use crate::util::{self, msg, wait_any, Res};
+use proto::hex;
+
+use crate::util::{self, Res, msg, wait_any};
 
 pub struct DeviceKey {
     /// `k-` and the first 24 hex digits of the public key's SHA-256 (as the agent computes it)
@@ -17,11 +19,7 @@ pub struct DeviceKey {
     private: CryptoKey,
 }
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
-/// A promise for an IndexedDB request's result.
+/// A promise for an `IndexedDB` request's result.
 fn done(r: &IdbRequest) -> Promise {
     let r = r.clone();
     Promise::new(&mut |resolve, reject| {
@@ -80,8 +78,8 @@ impl DeviceKey {
     /// Sign the agent's challenge: `homecam-camera:` + nonce, ECDSA P-256 SHA-256, r||s, hex.
     pub async fn sign(&self, nonce: &str) -> Res<String> {
         let subtle = util::window().crypto().map_err(msg)?.subtle();
-        let mut data = format!("homecam-camera:{nonce}").into_bytes();
-        let sig = wait_any(subtle.sign_with_object_and_u8_array(&algo(), &self.private, &mut data).map_err(msg)?).await?;
+        let data = format!("homecam-camera:{nonce}").into_bytes();
+        let sig = wait_any(subtle.sign_with_object_and_u8_array(&algo(), &self.private, &data).map_err(msg)?).await?;
         Ok(hex(&Uint8Array::new(&sig).to_vec()))
     }
 }

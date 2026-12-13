@@ -1,13 +1,17 @@
 //! Small helpers over the browser APIs.
 
 use js_sys::{Promise, Reflect};
-use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
 pub type Res<T> = Result<T, String>;
 
 /// A readable message from a JS exception or value.
+/// A JS event callback kept alive by its owner.
+pub type Handler = Closure<dyn FnMut(JsValue)>;
+
+#[allow(clippy::needless_pass_by_value, reason = "used as map_err(msg), which passes the error by value")]
 pub fn msg(e: JsValue) -> String {
     if let Some(e) = e.dyn_ref::<js_sys::Error>() {
         return String::from(e.message());
@@ -42,7 +46,7 @@ pub fn now_ms() -> i64 {
 
 /// Monotonic seconds (performance.now).
 pub fn mono() -> f64 {
-    window().performance().map(|p| p.now() / 1000.0).unwrap_or(0.0)
+    window().performance().map_or(0.0, |p| p.now() / 1000.0)
 }
 
 pub fn get(o: &JsValue, key: &str) -> JsValue {
@@ -99,10 +103,10 @@ pub struct Interval {
 }
 
 impl Interval {
-    pub fn new(ms: i32, f: impl FnMut() + 'static) -> Interval {
+    pub fn new(ms: i32, f: impl FnMut() + 'static) -> Self {
         let f = Closure::<dyn FnMut()>::new(f);
         let id = window().set_interval_with_callback_and_timeout_and_arguments_0(f.as_ref().unchecked_ref(), ms).expect("setInterval");
-        Interval { id, _f: f }
+        Self { id, _f: f }
     }
 }
 

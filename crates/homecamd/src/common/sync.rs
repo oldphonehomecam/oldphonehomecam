@@ -65,7 +65,7 @@ impl Inbox {
 
 /// Who waits for a frame of a clip pulled from a camera (`pulls`: hash -> waiters); the last
 /// frame of a clip ends the wait. `None`: not a pulled clip's frame.
-pub fn pull_waiters<T: Clone>(pulls: &Mutex<HashMap<String, Vec<T>>>, h: &proto::Bin, len: usize) -> Option<Vec<T>> {
+pub fn pull_waiters<T: Clone, S: std::hash::BuildHasher>(pulls: &Mutex<HashMap<String, Vec<T>, S>>, h: &Bin, len: usize) -> Option<Vec<T>> {
     let mut pulls = pulls.lock().expect("pulls lock");
     if h.off + len as u64 >= h.total {
         pulls.remove(&h.id)
@@ -101,7 +101,7 @@ pub fn fetch(store: &Mutex<Store>, hash: &str) -> Result<Option<Vec<Vec<u8>>>, S
 
 /// The largest piece of each kind a store accepts: pieces are held in memory until complete, so
 /// this bounds what one sender can make an agent on a small machine hold.
-pub fn max_size(kind: proto::Kind) -> u64 {
+pub const fn max_size(kind: proto::Kind) -> u64 {
     use proto::Kind;
     match kind {
         Kind::Chunk | Kind::RecapVideo => 16 << 20,

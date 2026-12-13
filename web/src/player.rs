@@ -7,7 +7,7 @@ use js_sys::Reflect;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{HtmlVideoElement, SourceBuffer};
 
-use crate::util::{self, msg, sleep, Res};
+use crate::util::{self, Res, msg, sleep};
 
 pub struct Player {
     video: HtmlVideoElement,
@@ -35,7 +35,7 @@ pub fn mime_of(init: &[u8]) -> Option<String> {
 }
 
 impl Player {
-    pub async fn open(video: &HtmlVideoElement, mime: &str) -> Res<Player> {
+    pub async fn open(video: &HtmlVideoElement, mime: &str) -> Res<Self> {
         let w = util::window();
         let (ctor, managed) = match util::get(&w, "ManagedMediaSource") {
             c if !c.is_undefined() => (c, true),
@@ -57,7 +57,7 @@ impl Player {
         }
         let add: js_sys::Function = util::get(&ms, "addSourceBuffer").dyn_into().map_err(|_| "no addSourceBuffer")?;
         let sb: SourceBuffer = add.call1(&ms, &mime.into()).map_err(|e| format!("cannot play {mime}: {}", msg(e)))?.unchecked_into();
-        Ok(Player { video: video.clone(), ms, sb, url: Some(url), last_end: Cell::new(0.0), step: Cell::new(0.0) })
+        Ok(Self { video: video.clone(), ms, sb, url: Some(url), last_end: Cell::new(0.0), step: Cell::new(0.0) })
     }
 
     async fn idle(&self) {
@@ -99,11 +99,12 @@ impl Player {
         if now < end - lag - 3.0 || now > end {
             self.video.set_current_time((end - lag).max(0.0));
         }
-        if let Some(start) = self.start() {
-            if end - start > 60.0 && !self.sb.updating() {
-                let _ = self.sb.remove(start, end - 30.0);
-                self.idle().await;
-            }
+        if let Some(start) = self.start()
+            && end - start > 60.0
+            && !self.sb.updating()
+        {
+            let _ = self.sb.remove(start, end - 30.0);
+            self.idle().await;
         }
         if self.video.paused() {
             let _ = self.video.play();

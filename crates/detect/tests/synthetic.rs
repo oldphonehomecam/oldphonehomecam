@@ -23,11 +23,16 @@ fn room() -> Vec<f32> {
     for y in 0..H {
         for x in 0..W {
             let v = if y >= 120 {
-                if (x % 40) < 10 && (y % 30) < 8 { 210.0 } else { 28.0 } // floor + tiles
+                if (x % 40) < 10 && (y % 30) < 8 {
+                    210.0
+                } else {
+                    28.0
+                } // floor + tiles
             } else if x >= 190 && (15..95).contains(&y) {
                 200.0 // cabinet
             } else {
-                95.0 + 55.0 * ((x as f32 * 0.7).sin() * (y as f32 * 0.45).cos()) + 25.0 * rng.unit() // texture
+                95.0 + 55.0 * ((x as f32 * 0.7).sin() * (y as f32 * 0.45).cos()) + 25.0 * rng.unit()
+                // texture
             };
             img[y * W + x] = v;
         }
@@ -44,8 +49,12 @@ struct Thing {
 }
 
 /// A cat-like patch: light fur with dark spots.
-fn fur(x: usize, y: usize) -> f32 {
-    if ((x / 4) + (y / 3)).is_multiple_of(3) { 60.0 } else { 225.0 }
+const fn fur(x: usize, y: usize) -> f32 {
+    if ((x / 4) + (y / 3)).is_multiple_of(3) {
+        60.0
+    } else {
+        225.0
+    }
 }
 
 /// Render frame i: room under `light(i, x, y)` gain, things on top, sensor noise.
@@ -99,7 +108,7 @@ fn run(frames: usize, light: &dyn Fn(usize, usize, usize) -> f32, things: &[Thin
 
 const STEP: usize = 100; // light changes happen at frame 100 (50 s), after the 15 s warm-up
 
-fn steady(_: usize, _: usize, _: usize) -> f32 {
+const fn steady(_: usize, _: usize, _: usize) -> f32 {
     1.0
 }
 
@@ -148,7 +157,7 @@ fn walker() -> Thing {
     Thing { at: Box::new(|i| (80..140).contains(&i).then(|| (10 + (i - 80) * 5, 130))), w: 24, h: 16 }
 }
 
-fn overlaps_path(b: &[usize; 4]) -> bool {
+const fn overlaps_path(b: &[usize; 4]) -> bool {
     // path covers y 130..146 -> blocks 16..18
     b[1] <= 18 && b[3] >= 16
 }

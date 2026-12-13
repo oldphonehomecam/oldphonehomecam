@@ -40,47 +40,47 @@ pub enum Kind {
 
 impl Kind {
     /// Video, which goes only where the storage setting keeps it (the rest goes everywhere).
-    pub fn is_video(self) -> bool {
-        matches!(self, Kind::Init | Kind::Chunk | Kind::RecapVideo)
+    pub const fn is_video(self) -> bool {
+        matches!(self, Self::Init | Self::Chunk | Self::RecapVideo)
     }
 }
 
 impl Kind {
-    pub fn ext(self) -> &'static str {
+    pub const fn ext(self) -> &'static str {
         match self {
-            Kind::Init => "init.mp4",
-            Kind::Chunk => "m4s",
-            Kind::Picture | Kind::Still => "jpg",
-            Kind::Period => "json",
-            Kind::Recap => "recap.jpg",
-            Kind::RecapVideo => "recap.mp4",
+            Self::Init => "init.mp4",
+            Self::Chunk => "m4s",
+            Self::Picture | Self::Still => "jpg",
+            Self::Period => "json",
+            Self::Recap => "recap.jpg",
+            Self::RecapVideo => "recap.mp4",
         }
     }
-    pub fn name(self) -> &'static str {
+    pub const fn name(self) -> &'static str {
         match self {
-            Kind::Init => "init",
-            Kind::Chunk => "chunk",
-            Kind::Picture => "picture",
-            Kind::Still => "still",
-            Kind::Period => "period",
-            Kind::Recap => "recap",
-            Kind::RecapVideo => "recap_video",
+            Self::Init => "init",
+            Self::Chunk => "chunk",
+            Self::Picture => "picture",
+            Self::Still => "still",
+            Self::Period => "period",
+            Self::Recap => "recap",
+            Self::RecapVideo => "recap_video",
         }
     }
 
     /// Made by the agent from a day's footage (never by a camera).
-    pub fn is_recap(self) -> bool {
-        matches!(self, Kind::Recap | Kind::RecapVideo)
+    pub const fn is_recap(self) -> bool {
+        matches!(self, Self::Recap | Self::RecapVideo)
     }
-    pub fn parse(s: &str) -> Option<Kind> {
+    pub fn parse(s: &str) -> Option<Self> {
         Some(match s {
-            "init" => Kind::Init,
-            "chunk" => Kind::Chunk,
-            "picture" => Kind::Picture,
-            "still" => Kind::Still,
-            "period" => Kind::Period,
-            "recap" => Kind::Recap,
-            "recap_video" => Kind::RecapVideo,
+            "init" => Self::Init,
+            "chunk" => Self::Chunk,
+            "picture" => Self::Picture,
+            "still" => Self::Still,
+            "period" => Self::Period,
+            "recap" => Self::Recap,
+            "recap_video" => Self::RecapVideo,
             _ => return None,
         })
     }
@@ -112,19 +112,8 @@ pub struct Piece {
 
 impl Piece {
     #[allow(clippy::too_many_arguments)] // one per field of the piece
-    pub fn new(site: &str, camera: &str, kind: Kind, t0: Ms, t1: Ms, period: Option<&str>, seq: u32, bytes: &[u8]) -> Piece {
-        Piece {
-            hash: hash(bytes),
-            site: site.into(),
-            camera: camera.into(),
-            kind,
-            t0,
-            t1,
-            period: period.map(Into::into),
-            seq,
-            size: bytes.len() as u64,
-            held: false,
-        }
+    pub fn new(site: &str, camera: &str, kind: Kind, t0: Ms, t1: Ms, period: Option<&str>, seq: u32, bytes: &[u8]) -> Self {
+        Self { hash: hash(bytes), site: site.into(), camera: camera.into(), kind, t0, t1, period: period.map(Into::into), seq, size: bytes.len() as u64, held: false }
     }
 
     /// The file name a store keeps it under, inside `<site>/<camera>/YYYY/MM/DD/` (UTC):
@@ -132,15 +121,7 @@ impl Piece {
     /// can be read back from the path, so an index can be rebuilt by listing files.
     pub fn file_name(&self) -> String {
         let (_, _, _, h, mi, s, ms) = utc(self.t0);
-        format!(
-            "{h:02}{mi:02}{s:02}{ms:03}_{}_{}_{}_{}_{}.{}",
-            self.t1 - self.t0,
-            self.kind.name(),
-            self.period.as_deref().unwrap_or("-"),
-            self.seq,
-            self.hash,
-            self.kind.ext()
-        )
+        format!("{h:02}{mi:02}{s:02}{ms:03}_{}_{}_{}_{}_{}.{}", self.t1 - self.t0, self.kind.name(), self.period.as_deref().unwrap_or("-"), self.seq, self.hash, self.kind.ext())
     }
 
     /// `YYYY/MM/DD` of the start, UTC.
@@ -150,7 +131,7 @@ impl Piece {
     }
 
     /// The inverse of [`file_name`](Self::file_name), given the day (`YYYY/MM/DD`) it was found in.
-    pub fn parse_file_name(site: &str, camera: &str, day: &str, name: &str, size: u64) -> Option<Piece> {
+    pub fn parse_file_name(site: &str, camera: &str, day: &str, name: &str, size: u64) -> Option<Self> {
         let mut d = day.split('/').map(|x| x.parse::<i64>().ok());
         let (y, m, dd) = (d.next()??, d.next()??, d.next()??);
         let mut f = name.splitn(6, '_');
@@ -172,7 +153,7 @@ impl Piece {
         if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
-        Some(Piece { hash: hash.into(), site: site.into(), camera: camera.into(), kind, t0, t1: t0 + dur, period, seq, size, held: false })
+        Some(Self { hash: hash.into(), site: site.into(), camera: camera.into(), kind, t0, t1: t0 + dur, period, seq, size, held: false })
     }
 }
 
@@ -219,14 +200,14 @@ impl Period {
 
     /// The record of a period the grouper closed; `utc` turns its times into UTC ms. Picture and
     /// clip details are filled in by the caller.
-    pub fn from_closed<S>(site: &str, camera: &str, closed: &detect::Closed<S>, utc: impl Fn(f64) -> Ms) -> Period {
+    pub fn from_closed<S>(site: &str, camera: &str, closed: &detect::Closed<S>, utc: impl Fn(f64) -> Ms) -> Self {
         let (p, kind) = match closed {
             detect::Closed::Motion(p) => (p, p.kind()),
             detect::Closed::Light(p) => (p, "light"),
         };
         let start = utc(p.start);
-        let mut rec = Period {
-            id: Period::id_for(start),
+        let mut rec = Self {
+            id: Self::id_for(start),
             site: site.into(),
             camera: camera.into(),
             start,
@@ -252,18 +233,23 @@ impl Period {
 }
 
 /// What a camera keeps between periods.
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(tag = "mode", rename_all = "lowercase")]
 pub enum Between {
     Nothing,
     /// one picture every `every_s` seconds
-    Pictures { every_s: u32 },
+    Pictures {
+        every_s: u32,
+    },
     /// low-resolution continuous video
-    Video { height: u32, fps: u32 },
+    Video {
+        height: u32,
+        fps: u32,
+    },
 }
 
 /// Per-camera settings; the agent holds them and sends them to the camera.
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct CameraSettings {
     pub between: Between,
     /// resolution cap (the camera's own resolution if lower)
@@ -279,7 +265,7 @@ pub struct CameraSettings {
 
 impl Default for CameraSettings {
     fn default() -> Self {
-        CameraSettings { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None }
+        Self { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None }
     }
 }
 
@@ -297,13 +283,13 @@ pub struct Places {
 
 impl Default for Places {
     fn default() -> Self {
-        Places { camera: false, home: true, server: true }
+        Self { camera: false, home: true, server: true }
     }
 }
 
 impl Places {
     /// Kept anywhere, in a home that has a server or not.
-    pub fn somewhere(&self, has_server: bool) -> bool {
+    pub const fn somewhere(&self, has_server: bool) -> bool {
         self.camera || self.home || (self.server && has_server)
     }
 }
@@ -322,7 +308,7 @@ pub struct Keep {
 
 impl Default for Keep {
     fn default() -> Self {
-        Keep { places: Places::default(), camera_days: 0, home_days: 0, server_days: 0, camera_gb: 8 }
+        Self { places: Places::default(), camera_days: 0, home_days: 0, server_days: 0, camera_gb: 8 }
     }
 }
 
@@ -334,7 +320,7 @@ impl Keep {
 }
 
 /// A camera as the agent knows it.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Camera {
     pub id: String,
     pub name: String,
@@ -358,7 +344,7 @@ pub enum Role {
 }
 
 /// Questions a viewer asks a store; answered with [`Msg::Reply`].
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "q", rename_all = "snake_case")]
 pub enum Query {
     /// sites this store has (a server: all; an agent: its own) with their cameras
@@ -379,7 +365,7 @@ pub enum Query {
 
 /// How a home is doing, as the agent measures it (a server answers with the agent's last report,
 /// plus its own disk).
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Health {
     /// when the agent measured this, UTC ms
     pub at: Ms,
@@ -404,7 +390,7 @@ pub struct Health {
     pub lan: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Disk {
     pub total: u64,
     pub free: u64,
@@ -415,7 +401,7 @@ pub struct Disk {
     pub oldest_video: Option<Ms>,
 }
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct CameraHealth {
     pub id: String,
     pub name: String,
@@ -436,7 +422,7 @@ pub struct CameraHealth {
 
 /// A phone camera's battery and heat, sent when it changes. On battery or when hot it records
 /// at lower quality (`saver`).
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Power {
     /// percent, if the device tells
     #[serde(default)]
@@ -459,7 +445,7 @@ impl Power {
 }
 
 /// One site with its cameras, as listed by [`Query::Sites`].
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct SiteInfo {
     pub id: String,
     pub name: String,
@@ -476,23 +462,42 @@ pub struct SiteInfo {
 }
 
 /// Owner actions; refused unless the session is the owner's.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "a", rename_all = "snake_case")]
 pub enum Action {
     /// prove ownership on this session (LAN: checked against the agent's synced verifier)
-    Login { password: String },
+    Login {
+        password: String,
+    },
     /// prove ownership again with the token a LAN `Login` replied with (kept by the browser)
-    Resume { token: String },
-    SetCamera { camera: String, name: String, settings: CameraSettings },
-    RemoveCamera { camera: String },
+    Resume {
+        token: String,
+    },
+    SetCamera {
+        camera: String,
+        name: String,
+        settings: CameraSettings,
+    },
+    RemoveCamera {
+        camera: String,
+    },
     /// let a new camera's recordings in
-    ApproveCamera { camera: String },
-    DeletePeriod { site: String, camera: String, period: String },
+    ApproveCamera {
+        camera: String,
+    },
+    DeletePeriod {
+        site: String,
+        camera: String,
+        period: String,
+    },
     /// where the home's video is kept, and for how long
-    SetKeep { site: String, keep: Keep },
+    SetKeep {
+        site: String,
+        keep: Keep,
+    },
 }
 
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum Msg {
     /// first message on every connection
@@ -505,7 +510,7 @@ pub enum Msg {
         camera: Option<String>,
         #[serde(default)]
         name: Option<String>,
-        /// codecs this device can decode (viewers) or encode (cameras), WebCodecs strings
+        /// codecs this device can decode (viewers) or encode (cameras), `WebCodecs` strings
         #[serde(default)]
         codecs: Vec<String>,
         /// a browser camera's public key (P-256, raw, hex); its id is `k-` and the first 24 hex digits of its SHA-256
@@ -513,27 +518,65 @@ pub enum Msg {
         key: Option<String>,
     },
     /// the agent asks a camera to sign this to prove it holds its key
-    Challenge { nonce: String },
+    Challenge {
+        nonce: String,
+    },
     /// the camera's signature of `homecam-camera:` + the nonce (P-256 ECDSA with SHA-256, r||s, hex)
-    Proof { sig: String },
+    Proof {
+        sig: String,
+    },
     /// this camera connected again elsewhere (another tab, window or device): stop here
     Replaced,
     /// the store's answer to Hello
-    Welcome { site: String, site_name: String, tz: String, owner: bool, settings: Option<CameraSettings>, codecs: Vec<String> },
+    Welcome {
+        site: String,
+        site_name: String,
+        tz: String,
+        owner: bool,
+        settings: Option<CameraSettings>,
+        codecs: Vec<String>,
+    },
     /// "I have these pieces"; the receiver answers with Want
-    Have { pieces: Vec<Piece> },
-    Want { hashes: Vec<String> },
+    Have {
+        pieces: Vec<Piece>,
+    },
+    Want {
+        hashes: Vec<String>,
+    },
     /// stored durably; the sender may drop its copy
-    Ack { hashes: Vec<String> },
+    Ack {
+        hashes: Vec<String>,
+    },
     /// a viewer wants (on) or no longer wants (off) live video of a camera
-    Watch { site: String, camera: String, on: bool },
-    Query { id: u32, query: Query },
-    Reply { id: u32, ok: bool, #[serde(default)] error: Option<String>, #[serde(default)] data: serde_json::Value },
-    Do { id: u32, action: Action },
-    Error { message: String },
+    Watch {
+        site: String,
+        camera: String,
+        on: bool,
+    },
+    Query {
+        id: u32,
+        query: Query,
+    },
+    Reply {
+        id: u32,
+        ok: bool,
+        #[serde(default)]
+        error: Option<String>,
+        #[serde(default)]
+        data: serde_json::Value,
+    },
+    Do {
+        id: u32,
+        action: Action,
+    },
+    Error {
+        message: String,
+    },
     /// server -> agent: the owner's password verifier (PHC string), so owner actions on the LAN
     /// also work while the internet is down
-    Owner { verifier: String },
+    Owner {
+        verifier: String,
+    },
     /// agent -> server: the site's cameras and the codecs its viewers can decode, on connect
     /// and whenever they change
     Cameras {
@@ -549,10 +592,15 @@ pub enum Msg {
     /// the owner deleted this period: drop whatever of it you have. Passed between the agent and
     /// the server both ways, and from the agent to the camera; sent again on each (re)connect
     /// for the deletes of the last days.
-    Forget { camera: String, period: String },
+    Forget {
+        camera: String,
+        period: String,
+    },
     /// agent -> camera: keep your clips once sent, within these limits (the home's storage
     /// setting ticks Camera), or not (`None`). Sent after `Welcome` and when it changes.
-    Hold { hold: Option<Hold> },
+    Hold {
+        hold: Option<Hold>,
+    },
 }
 
 /// How a camera keeps its clips (oldest go first past either limit, or the disk floor).
@@ -568,14 +616,14 @@ impl Msg {
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).expect("messages serialize")
     }
-    pub fn from_json(s: &str) -> Result<Msg, String> {
+    pub fn from_json(s: &str) -> Result<Self, String> {
         serde_json::from_str(s).map_err(|e| e.to_string())
     }
     /// The reply to request `id`: its data, or the error.
-    pub fn reply(id: u32, r: Result<serde_json::Value, String>) -> Msg {
+    pub fn reply(id: u32, r: Result<serde_json::Value, String>) -> Self {
         match r {
-            Ok(data) => Msg::Reply { id, ok: true, error: None, data },
-            Err(e) => Msg::Reply { id, ok: false, error: Some(e), data: serde_json::Value::Null },
+            Ok(data) => Self::Reply { id, ok: true, error: None, data },
+            Err(e) => Self::Reply { id, ok: false, error: Some(e), data: serde_json::Value::Null },
         }
     }
 }
@@ -585,7 +633,7 @@ impl Msg {
 /// the piece (or the live fragment) and `total` its size. Live only: on the first frame of a
 /// fragment (`off` 0), `init` marks the init segment and `key` a fragment that starts with a
 /// keyframe; `ts` is its media time.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Bin {
     pub id: String,
     pub off: u64,
@@ -666,36 +714,51 @@ impl Assembler {
 
 /// SHA-256, lowercase hex.
 pub fn hash(bytes: &[u8]) -> String {
-    let d = Sha256::digest(bytes);
-    let mut s = String::with_capacity(64);
-    for b in d {
-        s.push_str(&format!("{b:02x}"));
+    hex(&Sha256::digest(bytes))
+}
+
+/// Lowercase hex of bytes.
+pub fn hex(b: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut s = String::with_capacity(b.len() * 2);
+    for &x in b {
+        s.push(char::from(DIGITS[usize::from(x >> 4)]));
+        s.push(char::from(DIGITS[usize::from(x & 15)]));
     }
     s
 }
 
-pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+/// The bytes of a hex string, if it is one.
+pub fn unhex(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+}
+
+pub const fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
     let yoe = y - era * 400;
     let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146097 + doe - 719468
+    era * 146_097 + doe - 719_468
 }
 
 /// (year, month, day, hour, minute, second, millisecond) of a UTC ms time.
-pub fn utc(t: Ms) -> (i64, i64, i64, i64, i64, i64, i64) {
+pub const fn utc(t: Ms) -> (i64, i64, i64, i64, i64, i64, i64) {
     let (secs, ms) = (t.div_euclid(1000), t.rem_euclid(1000));
     let (days, sod) = (secs.div_euclid(86400), secs.rem_euclid(86400));
-    let z = days + 719468;
-    let era = if z >= 0 { z } else { z - 146096 } / 146097;
-    let doe = z - era * 146097;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + if m <= 2 { 1 } else { 0 };
+    let y = yoe + era * 400;
+    let y = if m <= 2 { y + 1 } else { y };
     (y, m, d, sod / 3600, sod % 3600 / 60, sod % 60, ms)
 }
 
@@ -710,7 +773,7 @@ mod tests {
         assert_eq!(p.day_path(), "2026/12/09");
         let name = p.file_name();
         assert!(name.starts_with("195317250_2000_chunk_p1796845990000_3_"), "{name}");
-        assert_eq!(Piece::parse_file_name("home", "kitchen", &p.day_path(), &name, p.size), Some(p.clone()));
+        assert_eq!(Piece::parse_file_name("home", "kitchen", &p.day_path(), &name, p.size), Some(p));
         let still = Piece::new("home", "kitchen", Kind::Still, 1_796_845_997_000, 1_796_845_997_000, None, 0, b"jpg");
         assert_eq!(Piece::parse_file_name("home", "kitchen", &still.day_path(), &still.file_name(), 3), Some(still));
         assert_eq!(Piece::parse_file_name("home", "kitchen", "2026/12/09", "garbage.m4s", 1), None);

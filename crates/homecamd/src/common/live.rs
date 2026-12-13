@@ -2,27 +2,27 @@
 //! watchers. The latest init segment is kept so a new watcher can start at the next keyframe.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
+use bytes::Bytes;
 use tokio::sync::broadcast;
 
 pub struct Live {
-    tx: broadcast::Sender<Arc<Vec<u8>>>,
-    init: Mutex<Option<Arc<Vec<u8>>>>,
+    tx: broadcast::Sender<Bytes>,
+    init: Mutex<Option<Bytes>>,
     watchers: AtomicUsize,
 }
 
 impl Default for Live {
     fn default() -> Self {
-        Live { tx: broadcast::channel(256).0, init: Mutex::new(None), watchers: AtomicUsize::new(0) }
+        Self { tx: broadcast::channel(256).0, init: Mutex::new(None), watchers: AtomicUsize::new(0) }
     }
 }
 
 impl Live {
     /// A frame from the camera (already encoded as a binary frame).
-    pub fn publish(&self, frame: Vec<u8>) {
+    pub fn publish(&self, frame: Bytes) {
         let is_init = proto::decode_bin(&frame).is_some_and(|(h, _)| h.init);
-        let frame = Arc::new(frame);
         if is_init {
             *self.init.lock().expect("live lock") = Some(frame.clone());
         }
@@ -47,15 +47,15 @@ impl Live {
 }
 
 pub struct Watcher {
-    rx: broadcast::Receiver<Arc<Vec<u8>>>,
-    init: Option<Arc<Vec<u8>>>,
+    rx: broadcast::Receiver<Bytes>,
+    init: Option<Bytes>,
     synced: bool,
 }
 
 impl Watcher {
     /// The next frame to send to this watcher: the init segment first, then frames from a
     /// keyframe on. A watcher that falls behind skips to the next keyframe. `None`: camera gone.
-    pub async fn next(&mut self) -> Option<Arc<Vec<u8>>> {
+    pub async fn next(&mut self) -> Option<Bytes> {
         if let Some(i) = self.init.take() {
             return Some(i);
         }

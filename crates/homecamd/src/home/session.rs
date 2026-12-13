@@ -5,17 +5,18 @@
 
 use std::net::{IpAddr, SocketAddr};
 
+use bytes::Bytes;
 use tokio::sync::mpsc;
 
 pub enum In {
     Open { peer: SocketAddr },
     Text(String),
-    Binary(Vec<u8>),
+    Binary(Bytes),
 }
 
 pub enum Out {
     Text(String),
-    Binary(Vec<u8>),
+    Binary(Bytes),
 }
 
 pub struct Session {
@@ -44,9 +45,10 @@ pub fn same_network(local: IpAddr, peer: IpAddr) -> bool {
 }
 
 fn netmask(ip: IpAddr) -> Option<IpAddr> {
+    // SAFETY: getifaddrs' list is walked only until its null end and freed once, after the walk
     unsafe {
         let mut ifap: *mut libc::ifaddrs = std::ptr::null_mut();
-        if libc::getifaddrs(&mut ifap) != 0 {
+        if libc::getifaddrs(&raw mut ifap) != 0 {
             return None;
         }
         let mut found = None;
@@ -72,13 +74,13 @@ unsafe fn sockaddr_ip(sa: *const libc::sockaddr) -> Option<IpAddr> {
     }
     // SAFETY: the family says which sockaddr type the pointer refers to
     unsafe {
-        match (*sa).sa_family as i32 {
+        match i32::from((*sa).sa_family) {
             libc::AF_INET => {
-                let s = &*(sa as *const libc::sockaddr_in);
+                let s = &*sa.cast::<libc::sockaddr_in>();
                 Some(IpAddr::from(u32::from_be(s.sin_addr.s_addr).to_be_bytes()))
             }
             libc::AF_INET6 => {
-                let s = &*(sa as *const libc::sockaddr_in6);
+                let s = &*sa.cast::<libc::sockaddr_in6>();
                 Some(IpAddr::from(s.sin6_addr.s6_addr))
             }
             _ => None,

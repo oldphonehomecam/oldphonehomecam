@@ -14,18 +14,19 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
-use proto::{Action, CameraHealth, CameraSettings, Hold, Keep, Places, Health, Kind, Ms, Msg, Power, Query, Role, SiteInfo};
+use proto::{Action, CameraHealth, CameraSettings, Health, Hold, Keep, Kind, Ms, Msg, Places, Power, Query, Role, SiteInfo};
 use store::db::{safe_id, Store};
 use tokio::sync::{mpsc, Notify};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::common::marks::{self, approved, approved_key};
-use crate::common::{auth, now_ms};
-use crate::common::live::Live;
 use self::session::{In, Out};
+use crate::common::live::Live;
+use crate::common::marks::{self, approved, approved_key};
 use crate::common::sync::{self, Inbox};
+use crate::common::{auth, now_ms};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -42,17 +43,17 @@ pub struct Config {
     pub ca: Option<PathBuf>,
     /// serve the web app's viewer on the LAN over plain HTTP here (no camera mode: browsers
     /// allow cameras only on HTTPS pages)
-    pub http: Option<std::net::SocketAddr>,
+    pub http: Option<SocketAddr>,
     /// the same over HTTPS with a self-signed certificate: lets phones on the LAN be cameras
     /// without a server (browsers allow cameras only on HTTPS pages)
-    pub https: Option<std::net::SocketAddr>,
+    pub https: Option<SocketAddr>,
     pub web: Option<PathBuf>,
 }
 
 /// What the link to the server carries out.
 enum LinkOut {
     Text(String),
-    Bin(Arc<Vec<u8>>),
+    Bin(Bytes),
 }
 
 struct Agent {
@@ -125,15 +126,15 @@ impl Agent {
     }
 
     /// A frame from a camera: true if it was a pulled clip's (passed on, not stored).
-    async fn pulled_frame(&self, h: &proto::Bin, len: usize, frame: &[u8]) -> bool {
+    async fn pulled_frame(&self, h: &proto::Bin, len: usize, frame: &Bytes) -> bool {
         let Some(waiters) = sync::pull_waiters(&self.pulls, h, len) else { return false };
         for w in waiters {
             match w {
                 Waiter::Viewer(tx) => {
-                    let _ = tx.send(Out::Binary(frame.to_vec())).await;
+                    let _ = tx.send(Out::Binary(frame.clone())).await;
                 }
                 Waiter::Server(tx) => {
-                    let _ = tx.send(LinkOut::Bin(Arc::new(frame.to_vec()))).await;
+                    let _ = tx.send(LinkOut::Bin(frame.clone())).await;
                 }
             }
         }
@@ -141,7 +142,7 @@ impl Agent {
     }
 
     /// This machine's address on the home network now.
-    fn lan_ip(&self) -> std::net::IpAddr {
+    fn lan_ip(&self) -> IpAddr {
         session::lan_ip().unwrap_or(self.lan_ip)
     }
 
@@ -166,7 +167,16 @@ impl Agent {
         let span = |camera: Option<&str>, kind| st.span(&self.site, camera, kind).unwrap_or_default();
         let cameras = cams
             .into_iter()
-            .map(|c| CameraHealth { last_period: span(Some(&c.id), Kind::Period).1, last_still: span(Some(&c.id), Kind::Still).1, power: power.get(&c.id).copied(), id: c.id, name: c.name, online: c.online, pending: c.pending, seen: c.seen })
+            .map(|c| CameraHealth {
+                last_period: span(Some(&c.id), Kind::Period).1,
+                last_still: span(Some(&c.id), Kind::Still).1,
+                power: power.get(&c.id).copied(),
+                id: c.id,
+                name: c.name,
+                online: c.online,
+                pending: c.pending,
+                seen: c.seen,
+            })
             .collect();
         Health {
             at: now_ms(),
@@ -192,7 +202,7 @@ impl Agent {
     }
 
     fn site_name(&self) -> String {
-        self.get("site_name").unwrap_or(self.site.clone())
+        self.get("site_name").unwrap_or_else(|| self.site.clone())
     }
 
     /// The home's timezone: as the server set it, else this machine's.
@@ -235,7 +245,7 @@ impl Agent {
         let mut st = self.store.lock().expect("store lock");
         let existing = st.camera(&self.site, id).ok().flatten();
         let label = if label.trim().is_empty() { "Camera" } else { label.trim() };
-        let name = existing.as_ref().map(|c| c.name.clone()).unwrap_or(label.chars().take(60).collect());
+        let name = existing.as_ref().map_or_else(|| label.chars().take(60).collect(), |c| c.name.clone());
         let settings = st.upsert_camera(&self.site, id, &name, None, Some(now_ms())).map(|c| c.settings).unwrap_or_default();
         let approved = st.get(&approved_key(id)).ok().flatten().is_some() || st.get("owner").ok().flatten().is_none();
         if approved {
@@ -295,10 +305,7 @@ impl Agent {
     /// The deletes of the last days, of one camera or all, as messages to send on a (re)connect.
     fn recent_forgets(&self, camera: Option<&str>) -> Vec<String> {
         let all = marks::recent_deletes(&mut self.store.lock().expect("store lock"), &self.site);
-        all.into_iter()
-            .filter(|(cam, _)| camera.is_none_or(|c| c == cam))
-            .map(|(camera, period)| Msg::Forget { camera, period }.to_json())
-            .collect()
+        all.into_iter().filter(|(cam, _)| camera.is_none_or(|c| c == cam)).map(|(camera, period)| Msg::Forget { camera, period }.to_json()).collect()
     }
 
     /// Apply an owner action; returns an error message on failure.
@@ -322,7 +329,14 @@ impl Agent {
                     // a connected camera gets its new settings at once
                     let tx = self.cameras.lock().expect("cameras lock").get(&camera).cloned();
                     if let Some(tx) = tx {
-                        let w = Msg::Welcome { site: self.site.clone(), site_name: self.get("site_name").unwrap_or_default(), tz: self.get("site_tz").unwrap_or_default(), owner: false, settings: Some(settings), codecs: self.codecs() };
+                        let w = Msg::Welcome {
+                            site: self.site.clone(),
+                            site_name: self.get("site_name").unwrap_or_default(),
+                            tz: self.get("site_tz").unwrap_or_default(),
+                            owner: false,
+                            settings: Some(settings),
+                            codecs: self.codecs(),
+                        };
                         let _ = tx.send(Out::Text(w.to_json())).await;
                     }
                     self.send_hold(Some(&camera)).await;
@@ -359,7 +373,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         return Err(format!("SITE {:?}: use letters, digits and '-'", cfg.site).into());
     }
     // read again for every session (DHCP renewals, Wi-Fi reconnects); this is the fallback
-    let lan_ip = session::lan_ip().unwrap_or(std::net::IpAddr::from([127, 0, 0, 1]));
+    let lan_ip = session::lan_ip().unwrap_or_else(|| IpAddr::from([127, 0, 0, 1]));
     store::db::claim_folder(&cfg.store, &cfg.site)?;
     let agent = Arc::new(Agent {
         site: cfg.site.clone(),
@@ -392,7 +406,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         let listener = tokio::net::TcpListener::bind(addr).await?;
         eprintln!("homecamd: web app for the LAN on http://{addr} (watching only)");
         let app = app.clone();
-        tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await });
+        tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await });
     }
     if let Some(addr) = cfg.https {
         let certs = crate::common::acme::self_signed(&cfg.store, lan_ip)?;
@@ -430,18 +444,16 @@ fn client_tls(ca: Option<&std::path::Path>) -> Result<rustls::ClientConfig, Erro
             roots.add(c?)?;
         }
     }
-    Ok(rustls::ClientConfig::builder_with_provider(crate::common::acme::provider())
-        .with_safe_default_protocol_versions()?
-        .with_root_certificates(roots)
-        .with_no_client_auth())
+    Ok(rustls::ClientConfig::builder_with_provider(crate::common::acme::provider()).with_safe_default_protocol_versions()?.with_root_certificates(roots).with_no_client_auth())
 }
 
 fn ws_url(server: &str, path: &str) -> String {
     let s = server.trim_end_matches('/');
-    let s = s.strip_prefix("https://").map(|r| format!("wss://{r}")).or_else(|| s.strip_prefix("http://").map(|r| format!("ws://{r}"))).unwrap_or(s.to_string());
+    let s = s.strip_prefix("https://").map(|r| format!("wss://{r}")).or_else(|| s.strip_prefix("http://").map(|r| format!("ws://{r}"))).unwrap_or_else(|| s.to_string());
     format!("{s}{path}")
 }
 
+#[expect(clippy::too_many_lines, reason = "to split (2026-12-12 refactor)")]
 async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Arc<rustls::ClientConfig>) -> Result<(), Error> {
     let mut req = ws_url(server, &format!("/ws/agent?site={site}")).into_client_request()?;
     req.headers_mut().insert("authorization", format!("Bearer {token}").parse()?);
@@ -453,7 +465,7 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
         while let Some(m) = rx.recv().await {
             let m = match m {
                 LinkOut::Text(t) => Message::Text(t.into()),
-                LinkOut::Bin(b) => Message::Binary(b.to_vec().into()),
+                LinkOut::Bin(b) => Message::Binary(b),
             };
             if sink.send(m).await.is_err() {
                 break;
@@ -516,7 +528,7 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
                         for h in hashes {
                             match sync::fetch(&agent.store, &h) {
                                 Ok(Some(frames)) => for f in frames {
-                                    if tx.send(LinkOut::Bin(Arc::new(f))).await.is_err() { break; }
+                                    if tx.send(LinkOut::Bin(f.into())).await.is_err() { break; }
                                 },
                                 // held on a camera: someone watching through the server
                                 Ok(None) if agent.pull(&h, Waiter::Server(tx.clone())).await.is_ok() => {}
@@ -552,14 +564,14 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
                     }
                     Msg::Do { id, action } => {
                         let r = agent.act(action).await;
-                        let reply = Msg::reply(id, r.map(|_| serde_json::Value::Null));
+                        let reply = Msg::reply(id, r.map(|()| serde_json::Value::Null));
                         let _ = tx.send(LinkOut::Text(reply.to_json())).await;
                     }
                     _ => {}
                 }
             }
             _ = tick.tick() => {}
-            _ = agent.forward.notified() => {}
+            () = agent.forward.notified() => {}
         }
         if announced.elapsed() > Duration::from_secs(60) {
             announced = Instant::now();
@@ -629,7 +641,7 @@ fn lan_app(agent: Arc<Agent>, web: Option<PathBuf>) -> axum::Router {
     use axum::extract::{ConnectInfo, State};
     use axum::routing::{get, post};
     use axum::Router;
-    async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<std::net::SocketAddr>, ws: WebSocketUpgrade) -> axum::response::Response {
+    async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, ws: WebSocketUpgrade) -> axum::response::Response {
         ws.on_upgrade(move |sock| async move {
             let (mut sink, mut stream) = sock.split();
             let (in_tx, rx) = mpsc::channel(256);
@@ -640,7 +652,7 @@ fn lan_app(agent: Arc<Agent>, web: Option<PathBuf>) -> axum::Router {
                 while let Some(m) = out_rx.recv().await {
                     let m = match m {
                         Out::Text(t) => WsMsg::Text(t.into()),
-                        Out::Binary(b) => WsMsg::Binary(b.into()),
+                        Out::Binary(b) => WsMsg::Binary(b),
                     };
                     if sink.send(m).await.is_err() {
                         break;
@@ -650,7 +662,7 @@ fn lan_app(agent: Arc<Agent>, web: Option<PathBuf>) -> axum::Router {
             while let Some(Ok(m)) = stream.next().await {
                 let m = match m {
                     WsMsg::Text(t) => In::Text(t.to_string()),
-                    WsMsg::Binary(b) => In::Binary(b.to_vec()),
+                    WsMsg::Binary(b) => In::Binary(b),
                     WsMsg::Close(_) => break,
                     _ => continue,
                 };
@@ -686,8 +698,8 @@ fn local_tz() -> Option<String> {
 /// kv prefix of LAN owner sessions (token hash -> expiry, unix seconds)
 const LAN_SESSION: &str = "lan_session:";
 
-
 /// One browser session (camera or viewer).
+#[expect(clippy::too_many_lines, reason = "to split (2026-12-12 refactor)")]
 async fn serve(agent: Arc<Agent>, mut s: session::Session) {
     let Some(In::Open { peer }) = s.rx.recv().await else { return };
     let lan = peer.ip().is_loopback() || session::same_network(agent.lan_ip(), peer.ip());
@@ -783,13 +795,13 @@ async fn serve(agent: Arc<Agent>, mut s: session::Session) {
                             Query::Fetch { hash } => match sync::fetch(&agent.store, hash) {
                                 Ok(Some(frames)) => {
                                     for f in frames {
-                                        if s.tx.send(Out::Binary(f)).await.is_err() {
+                                        if s.tx.send(Out::Binary(f.into())).await.is_err() {
                                             break;
                                         }
                                     }
                                     Ok(serde_json::Value::Null)
                                 }
-                                Ok(None) => agent.pull(hash, Waiter::Viewer(s.tx.clone())).await.map(|_| serde_json::Value::Null),
+                                Ok(None) => agent.pull(hash, Waiter::Viewer(s.tx.clone())).await.map(|()| serde_json::Value::Null),
                                 Err(e) => Err(e),
                             },
                             q => sync::query(&agent.store, q),
@@ -804,13 +816,16 @@ async fn serve(agent: Arc<Agent>, mut s: session::Session) {
                         if on {
                             let mut w = start_watching(&agent, &camera).await;
                             let tx = s.tx.clone();
-                            watching.insert(camera, tokio::spawn(async move {
-                                while let Some(f) = w.next().await {
-                                    if tx.send(Out::Binary(f.to_vec())).await.is_err() {
-                                        break;
+                            watching.insert(
+                                camera,
+                                tokio::spawn(async move {
+                                    while let Some(f) = w.next().await {
+                                        if tx.send(Out::Binary(f)).await.is_err() {
+                                            break;
+                                        }
                                     }
-                                }
-                            }));
+                                }),
+                            );
                         }
                     }
                     (Msg::Do { id, action }, Some(_)) => {
@@ -839,12 +854,16 @@ async fn serve(agent: Arc<Agent>, mut s: session::Session) {
                                 let key = format!("{LAN_SESSION}{}", auth::token_hash(&token));
                                 let ok = agent.get(&key).and_then(|e| e.parse::<u64>().ok()).is_some_and(|e| e > crate::common::unix());
                                 owner |= ok;
-                                if ok { Ok(()) } else { Err("the owner session ended: log in again".to_string()) }
+                                if ok {
+                                    Ok(())
+                                } else {
+                                    Err("the owner session ended: log in again".to_string())
+                                }
                             }
                             _ if !owner => Err("the owner password is needed for this".to_string()),
                             a => agent.act(a).await,
                         };
-                        let _ = s.tx.send(say(Msg::reply(id, r.map(|_| serde_json::Value::Null)))).await;
+                        let _ = s.tx.send(say(Msg::reply(id, r.map(|()| serde_json::Value::Null)))).await;
                     }
                     _ => {}
                 }
