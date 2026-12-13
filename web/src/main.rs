@@ -1,10 +1,11 @@
-//! The homecam web app: pick a home (found on this network, or from a link), then use this
-//! device as one of its cameras, or watch.
+//! The homecam web app: pick a home (found on this network, or from a link) or a folder, then
+//! use this device as one of its cameras, or watch.
 
 mod camera;
 mod key;
 mod client;
 mod net;
+mod folder;
 mod outbox;
 mod player;
 mod util;
@@ -63,7 +64,8 @@ fn use_site() -> (ReadSignal<Option<Found>>, ReadSignal<Vec<Found>>, ReadSignal<
                 }
                 set_found.set(list);
             }
-            Err(e) => set_note.set(format!("could not ask the server: {e}")),
+            // a page from our public site or a plain file server has nothing to ask
+            Err(_) => set_note.set("no home found on this network: open the link or QR code from the owner".into()),
         }
     });
     (site, found, note)
@@ -84,6 +86,9 @@ fn Home() -> impl IntoView {
                 </li>
             </For>
         </ul>
+        <Show when=folder::supported>
+            <p class="note"><A href="/camera">"No agent? Use this computer as a camera, saving into a folder"</A></p>
+        </Show>
         <p class="note"><A href="/watch">"Owner: watch from anywhere"</A></p>
     }
 }
@@ -123,6 +128,52 @@ fn CameraPage() -> impl IntoView {
     let (lenses, set_lenses) = signal(0usize);
     let (on, set_on) = signal(false);
     let (starting, set_starting) = signal(false);
+    // a home folder this browser writes itself (no agent); `again`: one picked before, whose
+    // permission the browser asks for again (that needs a click)
+    let folder = RwSignal::new_local(None::<folder::Folder>);
+    let again = RwSignal::new_local(None::<web_sys::FileSystemDirectoryHandle>);
+    let use_folder = move |dir| {
+        spawn_local(async move {
+            match folder::Folder::open(dir).await {
+                Ok(f) => {
+                    again.set(None);
+                    folder.set(Some(f));
+                }
+                Err(e) => status.state.set(format!("cannot use that folder: {e}")),
+            }
+        })
+    };
+    if util::param("site").is_none() && folder::supported() {
+        spawn_local(async move {
+            if let Some(dir) = folder::saved().await {
+                if folder::allowed(&dir, false).await {
+                    use_folder(dir);
+                } else {
+                    again.set(Some(dir));
+                }
+            }
+        });
+    }
+    let pick = move |_| {
+        spawn_local(async move {
+            match folder::pick().await {
+                Ok(dir) => use_folder(dir),
+                Err(e) => status.state.set(format!("no folder: {e}")),
+            }
+        })
+    };
+    let allow = move |_| {
+        let Some(dir) = again.get_untracked() else { return };
+        spawn_local(async move {
+            if folder::allowed(&dir, true).await {
+                use_folder(dir);
+            }
+        })
+    };
+    let unuse = move |_| {
+        folder.set(None);
+        spawn_local(folder::forget());
+    };
     let show = move || {
         let facing = lens.get_untracked();
         spawn_local(async move {
@@ -159,7 +210,11 @@ fn CameraPage() -> impl IntoView {
         show();
     };
     let start = move |_| {
-        let Some(s) = site.get_untracked() else { return };
+        let dest = match (folder.get_untracked(), site.get_untracked()) {
+            (Some(f), _) => camera::Dest::Folder(f),
+            (None, Some(s)) => camera::Dest::Agent(s.id),
+            (None, None) => return,
+        };
         let Some(v) = video.get_untracked() else { return };
         let n = name.get_untracked().trim().to_string();
         if n.is_empty() || starting.get_untracked() {
@@ -175,7 +230,7 @@ fn CameraPage() -> impl IntoView {
             };
             preview.set_value(None);
             match stream {
-                Ok(stream) => match camera::start(s.id, n, v, stream, status).await {
+                Ok(stream) => match camera::start(dest, n, v, stream, status).await {
                     Ok(r) => {
                         running.set_value(Some(r));
                         set_on.set(true);
@@ -207,9 +262,27 @@ fn CameraPage() -> impl IntoView {
         }
     });
     view! {
-        <h1>"Camera" {move || site.get().map(|s| format!(" for {}", s.name))}</h1>
-        <Show when=move || site.get().is_none()>
+        <h1>"Camera" {move || match (folder.get(), site.get()) {
+            (Some(f), _) => format!(" saving into {}", f.name),
+            (None, Some(s)) => format!(" for {}", s.name),
+            _ => String::new(),
+        }}</h1>
+        <Show when=move || site.get().is_none() && folder.get().is_none()>
             <p class="note">{note}</p>
+        </Show>
+        <Show when=move || !on.get()>
+            {move || match (folder.get(), again.get()) {
+                (Some(f), _) => view! {
+                    <p class="note">"Recordings go into the folder " <b>{f.name}</b> ". " <button class="plain" on:click=unuse>"Stop using it"</button></p>
+                }.into_any(),
+                (None, Some(d)) => view! {
+                    <p class="note"><button on:click=allow>{format!("Save into the folder {} again", d.name())}</button></p>
+                }.into_any(),
+                (None, None) if folder::supported() => view! {
+                    <p class="note">"No agent? " <button class="plain" on:click=pick>"Save into a folder on this computer"</button> " (a LAN share mapped as a drive works too)."</p>
+                }.into_any(),
+                _ => ().into_any(),
+            }}
         </Show>
         <div class="preview">
             <video node_ref=video class=move || if lens.get() == "user" { "preview mirror" } else { "preview" } autoplay muted playsinline></video>
@@ -221,7 +294,7 @@ fn CameraPage() -> impl IntoView {
             <form class="start" on:submit=move |e: leptos::ev::SubmitEvent| { e.prevent_default(); start(()) }>
                 <label for="cam-name">"Where is this camera?"</label>
                 <input id="cam-name" placeholder="e.g. Front door" maxlength="60" prop:value=name on:input=move |e| set_name.set(event_target_value(&e)) />
-                <button type="submit" disabled=move || site.get().is_none() || name.get().trim().is_empty() || starting.get()>
+                <button type="submit" disabled=move || (site.get().is_none() && folder.get().is_none()) || name.get().trim().is_empty() || starting.get()>
                     {move || if starting.get() { "Starting…" } else { "Start camera" }}
                 </button>
             </form>
@@ -229,7 +302,7 @@ fn CameraPage() -> impl IntoView {
         <p class="note">{move || status.state.get()}</p>
         <Show when=move || on.get()>
             <dl class="status">
-                <dt>"Agent"</dt><dd>{move || status.link.get()}</dd>
+                <dt>"Saving to"</dt><dd>{move || status.link.get()}</dd>
                 <dt>"Video size"</dt><dd>{move || status.video.get()}</dd>
                 <dt>"Now"</dt><dd>{move || if status.recording.get() { "movement: recording" } else { "quiet" }} {move || if status.live.get() { ", someone is watching live" } else { "" }}</dd>
                 <dt>"Periods"</dt><dd>{move || status.periods.get()}</dd>
@@ -239,7 +312,7 @@ fn CameraPage() -> impl IntoView {
                 </Show>
             </dl>
         </Show>
-        <p class="note">"Keep this page open, in front, with the phone plugged in: phones pause pages whose screen is off. On battery it records at lower quality. Recordings wait on this device until the home's agent has them."</p>
+        <p class="note">"Keep this page open, in front, with the phone plugged in: phones pause pages whose screen is off. On battery it records at lower quality. Recordings wait on this device until the home's agent or folder has them."</p>
     }
 }
 

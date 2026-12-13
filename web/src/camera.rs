@@ -4,7 +4,7 @@
 //! The recording itself is `camcore` (the same core as the Android app and the Linux camera):
 //! this page gives it frames (gray, twice a second, for the detector), the WebCodecs encoder's
 //! output, the JPEGs it asks for, and battery and heat; and keeps what it makes in the OPFS
-//! outbox until the agent has it.
+//! outbox until the agent has it, or until it is written into the home folder (no agent).
 //!
 //! Frames come from a track processor where the browser has one (it keeps running in a hidden
 //! tab, where timers slow down), else from the video element on a timer.
@@ -24,6 +24,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, MediaStreamTrack, OffscreenCanvas, OffscreenCanvasRenderingContext2d, VideoEncoder, VideoEncoderConfig, VideoFrame};
 
+use crate::folder::{self, Folder};
 use crate::key::{self, DeviceKey};
 use crate::net::{In, Link};
 use crate::outbox::{Entry, Outbox};
@@ -435,6 +436,45 @@ async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedRecei
     }
 }
 
+/// Without an agent: moves what the outbox holds into the home folder, and keeps the camera's
+/// folder under its limits. A folder that cannot be written (unplugged drive, permission gone)
+/// leaves recordings in the outbox. Ends when the camera stops.
+async fn deliver(me: Shared, outbox: Outbox, folder: Folder, name: String) {
+    let (camera, status) = {
+        let st = me.borrow();
+        (st.rec.camera.clone(), st.status)
+    };
+    let (mut pruned, mut named) = (f64::MIN, false);
+    while !me.borrow().stopped {
+        let moved = async {
+            if !named {
+                folder.name_camera(&camera, &name).await?;
+                named = true;
+            }
+            for e in outbox.ready().await?.0 {
+                let bytes = outbox.read(&e).await?;
+                folder.put(&e.piece, &bytes).await?;
+                outbox.remove(&e).await?;
+            }
+            Ok::<_, String>(())
+        };
+        match moved.await {
+            Ok(()) => status.link.set(format!("saving into the folder {}", folder.name)),
+            Err(e) => status.link.set(format!("cannot write the folder {} ({e}); recording into this device, retrying", folder.name)),
+        }
+        if let Ok((ready, total)) = outbox.ready().await {
+            status.outbox.set((ready.len(), total));
+        }
+        if mono() - pruned > 600.0 {
+            pruned = mono();
+            if let Err(e) = folder.prune(&camera, folder::DAYS, folder::GB, util::now_ms()).await {
+                status.link.set(format!("cleaning the folder: {e}"));
+            }
+        }
+        sleep(2_000).await;
+    }
+}
+
 /// Talks to the agent: hello and the key's proof, settings, sending what the outbox holds,
 /// live requests. Ends when the camera stops.
 async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
@@ -711,15 +751,25 @@ pub fn close(stream: &web_sys::MediaStream) {
     }
 }
 
+/// Where recordings go: the home's agent, or a home folder this browser writes itself.
+pub enum Dest {
+    Agent(String),
+    Folder(Folder),
+}
+
 /// Start recording `stream` (from [`open`]) on `video`. The camera's id comes from this
 /// browser's camera key. The recording owns the stream: stopping it closes the stream.
-pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: web_sys::MediaStream, status: Status) -> Res<Running> {
+pub async fn start(dest: Dest, name: String, video: HtmlVideoElement, stream: web_sys::MediaStream, status: Status) -> Res<Running> {
     let release = camera_lock().await?.ok_or("this browser already runs a camera in another tab")?;
     // let go of the lock if anything below fails
     let mut guard = Release(Some(release.clone()));
     let key = key::device_key().await?;
     let settings: CameraSettings = saved("hc_settings").unwrap_or_default();
     let camera = key.id.clone();
+    let site = match &dest {
+        Dest::Agent(site) => site.clone(),
+        Dest::Folder(f) => f.site.clone(),
+    };
     let nav = util::window().navigator();
     let track: MediaStreamTrack = stream.get_video_tracks().get(0).dyn_into().map_err(|_| "the camera gave no video")?;
     video.set_src_object(Some(&stream));
@@ -796,7 +846,10 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
     }
     let sensors = Sensors::start(&me);
     status.state.set("recording periods with movement".into());
-    wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key));
+    match dest {
+        Dest::Agent(_) => wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key)),
+        Dest::Folder(f) => wasm_bindgen_futures::spawn_local(deliver(me.clone(), outbox, f, name)),
+    }
     guard.0 = None;
     Ok(Running { _tick: tick, _watchdog: watchdog, _sensors: sensors, stream, me, wake, on_visible, _on_ended: on_ended, release })
 }

@@ -57,14 +57,14 @@ fn parse(site: &str, camera: &str, name: &str, size: u64) -> Option<Piece> {
     })
 }
 
-async fn subdir(d: &FileSystemDirectoryHandle, name: &str) -> Res<FileSystemDirectoryHandle> {
+pub(crate) async fn subdir(d: &FileSystemDirectoryHandle, name: &str) -> Res<FileSystemDirectoryHandle> {
     let o = FileSystemGetDirectoryOptions::new();
     o.set_create(true);
     wait(d.get_directory_handle_with_options(name, &o)).await
 }
 
 /// (name, handle) of every entry in a folder.
-async fn entries(d: &FileSystemDirectoryHandle) -> Res<Vec<(String, JsValue)>> {
+pub(crate) async fn entries(d: &FileSystemDirectoryHandle) -> Res<Vec<(String, JsValue)>> {
     let it: AsyncIterator = d.entries();
     let mut out = vec![];
     loop {
@@ -85,7 +85,23 @@ async fn storage_estimate() -> (u64, u64) {
     (field("usage").unwrap_or(0), field("quota").unwrap_or(u64::MAX))
 }
 
-async fn file_size(h: &JsValue) -> u64 {
+/// Write a file whole: written aside and swapped in on close, so a reader never sees half.
+pub(crate) async fn write_file(d: &FileSystemDirectoryHandle, name: &str, bytes: &[u8]) -> Res<()> {
+    let o = FileSystemGetFileOptions::new();
+    o.set_create(true);
+    let f: FileSystemFileHandle = wait(d.get_file_handle_with_options(name, &o)).await?;
+    let w: FileSystemWritableFileStream = wait(f.create_writable()).await?;
+    wait_any(w.write_with_u8_array(bytes).map_err(msg)?).await?;
+    wait_any(w.close()).await.map(|_| ())
+}
+
+pub(crate) async fn read_file(d: &FileSystemDirectoryHandle, name: &str) -> Res<Vec<u8>> {
+    let f: FileSystemFileHandle = wait(d.get_file_handle(name)).await?;
+    let file: web_sys::File = wait(f.get_file()).await?;
+    Ok(util::bytes(&wait_any(file.array_buffer()).await?))
+}
+
+pub(crate) async fn file_size(h: &JsValue) -> u64 {
     let h: &FileSystemFileHandle = h.unchecked_ref();
     match wait::<web_sys::File>(h.get_file()).await {
         Ok(f) => f.size() as u64,
@@ -113,21 +129,11 @@ impl Outbox {
 
     /// Store a piece, ready to send.
     pub async fn put(&self, p: &Piece, bytes: &[u8]) -> Res<()> {
-        let d = self.folder(None).await?;
-        let o = FileSystemGetFileOptions::new();
-        o.set_create(true);
-        let f: FileSystemFileHandle = wait(d.get_file_handle_with_options(&name(p), &o)).await?;
-        let w: FileSystemWritableFileStream = wait(f.create_writable()).await?;
-        wait_any(w.write_with_u8_array(bytes).map_err(msg)?).await?;
-        wait_any(w.close()).await?;
-        Ok(())
+        write_file(&self.folder(None).await?, &name(p), bytes).await
     }
 
     pub async fn read(&self, e: &Entry) -> Res<Vec<u8>> {
-        let d = self.folder(e.folder.as_deref()).await?;
-        let f: FileSystemFileHandle = wait(d.get_file_handle(&name(&e.piece))).await?;
-        let file: web_sys::File = wait(f.get_file()).await?;
-        Ok(util::bytes(&wait_any(file.array_buffer()).await?))
+        read_file(&self.folder(e.folder.as_deref()).await?, &name(&e.piece)).await
     }
 
     pub async fn remove(&self, e: &Entry) -> Res<()> {
@@ -153,13 +159,7 @@ impl Outbox {
     /// A sent clip, kept for the home: moved out of the way of sending.
     pub async fn keep(&self, e: &Entry) -> Res<()> {
         let bytes = self.read(e).await?;
-        let kept = subdir(&self.dir, "kept").await?;
-        let o = FileSystemGetFileOptions::new();
-        o.set_create(true);
-        let f: FileSystemFileHandle = wait(kept.get_file_handle_with_options(&name(&e.piece), &o)).await?;
-        let w: FileSystemWritableFileStream = wait(f.create_writable()).await?;
-        wait_any(w.write_with_u8_array(&bytes).map_err(msg)?).await?;
-        wait_any(w.close()).await?;
+        write_file(&subdir(&self.dir, "kept").await?, &name(&e.piece), &bytes).await?;
         self.remove(e).await
     }
 
@@ -179,10 +179,7 @@ impl Outbox {
     /// A kept clip's bytes, by hash.
     pub async fn kept(&self, hash: &str) -> Option<Vec<u8>> {
         let (_, n) = self.kept_list().await.ok()?.into_iter().find(|(p, _)| p.hash == hash)?;
-        let kept = subdir(&self.dir, "kept").await.ok()?;
-        let f: FileSystemFileHandle = wait(kept.get_file_handle(&n)).await.ok()?;
-        let file: web_sys::File = wait(f.get_file()).await.ok()?;
-        Some(util::bytes(&wait_any(file.array_buffer()).await.ok()?))
+        read_file(&subdir(&self.dir, "kept").await.ok()?, &n).await.ok()
     }
 
     /// Delete kept clips, oldest first, past `gb`, older than `days` (0: no limit), or while
