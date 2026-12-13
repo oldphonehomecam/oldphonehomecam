@@ -39,7 +39,7 @@ Revised the same evening: an earlier version had a free first level where a comp
                  │ serves the web app · home names (DNS) and certificates ·            │
                  │ relays outside viewing · full copy of every site · one owner · sites│
                  └──────▲───────────────────────────▲──────────────────────────────────┘
-     discovery, invites │                           │ agent connects out; forwards everything
+        links to the agent │                           │ agent connects out; forwards everything
                         │                           │
    phone/PC browser ════╪═ HTTPS + WebSocket on the LAN ═► LAN agent (Linux) ◄── homecamd-camera
    (camera or viewer)   │  https://<id>.home.<domain>      store · serves the app on the LAN
@@ -225,10 +225,8 @@ A setting per home, which a camera can override (e.g. a bedroom camera that neve
 - **What counts as LAN:** the agent accepts a no-login session only when the connection actually arrives from its own subnet.
 - **Owner password:** checked by the server. The agent keeps a synced verifier (an Argon2 hash), so owner changes on the LAN also work during an internet outage.
 - **Finding the agent:**
-  - By default, the server offers a LAN phone the sites whose agent shares its public IP: the same IPv4 address, or the same IPv6 /56 prefix. The page and the agent learn both of their addresses from the server's IPv4-only and IPv6-only hostnames.
-  - Per site, the owner can switch to **link or QR only**, so the site name is never offered by IP.
+  - At home, browsers use **the agent's own page**: `http(s)://<lan ip>:<port>` today (the agent reports it, and Health shows it), its home name once the home network work is done. One LAN path only (2026-12-12): the earlier WebRTC session through the server and the discovery of homes by public IP (the server's `v4.`/`v6.` names) were removed.
   - **Invites:** the owner makes a QR or link in the viewer. It names the home (its `https://<id>.home.<domain>` address); the device must still be on the home Wi-Fi to record. An invite works for **7 days, for any number of devices**, and the owner can delete it sooner.
-  - With carrier NAT, strangers may see an offered site name, but the subnet check stops them from connecting.
 - **Device identity:**
   - A camera creates a non-extractable key in WebCrypto on first use.
   - The agent records that key when the camera first connects from the LAN, and asks it to sign a challenge on every connection.
@@ -292,7 +290,7 @@ web/              Leptos app (camera mode + viewer)        wasm
 Libraries:
 - `rustls` with `instant-acme` (server and home certificates);
 - a small authoritative DNS answerer in the server for the home names;
-- `str0m` (WebRTC peer, proven in phase 3): goes with the direct LAN path.
+- (`str0m`, the WebRTC peer proven in phase 3, was removed on 2026-12-12 with the WebRTC path.)
 - `rusqlite` (index);
 - `leptos` 0.8 in browser-only mode (proven: 82 KB brotli for a small app).
 

@@ -451,7 +451,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
         if !approving {
             status.link.set("looking for the home's agent…".into());
         }
-        let (link, mut inc) = match Link::home(&site).await {
+        let (link, mut inc) = match Link::home().await {
             Ok(l) => l,
             Err(e) => {
                 status.link.set(format!("not connected ({e}); recording into this device, retrying"));

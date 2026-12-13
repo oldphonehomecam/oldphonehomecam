@@ -6,10 +6,10 @@
 //! (checked against the verifier the server sends). Sessions from outside the LAN are refused
 //! for cameras and need the owner password for viewing.
 
-pub mod rtc;
+pub mod session;
 
 use std::collections::{HashMap, HashSet};
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -24,7 +24,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::common::marks::{self, approved, approved_key};
 use crate::common::{auth, now_ms};
 use crate::common::live::Live;
-use self::rtc::{In, Out};
+use self::session::{In, Out};
 use crate::common::sync::{self, Inbox};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -72,6 +72,8 @@ struct Agent {
     /// UTC ms
     started: Ms,
     has_server: bool,
+    /// where it serves the app on the LAN: plain HTTP, HTTPS
+    serves: (Option<SocketAddr>, Option<SocketAddr>),
 }
 
 /// Who waits for a clip pulled from a camera.
@@ -140,7 +142,7 @@ impl Agent {
 
     /// This machine's address on the home network now.
     fn lan_ip(&self) -> std::net::IpAddr {
-        rtc::lan_ip().unwrap_or(self.lan_ip)
+        session::lan_ip().unwrap_or(self.lan_ip)
     }
 
     fn site_info(&self) -> SiteInfo {
@@ -175,7 +177,18 @@ impl Agent {
             server_linked: self.has_server.then(|| self.link.lock().expect("link lock").is_some()),
             unsent: if self.has_server { st.unforwarded_count().unwrap_or(0) } else { 0 },
             cameras,
+            lan: self.lan_urls(),
         }
+    }
+
+    /// The addresses of its own pages (`0.0.0.0` stands for its LAN address).
+    fn lan_urls(&self) -> Vec<String> {
+        let url = |scheme: &str, a: SocketAddr| {
+            let ip = if a.ip().is_unspecified() { self.lan_ip() } else { a.ip() };
+            format!("{scheme}://{}", SocketAddr::new(ip, a.port()))
+        };
+        let (http, https) = self.serves;
+        http.map(|a| url("http", a)).into_iter().chain(https.map(|a| url("https", a))).collect()
     }
 
     fn site_name(&self) -> String {
@@ -218,7 +231,7 @@ impl Agent {
 
     /// A camera that proved its key: listed (by `label` the first time), and approved if the
     /// owner did so, or if there is no owner yet to ask. Returns its name, settings, approval.
-    fn camera_joins(&self, id: &str, label: &str) -> (String, CameraSettings, bool) {
+    fn camera_joins(&self, id: &str, label: &str) -> (String, CameraSettings, bool, bool) {
         let mut st = self.store.lock().expect("store lock");
         let existing = st.camera(&self.site, id).ok().flatten();
         let label = if label.trim().is_empty() { "Camera" } else { label.trim() };
@@ -229,7 +242,7 @@ impl Agent {
             let _ = st.set(&approved_key(id), "1");
         }
         drop(st);
-        (name, settings, approved)
+        (name, settings, approved, existing.is_none())
     }
 
     /// Remember what a viewer plays (for the codec choice).
@@ -346,7 +359,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         return Err(format!("SITE {:?}: use letters, digits and '-'", cfg.site).into());
     }
     // read again for every session (DHCP renewals, Wi-Fi reconnects); this is the fallback
-    let lan_ip = rtc::lan_ip().unwrap_or(std::net::IpAddr::from([127, 0, 0, 1]));
+    let lan_ip = session::lan_ip().unwrap_or(std::net::IpAddr::from([127, 0, 0, 1]));
     store::db::claim_folder(&cfg.store, &cfg.site)?;
     let agent = Arc::new(Agent {
         site: cfg.site.clone(),
@@ -361,6 +374,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         limiter: auth::Limiter::default(),
         started: now_ms(),
         has_server: cfg.server.is_some(),
+        serves: (cfg.http, cfg.https),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
     // the disk floor: cameras' uploads fill it too, not only a recorder here
@@ -428,17 +442,6 @@ fn ws_url(server: &str, path: &str) -> String {
     format!("{s}{path}")
 }
 
-/// The server's IPv4-only and IPv6-only names (`v4.` and `v6.` before its host name), when it
-/// has a DNS name.
-fn whoami_urls(server: &str) -> Vec<String> {
-    let Some(rest) = server.strip_prefix("https://") else { return vec![] };
-    let host = rest.split(['/', ':']).next().unwrap_or("");
-    if host.is_empty() || host.parse::<IpAddr>().is_ok() || !host.contains('.') {
-        return vec![];
-    }
-    ["v4", "v6"].iter().map(|p| ws_url(&server.replacen(host, &format!("{p}.{host}"), 1), "/ws/whoami")).collect()
-}
-
 async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Arc<rustls::ClientConfig>) -> Result<(), Error> {
     let mut req = ws_url(server, &format!("/ws/agent?site={site}")).into_client_request()?;
     req.headers_mut().insert("authorization", format!("Bearer {token}").parse()?);
@@ -470,24 +473,6 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
                 break;
             }
             tokio::time::sleep(Duration::from_secs(60)).await;
-        }
-    });
-
-    // our public addresses for discovery
-    let (urls, tls2, tx2) = (whoami_urls(server), tls.clone(), tx.clone());
-    tokio::spawn(async move {
-        let mut proofs = vec![];
-        for u in urls {
-            let c = tokio_tungstenite::Connector::Rustls(tls2.clone());
-            let got = tokio::time::timeout(Duration::from_secs(10), tokio_tungstenite::connect_async_tls_with_config(u.as_str(), None, false, Some(c))).await;
-            if let Ok(Ok((mut ws, _))) = got {
-                if let Ok(Some(Ok(Message::Text(p)))) = tokio::time::timeout(Duration::from_secs(5), ws.next()).await {
-                    proofs.push(p.to_string());
-                }
-            }
-        }
-        if !proofs.is_empty() {
-            let _ = tx2.send(LinkOut::Text(Msg::Addresses { proofs }.to_json())).await;
         }
     });
 
@@ -549,19 +534,6 @@ async fn link(agent: &Arc<Agent>, site: &str, server: &str, token: &str, tls: Ar
                         for h in &hashes { inflight.remove(h); }
                         let _ = agent.store.lock().expect("store lock").mark_forwarded(&hashes);
                         agent.forward.notify_one();
-                    }
-                    Msg::Signal { id, sdp, .. } => {
-                        let (agent, tx) = (agent.clone(), tx.clone());
-                        tokio::spawn(async move {
-                            let reply = match rtc::answer(&sdp, agent.lan_ip()).await {
-                                Ok((answer, session)) => {
-                                    tokio::spawn(serve(agent.clone(), session));
-                                    Msg::Answer { id, sdp: Some(answer), error: None }
-                                }
-                                Err(e) => Msg::Answer { id, sdp: None, error: Some(e) },
-                            };
-                            let _ = tx.send(LinkOut::Text(reply.to_json())).await;
-                        });
                     }
                     Msg::Watch { camera, on, .. } => {
                         if let Some(h) = relays.remove(&camera) {
@@ -650,8 +622,8 @@ async fn tell_camera(agent: &Agent, camera: &str, on: bool) {
     }
 }
 
-/// The web app as the agent serves it on the LAN, and `/ws/view` bridged into a session as if it
-/// came over WebRTC (viewers, and cameras when served over HTTPS).
+/// The web app as the agent serves it on the LAN, and `/ws/view` bridged into a session (viewers,
+/// and cameras when served over HTTPS).
 fn lan_app(agent: Arc<Agent>, web: Option<PathBuf>) -> axum::Router {
     use axum::extract::ws::{Message as WsMsg, WebSocketUpgrade};
     use axum::extract::{ConnectInfo, State};
@@ -663,7 +635,7 @@ fn lan_app(agent: Arc<Agent>, web: Option<PathBuf>) -> axum::Router {
             let (in_tx, rx) = mpsc::channel(256);
             let (tx, mut out_rx) = mpsc::channel::<Out>(256);
             let _ = in_tx.send(In::Open { peer }).await;
-            let session = tokio::spawn(serve(agent, rtc::Session { rx, tx }));
+            let session = tokio::spawn(serve(agent, session::Session { rx, tx }));
             let writer = tokio::spawn(async move {
                 while let Some(m) = out_rx.recv().await {
                     let m = match m {
@@ -716,9 +688,9 @@ const LAN_SESSION: &str = "lan_session:";
 
 
 /// One browser session (camera or viewer).
-async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
+async fn serve(agent: Arc<Agent>, mut s: session::Session) {
     let Some(In::Open { peer }) = s.rx.recv().await else { return };
-    let lan = peer.ip().is_loopback() || rtc::same_network(agent.lan_ip(), peer.ip());
+    let lan = peer.ip().is_loopback() || session::same_network(agent.lan_ip(), peer.ip());
     let (mut role, mut device, mut owner) = (None::<Role>, String::new(), false);
     // a camera's challenge: nonce, id, name, key
     let mut challenge: Option<(String, String, String, String)> = None;
@@ -763,9 +735,13 @@ async fn serve(agent: Arc<Agent>, mut s: rtc::Session) {
                             let _ = s.tx.send(say(Msg::Error { message: "the camera's key did not check out".into() })).await;
                             return;
                         }
-                        let (name, settings, approved) = agent.camera_joins(&id, &label);
+                        let (name, settings, approved, new) = agent.camera_joins(&id, &label);
                         if !approved {
                             eprintln!("homecamd: camera {id} ({name}) from {peer} waits for the owner's approval");
+                            // the owner outside sees it now, not on the next minute's announce
+                            if new {
+                                agent.announce_cameras().await;
+                            }
                             let _ = s.tx.send(say(Msg::Error { message: "waiting for the owner to approve this camera".into() })).await;
                             return;
                         }

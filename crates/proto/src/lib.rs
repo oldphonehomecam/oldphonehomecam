@@ -398,6 +398,10 @@ pub struct Health {
     /// pieces the agent has not sent to the server yet
     pub unsent: u64,
     pub cameras: Vec<CameraHealth>,
+    /// the agent's own pages on the home network (`http://<lan ip>:port`, `https://…`): where
+    /// browsers at home watch and record
+    #[serde(default)]
+    pub lan: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
@@ -527,17 +531,9 @@ pub enum Msg {
     Reply { id: u32, ok: bool, #[serde(default)] error: Option<String>, #[serde(default)] data: serde_json::Value },
     Do { id: u32, action: Action },
     Error { message: String },
-    /// server -> agent: a browser on the LAN wants a WebRTC session; `sdp` is the offer as JSON
-    /// (`{"type":"offer","sdp":...}`). Browser -> server uses the same message on /ws/signal.
-    Signal { id: u64, site: String, sdp: String },
-    /// agent -> server -> browser: the answer to `Signal`, or why there is none
-    Answer { id: u64, #[serde(default)] sdp: Option<String>, #[serde(default)] error: Option<String> },
     /// server -> agent: the owner's password verifier (PHC string), so owner actions on the LAN
     /// also work while the internet is down
     Owner { verifier: String },
-    /// agent -> server: proofs of its public addresses from the server's whoami names, for
-    /// discovery of the site by LAN browsers
-    Addresses { proofs: Vec<String> },
     /// agent -> server: the site's cameras and the codecs its viewers can decode, on connect
     /// and whenever they change
     Cameras {

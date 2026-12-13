@@ -1,11 +1,10 @@
 //! Secrets: the owner password (Argon2), the optional second factor (TOTP, RFC 6238), random
-//! tokens, and signed proofs of a caller's public address (for site discovery).
+//! tokens, and the cameras' key proofs.
 
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
 use argon2::Argon2;
 use hmac::{Hmac, KeyInit, Mac};
-use sha2::Sha256;
 
 /// 32 random bytes, hex.
 pub fn token() -> String {
@@ -89,35 +88,6 @@ pub fn verify_totp(secret: &str, code: &str, unix: u64) -> bool {
     [unix.saturating_sub(30), unix, unix + 30].iter().any(|&t| totp(secret, t) == Some(code))
 }
 
-fn hmac256(key: &[u8], msg: &str) -> String {
-    let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(key).expect("any key length");
-    mac.update(msg.as_bytes());
-    hex(&mac.finalize().into_bytes())
-}
-
-/// A proof that the caller's public address was `ip` at `unix`: `ip|unix|mac`.
-pub fn address_proof(key: &[u8], ip: &str, unix: u64) -> String {
-    format!("{ip}|{unix}|{}", hmac256(key, &format!("{ip}|{unix}")))
-}
-
-/// The address in a proof made in the last 10 minutes with `key`.
-pub fn check_address_proof(key: &[u8], proof: &str, now: u64) -> Option<String> {
-    let mut f = proof.rsplitn(3, '|');
-    let (mac, t, ip) = (f.next()?, f.next()?, f.next()?);
-    let t: u64 = t.parse().ok()?;
-    (now.saturating_sub(t) <= 600 && t <= now + 60 && hmac256(key, &format!("{ip}|{t}")) == mac).then(|| ip.to_string())
-}
-
-/// Do two public addresses belong to the same home? Same IPv4 address, or the same IPv6 /56.
-pub fn same_home(a: &str, b: &str) -> bool {
-    use std::net::IpAddr;
-    match (a.parse::<IpAddr>(), b.parse::<IpAddr>()) {
-        (Ok(IpAddr::V4(x)), Ok(IpAddr::V4(y))) => x == y,
-        (Ok(IpAddr::V6(x)), Ok(IpAddr::V6(y))) => x.octets()[..7] == y.octets()[..7],
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,18 +109,6 @@ mod tests {
         assert_eq!(totp(&secret, 1111111109), Some(81804));
         assert!(verify_totp(&secret, "081804", 1111111109 + 25));
         assert!(!verify_totp(&secret, "081805", 1111111109));
-    }
-
-    #[test]
-    fn address_proofs() {
-        let k = random::<32>();
-        let p = address_proof(&k, "2804:14c::1", 1000);
-        assert_eq!(check_address_proof(&k, &p, 1300), Some("2804:14c::1".into()));
-        assert_eq!(check_address_proof(&k, &p, 2000), None, "expired");
-        assert_eq!(check_address_proof(&random::<32>(), &p, 1300), None, "other key");
-        assert_eq!(check_address_proof(&k, &p.replace("::1", "::2"), 1300), None, "edited");
-        assert!(same_home("189.1.2.3", "189.1.2.3") && !same_home("189.1.2.3", "189.1.2.4"));
-        assert!(same_home("2804:14c:65:aa00::1", "2804:14c:65:aaff::9") && !same_home("2804:14c:65:aa00::1", "2804:14c:66:aa00::1"));
     }
 }
 

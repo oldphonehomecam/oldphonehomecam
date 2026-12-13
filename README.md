@@ -39,7 +39,7 @@ It keeps everything until free space falls below the larger of 10% of the disk a
 
 ### Agent and server
 
-`homecamd-agent` serves this store to the home: browser cameras and viewers on the LAN reach it over WebRTC, introduced by the server. If the home has a server, it links out to it, forwards the lists and pictures plus the video the home keeps there, and relays live video and settings changes for the owner outside. `homecamd-server` is optional: the public side with the web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a copy of each home. Where video is kept (cameras, home, server) and for how long is the owner's choice in the viewer's "Video kept" panel; an owner's delete reaches every place. Setup: docs/SERVER.md.
+`homecamd-agent` serves this store to the home: browser cameras and viewers on the LAN use its own page (Health shows its address). If the home has a server, it links out to it, forwards the lists and pictures plus the video the home keeps there, and relays live video and settings changes for the owner outside. `homecamd-server` is optional: the public side with the web app, signaling, discovery by public address, the owner's login (password plus optional TOTP), and a copy of each home. Where video is kept (cameras, home, server) and for how long is the owner's choice in the viewer's "Video kept" panel; an owner's delete reaches every place. Setup: docs/SERVER.md.
 
 On this laptop the agent runs (`homecam-agent.service`) without a server yet: it serves the LAN only, including the web app's viewer over plain HTTP at **http://home-computer:8766/watch** (cameras, the day's periods with pictures, playback, live view; changes need the owner password). With a server, put `SERVER_URL` and `AGENT_TOKEN` in `~/.config/homecam/agent.env` and restart the unit.
 
@@ -57,7 +57,7 @@ Android phones can instead run the app in `android/` (see android/README.md), wh
 
 One Leptos (Rust to wasm) app for both modes, about 250 KB compressed:
 - **Camera** (`/camera`): any browser with a camera records the same way the kitchen does. Its own detector in wasm, WebCodecs encoding (H.264; VP9 or AV1 when every viewer plays it and the hardware encodes it), periods with pre-roll in a persistent outbox (OPFS), upload to the agent with resume after any outage, live view on demand. Browsers allow cameras only on HTTPS pages, so camera mode is served by the server. Not yet: audio, and the "video between periods" setting.
-- **Watch** (`/watch`): on the LAN straight from the agent (WebRTC, or the agent's own page), outside through the server after login.
+- **Watch** (`/watch`): on the LAN from the agent's own page, outside through the server after login.
 - Build: `web/build.sh` (rustup stable with the wasm32 target, `wasm-bindgen` 0.2.130 and `wasm-opt`), output in `web/dist`, which the agent and server serve. It is a separate crate (`web/`, out of the workspace) because it needs the wasm target and `web_sys_unstable_apis`.
 
 ### Linux cameras: `homecamd-camera`
@@ -74,7 +74,7 @@ Rust workspace:
 - `crates/media`: fragmented MP4: writes WebCodecs output, splits ffmpeg clips into pieces (`cargo run -p media --example fragments FILE` lists a file's fragments).
 - `crates/store`: time and the CSV period index; with the `db` feature, the piece store (SQLite index plus files, disk floor, rebuild from file names).
 - `crates/camcore`: the recording core of every camera (browser, Android, Linux); natively also the outbox on disk, the camera's key and the link to the agent.
-- `crates/homecamd`: one program per role (`src/bin/`), each with its folder: `home/` (`homecamd-agent`; WebRTC sessions in `home/rtc.rs`), `cloud/` (`homecamd-server`), `recaps/` (`homecamd-recaps`), `camera/` (`homecamd-camera`); shared in `common/`: `acme.rs` (certificates, TLS), `auth.rs` (passwords, TOTP, address proofs), `sync.rs` (piece exchange, queries), `live.rs` (live fan-out), `floor.rs` (disk floor), `marks.rs` (approvals, recap days), `cli.rs`.
+- `crates/homecamd`: one program per role (`src/bin/`), each with its folder: `home/` (`homecamd-agent`; browser sessions in `home/session.rs`), `cloud/` (`homecamd-server`), `recaps/` (`homecamd-recaps`), `camera/` (`homecamd-camera`); shared in `common/`: `acme.rs` (certificates, TLS), `auth.rs` (passwords, TOTP, address proofs), `sync.rs` (piece exchange, queries), `live.rs` (live fan-out), `floor.rs` (disk floor), `marks.rs` (approvals, recap days), `cli.rs`.
 - `web/`: the browser app (camera, viewer), see above.
 - `eval/`: detection scoring (`score`).
 

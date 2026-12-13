@@ -22,26 +22,9 @@ pub struct Found {
     pub name: String,
 }
 
-/// Homes whose agent shares this network's public address. Proofs of our IPv4 and IPv6
-/// addresses come from the server's `v4.` and `v6.` names (when it has them).
+/// The home whose agent serves this page (none on the server's page).
 pub async fn discover() -> util::Res<Vec<Found>> {
-    let loc = util::window().location();
-    let host = loc.hostname().unwrap_or_default();
-    let mut proofs = vec![];
-    if host.contains('.') && host.parse::<std::net::IpAddr>().is_err() {
-        let proto = loc.protocol().unwrap_or_default();
-        let port = loc.port().unwrap_or_default();
-        let port = if port.is_empty() { String::new() } else { format!(":{port}") };
-        for v in ["v4", "v6"] {
-            if let Ok(t) = util::fetch_text(&format!("{proto}//{v}.{host}{port}/api/whoami"), None).await {
-                if let Ok(j) = serde_json::from_str::<serde_json::Value>(&t) {
-                    proofs.extend(j["proof"].as_str().map(String::from));
-                }
-            }
-        }
-    }
-    let body = serde_json::json!({ "proofs": proofs }).to_string();
-    let t = util::fetch_text("/api/discover", Some(&body)).await?;
+    let t = util::fetch_text("/api/discover", Some("{}")).await?;
     serde_json::from_str(&t).map_err(|e| e.to_string())
 }
 
@@ -51,20 +34,17 @@ fn use_site() -> (ReadSignal<Option<Found>>, ReadSignal<Vec<Found>>, ReadSignal<
     let (found, set_found) = signal(Vec::<Found>::new());
     let (note, set_note) = signal("looking for homes on this network…".to_string());
     spawn_local(async move {
-        match discover().await {
-            Ok(list) => {
-                set_note.set(if list.is_empty() { "no home found on this network: open the link or QR code from the owner".into() } else { String::new() });
-                if let Some(s) = site.get_untracked() {
-                    if let Some(f) = list.iter().find(|f| f.id == s.id) {
-                        set_site.set(Some(f.clone()));
-                    }
-                } else if list.len() == 1 {
-                    set_site.set(list.first().cloned());
-                }
-                set_found.set(list);
+        // none on the server's page: homes are reached at their agent's own address
+        let list = discover().await.unwrap_or_default();
+        set_note.set(if list.is_empty() { "no home here: at home, open the home's agent address on this device (the owner finds it under Health)".into() } else { String::new() });
+        if let Some(s) = site.get_untracked() {
+            if let Some(f) = list.iter().find(|f| f.id == s.id) {
+                set_site.set(Some(f.clone()));
             }
-            Err(e) => set_note.set(format!("could not ask the server: {e}")),
+        } else if list.len() == 1 {
+            set_site.set(list.first().cloned());
         }
+        set_found.set(list);
     });
     (site, found, note)
 }

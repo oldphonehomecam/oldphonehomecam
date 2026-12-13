@@ -143,21 +143,9 @@ impl Pics {
     }
 }
 
-/// Connect: the agent if this network has one (or the link names one), else the server.
+/// Connect to whoever serves this page: the home's agent (no login to watch), or the server (the
+/// owner's login).
 async fn connect() -> Res<(Rc<Client>, String)> {
-    let mut sites: Vec<String> = util::param("site").into_iter().collect();
-    if sites.is_empty() {
-        sites = crate::discover().await.unwrap_or_default().into_iter().map(|f| f.id).collect();
-    }
-    // `?via=server` skips the agent (to check the outside path from home)
-    if util::param("via").as_deref() == Some("server") {
-        sites.clear();
-    }
-    for s in &sites {
-        if let Ok((link, inc)) = Link::agent(s).await {
-            return Ok((Client::start(link, inc, s).await?, "on the home network".into()));
-        }
-    }
     let me: serde_json::Value = serde_json::from_str(&util::fetch_text("/api/me", None).await?).map_err(|e| e.to_string())?;
     // a page served by the agent itself (LAN, no server): its socket, no login needed to watch
     let lan = me["lan"].as_bool().unwrap_or(false);
@@ -403,6 +391,9 @@ fn HealthPanel(site: String, tz: String, client: RwSignal<Option<Rc<Client>>, Lo
                             None => "none (home network only)".into(),
                         }}</td></tr>
                         <tr><th>"Home disk"</th><td>{disk_line(&h.disk, &tz)}</td></tr>
+                        {(!h.lan.is_empty()).then(|| view! {
+                            <tr><th>"At home"</th><td>{h.lan.iter().map(|u| view! { <a href=u.clone()>{u.clone()}</a> " " }).collect_view()}</td></tr>
+                        })}
                         {h.server_disk.as_ref().map(|d| view! { <tr><th>"Server disk"</th><td>{disk_line(d, &tz)}</td></tr> })}
                     </table>
                     <table>
