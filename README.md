@@ -74,7 +74,7 @@ Rust workspace:
 - `crates/media`: fragmented MP4: writes WebCodecs output, splits ffmpeg clips into pieces (`cargo run -p media --example fragments FILE` lists a file's fragments).
 - `crates/store`: time and the CSV period index; with the `db` feature, the piece store (SQLite index plus files, disk floor, rebuild from file names).
 - `crates/camcore`: the recording core of every camera (browser, Android, Linux); natively also the outbox on disk, the camera's key and the link to the agent.
-- `crates/homecamd`: one program per role (`src/bin/`), each with its folder: `home/` (`homecamd-agent`; browser sessions in `home/session.rs`), `cloud/` (`homecamd-server`), `recaps/` (`homecamd-recaps`), `camera/` (`homecamd-camera`); shared in `common/`: `acme.rs` (certificates, TLS), `auth.rs` (passwords, TOTP, address proofs), `sync.rs` (piece exchange, queries), `live.rs` (live fan-out), `floor.rs` (disk floor), `marks.rs` (approvals, recap days), `cli.rs`.
+- `crates/homecamd`: one program per role (`src/bin/`), each with its folder: `home/` (`homecamd-agent`: its state in `agent.rs`, its LAN page and browser sessions in `lan.rs`, the server link in `link.rs`), `cloud/` (`homecamd-server`), `recaps/` (`homecamd-recaps`), `camera/` (`homecamd-camera`); shared in `common/`: `acme.rs` (certificates, TLS), `auth.rs` (passwords, TOTP, address proofs), `sync.rs` (piece exchange, queries), `live.rs` (live fan-out), `floor.rs` (disk floor), `marks.rs` (approvals, recap days), `cli.rs`.
 - `web/`: the browser app (camera, viewer), see above.
 - `eval/`: detection scoring (`score`).
 

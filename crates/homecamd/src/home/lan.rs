@@ -1,0 +1,364 @@
+//! The agent's own page on the home network: the web app, and `/ws/view`, where browser cameras
+//! and viewers talk to it. Anyone on the home network may watch and add a camera (which then waits
+//! for the owner's approval); the owner's actions need the owner password. From outside the home
+//! network, cameras are refused and viewing needs the owner password.
+
+use std::collections::HashMap;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::extract::ws::{Message as WsMsg, WebSocketUpgrade};
+use axum::extract::{ConnectInfo, State};
+use axum::routing::{get, post};
+use axum::Router;
+use bytes::Bytes;
+use futures_util::{SinkExt, StreamExt};
+use proto::{Action, Msg, Query, Role};
+use store::db::safe_id;
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+
+use super::agent::{Agent, Waiter, LAN_SESSION};
+use super::session::{self, In, Out, Session};
+use crate::common::sync::{self, Inbox};
+use crate::common::{auth, now_ms, unix};
+
+/// The web app as the agent serves it, and `/ws/view` bridged into a session (viewers, and
+/// cameras when served over HTTPS).
+pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
+    let mut app = Router::new()
+        .route("/ws/view", get(view))
+        .route("/api/me", get(|| async { axum::Json(serde_json::json!({ "owner": false, "lan": true })) }))
+        .route("/api/discover", post(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!([{ "id": a.site, "name": a.site_name() }])) }));
+    if let Some(dir) = web {
+        app = app.fallback_service(tower_http::services::ServeDir::new(&dir).precompressed_br().precompressed_gzip().fallback(tower_http::services::ServeFile::new(dir.join("index.html"))));
+    }
+    app.with_state(agent)
+}
+
+async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, ws: WebSocketUpgrade) -> axum::response::Response {
+    ws.on_upgrade(move |sock| async move {
+        let (mut sink, mut stream) = sock.split();
+        let (in_tx, rx) = mpsc::channel(256);
+        let (tx, mut out_rx) = mpsc::channel::<Out>(256);
+        let _ = in_tx.send(In::Open { peer }).await;
+        let session = tokio::spawn(serve(agent, Session { rx, tx }));
+        let writer = tokio::spawn(async move {
+            while let Some(m) = out_rx.recv().await {
+                let m = match m {
+                    Out::Text(t) => WsMsg::Text(t.into()),
+                    Out::Binary(b) => WsMsg::Binary(b),
+                };
+                if sink.send(m).await.is_err() {
+                    break;
+                }
+            }
+        });
+        while let Some(Ok(m)) = stream.next().await {
+            let m = match m {
+                WsMsg::Text(t) => In::Text(t.to_string()),
+                WsMsg::Binary(b) => In::Binary(b),
+                WsMsg::Close(_) => break,
+                _ => continue,
+            };
+            if in_tx.send(m).await.is_err() {
+                break;
+            }
+        }
+        drop(in_tx);
+        let _ = session.await;
+        writer.abort();
+    })
+}
+
+/// One browser session (camera or viewer), until the browser goes away or is refused.
+async fn serve(agent: Arc<Agent>, mut s: Session) {
+    let Some(In::Open { peer }) = s.rx.recv().await else { return };
+    let lan = peer.ip().is_loopback() || session::same_network(agent.lan_ip(), peer.ip());
+    let mut c = Conn { agent, tx: s.tx, peer, lan, role: None, device: String::new(), owner: false, challenge: None, inbox: Inbox::default(), watching: HashMap::new() };
+    while let Some(m) = s.rx.recv().await {
+        let go_on = match m {
+            In::Open { .. } => true,
+            In::Text(t) => c.text(&t).await,
+            In::Binary(b) => {
+                c.binary(b).await;
+                true
+            }
+        };
+        if !go_on {
+            break;
+        }
+    }
+    c.close().await;
+}
+
+/// A camera asked to prove its key.
+struct Challenge {
+    nonce: String,
+    id: String,
+    label: String,
+    key: String,
+}
+
+struct Conn {
+    agent: Arc<Agent>,
+    tx: mpsc::Sender<Out>,
+    peer: SocketAddr,
+    /// on the home network
+    lan: bool,
+    /// set once the browser is in: a viewer after hello, a camera after its key's proof
+    role: Option<Role>,
+    device: String,
+    owner: bool,
+    challenge: Option<Challenge>,
+    inbox: Inbox,
+    /// live video sent to this viewer, by camera
+    watching: HashMap<String, JoinHandle<()>>,
+}
+
+impl Conn {
+    async fn say(&self, m: Msg) {
+        let _ = self.tx.send(Out::Text(m.to_json())).await;
+    }
+
+    /// Tell the browser why, and end the session (returns false, for `text`).
+    async fn refuse(&self, why: &str) -> bool {
+        self.say(Msg::Error { message: why.into() }).await;
+        false
+    }
+
+    /// A message from the browser; false ends the session.
+    async fn text(&mut self, t: &str) -> bool {
+        let Ok(msg) = Msg::from_json(t) else { return true };
+        let can_watch = self.lan || self.owner;
+        match (msg, self.role) {
+            (Msg::Hello { role, camera, name, codecs, key, .. }, None) if self.challenge.is_none() => return self.hello(role, camera.unwrap_or_default(), name, &codecs, key).await,
+            (Msg::Proof { sig }, None) => return self.proof(&sig).await,
+            (Msg::Have { pieces }, Some(Role::Camera)) => self.have(pieces).await,
+            (Msg::Power(p), Some(Role::Camera)) => {
+                self.agent.power.lock().expect("power lock").insert(self.device.clone(), p);
+            }
+            (Msg::Query { id, query }, Some(Role::Viewer)) if can_watch => self.query(id, &query).await,
+            (Msg::Watch { camera, on, .. }, Some(Role::Viewer)) if can_watch => self.watch(camera, on).await,
+            (Msg::Do { id, action }, Some(_)) => self.act(id, action).await,
+            _ => {}
+        }
+        true
+    }
+
+    /// A viewer is in; a camera must first prove it holds its key.
+    async fn hello(&mut self, role: Role, id: String, name: Option<String>, codecs: &[String], key: Option<String>) -> bool {
+        if !safe_id(&id) {
+            return self.refuse("a device id (letters, digits, '-') is required").await;
+        }
+        if role == Role::Camera {
+            if !self.lan {
+                return self.refuse("cameras must be on the home network").await;
+            }
+            // a camera is its key: prove it holds it
+            let Some(key) = key.filter(|k| auth::camera_id(k) == id) else {
+                return self.refuse("this camera page is out of date: reload it").await;
+            };
+            let nonce = auth::token();
+            self.challenge = Some(Challenge { nonce: nonce.clone(), id, label: name.unwrap_or_default(), key });
+            self.say(Msg::Challenge { nonce }).await;
+            return true;
+        }
+        self.agent.saw_viewer(&id, codecs);
+        self.role = Some(role);
+        self.device = id;
+        self.say(self.agent.welcome(self.owner, None)).await;
+        true
+    }
+
+    /// The camera's proof: in if approved (the newest session of a camera wins), else it waits.
+    async fn proof(&mut self, sig: &str) -> bool {
+        let Some(Challenge { nonce, id, label, key }) = self.challenge.take() else { return false };
+        if !auth::camera_proof_ok(&key, &nonce, sig) {
+            return self.refuse("the camera's key did not check out").await;
+        }
+        let agent = self.agent.clone();
+        let (name, settings, approved, new) = agent.camera_joins(&id, &label);
+        if !approved {
+            eprintln!("homecamd: camera {id} ({name}) from {} waits for the owner's approval", self.peer);
+            // the owner outside sees it now, not on the next minute's announce
+            if new {
+                agent.announce_cameras().await;
+            }
+            return self.refuse("waiting for the owner to approve this camera").await;
+        }
+        // a reconnect, or another tab
+        let old = agent.cameras.lock().expect("cameras lock").insert(id.clone(), self.tx.clone());
+        if let Some(old) = old {
+            let _ = old.send(Out::Text(Msg::Replaced.to_json())).await;
+        }
+        eprintln!("homecamd: camera {id} ({name}) connected from {}", self.peer);
+        self.role = Some(Role::Camera);
+        self.device = id;
+        self.say(agent.welcome(self.owner, Some(settings))).await;
+        agent.send_hold(Some(&self.device)).await;
+        for m in agent.recent_forgets(Some(&self.device)) {
+            let _ = self.tx.send(Out::Text(m)).await;
+        }
+        agent.announce_cameras().await;
+        true
+    }
+
+    /// What the camera has: want what the store lacks, acknowledge the rest.
+    async fn have(&mut self, pieces: Vec<proto::Piece>) {
+        let agent = &self.agent;
+        let (site, cam) = (agent.site.clone(), self.device.clone());
+        // video kept on the camera only: listed here, the bytes stay there
+        let places = agent.places(&cam);
+        let on_camera_only = !places.home && !places.server;
+        let (want, ack) = self.inbox.have(&agent.store, pieces, |p| p.site == site && p.camera == cam && !p.kind.is_recap(), |_| on_camera_only);
+        if !want.is_empty() {
+            self.say(Msg::Want { hashes: want }).await;
+        }
+        if !ack.is_empty() {
+            self.say(Msg::Ack { hashes: ack }).await;
+        }
+    }
+
+    async fn query(&self, id: u32, query: &Query) {
+        let agent = &self.agent;
+        let reply = match query {
+            Query::Sites => Ok(serde_json::to_value(vec![agent.site_info()]).expect("sites serialize")),
+            Query::Health { .. } => Ok(serde_json::to_value(agent.health()).expect("health serializes")),
+            Query::Fetch { hash } => match sync::fetch(&agent.store, hash) {
+                Ok(Some(frames)) => {
+                    for f in frames {
+                        if self.tx.send(Out::Binary(f.into())).await.is_err() {
+                            break;
+                        }
+                    }
+                    Ok(serde_json::Value::Null)
+                }
+                Ok(None) => agent.pull(hash, Waiter::Viewer(self.tx.clone())).await.map(|()| serde_json::Value::Null),
+                Err(e) => Err(e),
+            },
+            q => sync::query(&agent.store, q),
+        };
+        self.say(Msg::reply(id, reply)).await;
+    }
+
+    /// Start or stop sending a camera's live video to this viewer.
+    async fn watch(&mut self, camera: String, on: bool) {
+        if let Some(h) = self.watching.remove(&camera) {
+            h.abort();
+            self.agent.stop_watching(&camera).await;
+        }
+        if on {
+            let mut w = self.agent.start_watching(&camera).await;
+            let tx = self.tx.clone();
+            self.watching.insert(
+                camera,
+                tokio::spawn(async move {
+                    while let Some(f) = w.next().await {
+                        if tx.send(Out::Binary(f)).await.is_err() {
+                            break;
+                        }
+                    }
+                }),
+            );
+        }
+    }
+
+    /// The owner's login, resuming a login, or an owner action.
+    async fn act(&mut self, id: u32, action: Action) {
+        let r = match action {
+            Action::Login { password } => match self.login(&password).await {
+                // a session the browser keeps, like the server's cookie
+                Some(token) => return self.say(Msg::reply(id, Ok(serde_json::Value::String(token)))).await,
+                None => Err("wrong password".to_string()),
+            },
+            Action::Resume { token } => {
+                let key = format!("{LAN_SESSION}{}", auth::token_hash(&token));
+                let ok = self.agent.get(&key).and_then(|e| e.parse::<u64>().ok()).is_some_and(|e| e > unix());
+                self.owner |= ok;
+                if ok {
+                    Ok(())
+                } else {
+                    Err("the owner session ended: log in again".to_string())
+                }
+            }
+            _ if !self.owner => Err("the owner password is needed for this".to_string()),
+            a => self.agent.act(a).await,
+        };
+        self.say(Msg::reply(id, r.map(|()| serde_json::Value::Null))).await;
+    }
+
+    /// Check the owner password (slowly when wrong, and limited per address); the new session's
+    /// token when right.
+    async fn login(&mut self, password: &str) -> Option<String> {
+        let agent = &self.agent;
+        let ip = self.peer.ip();
+        let wait = agent.limiter.wait_s(ip);
+        let ok = wait == 0 && agent.get("owner").is_some_and(|v| auth::verify_password(&v, password));
+        if wait == 0 {
+            agent.limiter.record(ip, ok);
+        }
+        if !ok {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            return None;
+        }
+        self.owner = true;
+        let token = auth::token();
+        let expires = unix() + 30 * 86400;
+        let _ = agent.store.lock().expect("store lock").set(&format!("{LAN_SESSION}{}", auth::token_hash(&token)), &expires.to_string());
+        Some(token)
+    }
+
+    /// A binary frame from a camera: live video, a pulled clip's, or a piece for the store.
+    async fn binary(&mut self, b: Bytes) {
+        if self.role != Some(Role::Camera) {
+            return;
+        }
+        let agent = &self.agent;
+        let Some((h, payload)) = proto::decode_bin(&b) else { return };
+        if h.id.starts_with("live/") {
+            agent.live(&self.device).publish(b);
+            return;
+        }
+        if agent.pulled_frame(&h, payload.len(), &b).await {
+            return;
+        }
+        match self.inbox.frame(&agent.store, &h, payload) {
+            Ok(Some(hash)) => {
+                self.say(Msg::Ack { hashes: vec![hash] }).await;
+                agent.forward.notify_one();
+            }
+            Ok(None) => {}
+            Err(e) => eprintln!("homecamd: camera {}: {e}", self.device),
+        }
+    }
+
+    /// The browser went away: stop its live video; a camera goes offline (last seen now).
+    async fn close(self) {
+        let agent = &self.agent;
+        for (camera, h) in self.watching {
+            h.abort();
+            agent.stop_watching(&camera).await;
+        }
+        if self.role != Some(Role::Camera) {
+            return;
+        }
+        {
+            let mut cams = agent.cameras.lock().expect("cameras lock");
+            if cams.get(&self.device).is_some_and(|t| t.same_channel(&self.tx)) {
+                cams.remove(&self.device);
+            }
+        }
+        {
+            // last seen now (unless the owner removed it meanwhile)
+            let mut st = agent.store.lock().expect("store lock");
+            if let Some(c) = st.camera(&agent.site, &self.device).ok().flatten() {
+                let _ = st.upsert_camera(&agent.site, &self.device, &c.name, None, Some(now_ms()));
+            }
+        }
+        eprintln!("homecamd: camera {} disconnected", self.device);
+        agent.announce_cameras().await;
+    }
+}
