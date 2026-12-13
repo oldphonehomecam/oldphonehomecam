@@ -84,7 +84,7 @@ Five contexts. Each owns one job and its data; they talk **only through `proto`*
 | **Home** | The home's footage: store, which cameras may join, the disk floor, health, serving the app on the LAN, live relay | `homecamd-agent` (`crates/homecamd/src/home/`), `crates/store` | cameras, viewers on the LAN, its server |
 | **Recaps** | The day's picture and video | `homecamd-recaps` (`crates/homecamd/src/recaps/`): its own process on the home machine, low priority; reads the agent's store files and adds recap pieces there | the store files only |
 | **Cloud** | Reaching homes from outside and keeping the copy away from home: owner account, sites, forwarding | `homecamd-server` (`crates/homecamd/src/cloud/`), `crates/store` | agents, viewers outside |
-| **Viewing** | Watching, and the owner's actions | the web app's watch mode (`web/src/watch.rs`, `player.rs`) | an agent (home Wi-Fi) or the server (outside) |
+| **Viewing** | Watching, and the owner's actions | the web app's watch mode (`web/src/watch/`, `player.rs`) | an agent (home Wi-Fi) or the server (outside) |
 | **Contract** | The shared language | `crates/proto` | everyone |
 
 Rules:
