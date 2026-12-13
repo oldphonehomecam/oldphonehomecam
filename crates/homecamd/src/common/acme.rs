@@ -52,7 +52,7 @@ impl Certs {
 pub fn self_signed(dir: &Path, ip: std::net::IpAddr) -> Result<Arc<Certs>, Error> {
     let (crt, key) = (dir.join("agent-tls.crt"), dir.join("agent-tls.key"));
     if !crt.exists() || !key.exists() {
-        let host = std::fs::read_to_string("/etc/hostname").map(|h| h.trim().to_string()).unwrap_or_default();
+        let host = std::fs::read_to_string("/etc/hostname").map_or_else(|_| String::new(), |h| h.trim().to_string());
         let mut names = vec!["localhost".to_string(), ip.to_string()];
         if !host.is_empty() {
             names.push(host.clone());

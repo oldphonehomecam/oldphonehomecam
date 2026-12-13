@@ -7,28 +7,29 @@ use jni::JNIEnv;
 
 use crate::Camera;
 
-fn text(env: &mut JNIEnv, s: &JString) -> String {
-    env.get_string(s).map(|s| s.into()).unwrap_or_default()
+fn text(env: &mut JNIEnv<'_>, s: &JString<'_>) -> String {
+    env.get_string(s).map_or_else(|_| String::new(), Into::into)
 }
 
-fn throw(env: &mut JNIEnv, e: &str) {
+fn throw(env: &mut JNIEnv<'_>, e: &str) {
     let _ = env.throw_new("java/lang/IllegalStateException", e);
 }
 
-fn out(env: &mut JNIEnv, s: &str) -> jstring {
-    env.new_string(s).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
+fn out(env: &JNIEnv<'_>, s: &str) -> jstring {
+    env.new_string(s).map_or(std::ptr::null_mut(), JString::into_raw)
 }
 
 /// The camera behind a handle.
 ///
 /// # Safety
 /// `h` came from `start` and was not stopped.
-unsafe fn cam<'a>(h: jlong) -> &'a Camera {
-    &*(h as *const Camera)
+const unsafe fn cam<'a>(h: jlong) -> &'a Camera {
+    // SAFETY: the caller's promise
+    unsafe { &*(h as *const Camera) }
 }
 
 /// A direct buffer's bytes.
-fn direct<'a>(env: &JNIEnv, b: &JByteBuffer) -> &'a [u8] {
+fn direct<'a>(env: &JNIEnv<'_>, b: &JByteBuffer<'_>) -> &'a [u8] {
     match (env.get_direct_buffer_address(b), env.get_direct_buffer_capacity(b)) {
         // SAFETY: the buffer outlives the call that lent it
         (Ok(p), Ok(n)) if !p.is_null() => unsafe { std::slice::from_raw_parts(p, n) },
@@ -38,10 +39,10 @@ fn direct<'a>(env: &JNIEnv, b: &JByteBuffer) -> &'a [u8] {
 
 /// `{"id": ..., "name": ...}` of the home the agent at `agent` serves.
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_discover(mut env: JNIEnv, _: JClass, agent: JString) -> jstring {
+pub extern "system" fn Java_app_homecam_Native_discover(mut env: JNIEnv<'_>, _: JClass<'_>, agent: JString<'_>) -> jstring {
     let agent = text(&mut env, &agent);
     match crate::discover(&agent) {
-        Ok((id, name)) => out(&mut env, &serde_json::json!({ "id": id, "name": name }).to_string()),
+        Ok((id, name)) => out(&env, &serde_json::json!({ "id": id, "name": name }).to_string()),
         Err(e) => {
             throw(&mut env, &e);
             std::ptr::null_mut()
@@ -50,10 +51,10 @@ pub extern "system" fn Java_app_homecam_Native_discover(mut env: JNIEnv, _: JCla
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_cameraId(mut env: JNIEnv, _: JClass, dir: JString) -> jstring {
+pub extern "system" fn Java_app_homecam_Native_cameraId(mut env: JNIEnv<'_>, _: JClass<'_>, dir: JString<'_>) -> jstring {
     let dir = text(&mut env, &dir);
     match crate::camera_id(dir.as_ref()) {
-        Ok(id) => out(&mut env, &id),
+        Ok(id) => out(&env, &id),
         Err(e) => {
             throw(&mut env, &e);
             std::ptr::null_mut()
@@ -62,7 +63,7 @@ pub extern "system" fn Java_app_homecam_Native_cameraId(mut env: JNIEnv, _: JCla
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_start(mut env: JNIEnv, _: JClass, dir: JString, agent: JString, site: JString, name: JString) -> jlong {
+pub extern "system" fn Java_app_homecam_Native_start(mut env: JNIEnv<'_>, _: JClass<'_>, dir: JString<'_>, agent: JString<'_>, site: JString<'_>, name: JString<'_>) -> jlong {
     let (dir, agent, site, name) = (text(&mut env, &dir), text(&mut env, &agent), text(&mut env, &site), text(&mut env, &name));
     match Camera::start(dir.as_ref(), &agent, &site, &name) {
         Ok(c) => Box::into_raw(Box::new(c)) as jlong,
@@ -74,7 +75,7 @@ pub extern "system" fn Java_app_homecam_Native_start(mut env: JNIEnv, _: JClass,
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_stop(_: JNIEnv, _: JClass, h: jlong) {
+pub extern "system" fn Java_app_homecam_Native_stop(_: JNIEnv<'_>, _: JClass<'_>, h: jlong) {
     if h != 0 {
         // SAFETY: the handle came from start, and stop is its last use
         unsafe { drop(Box::from_raw(h as *mut Camera)) };
@@ -83,7 +84,7 @@ pub extern "system" fn Java_app_homecam_Native_stop(_: JNIEnv, _: JClass, h: jlo
 
 /// The JPEG asks for this frame (see `jpeg`).
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_gray(env: JNIEnv, _: JClass, h: jlong, t_us: jlong, y: JByteBuffer, w: jint, ht: jint, stride: jint) -> jlongArray {
+pub extern "system" fn Java_app_homecam_Native_gray(env: JNIEnv<'_>, _: JClass<'_>, h: jlong, t_us: jlong, y: JByteBuffer<'_>, w: jint, ht: jint, stride: jint) -> jlongArray {
     let y = direct(&env, &y);
     // SAFETY: see cam
     let asks = unsafe { cam(h) }.gray(t_us, y, w as usize, ht as usize, stride as usize);
@@ -98,21 +99,21 @@ pub extern "system" fn Java_app_homecam_Native_gray(env: JNIEnv, _: JClass, h: j
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_jpeg(env: JNIEnv, _: JClass, h: jlong, ask: jlong, bytes: JByteArray) {
+pub extern "system" fn Java_app_homecam_Native_jpeg(env: JNIEnv<'_>, _: JClass<'_>, h: jlong, ask: jlong, bytes: JByteArray<'_>) {
     let b = env.convert_byte_array(&bytes).unwrap_or_default();
     // SAFETY: see cam
     unsafe { cam(h) }.jpeg(ask as u64, b);
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_config(env: JNIEnv, _: JClass, h: jlong, config: JByteArray, w: jint, ht: jint) {
+pub extern "system" fn Java_app_homecam_Native_config(env: JNIEnv<'_>, _: JClass<'_>, h: jlong, config: JByteArray<'_>, w: jint, ht: jint) {
     let b = env.convert_byte_array(&config).unwrap_or_default();
     // SAFETY: see cam
     unsafe { cam(h) }.config(&b, w as u32, ht as u32);
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_sample(env: JNIEnv, _: JClass, h: jlong, t_us: jlong, data: JByteBuffer, off: jint, len: jint, key: jboolean) {
+pub extern "system" fn Java_app_homecam_Native_sample(env: JNIEnv<'_>, _: JClass<'_>, h: jlong, t_us: jlong, data: JByteBuffer<'_>, off: jint, len: jint, key: jboolean) {
     let all = direct(&env, &data);
     let Some(d) = all.get(off as usize..(off + len) as usize) else { return };
     // SAFETY: see cam
@@ -121,7 +122,7 @@ pub extern "system" fn Java_app_homecam_Native_sample(env: JNIEnv, _: JClass, h:
 
 /// `battery`: percent, or -1 if unknown; `charging`: 1, 0, or -1 if unknown.
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_power(_: JNIEnv, _: JClass, h: jlong, battery: jint, charging: jint, hot: jboolean) {
+pub extern "system" fn Java_app_homecam_Native_power(_: JNIEnv<'_>, _: JClass<'_>, h: jlong, battery: jint, charging: jint, hot: jboolean) {
     let battery = (0..=100).contains(&battery).then_some(battery as u8);
     let charging = match charging {
         1 => Some(true),
@@ -133,8 +134,8 @@ pub extern "system" fn Java_app_homecam_Native_power(_: JNIEnv, _: JClass, h: jl
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_status(mut env: JNIEnv, _: JClass, h: jlong) -> jstring {
+pub extern "system" fn Java_app_homecam_Native_status(env: JNIEnv<'_>, _: JClass<'_>, h: jlong) -> jstring {
     // SAFETY: see cam
     let s = unsafe { cam(h) }.status();
-    out(&mut env, &s)
+    out(&env, &s)
 }

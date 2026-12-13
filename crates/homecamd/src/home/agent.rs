@@ -69,7 +69,7 @@ impl Agent {
 
     /// Where one camera's video is kept.
     pub(super) fn places(&self, camera: &str) -> Places {
-        let settings = self.store.lock().expect("store lock").camera(&self.site, camera).ok().flatten().map(|c| c.settings).unwrap_or_default();
+        let settings = self.store.lock().expect("store lock").camera(&self.site, camera).ok().flatten().map_or_else(CameraSettings::default, |c| c.settings);
         self.keep().places_for(&settings)
     }
 
@@ -215,7 +215,7 @@ impl Agent {
         let existing = st.camera(&self.site, id).ok().flatten();
         let label = if label.trim().is_empty() { "Camera" } else { label.trim() };
         let name = existing.as_ref().map_or_else(|| label.chars().take(60).collect(), |c| c.name.clone());
-        let settings = st.upsert_camera(&self.site, id, &name, None, Some(now_ms())).map(|c| c.settings).unwrap_or_default();
+        let settings = st.upsert_camera(&self.site, id, &name, None, Some(now_ms())).map_or_else(|_| CameraSettings::default(), |c| c.settings);
         let approved = st.get(&approved_key(id)).ok().flatten().is_some() || st.get("owner").ok().flatten().is_none();
         if approved {
             let _ = st.set(&approved_key(id), "1");

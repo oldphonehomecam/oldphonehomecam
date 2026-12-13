@@ -64,16 +64,15 @@ impl Outbox {
     /// The pieces in a folder, oldest first (a period's record after its video).
     fn list(&self, dir: &std::path::Path) -> Vec<Piece> {
         let mut list: Vec<Piece> = fs::read_dir(dir)
-            .map(|rd| {
-                rd.flatten()
-                    .filter_map(|e| {
-                        let n = e.file_name().to_string_lossy().to_string();
-                        let m = e.metadata().ok().filter(fs::Metadata::is_file)?;
-                        parse(&self.site, &self.camera, &n, m.len())
-                    })
-                    .collect()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let n = e.file_name().to_string_lossy().to_string();
+                let m = e.metadata().ok().filter(fs::Metadata::is_file)?;
+                parse(&self.site, &self.camera, &n, m.len())
             })
-            .unwrap_or_default();
+            .collect();
         list.sort_by_key(|p| (p.t0, p.kind == Kind::Period, p.seq));
         list
     }

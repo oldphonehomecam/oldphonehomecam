@@ -92,7 +92,7 @@ fn run(frames: usize, light: &dyn Fn(usize, usize, usize) -> f32, things: &[Thin
     let mut rng = Rng(7);
     let mut seen = Seen { motion: vec![], light: 0 };
     let take = |c: Option<Closed<usize>>, seen: &mut Seen| match c {
-        Some(Closed::Motion(p)) => seen.motion.push((p.start, p.end, p.peak.map(|k| k.boxes).unwrap_or_default())),
+        Some(Closed::Motion(p)) => seen.motion.push((p.start, p.end, p.peak.map_or_else(Vec::new, |k| k.boxes))),
         Some(Closed::Light(_)) => seen.light += 1,
         None => {}
     };
