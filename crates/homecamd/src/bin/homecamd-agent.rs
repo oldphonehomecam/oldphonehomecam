@@ -11,9 +11,9 @@ const USAGE: &str = "usage:
   homecamd-agent password
       set the owner password on an agent without a server (reads it from stdin; STORE_DIR)
   homecamd-agent
-      the site's store on the LAN. Environment: STORE_DIR (the home folder; cameras on computers
-      may write it too), INDEX_FILE (optional: the index elsewhere, needed when STORE_DIR is a
-      network share), SITE, SERVER_URL (https://host) and
+      the site's store on the LAN. Environment: STORE_DIR (the home folder), INDEX_FILE
+      (optional: the index elsewhere, needed when STORE_DIR is a network share), SITE,
+      SERVER_URL (https://host) and
       AGENT_TOKEN (from `homecamd-server add-site`; without them, LAN only), SERVER_CA (optional
       extra CA, PEM), AGENT_HTTP (e.g. 0.0.0.0:8766: the viewer on the LAN over HTTP),
       AGENT_HTTPS (e.g. 0.0.0.0:8767: the whole app, cameras too, self-signed) with WEB_DIR.

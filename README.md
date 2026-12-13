@@ -2,7 +2,7 @@
 
 Local 24/7 recording, periods with movement and history for our cameras. It is being built to replace Alfred; until live view and alerts exist, the kitchen still feeds Alfred through a virtual camera.
 
-Where this is going: the design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (three levels: a folder the browser camera writes, a free agent at home, and our paid server; full-quality periods only) and the phases in [docs/ROADMAP.md](docs/ROADMAP.md).
+Where this is going: the design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (a free agent at home that cameras send to, our paid server, and later a hosted agent; full-quality periods only) and the phases in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **Kitchen cam** = this laptop (HP webcam). Built and tested here.
 - **Living room cam** = a Windows PC on the LAN. Not set up yet; it needs remote access (see below).

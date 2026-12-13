@@ -5,43 +5,32 @@ Agreed on 2026-12-09, in a question-by-question review. Every decision below was
 ## Requirements
 
 - Any device with a camera, in a **browser** (later also a native app), can be a camera.
-- Recordings are saved where the owner chooses: **inside the camera**, in a **folder** on the computer or the LAN (written by the camera itself or by the agent), and/or on **our paid server** (settled 2026-12-12, see The big picture and Where video is kept). We build all three.
+- Recordings are saved where the owner chooses: **inside the camera**, at **home** (the agent's folder, on its machine or a NAS share), and/or on **our paid server** (settled 2026-12-12, see The big picture and Where video is kept). We build all three.
 - **Store and send as little video as possible, at the best quality possible.**
-- Self-hosted first: the folder and the agent are free and run at home. The server is ours only, a paid service (2026-12-12, evening; before, it was installable by anyone and never hosted other people's video).
+- Self-hosted first: the agent is free and runs at home. The server is ours only, a paid service (2026-12-12, evening; before, it was installable by anyone and never hosted other people's video).
 
 The kitchen numbers behind the design (2026-12-06 to 12-08):
 - Continuous recording at 720p, 10 fps, 0.5 Mbit/s uses **5.4 GB/day**.
 - Movement covers only **12–19 minutes a day**.
 - About 99% of continuous video therefore shows an empty room.
 
-## The big picture: folder, agent, server (settled 2026-12-12, evening)
+## The big picture: agent, server, hosted agent (settled 2026-12-12, evening)
 
-Three levels. Each works on its own; the next one adds to it.
+Revised the same evening: an earlier version had a free first level where a computer's browser camera wrote a folder itself, with no agent; it was built, then dropped. **Cameras always send to the agent (or, later, the server); the browser only keeps a buffer** (the outbox) for when the connection or pieces are lost.
 
 | Level | What you do | What you get | Cost |
 |---|---|---|---|
-| **1. Folder** | Open the app (our public site, installable) on a computer and pick where the camera saves: a folder on that computer, or a LAN share mapped as a drive. | Recording of periods with movement, and watching the recordings on any computer that opens the same folder. | Free |
-| **2. Agent** | Install `homecamd-agent` on any always-on machine in the house (the same computer or another one), pointed at the folder. | A small server for the house: phones as cameras, live view, recaps written into the folder, video kept on cameras, one owner password. Outside access only if you open a port with your own domain (DIY). | Free, self-hosted |
-| **3. Server** | Subscribe, self-service. Our server only: private, not installable by others. | Everything: outside access with our subdomain, notifications, an off-site copy of the video, many homes in one login, family accounts and sharing. | Paid |
-| **3+. Hosted agent** | A higher plan, for homes without an agent. | The server does the agent's job: cameras send to it, and it keeps the video and makes the recaps. | Paid, higher |
+| **1. Agent** | Install `homecamd-agent` on any always-on machine in the house. Its store is a folder on that machine or a NAS share. | A small server for the house, which replaces the server on the critical paths with basic features: browser, phone and Linux cameras, live view, recaps, video kept on cameras, one owner password. Outside access only if you open a port with your own domain (DIY). | Free, self-hosted |
+| **2. Server** | Subscribe, self-service. Our server only: private, not installable by others. | Everything: outside access with our subdomain, notifications, an off-site copy of the video, many homes in one login, family accounts and sharing. | Paid |
+| **2+. Hosted agent** | A higher plan, for homes that don't install an agent. | Cameras send straight to the server, which keeps the video and makes the recaps. Built later, with the paywall. | Paid, higher |
 
-**The folder is the contract.**
-- Same layout as every store (see Storage): `<folder>/<site>/<camera>/YYYY/MM/DD/<piece file>`. Each file name carries the time, length, kind, period, seq and hash, so listing the folder is the history. Reading it needs no list file and no database. A `homecam.json` at the top holds the home's id and name (the first camera or the agent writes it; an agent refuses a folder of another home), and a `camera.json` in each camera's folder its name.
-- **Writers:** a computer's browser camera writes the folder directly (File System Access API: Chrome and Edge on desktop). Phones, the Android app and Linux cameras send to the agent, which writes the same layout. Each camera writes only its own subfolder, so many cameras can share one folder.
-- **Readers:** the viewer opens the folder (it asks once, or gets the folder from the agent) and plays the files. The agent indexes the folder. Its SQLite index (the pieces can be rebuilt from the files; it also holds the agent's own settings) goes on the agent's own disk with `INDEX_FILE` when the folder is a network share. Every 30 s the agent takes in what cameras wrote.
-- **Cleanup without an agent:** each camera prunes its own subfolder by a days limit and a size cap. A browser can't see how much space a picked folder has left. With an agent, its disk floor applies.
-
-**Without an agent:**
-- No live view. The viewer shows recordings, a few seconds behind.
-- No phone cameras. A phone can't write to a LAN folder: iPhone browsers can't pick folders at all, and Android at best picks a folder on the phone. A phone camera needs an agent or the server.
-- No recaps, no notifications and no approval. Access to the folder is the permission: whoever can open it can watch and delete.
-- The browser may ask for folder permission again after a restart, and the camera page must stay open.
-
-**The paid server:**
-- Accounts, self-service billing, and plans with a GB limit.
-- When payment stops, the account is read-only for 30 days (watch and download), then deleted. Home folders are never touched.
-- This reverses "we never host other people's video": the paid server keeps video for those who pay.
-- Notifications are server-only: browser push needs a real certificate, which a LAN agent doesn't have.
+- The web app comes from our public site (installable) or from the agent on the LAN.
+- **The home folder:** the agent's store, in every store's layout (see Storage). A `homecam.json` at the top names the home; an agent refuses a folder of another home. On a network share, `INDEX_FILE` keeps the agent's SQLite index on its own disk.
+- **The paid server:**
+  - Accounts, self-service billing, and plans with a GB limit.
+  - When payment stops, the account is read-only for 30 days (watch and download), then deleted. Home folders are never touched.
+  - This reverses "we never host other people's video": the paid server keeps video for those who pay.
+  - Notifications are server-only: browser push needs a real certificate, which a LAN agent doesn't have.
 
 ## Roles
 
@@ -60,7 +49,7 @@ Three levels. Each works on its own; the next one adds to it.
 | Role | What it is | Runs on |
 |---|---|---|
 | **Camera** | Captures and detects movement. It **decides what leaves the device**, encodes once, and uploads to its agent. | Browser (v1); the Android app (records with the screen off; Rust core `crates/camcore`); homecamd on Linux (the kitchen, today's capture); later Linux and RTSP cameras on the new protocol |
-| **Agent** | A small server for the house, free: keeps the site's recordings in its folder, serves LAN viewing, live view and recaps, and forwards to the server when there is one. It replaces the server on the critical paths with basic features. One per site, **optional** (2026-12-12, evening): a home can be computer cameras and a folder only. | Linux (static binary + systemd) |
+| **Agent** | A small server for the house, free: keeps the site's recordings in its folder, serves LAN viewing, live view and recaps, and forwards to the server when there is one. It replaces the server on the critical paths with basic features. One per site; a home without one needs the hosted agent (later). | Linux (static binary + systemd) |
 | **Server** | Serves the web app over HTTPS, finds homes, answers DNS for the home names and gets their certificates, relays outside viewing, keeps a copy of every site that ticks Server, and holds the accounts. **Optional** (2026-12-12; it was required from 2026-12-11). **Ours only, paid** (2026-12-12, evening): not installable by others; see The big picture. | Our public machine |
 | **Viewer** | History, periods, playback and live view. The same web app as the camera, in a different mode. | Any browser; the app can be installed to the home screen |
 
@@ -100,7 +89,7 @@ Five contexts. Each owns one job and its data; they talk **only through `proto`*
 
 Rules:
 - **One recording core.** Every camera records through `camcore`; a device only supplies frames, an encoder and storage. A fix lands once for all cameras.
-- **Two ways in for cameras** (2026-12-12, evening; before, only the agent): a computer's browser camera may write the home folder directly, with no agent. Every other camera connects to its agent, gets approved and shows in Health. The Linux camera never writes into a store.
+- **One way in for cameras.** No camera writes into a store directly: every camera, the Linux one too, connects to its agent (later, for a home on the hosted agent, to the server), gets approved, and shows in Health. The browser keeps only its outbox as a buffer. (A free level where a browser camera wrote a folder itself was built and dropped on 2026-12-12.)
 - **One program per role:** `homecamd-agent`, `homecamd-server`, `homecamd-camera`, `homecamd-recaps` (`crates/homecamd/src/bin/`), each with its own folder: `home/`, `cloud/`, `camera/`, `recaps/`; shared code in `common/` (TLS, login, piece exchange, live fan-out, disk floor, and `marks`: what the home's programs leave each other in the store, such as approvals and which recap days to rebuild). A role's program never uses another role's folder.
 - **Recaps never slow recording:** a separate process, low priority, capped threads; if it crashes, the agent goes on.
 - Tools belong to a role: `homecamd-agent password`, `homecamd-server add-site`, `homecamd-recaps add` (old days), `homecamd-camera replay` (old recordings through the detector).
@@ -211,7 +200,7 @@ A setting per home, which a camera can override (e.g. a bedroom camera that neve
 | Place | What it is | Limit |
 |---|---|---|
 | **Camera** | Inside the device: the Android app and `homecamd-camera` on disk, browser cameras in browser storage (OPFS). | The disk floor, plus a cap the owner sets (default 8 GB on phones); browsers get what the browser grants. Oldest first. |
-| **Home** | The home folder on the LAN: written by the agent, or directly by a computer's browser camera. | The disk floor with an agent; without one, each camera's size cap. |
+| **Home** | The agent's store: a folder on its machine or a NAS share. | The disk floor. |
 | **Server** | The remote server's copy. | The disk floor. |
 
 - **Default:** Home, plus Server when the home has one. Cameras keep only their outbox, as before.
@@ -219,7 +208,7 @@ A setting per home, which a camera can override (e.g. a bedroom camera that neve
 - **The list, pictures and stills always go to every store** the home has (agent and/or server), whatever is ticked: the history stays browsable everywhere.
 - **Video kept on a camera is fetched on demand.** The store lists the period and its picture; when someone watches, it asks the camera for the clip and streams it through, **keeping nothing**. A camera that is off shows "on the camera, offline"; a lost or broken camera loses its video. Browser cameras can serve it only while their page is open.
   - How: the agent tells each camera on connect whether to keep its clips (`Hold`, with the cap and days). A camera that keeps them moves each acknowledged clip to `kept/` beside its outbox (native) or in OPFS (browser) instead of deleting it. When the video is kept on the camera only, the agent lists the clip without its bytes (`Piece.held`, an entry with an empty path) and passes the entry on to the server. A viewer's fetch of a held clip becomes a `Want` to the camera (through the agent, from the server); its frames go straight back to whoever asked.
-- ~~A home needs one always-on store~~ (reversed 2026-12-12, evening): a home can be computer cameras and a folder only. Phone cameras still need an agent or the server.
+- **A home needs one always-on store:** the agent, or (later) the server's hosted agent. A home of cameras alone is not supported. (Briefly reversed and restored on 2026-12-12.)
 - **The server is optional.** Without one:
   - On the LAN the agent serves `https://<lan ip>` with a self-signed certificate (each phone accepts a warning once: browsers allow cameras only on secure pages); watching also works on plain `http://<lan ip>`. The Android app and Linux cameras use plain `http://` either way.
   - From outside: the agent can **open a port** (forwarded on the router). With the owner's own domain (DIY), the agent gets its own Let's Encrypt certificate. Our subdomain for it is a paid-server feature (2026-12-12, evening; before, free).
@@ -231,7 +220,6 @@ A setting per home, which a camera can override (e.g. a bedroom camera that neve
 |---|---|---|
 | LAN | anyone on the home network | watch live and history; turn a device into a camera |
 | LAN | owner (password) | delete, change settings, remove cameras |
-| Folder (no agent) | whoever can open the folder | watch and delete; there is no password |
 | Outside | owner account only (password + optional 2FA code) | everything, through the server |
 
 - **What counts as LAN:** the agent accepts a no-login session only when the connection actually arrives from its own subnet.

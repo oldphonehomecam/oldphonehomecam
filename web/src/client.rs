@@ -1,6 +1,5 @@
 //! A viewer's session with a store (the agent over WebRTC, or the server): requests matched to
-//! replies, pieces reassembled and checked, live frames handed to whoever watches. Or with a
-//! home folder this browser reads itself (no agent): the same queries, answered from the files.
+//! replies, pieces reassembled and checked, live frames handed to whoever watches.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -16,8 +15,7 @@ use crate::util::{self, Res};
 type LiveFn = Box<dyn FnMut(&Bin, &[u8])>;
 
 pub struct Client {
-    link: Option<Link>,
-    folder: Option<crate::folder::Reader>,
+    link: Link,
     next: Cell<u32>,
     replies: RefCell<HashMap<u32, oneshot::Sender<Msg>>>,
     pieces: RefCell<HashMap<String, Vec<oneshot::Sender<Vec<u8>>>>>,
@@ -48,8 +46,7 @@ impl Client {
     /// Say hello on a new link and start routing what comes back.
     pub async fn start(link: Link, mut inc: Incoming, site: &str) -> Res<Rc<Client>> {
         let c = Rc::new(Client {
-            link: Some(link),
-            folder: None,
+            link,
             next: Cell::new(1),
             replies: RefCell::default(),
             pieces: RefCell::default(),
@@ -58,7 +55,7 @@ impl Client {
             closed: Cell::new(false),
             welcome: RefCell::default(),
         });
-        c.send(&Msg::Hello { role: Role::Viewer, version: 1, site: site.into(), camera: Some(util::device_id()), name: None, codecs: playable(), key: None })?;
+        c.link.send(&Msg::Hello { role: Role::Viewer, version: 1, site: site.into(), camera: Some(util::device_id()), name: None, codecs: playable(), key: None })?;
         // the first message is the Welcome (or an error)
         match inc.recv().await {
             In::Text(m @ Msg::Welcome { .. }) => *c.welcome.borrow_mut() = Some(m),
@@ -84,30 +81,6 @@ impl Client {
             me.pieces.borrow_mut().clear();
         });
         Ok(c)
-    }
-
-    /// A session with a home folder: everything this page may do there (watch, delete).
-    pub fn folder(reader: crate::folder::Reader) -> Rc<Client> {
-        let (site, site_name) = (reader.folder.site.clone(), reader.folder.name.clone());
-        Rc::new(Client {
-            link: None,
-            folder: Some(reader),
-            next: Cell::new(1),
-            replies: RefCell::default(),
-            pieces: RefCell::default(),
-            asm: RefCell::default(),
-            live: RefCell::default(),
-            closed: Cell::new(false),
-            welcome: RefCell::new(Some(Msg::Welcome { site, site_name, tz: String::new(), owner: true, settings: None, codecs: vec![] })),
-        })
-    }
-
-    pub fn is_folder(&self) -> bool {
-        self.folder.is_some()
-    }
-
-    fn send(&self, m: &Msg) -> Res<()> {
-        self.link.as_ref().map_or(Ok(()), |l| l.send(m))
     }
 
     fn binary(&self, b: &[u8]) {
@@ -140,16 +113,9 @@ impl Client {
             return Err("disconnected".into());
         }
         let id = self.id();
-        if let Some(f) = &self.folder {
-            return match m(id) {
-                Msg::Query { query, .. } => f.query(query).await,
-                Msg::Do { action: Action::DeletePeriod { camera, period, .. }, .. } => f.delete_period(&camera, &period).await.map(|_| serde_json::Value::Null),
-                _ => Err("this needs the home's agent".into()),
-            };
-        }
         let (tx, rx) = oneshot::channel();
         self.replies.borrow_mut().insert(id, tx);
-        self.send(&m(id))?;
+        self.link.send(&m(id))?;
         match rx.await {
             Ok(Msg::Reply { ok: true, data, .. }) => Ok(data),
             Ok(Msg::Reply { error, .. }) => Err(error.unwrap_or("refused".into())),
@@ -181,9 +147,6 @@ impl Client {
 
     /// A piece's bytes, checked against its hash.
     pub async fn fetch(&self, hash: &str) -> Res<Vec<u8>> {
-        if let Some(f) = &self.folder {
-            return f.fetch(hash).await;
-        }
         let (tx, rx) = oneshot::channel();
         self.pieces.borrow_mut().entry(hash.to_string()).or_default().push(tx);
         if let Err(e) = self.request(|id| Msg::Query { id, query: Query::Fetch { hash: hash.into() } }).await {
@@ -205,7 +168,7 @@ impl Client {
             Some(f) => self.live.borrow_mut().insert(key, f),
             None => self.live.borrow_mut().remove(&key),
         };
-        let _ = self.send(&Msg::Watch { site: site.into(), camera: camera.into(), on });
+        let _ = self.link.send(&Msg::Watch { site: site.into(), camera: camera.into(), on });
     }
 
     /// Talking to the home's agent (which names its site), not the server.

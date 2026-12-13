@@ -1,7 +1,7 @@
 //! The piece store of an agent or a server: files under
 //! `<root>/<site>/<camera>/YYYY/MM/DD/<piece file name>` (UTC) and a SQLite index that can be
-//! rebuilt from the file names (`Store::rebuild`). The folder may also be a home folder that a
-//! browser camera writes itself (`Store::scan` takes its files in; `homecam.json` names the home).
+//! rebuilt from the file names (`Store::rebuild`). The folder may be a network share, with the
+//! index elsewhere (`Store::open_with`); `homecam.json` names the home it belongs to.
 //!
 //! Retention: keep everything until free disk space falls below the floor (the larger of 10% of
 //! the disk and 20 GB), then delete the oldest video first (chunks, init segments, between-period
@@ -453,17 +453,7 @@ impl Store {
 
     /// Rebuild the index from the files (after a lost or damaged index.sqlite).
     pub fn rebuild(&mut self) -> Result<u64> {
-        Ok(self.scan(None)?.len() as u64)
-    }
-
-    /// Index the files others wrote into the folder (a browser camera writing the home folder
-    /// itself), only in day folders from `since` on (all with `None`). Returns the new pieces.
-    pub fn scan(&mut self, since: Option<Ms>) -> Result<Vec<Piece>> {
-        let from = since.map(|t| {
-            let (y, m, d, ..) = proto::utc(t);
-            format!("{y:04}/{m:02}/{d:02}")
-        });
-        let mut found = vec![];
+        let mut n = 0;
         let root = self.root.clone();
         for site in read_dirs(&root)? {
             for camera in read_dirs(&root.join(&site))? {
@@ -471,9 +461,6 @@ impl Store {
                     for m in read_dirs(&root.join(&site).join(&camera).join(&y))? {
                         for d in read_dirs(&root.join(&site).join(&camera).join(&y).join(&m))? {
                             let day = format!("{y}/{m}/{d}");
-                            if from.as_ref().is_some_and(|f| day < *f) {
-                                continue;
-                            }
                             let dir = root.join(&site).join(&camera).join(&day);
                             for e in fs::read_dir(&dir)?.flatten() {
                                 let name = e.file_name().to_string_lossy().into_owned();
@@ -485,21 +472,19 @@ impl Store {
                                 let bytes = if p.kind == Kind::Period { fs::read(e.path())? } else { vec![] };
                                 let rel = PathBuf::from(&site).join(&camera).join(&day).join(&name);
                                 self.index(&p, &rel.to_string_lossy(), &bytes)?;
-                                found.push(p);
+                                n += 1;
                             }
                         }
                     }
                 }
             }
         }
-        Ok(found)
+        Ok(n)
     }
 }
 
 /// The file at the top of a home folder: which home it belongs to.
 pub const HOME_FILE: &str = "homecam.json";
-/// The file in a camera's folder: its name, written by a camera that writes the folder itself.
-pub const CAMERA_FILE: &str = "camera.json";
 
 /// Claim a folder for home `site`: write its `homecam.json`, or check that the one there names
 /// the same home (two homes in one folder would mix their recordings).
@@ -519,13 +504,6 @@ pub fn claim_folder(root: &Path, site: &str) -> Result<()> {
         }
         Err(e) => Err(e.into()),
     }
-}
-
-/// The name a camera gave itself in its folder (`camera.json`), if any.
-pub fn camera_name(root: &Path, site: &str, camera: &str) -> Option<String> {
-    let b = fs::read(root.join(site).join(camera).join(CAMERA_FILE)).ok()?;
-    let v: serde_json::Value = serde_json::from_slice(&b).ok()?;
-    v["name"].as_str().map(|n| n.chars().take(64).collect())
 }
 
 fn read_dirs(p: &Path) -> io::Result<Vec<String>> {
@@ -727,30 +705,16 @@ mod tests {
     }
 
     #[test]
-    fn files_written_by_others_are_taken_in() {
+    fn a_home_folder_with_its_index_elsewhere() {
         let (root, index) = (tmp("folder"), tmp("folder-index").join("index.sqlite"));
         claim_folder(&root, "home").unwrap();
         claim_folder(&root, "home").unwrap();
         assert!(claim_folder(&root, "other").is_err(), "one home per folder");
         let mut s = Store::open_with(&root, Some(&index)).unwrap();
-        assert!(!root.join("index.sqlite").exists(), "the index lives elsewhere");
-        // a browser camera writes a clip of yesterday and one of 30 days ago, and its name
-        let day = 86_400_000;
-        let now = 1_796_845_997_250;
-        for (t, bytes) in [(now - day, &b"new"[..]), (now - 30 * day, &b"old"[..])] {
-            let p = Piece::new("home", "desk", Kind::Chunk, t, t + 2000, Some("p1"), 1, bytes);
-            let dir = root.join("home/desk").join(p.day_path());
-            fs::create_dir_all(&dir).unwrap();
-            fs::write(dir.join(p.file_name()), bytes).unwrap();
-            fs::write(dir.join(format!("{}.crswap", p.file_name())), b"half written").unwrap();
-        }
-        fs::write(root.join("home/desk").join(CAMERA_FILE), r#"{"name":"Desk"}"#).unwrap();
-        assert_eq!(camera_name(&root, "home", "desk").as_deref(), Some("Desk"));
-        let recent = s.scan(Some(now - 2 * day)).unwrap();
-        assert_eq!(recent.len(), 1);
-        assert_eq!(s.read(&recent[0].hash).unwrap().unwrap(), b"new");
-        assert_eq!(s.scan(None).unwrap().len(), 1, "the old one, once");
-        assert_eq!(s.scan(None).unwrap().len(), 0);
+        assert!(!root.join("index.sqlite").exists() && index.exists(), "the index lives elsewhere");
+        let p = Piece::new("home", "desk", Kind::Chunk, 1_796_845_997_250, 1_796_845_999_250, Some("p1"), 1, b"clip");
+        assert!(s.put(&p, b"clip").unwrap());
+        assert_eq!(s.read(&p.hash).unwrap().unwrap(), b"clip");
         fs::remove_dir_all(&root).unwrap();
         fs::remove_dir_all(index.parent().unwrap()).unwrap();
     }

@@ -58,32 +58,17 @@ fn algo() -> Object {
     a
 }
 
-fn keys(db: &IdbDatabase, mode: IdbTransactionMode) -> Res<web_sys::IdbObjectStore> {
-    db.transaction_with_str_and_mode("keys", mode).and_then(|t| t.object_store("keys")).map_err(msg)
-}
-
-/// A value this browser keeps in IndexedDB (the camera key, the home folder); `None` if unset.
-pub async fn kept(name: &str) -> Res<Option<JsValue>> {
-    let v = wait_any(done(&keys(&db().await?, IdbTransactionMode::Readonly)?.get(&name.into()).map_err(msg)?)).await?;
-    Ok((!v.is_undefined() && !v.is_null()).then_some(v))
-}
-
-pub async fn keep(name: &str, v: &JsValue) -> Res<()> {
-    wait_any(done(&keys(&db().await?, IdbTransactionMode::Readwrite)?.put_with_key(v, &name.into()).map_err(msg)?)).await.map(|_| ())
-}
-
 /// This device's key, made on first use.
 pub async fn device_key() -> Res<DeviceKey> {
     let subtle = util::window().crypto().map_err(msg)?.subtle();
-    let pair = match kept("camera").await? {
-        Some(p) => p,
-        None => {
-            let usages = js_sys::Array::of2(&"sign".into(), &"verify".into());
-            let pair = wait_any(subtle.generate_key_with_object(&algo(), false, &usages).map_err(msg)?).await?;
-            keep("camera", &pair).await?;
-            pair
-        }
-    };
+    let db = db().await?;
+    let store = |mode| db.transaction_with_str_and_mode("keys", mode).and_then(|t| t.object_store("keys")).map_err(msg);
+    let mut pair = wait_any(done(&store(IdbTransactionMode::Readonly)?.get(&"camera".into()).map_err(msg)?)).await?;
+    if pair.is_undefined() || pair.is_null() {
+        let usages = js_sys::Array::of2(&"sign".into(), &"verify".into());
+        pair = wait_any(subtle.generate_key_with_object(&algo(), false, &usages).map_err(msg)?).await?;
+        wait_any(done(&store(IdbTransactionMode::Readwrite)?.put_with_key(&pair, &"camera".into()).map_err(msg)?)).await?;
+    }
     let public: CryptoKey = util::get(&pair, "publicKey").unchecked_into();
     let private: CryptoKey = util::get(&pair, "privateKey").unchecked_into();
     let raw = Uint8Array::new(&wait_any(subtle.export_key("raw", &public).map_err(msg)?).await?).to_vec();

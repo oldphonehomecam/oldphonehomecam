@@ -10,7 +10,6 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use proto::{Action, Between, Camera, CameraSettings, Disk, Health, Keep, Kind, Ms, Period, Piece, Places, Query, SiteInfo};
 
-use crate::folder;
 use crate::client::Client;
 use crate::net::Link;
 use crate::player::{mime_of, Player};
@@ -144,18 +143,8 @@ impl Pics {
     }
 }
 
-/// Connect: the home folder this browser picked (unless the page names a home or comes from an
-/// agent), else the agent if this network has one (or the link names one), else the server.
+/// Connect: the agent if this network has one (or the link names one), else the server.
 async fn connect() -> Res<(Rc<Client>, String)> {
-    if util::param("site").is_none() && util::param("via").is_none() && !crate::net::served_by_agent().await {
-        if let Some(dir) = folder::saved().await {
-            if folder::allowed(&dir, false).await {
-                let f = folder::Folder::open(dir).await?;
-                let mode = format!("from the folder {} (no live view without an agent)", f.name);
-                return Ok((Client::folder(folder::Reader::new(f)), mode));
-            }
-        }
-    }
     let mut sites: Vec<String> = util::param("site").into_iter().collect();
     if sites.is_empty() {
         sites = crate::discover().await.unwrap_or_default().into_iter().map(|f| f.id).collect();
@@ -284,7 +273,6 @@ pub fn Watch() -> impl IntoView {
         let _ = util::window().history().and_then(|h| h.back());
     });
     let popped = window_event_listener(leptos::ev::popstate, move |_| selected.set(None));
-    let in_folder = move || client.get().is_some_and(|c| c.is_folder());
     on_cleanup(move || popped.remove());
 
     view! {
@@ -294,9 +282,6 @@ pub fn Watch() -> impl IntoView {
         <Show when=move || need_login.get()>
             <Login on_done=Callback::new(move |_| start()) lan=false client=client />
         </Show>
-        <Show when=move || folder::supported() && !client.get().is_some_and(|c| c.is_folder())>
-            <OpenFolder opened=Callback::new(move |_| start()) />
-        </Show>
         <Show when=move || client.get().is_some_and(|c| c.is_lan()) && !owner.get()>
             <details class="owner"><summary>"Owner"</summary>
                 <Login on_done=Callback::new(move |_| set_owner.set(true)) lan=true client=client />
@@ -305,13 +290,9 @@ pub fn Watch() -> impl IntoView {
         <For each=move || sites.get() key=|s| (s.id.clone(), s.cameras.iter().map(|c| format!("{}{}{}{:?}", c.id, c.online, c.pending, c.settings.keep)).collect::<String>(), format!("{:?}", s.keep)) let:site>
             <section>
                 <h2>{site.name.clone()}</h2>
-                {let s = site.clone(); view! {
-                    <Show when=move || !in_folder()>
-                        <HealthPanel site=s.id.clone() tz=s.tz.clone() client=client />
-                    </Show>
-                }}
-                {let s = site.clone(); move || (owner.get() && !in_folder()).then(|| view! { <Pending site=s.clone() client=client refresh=refresh /> })}
-                {let s = site.clone(); move || (owner.get() && !in_folder()).then(|| view! { <Storage site=s.clone() client=client refresh=refresh /> })}
+                <HealthPanel site=site.id.clone() tz=site.tz.clone() client=client />
+                {let s = site.clone(); move || owner.get().then(|| view! { <Pending site=s.clone() client=client refresh=refresh /> })}
+                {let s = site.clone(); move || owner.get().then(|| view! { <Storage site=s.clone() client=client refresh=refresh /> })}
                 <div class="cams">
                     {site.cameras.iter().filter(|c| !c.pending).map(|cam| {
                         let (s, cam) = (site.clone(), cam.clone());
@@ -331,46 +312,6 @@ pub fn Watch() -> impl IntoView {
             });
             view! { <CamView site=site cam=cam client=client pics=pics owner=owner removed=removed back=back /> }
         })}
-    }
-}
-
-/// Watch a home folder on this computer (no agent): pick one, or allow the one picked before.
-#[component]
-fn OpenFolder(opened: Callback<()>) -> impl IntoView {
-    let again = RwSignal::new_local(None::<web_sys::FileSystemDirectoryHandle>);
-    let (error, set_error) = signal(String::new());
-    spawn_local(async move {
-        if let Some(dir) = folder::saved().await {
-            if !folder::allowed(&dir, false).await {
-                again.set(Some(dir));
-            }
-        }
-    });
-    let open = move |_| {
-        spawn_local(async move {
-            let ok = match again.get_untracked() {
-                Some(dir) => folder::allowed(&dir, true).await,
-                None => match folder::pick().await {
-                    Ok(_) => true,
-                    Err(e) => {
-                        set_error.set(e);
-                        false
-                    }
-                },
-            };
-            if ok {
-                opened.run(());
-            }
-        })
-    };
-    view! {
-        <p class="note">
-            <button class="plain" on:click=open>{move || match again.get() {
-                Some(d) => format!("Watch the folder {} again", d.name()),
-                None => "Watch a folder on this computer".into(),
-            }}</button>
-            " " <span class="error">{error}</span>
-        </p>
     }
 }
 
@@ -868,7 +809,7 @@ fn CamView(site: SiteInfo, cam: Camera, client: RwSignal<Option<Rc<Client>>, Loc
                 </For>
             </ul>
             <Show when=move || periods.get().is_empty()><p class="note">"Nothing recorded this day."</p></Show>
-            <Show when=move || owner.get() && !client.get().is_some_and(|c| c.is_folder())>
+            <Show when=move || owner.get()>
                 <Settings site=site.clone() cam=cam.clone() home_keep=home_keep has_server=has_server client=client removed=removed />
             </Show>
         </section>

@@ -7,7 +7,6 @@
 //! for cameras and need the owner password for viewing.
 
 pub mod rtc;
-mod folder;
 
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
@@ -31,7 +30,7 @@ use crate::common::sync::{self, Inbox};
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 pub struct Config {
-    /// the home folder
+    /// the home folder (may be a network share, with `index` elsewhere)
     pub store: PathBuf,
     /// the index, when not in the folder (a folder on a network share)
     pub index: Option<PathBuf>,
@@ -366,7 +365,6 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
     // the disk floor: cameras' uploads fill it too, not only a recorder here
     crate::common::floor::floor_hourly(agent.clone(), |a| &a.store);
-    folder::take_in_loop(agent.clone());
     // the storage setting: days limits, and video this home does not keep, every 10 minutes
     let a = agent.clone();
     crate::common::floor::every(Duration::from_secs(600), move || {
