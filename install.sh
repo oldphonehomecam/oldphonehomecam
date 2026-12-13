@@ -1,20 +1,18 @@
 #!/usr/bin/env bash
-# User-level install: link systemd user units and start them.
-# Prerequisite (once): sudo ./system/install-system.sh
-# Close the Alfred tab (or stop its camera) first so the webcam is free.
+# Install this checkout on a Linux machine as a home: build the programs and the web app, link the
+# systemd user units and start the agent, this machine's camera and the recaps.
+# Needs a Rust toolchain, and for the web app rustup stable with wasm32, wasm-bindgen, wasm-opt.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 UNIT_DIR="$HOME/.config/systemd/user"
 mkdir -p "$UNIT_DIR"
-chmod +x "$ROOT"/bin/*
-cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd   # needs a Rust toolchain
-"$ROOT/web/build.sh"   # the web app (rustup stable with wasm32, wasm-bindgen, wasm-opt)
-for u in "$ROOT"/systemd/*; do
-  [[ "$(basename "$u")" == homecam-server.service ]] && continue   # a system unit, for the server machine
-  ln -sf "$u" "$UNIT_DIR/$(basename "$u")"
+cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd
+"$ROOT/web/build.sh"
+for u in homecam-agent.service homecam-camera.service homecam-recaps.service; do
+  ln -sf "$ROOT/systemd/$u" "$UNIT_DIR/$u"
 done
 systemctl --user daemon-reload
-systemctl --user enable --now homecam-recorder.service homecam-agent.service homecam-viewer.service homecam-finalize.timer homecam-prune.timer
+systemctl --user enable --now homecam-agent.service homecam-camera.service homecam-recaps.service
 loginctl show-user "$USER" -p Linger | grep -q yes || loginctl enable-linger "$USER"
-systemctl --user --no-pager status homecam-recorder.service | head -5
-echo "History viewer: http://127.0.0.1:8765; new viewer on the LAN: http://$(hostname):8766/watch"
+set -a; source "$ROOT/homecam.env"; set +a
+echo "Watch on the LAN: http://$(hostname):${AGENT_HTTP##*:}/watch"

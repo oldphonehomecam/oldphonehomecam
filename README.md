@@ -25,7 +25,7 @@ Where this is going: the design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 
 
 ### The old stack (until 2027-01-11)
 
-Until 2026-12-12 one ffmpeg (`bin/homecam-record`) recorded 24/7 and fed Alfred's virtual camera, and a pinned older `homecamd` found the periods. The recorder is off. Its 24/7 recordings (56 GB in `~/Videos/homecam/kitchen`) age out with `homecam-prune` (30 days) and stay viewable at http://127.0.0.1:8765 (`homecam-viewer`). After that, `bin/homecam-record`, `-finalize`, `-prune`, `-viewer`, their units and the pinned program (`~/.local/share/homecam/kitchen-homecamd`, kept for a rollback) go. The index as it was before the switch: `~/Videos/homecam/index-backup-2026-12-12.sqlite`.
+Until 2026-12-12 one ffmpeg recorded 24/7 and fed Alfred's virtual camera (v4l2loopback), and a pinned older `homecamd` found the periods. The recorder, its remux timer and the loopback setup are gone (the module stays loaded until a reboot, or `sudo modprobe -r v4l2loopback`; its boot files are `/etc/modprobe.d/v4l2loopback.conf` and `/etc/modules-load.d/v4l2loopback.conf`). Its 24/7 recordings (56 GB in `~/Videos/homecam/kitchen`) age out with `homecam-prune` (30 days) and stay viewable at http://127.0.0.1:8765 (`homecam-viewer`). After that, `bin/homecam-prune`, `bin/homecam-viewer`, `viewer/`, their units, the old-stack lines in `homecam.env` and the pinned program (`~/.local/share/homecam/kitchen-homecamd`, kept for a rollback) go. The index as it was before the switch: `~/Videos/homecam/index-backup-2026-12-12.sqlite`.
 
 How the detector stays cheap: the camera decodes 2 frames per second at a small size; the detector (`crates/detect`) compares structure rather than brightness, so lamps, sun and auto-exposure do not count as movement, and it needs movement in bursts (3 moving frames, each within 3 s of the previous one).
 
@@ -83,20 +83,7 @@ Rust workspace:
 
 ## Install (one time)
 
-1. **Root part** (installs v4l2loopback and loads it as `/dev/video10` at boot):
-   `sudo ~/projects/homecam/system/install-system.sh`
-2. **Free the webcam:** close the Alfred camera tab in Chrome (or stop its camera).
-3. **User part** (links and starts the systemd user units):
-   `~/projects/homecam/install.sh`
-4. **Reopen the Alfred camera page** and choose **Kitchen Cam** as the camera in Alfred's camera settings. Check the live view from the phone app.
-5. Open http://127.0.0.1:8765. After about 10 minutes the first segment shows on the timeline.
-
-Checks: `systemctl --user status homecam-recorder` · `journalctl --user -u homecam-recorder -f` · `ffplay /dev/video10`
-
-Dry run without the camera: `HOMECAM_TEST=1 HOMECAM_ENV=/some/test.env bin/homecam-record`, which uses a test pattern and writes no loopback output.
-
-Tuning: if the motion list is noisy (auto-exposure, light changes), raise `MOTION_THRESHOLD` (e.g. 0.04) and run `systemctl --user restart homecam-recorder`.
-Size: about 5–6 GB/day, so about 150–190 GB for 30 days.
+`~/projects/homecam/install.sh` builds the programs and the web app, links the systemd user units and starts the agent, this machine's camera and the recaps. Then open `http://<this machine>:8766/watch`. Settings are in `homecam.env`.
 
 ## Living room cam (Windows PC): what's needed
 

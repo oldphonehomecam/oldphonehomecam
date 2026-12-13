@@ -14,6 +14,6 @@ if [[ $role == agent && -f "$AGENT_ENV" ]]; then source "$AGENT_ENV"; fi
 set +a
 if [[ $role == camera ]]; then
   # this machine's webcam, sending to the agent on this machine
-  export CAM_NAME="$CAMERA_NAME" AGENT_URL="${AGENT_URL:-http://127.0.0.1:${AGENT_HTTP##*:}}"
+  export AGENT_URL="${AGENT_URL:-http://127.0.0.1:${AGENT_HTTP##*:}}"
 fi
 exec "$ROOT/target/release/homecamd-$role" "$@"
