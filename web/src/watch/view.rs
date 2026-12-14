@@ -220,8 +220,19 @@ impl V {
         self.home.site.with_untracked(|s| s.id.clone())
     }
 
+    /// An open video is still recording only while its camera is online and it is the newest
+    /// video: a camera records one at a time, so an older open one was cut short.
+    fn recording(self, p: &Period) -> bool {
+        p.open && self.cam.with(|c| c.as_ref().is_some_and(|c| c.online)) && self.rows.with(|r| r.first().is_none_or(|r| r.p.id == p.id))
+    }
+
     fn client(self) -> Option<Rc<Client>> {
         self.ctx.client.get_untracked()
+    }
+
+    /// The view is still there: async work checks this after a wait, as the view may have closed.
+    fn alive(self) -> bool {
+        self.epoch.try_get_value().is_some()
     }
 
     fn today(self) -> Ms {
@@ -275,8 +286,7 @@ impl V {
             Mode::Live if self.frame.get() => ("Live now".into(), String::new()),
             Mode::Live => (String::new(), "Connecting…".into()),
             Mode::Past(p) => {
-                let online = self.cam.with(|c| c.as_ref().is_some_and(|c| c.online));
-                let rest = if p.open && online {
+                let rest = if self.recording(&p) {
                     " · still recording".into()
                 } else if p.open {
                     " · cut short".into()
@@ -299,6 +309,8 @@ impl V {
     /// The stage starts on something new: what it did stops. The new request's number.
     fn reset(self, mode: Mode) -> u32 {
         self.epoch.update_value(|e| *e += 1);
+        // something new on the stage: live paused earlier no longer comes back over it
+        self.resume.set_value(false);
         self.player.set_value(None);
         self.confirm.set(false);
         self.note.set(None);
@@ -399,9 +411,15 @@ impl V {
                 for (is_init, bytes) in items {
                     if is_init {
                         let Some(mime) = mime_of(&bytes) else { continue };
-                        match Player::open(&video, &mime).await {
+                        let pl = Player::open(&video, &mime).await;
+                        if let Ok(pl) = &pl {
+                            let _ = pl.append(&bytes).await;
+                        }
+                        if self.epoch.try_get_value() != Some(mine) {
+                            return;
+                        }
+                        match pl {
                             Ok(pl) => {
-                                let _ = pl.append(&bytes).await;
                                 self.player.set_value(Some(Rc::new(pl)));
                                 opened = true;
                             }
@@ -441,7 +459,8 @@ impl V {
 
     /// A period's pieces, in order.
     async fn pieces(self, c: &Client, period: &str) -> Res<Vec<Piece>> {
-        let mut v: Vec<Piece> = c.query(Query::PeriodPieces { site: self.site(), camera: self.id.get_value(), period: period.into() }).await?;
+        let camera = self.id.try_get_value().ok_or("disconnected")?;
+        let mut v: Vec<Piece> = c.query(Query::PeriodPieces { site: self.site(), camera, period: period.into() }).await?;
         v.sort_by_key(|x| x.seq);
         Ok(v)
     }
@@ -478,7 +497,7 @@ impl V {
     /// Fetch a period's pieces into the player: the first piece, then its chunks as they come,
     /// timed from 0:00.
     async fn load_past(self, p: &Period, mine: u32) -> Res<()> {
-        let (Some(c), Some(v)) = (self.client(), self.video.get_untracked()) else { return Err("disconnected".into()) };
+        let (Some(c), Some(v)) = (self.client(), self.video.try_get_untracked().flatten()) else { return Err("disconnected".into()) };
         let pieces = self.pieces(&c, &p.id).await?;
         let (init, chunks) = pieces.split_first().ok_or("this period has no video")?;
         if !p.open && !chunks.is_empty() {
@@ -536,13 +555,13 @@ impl V {
 
     /// The summary video, as an object URL (fetched once).
     async fn summary_url(self) -> Res<String> {
-        if let Some(u) = self.sum_video.get_value() {
+        if let Some(u) = self.sum_video.try_get_value().flatten() {
             return Ok(u);
         }
-        let hash = self.sum.with_untracked(|s| s.as_ref().and_then(|s| s.video.clone())).ok_or("this period has no video")?;
+        let hash = self.sum.try_with_untracked(|s| s.as_ref().and_then(|s| s.video.clone())).flatten().ok_or("this period has no video")?;
         let c = self.client().ok_or("disconnected")?;
         let u = blob_url(&c.fetch(&hash).await?, "video/mp4").ok_or("cannot make the file")?;
-        self.sum_video.set_value(Some(u.clone()));
+        self.sum_video.try_set_value(Some(u.clone()));
         Ok(u)
     }
 
@@ -652,7 +671,7 @@ impl V {
 
     /// Mark the hour at the top of the list.
     fn spot(self) {
-        let st = self.stick.get_value();
+        let Some(st) = self.stick.try_get_value() else { return };
         let Ok(groups) = doc().query_selector_all(".cv-list section.hour") else { return };
         let mut h = None;
         for e in (0..groups.length()).filter_map(|i| groups.item(i)?.dyn_into::<web_sys::Element>().ok()) {
@@ -661,8 +680,8 @@ impl V {
             }
             h = e.get_attribute("data-h").and_then(|h| h.parse().ok());
         }
-        if self.in_view.get_untracked() != h {
-            self.in_view.set(h);
+        if self.in_view.try_get_untracked().is_some_and(|x| x != h) {
+            self.in_view.try_set(h);
         }
     }
 
@@ -706,7 +725,7 @@ impl V {
         } else if e.contains("agent is offline") {
             "it's kept at home, and the home is offline".into()
         } else if e.contains("camera, which is offline") {
-            format!("it's kept on {}, which is offline", self.name.get_untracked())
+            format!("it's kept on {}, which is offline", self.name.try_get_untracked().unwrap_or_else(|| "the camera".into()))
         } else if e.contains("did not arrive") {
             "part of it didn't arrive".into()
         } else if e.contains("cannot make") {
@@ -798,6 +817,9 @@ impl V {
         spawn_local(async move {
             match make().await {
                 Ok(f) => {
+                    if !self.alive() {
+                        return;
+                    }
                     self.files.update_value(|m| {
                         m.insert(key.clone(), f);
                     });
@@ -822,7 +844,11 @@ impl V {
         self.job(&p.id, |j| *j = Job { busy: "Deleting…", ..Job::default() });
         let a = Action::DeletePeriod { site: self.site(), camera: self.id.get_value(), period: p.id.clone() };
         spawn_local(async move {
-            match c.act(a).await {
+            let r = c.act(a).await;
+            if !self.alive() {
+                return;
+            }
+            match r {
                 Ok(()) => {
                     self.jobs.update(|j| {
                         j.remove(&p.id);
@@ -1195,7 +1221,7 @@ fn stage(v: V) -> impl IntoView {
         let e = v.epoch.get_value();
         spawn_local(async move {
             util::sleep(1000).await;
-            let still = v.video.get_untracked().is_some_and(|x| x.ready_state() < 3 && !x.paused());
+            let still = v.video.try_get_untracked().flatten().is_some_and(|x| x.ready_state() < 3 && !x.paused());
             if still && v.epoch.try_get_value() == Some(e) && v.frame.get_untracked() {
                 v.stalled.try_set(true);
             }
@@ -1554,7 +1580,9 @@ fn thumb(v: V, hash: Option<String>, boxes: Vec<[f32; 4]>) -> impl IntoView {
                     };
                     pic.try_set(Some(u.unwrap_or_default()));
                 }),
-                Some(None) => pic.set(Some(String::new())),
+                Some(None) => {
+                    pic.try_set(Some(String::new()));
+                }
                 None => {}
             }
         }));
@@ -1594,7 +1622,11 @@ fn VRow(v: V, r: Row) -> impl IntoView {
     let secs = ((p.end - p.start) / 1000).max(1);
     let (open, large) = (p.open, p.kind == "large");
     // an open record: still recording, or cut short (the camera went away before closing it)
-    let cut = move || open && !v.cam.with(|c| c.as_ref().is_some_and(|c| c.online));
+    let cut = {
+        let p = p.clone();
+        let m = Memo::new(move |_| open && !v.recording(&p));
+        move || m.get()
+    };
     let label = {
         let time = time.clone();
         move || {
@@ -1651,7 +1683,8 @@ fn drawer(v: V, p: Period, time: String, job: Memo<Job>, cut: impl Fn() -> bool 
         let (p, time, sl, shl, dl, cut) = (p.clone(), time.clone(), sl.clone(), shl.clone(), dl.clone(), cut.clone());
         // an open period's drawer explains why it can't be saved yet
         let explain = p.open.then(|| {
-            let line = move || if cut() { format!("This video was cut short when {} went offline, so it can't be saved.", v.name.get()) } else { "You can save it when it's done recording.".into() };
+            let line =
+                move || if cut() { format!("This video was cut short when {} stopped recording, so it can't be saved.", v.name.get()) } else { "You can save it when it's done recording.".into() };
             view! { <p>{line}</p> }
         });
         if v.confirm.get() && ctx.owner.get() {

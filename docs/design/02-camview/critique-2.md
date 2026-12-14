@@ -153,3 +153,21 @@ Desk offline for about 15 s around 11:44 and left the 11:44 and 11:45:12 videos 
 C2-13. The feeder was stopped again at the end, as it was before this round.
 
 RELEVANT ISSUES: yes
+
+## After the critique (build v3, 2026-12-14)
+
+All six issues were fixed and re-checked on the test home:
+- C2-11: every callback that can run after the view (or its settings screen) has closed now checks
+  that the view is still there before touching its state. Critique 1's desktop settings pass ran 20
+  times in a row with the console watched: no panic, no page error.
+- C2-12: picking a video, the summary or "Stop live" forgets "was live". Re-checked: live on,
+  connection lost, the 11:46 video picked; when the connection came back the 11:46 video played
+  and live stayed off.
+- C2-13: only the camera's newest video can be "Recording now". The 11:45:12 video now reads
+  "Cut short", with "This video was cut short when Desk stopped recording, so it can't be saved."
+  Playbook §4, Interaction §3.4, the Blueprint's drawer table and decisions Q28 are updated.
+- C2-14, C2-15: at 200% text on a 390 px phone the page stays 390 px wide, the owner controls wrap
+  under "homecam", "Watch live" drops under the time line, the day bar keeps one row, and the hour
+  labels clear the bars.
+- C2-16: the banner reads "Check your internet. This page updates by itself."; the reason goes to
+  the console. The overview's Playbook says the same.

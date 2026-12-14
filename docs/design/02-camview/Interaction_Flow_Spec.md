@@ -81,7 +81,9 @@ never passes for live. "Try again" = §3.1.
   at once; remember "was live".
 - Visible again, view still open: if "was live" and the auto-start conditions hold (except
   `saveData`), start live again (§3.1). If not, idle.
-- Connection back after a loss while live: start live again the same way.
+- Connection back after a loss while live: start live again the same way, unless the person
+  picked something else meanwhile (a video, the summary, "Stop live"): picking forgets "was live",
+  and the stage retries what it shows (critique 2, C2-12).
 - Leaving the view (back, settings, tab close): stop (as today). Coming back from settings resumes
   live if it was live when settings opened.
 

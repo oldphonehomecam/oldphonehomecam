@@ -52,8 +52,8 @@ h1:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .field-error:empty { display: none; }
 
 /* frame: top bar, banner, page */
-.topbar { height: 52px; background: var(--bg); border-bottom: 1px solid var(--border); }
-.topbar .row { max-width: 64rem; height: 100%; margin: 0 auto; padding: 0 var(--sp-4); display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
+.topbar { min-height: 52px; background: var(--bg); border-bottom: 1px solid var(--border); }
+.topbar .row { max-width: 64rem; min-height: 52px; margin: 0 auto; padding: 0 var(--sp-4); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2); }
 .topbar .row > a { font-size: var(--fs-lg); font-weight: 600; color: var(--text); text-decoration: none; min-height: var(--tap); display: inline-flex; align-items: center; }
 .owner-ctl { display: flex; align-items: center; gap: var(--sp-2); }
 .owner-ctl button.quiet { margin-right: calc(var(--sp-2) * -1); }
@@ -254,7 +254,7 @@ dl.facts dd { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
 .stage .msg.ends button { margin: 0; }
 button.onpic { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .7); }
 button.fs { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; padding: 0; background: var(--scrim); color: #fff; border: 0; }
-.nowbar { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) 0; background: var(--bg); }
+.nowbar { min-height: 52px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) 0; background: var(--bg); }
 .nowbar button { flex: none; }
 .nowtext { flex: 1 1 auto; min-width: 0; }
 .nowtext .why { font-size: var(--fs-sm); color: var(--text-muted); }
@@ -267,7 +267,7 @@ button.fs { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44
 .cv-list { margin-top: var(--sp-3); }
 .daybar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 button.sq { width: var(--tap); padding: 0; font-size: var(--fs-lg); }
-.daylabel { min-width: 10rem; font-variant-numeric: tabular-nums; }
+.daylabel { min-width: min(10rem, 100% - 2 * var(--tap) - 2 * var(--sp-2)); font-variant-numeric: tabular-nums; }
 .datepick { position: absolute; left: calc(var(--tap) + var(--sp-2)); bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 .hourcap { display: flex; justify-content: space-between; gap: var(--sp-3); min-height: 20px; margin-top: var(--sp-2); font-size: var(--fs-sm); color: var(--text-muted); }
 .hours { position: relative; height: 44px; display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; align-items: end; touch-action: pan-y; }
@@ -277,7 +277,7 @@ button.sq { width: var(--tap); padding: 0; font-size: var(--fs-lg); }
 .hours .tick { height: 2px; background: var(--border-strong); }
 .hours .sk { height: 30%; border-radius: 2px 2px 0 0; }
 .hours .nowline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text-muted); pointer-events: none; }
-.hourlab { display: grid; grid-template-columns: repeat(4, 1fr); height: 18px; line-height: 18px; font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.hourlab { display: grid; grid-template-columns: repeat(4, 1fr); min-height: 1.125rem; line-height: 1.125rem; font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .cv-listhead { padding-bottom: var(--sp-4); }
 
 /* the list: hour groups, rows, the drawer (SYSTEM §14) */

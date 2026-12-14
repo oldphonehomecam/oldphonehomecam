@@ -182,19 +182,20 @@ impl Form {
         spawn_local(async move {
             match c.act(Action::SetCamera { camera: cam_ref(&c, &site, &id), name: new_name.clone(), settings }).await {
                 Ok(()) => {
-                    let mut d = self.draft.get_untracked();
+                    ctx.frame.say("Settings saved.", false);
+                    ctx.refresh();
+                    // the settings screen may have closed while saving: its form is gone
+                    let Some(mut d) = self.draft.try_get_untracked() else { return };
                     d.name.clone_from(&new_name);
                     self.saved.try_set(d.clone());
                     self.draft.try_set(d);
-                    let off = self.cam.with_untracked(|c| c.as_ref().is_some_and(|c| !c.online));
+                    let off = self.cam.try_with_untracked(|c| c.as_ref().is_some_and(|c| !c.online)).unwrap_or(false);
                     let text = if off { format!("✓ Saved. {new_name} gets them when it's back online.") } else { "✓ Saved.".into() };
                     let n = self.done.try_update(|d| {
                         d.1 += 1;
                         d.0.clone_from(&text);
                         d.1
                     });
-                    ctx.frame.say("Settings saved.", false);
-                    ctx.refresh();
                     util::sleep(if off { 6_000 } else { 4_000 }).await;
                     self.done.try_update(|d| {
                         if Some(d.1) == n {

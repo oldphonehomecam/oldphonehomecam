@@ -96,8 +96,8 @@ text never shows before the day's answer.
 | Picture loaded | picture + movement boxes |
 | No picture (none stored, or failed) | "No picture" on `--surface-2` |
 | Finished | "15:02" / "7 s of movement" |
-| Still recording (open, camera online) | "15:02" / ok badge "Recording now"; drawer explains Save |
-| Cut short (open, camera offline) | "15:02" / "Cut short"; drawer explains Save |
+| Still recording (open, camera online, and the camera's newest video) | "15:02" / ok badge "Recording now"; drawer explains Save |
+| Cut short (open, and the camera is offline or has a newer video: it records one at a time; critique 2, C2-13) | "15:02" / "Cut short"; drawer explains Save |
 | Big movement | + neutral badge "Close to the camera" |
 | Two rows in the same minute | both show seconds: "15:02:10", "15:02:48" |
 | Selected (on the stage) | `--surface`, accent edge, "15:02 · Playing", drawer open |

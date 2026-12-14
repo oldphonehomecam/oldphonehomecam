@@ -207,7 +207,7 @@ secondary, "Delete" danger-secondary and last. Under 22rem of row width each but
 |---|---|
 | Finished video | "Save video" · "Share" (only if the browser can share the file) · "Delete" (owner) |
 | Still recording | text `--fs-sm` muted "You can save it when it's done recording." · "Delete" (owner) |
-| Cut short | text "This video was cut short when <camera> went offline, so it can't be saved." · "Delete" (owner) |
+| Cut short | text "This video was cut short when <camera> stopped recording, so it can't be saved." · "Delete" (owner) |
 | Day summary | "Save video" (if the video exists) · "Save picture" · "Share" (if possible) · quiet "Open picture" |
 | Delete confirm | replaces the buttons: text `--fs-md` "Delete this video everywhere? It can't be undone." (`min-height: var(--tap)`) then "Delete" (danger) + "Cancel" (quiet), gap `--sp-2`. A still-recording or cut-short drawer keeps its explaining line above the question. So the danger button always starts at least a tap and a gap below where the first "Delete" began (critique 1, C2-01) |
 

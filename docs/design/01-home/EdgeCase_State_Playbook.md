@@ -10,12 +10,12 @@ Every state of the screen, what shows, and what the person can do. Tokens and pa
 | Starting, under 1 s | none | skeleton (below) | empty |
 | Starting, over 1 s | none | skeleton + "Connecting…" (`--fs-sm` muted, under the skeleton title) | empty |
 | First connect fails, home Wi-Fi | danger: "The home computer isn't answering. Trying again…" / line 2: "Check that it's on and connected to the Wi-Fi. This page updates by itself." | skeleton stays (no "Connecting…") | empty |
-| First connect fails, outside | warn: "Can't reach homecam right now. Trying again…" / line 2: "Check your internet. (<error text>)" | skeleton stays | empty |
+| First connect fails, outside | warn: "Can't reach homecam right now. Trying again…" / line 2: "Check your internet. This page updates by itself." (the error text goes to the console; critique 2 of the camera view, C2-16) | skeleton stays | empty |
 | Outside, not logged in | none | the login screen (03-login) | empty |
 | Connected | none | the home(s) | by role |
 | Connection lost (was connected) | warn: "Connection lost. Reconnecting…" | last data in stale mode (§2) | unchanged |
 | Lost, and the first retry fails, home Wi-Fi | danger: "The home computer isn't answering. Trying again…" / line 2: "Check that it's on. This page updates by itself when it's back." | stale mode | unchanged |
-| Lost, and the first retry fails, outside | warn: "Can't reach homecam right now. Trying again…" / line 2: "Check your internet. (<error text>)" | stale mode | unchanged |
+| Lost, and the first retry fails, outside | warn: "Can't reach homecam right now. Trying again…" / line 2: "Check your internet. This page updates by itself." (the error text goes to the console; critique 2 of the camera view, C2-16) | stale mode | unchanged |
 | Back after a loss | ok: "Connected again." for 3 s, then the banner goes | fresh data; stale mode ends | unchanged |
 
 The banner never shows "connecting" on a normal start. `<error text>` is the raw reason in

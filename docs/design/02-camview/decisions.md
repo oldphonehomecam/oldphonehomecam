@@ -273,7 +273,8 @@ file takes time to build: "Share" → "Preparing…" with the % line → the but
 **Recommended**: keep the rule (only finished videos can be saved), but say why in the drawer
 instead of hiding the button silently: "You can save it when it's done recording." / "This video
 was cut short when Garage went offline, so it can't be saved." Delete stays (owner).
-**Taken**: as recommended.
+**Taken**: as recommended. Later (critique 2, C2-13): "went offline" became "stopped recording",
+since an older open video can be cut short while the camera is online.
 
 ## Round 6: day summary (recap)
 

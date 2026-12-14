@@ -894,7 +894,8 @@ impl Connection {
                         let more = if lost { "Check that it's on. This page updates by itself when it's back." } else { "Check that it's on and connected to the Wi-Fi. This page updates by itself." };
                         Banner::new(Tone::Danger, "The home computer isn't answering. Trying again…", more)
                     } else {
-                        Banner::new(Tone::Warn, "Can't reach homecam right now. Trying again…", format!("Check your internet. ({e})"))
+                        leptos::logging::log!("connect: {e}");
+                        Banner::new(Tone::Warn, "Can't reach homecam right now. Trying again…", "Check your internet. This page updates by itself.")
                     }));
                     util::sleep(backoff).await;
                     backoff = (backoff * 2).min(if lan { 10_000 } else { 30_000 });
