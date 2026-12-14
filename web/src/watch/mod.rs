@@ -7,22 +7,24 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Camera, Health, Ms, Query, SiteInfo};
-use wasm_bindgen::JsCast;
+use proto::{Action, Health, Ms, Query, SiteInfo};
+use wasm_bindgen::{JsCast, JsValue};
 
 mod cam;
 mod health;
 mod settings;
 mod time;
+mod view;
 
 use crate::client::Client;
 use crate::net::Link;
 use crate::util;
 use crate::{Banner, Frame, OwnerCtl, Tone};
 
-use self::cam::{CamTile, CamView};
+use self::cam::CamTile;
 use self::health::StatusCard;
-use self::settings::VideoKept;
+use self::settings::{CamDraft, VideoKept};
+use self::view::{CamView, Nav};
 
 pub(super) fn blob_url(bytes: &[u8], mime: &str) -> Option<String> {
     let arr = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
@@ -35,22 +37,26 @@ pub(super) fn blob_url(bytes: &[u8], mime: &str) -> Option<String> {
 /// The page's session with its store (none until connected).
 pub(super) type ClientSig = RwSignal<Option<Rc<Client>>, LocalStorage>;
 
-/// Pictures by hash, as object URLs.
+/// Pictures by hash, as object URLs, and each camera's newest one (its card's).
 #[derive(Clone, Copy)]
-pub(super) struct Pics(StoredValue<HashMap<String, String>, LocalStorage>);
+pub(super) struct Pics {
+    by_hash: StoredValue<HashMap<String, String>, LocalStorage>,
+    /// by camera id
+    pub latest: RwSignal<HashMap<String, String>>,
+}
 
 impl Pics {
     fn new() -> Self {
-        Self(StoredValue::new_local(HashMap::new()))
+        Self { by_hash: StoredValue::new_local(HashMap::new()), latest: RwSignal::new(HashMap::new()) }
     }
 
-    async fn url(self, c: &Client, hash: &str) -> Option<String> {
-        if let Some(u) = self.0.with_value(|m| m.get(hash).cloned()) {
+    pub(super) async fn url(self, c: &Client, hash: &str) -> Option<String> {
+        if let Some(u) = self.by_hash.with_value(|m| m.get(hash).cloned()) {
             return Some(u);
         }
         let b = c.fetch(hash).await.ok()?;
         let u = blob_url(&b, "image/jpeg")?;
-        self.0.update_value(|m| {
+        self.by_hash.update_value(|m| {
             m.insert(hash.into(), u.clone());
         });
         Some(u)
@@ -102,6 +108,8 @@ pub(super) struct Ctx {
     pub connects: RwSignal<u32>,
     /// ticks every 30 s: relative times follow it
     pub now: RwSignal<Ms>,
+    /// camera settings edited and not saved yet, by camera id (kept while the page lives)
+    drafts: RwSignal<HashMap<String, CamDraft>>,
 }
 
 impl Ctx {
@@ -214,6 +222,55 @@ pub(super) fn card_sel(id: &str) -> String {
     format!("button.cam[data-cam=\"{id}\"]")
 }
 
+/// The page matches this media query.
+pub(super) fn mq(q: &str) -> bool {
+    util::window().match_media(q).ok().flatten().is_some_and(|m| m.matches())
+}
+
+/// The person asked for less motion.
+pub(super) fn calm() -> bool {
+    mq("(prefers-reduced-motion: reduce)")
+}
+
+/// The page is in view (not a hidden tab or a locked phone).
+pub(super) fn visible() -> bool {
+    util::window().document().is_some_and(|d| d.visibility_state() == web_sys::VisibilityState::Visible)
+}
+
+/// This address in place of the page's own, without a new history entry.
+pub(super) fn replace_url(url: &str) {
+    let _ = util::window().history().and_then(|h| h.replace_state_with_url(&JsValue::NULL, "", Some(url)));
+}
+
+fn push_url(url: &str) {
+    let _ = util::window().history().and_then(|h| h.push_state_with_url(&JsValue::NULL, "", Some(url)));
+}
+
+/// Back (or forward) this many history entries.
+fn history_go(delta: i32) {
+    let _ = util::window().history().and_then(|h| h.go_with_delta(delta));
+}
+
+/// The address's `#…` part.
+fn hash() -> String {
+    util::window().location().hash().unwrap_or_default()
+}
+
+/// A page notice (SYSTEM §16): its tone ("ok", "info", "warn", "danger"), line 1, line 2, and
+/// a button.
+pub(super) fn notice(tone: &'static str, title: String, line: impl Into<String>, action: Option<(&'static str, Callback<()>)>) -> impl IntoView {
+    let line = line.into();
+    view! {
+        <div class=format!("notice {tone}")>
+            <div class="text">
+                <p class="l1">{title}</p>
+                {(!line.is_empty()).then(|| view! { " "<p class="l2">{line}</p> })}
+            </div>
+            {action.map(|(label, f)| view! { <button class="quiet" on:click=move |_| f.run(())>{label}</button> })}
+        </div>
+    }
+}
+
 /// [`focus`], once the page has drawn its latest change.
 pub(super) fn focus_soon(sel: impl Into<String>) {
     let sel = sel.into();
@@ -252,6 +309,7 @@ pub fn Watch() -> impl IntoView {
         listed_at: RwSignal::new(0),
         connects: RwSignal::new(0),
         now: RwSignal::new(util::now_ms()),
+        drafts: RwSignal::new(HashMap::new()),
     };
     provide_context(ctx);
     let need_login = RwSignal::new(false);
@@ -267,7 +325,7 @@ pub fn Watch() -> impl IntoView {
         ctx.now.try_set(util::now_ms());
     });
     let ticker = StoredValue::new_local(Some(ticker));
-    let panel = owner_control(ctx, conn);
+    let panel = owner_control(ctx, &conn);
     on_cleanup(move || {
         frame.banner.set(None);
         ticker.set_value(None);
@@ -287,7 +345,10 @@ pub fn Watch() -> impl IntoView {
             d.set_title(&t);
         }
     });
-    let (selected, open, back) = camera_screen(ctx);
+    let screen = Screen::new(ctx, need_login);
+    let open = Callback::new(move |pick: Pick| screen.open(pick));
+    let show = Callback::new(move |(home, w): (HomeCtx, Wanted)| screen.show(home, w));
+    let nav = screen.nav();
     let several = Memo::new(move |_| ctx.sites.with(Vec::len) != 1);
     let logged_in = Callback::new(move |()| {
         panel.set(false);
@@ -298,19 +359,24 @@ pub fn Watch() -> impl IntoView {
             }
         });
         frame.say("Logged in as the owner.", false);
-        focus_soon("#page-title");
+        focus_soon(if screen.open.with_untracked(Option::is_some) { "#cam-title" } else { "#page-title" });
     });
     let close_panel = Callback::new(move |()| {
         panel.set(false);
         focus_soon("#owner-btn");
     });
+    let close_notice = Callback::new(move |()| {
+        screen.notice.set(None);
+        focus_soon("#page-title");
+    });
     view! {
-        <div class="overview" style:display=move || if selected.get().is_some() { "none" } else { "" }>
+        // the owner's log-in panel, above whichever screen shows
+        <Show when=move || panel.get() && !ctx.owner.get()>
+            <Login lan=true on_done=logged_in on_cancel=close_panel />
+        </Show>
+        <div class="overview" style:display=move || if screen.open.with(Option::is_some) { "none" } else { "" }>
             <Show when=move || need_login.get()>
                 <Login lan=false on_done=Callback::new(move |()| conn.start()) />
-            </Show>
-            <Show when=move || panel.get() && !ctx.owner.get()>
-                <Login lan=true on_done=logged_in on_cancel=close_panel />
             </Show>
             <Show when=move || !need_login.get() && !ctx.loaded.get()>
                 <Skeleton connecting=Signal::derive(move || slow.get() && frame.banner.with(Option::is_none)) />
@@ -318,6 +384,7 @@ pub fn Watch() -> impl IntoView {
             <Show when=move || ctx.loaded.get() && several.get()>
                 <h1 id="page-title" tabindex="-1">"Your homes"</h1>
             </Show>
+            {move || screen.notice.get().map(|(tone, l1, l2)| notice(tone, l1, l2, Some(("OK", close_notice))))}
             <Show when=move || ctx.loaded.get() && ctx.sites.with(Vec::is_empty)>
                 <div class="empty">
                     <h2>"No home linked yet"</h2>
@@ -325,22 +392,17 @@ pub fn Watch() -> impl IntoView {
                 </div>
             </Show>
             <For each=move || ctx.sites.get() key=|s| s.id.clone() let:site>
-                <Home site=site several=several open=open />
+                <Home site=site several=several open=open wanted=screen.wanted show=show />
             </For>
         </div>
-        {move || selected.get().map(|(site, cam)| {
-            let removed = Callback::new(move |(): ()| {
-                back.run(());
-                ctx.refresh();
-            });
-            view! { <CamView site=site cam=cam client=ctx.client pics=ctx.pics owner=ctx.owner.read_only() removed=removed back=back /> }
-        })}
+        {move || screen.open.get().map(|(home, id, day)| view! { <CamView home=home id=id day=day nav=nav /> })}
     }
 }
 
 /// The top bar's owner control: "Owner log in" opens the log-in panel (its state is returned),
 /// "Log out" ends the owner's session.
-fn owner_control(ctx: Ctx, conn: Connection) -> RwSignal<bool> {
+fn owner_control(ctx: Ctx, conn: &Connection) -> RwSignal<bool> {
+    let conn = *conn;
     let (frame, need_login) = (ctx.frame, conn.need_login);
     let panel = RwSignal::new(false);
     let logging_out = RwSignal::new(false);
@@ -408,37 +470,189 @@ fn owner_control(ctx: Ctx, conn: Connection) -> RwSignal<bool> {
 }
 
 /// A camera, with its home.
-type Pick = (SiteInfo, Camera);
+pub(super) type Pick = (HomeCtx, String);
 
-/// The camera picked: (it, open one, go back). A camera opens as its own screen; the phone's
-/// back gesture (and the browser's back button) returns to the overview, where it was.
-fn camera_screen(ctx: Ctx) -> (RwSignal<Option<Pick>>, Callback<Pick>, Callback<()>) {
-    let selected = RwSignal::new(None::<(SiteInfo, Camera)>);
-    let came_from = StoredValue::new((0.0, String::new()));
-    let open = Callback::new(move |pick: (SiteInfo, Camera)| {
-        came_from.set_value((util::window().scroll_y().unwrap_or(0.0), pick.1.id.clone()));
-        let _ = util::window().history().and_then(|h| h.push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some("#camera")));
-        selected.set(Some(pick));
-        util::window().scroll_to_with_x_and_y(0.0, 0.0);
-    });
-    let back = Callback::new(move |(): ()| {
-        let _ = util::window().history().and_then(|h| h.back());
-    });
-    let popped = window_event_listener(leptos::ev::popstate, move |_| {
-        if selected.get_untracked().is_none() {
-            return;
+/// What the address asks for: `#camera=<id>[&day=YYYY-MM-DD][&settings]`: (id, day, settings).
+type Wanted = (String, Option<String>, bool);
+
+fn address() -> Option<Wanted> {
+    let hash = hash();
+    let (mut id, mut day, mut settings) = (None, None, false);
+    for part in hash.trim_start_matches('#').split('&') {
+        match part.split_once('=') {
+            Some(("camera", v)) if !v.is_empty() => id = Some(v.to_string()),
+            Some(("day", v)) => day = Some(v.to_string()),
+            None if part == "settings" => settings = true,
+            _ => {}
         }
-        selected.set(None);
-        let (y, id) = came_from.get_value();
+    }
+    Some((id?, day, settings))
+}
+
+/// The camera screens over the overview: a camera's view, and its settings in front of it. Each
+/// has its address and history entry: the phone's back gesture (and the browser's back button)
+/// goes back a screen, and a reload or a link opens the same one.
+#[derive(Clone, Copy)]
+struct Screen {
+    ctx: Ctx,
+    /// the camera shown: its home, id, and the day the address asked for
+    open: RwSignal<Option<(HomeCtx, String, Option<String>)>>,
+    settings: RwSignal<bool>,
+    /// history entries this page pushed under the overview's: (the camera's, its settings')
+    pushed: StoredValue<(bool, bool)>,
+    /// the overview's scroll, and the camera opened from it
+    came_from: StoredValue<(f64, String)>,
+    /// a camera the address asked for, until its home shows (Home opens it)
+    wanted: RwSignal<Option<Wanted>>,
+    /// the overview's page notice: (tone, line 1, line 2)
+    notice: RwSignal<Option<(&'static str, String, String)>>,
+}
+
+impl Screen {
+    fn new(ctx: Ctx, need_login: RwSignal<bool>) -> Self {
+        let s = Self {
+            ctx,
+            open: RwSignal::new(None),
+            settings: RwSignal::new(false),
+            pushed: StoredValue::new((false, false)),
+            came_from: StoredValue::new((0.0, String::new())),
+            wanted: RwSignal::new(address()),
+            notice: RwSignal::new(None),
+        };
+        // back and forward: the screens follow the address
+        let popped = window_event_listener(leptos::ev::popstate, move |_| match address() {
+            None if s.open.with_untracked(Option::is_some) => s.close(),
+            None => {}
+            Some((id, _, set)) if s.open.with_untracked(|o| o.as_ref().is_some_and(|o| o.1 == id)) => {
+                s.pushed.update_value(|p| p.1 = set);
+                s.settings.set(set && ctx.owner.get_untracked());
+            }
+            Some(w) => {
+                s.pushed.set_value((true, w.2));
+                s.wanted.set(Some(w));
+            }
+        });
+        on_cleanup(move || popped.remove());
+        // a camera the address asked for that no home has
+        Effect::new(move |_| {
+            let Some(id) = s.wanted.with(|w| w.as_ref().map(|w| w.0.clone())) else { return };
+            if !ctx.loaded.get() {
+                return;
+            }
+            if !ctx.sites.with(|v| v.iter().any(|h| h.cameras.iter().any(|c| c.id == id && !c.pending))) {
+                s.wanted.set(None);
+                replace_url("/watch");
+                s.notice.set(Some(("info", "That camera isn't in this home any more.".into(), String::new())));
+            }
+        });
+        // logged out from outside: the login replaces every screen
+        Effect::new(move |_| {
+            if need_login.get() && s.open.with_untracked(Option::is_some) {
+                s.open.set(None);
+                s.settings.set(false);
+                s.pushed.set_value((false, false));
+                replace_url("/watch");
+            }
+        });
+        // the owner's login gone: the settings screen closes
+        Effect::new(move |_| {
+            if !ctx.owner.get() && s.settings.get_untracked() {
+                s.close_settings();
+            }
+        });
+        s
+    }
+
+    /// What the camera view calls to move between screens.
+    fn nav(self) -> Nav {
+        Nav {
+            settings: self.settings,
+            back: Callback::new(move |()| self.back()),
+            open_settings: Callback::new(move |()| self.open_settings()),
+            close_settings: Callback::new(move |()| self.close_settings()),
+            removed: Callback::new(move |name: String| self.removed(&name)),
+        }
+    }
+
+    /// From a card.
+    fn open(self, (home, id): Pick) {
+        self.came_from.set_value((util::window().scroll_y().unwrap_or(0.0), id.clone()));
+        push_url(&format!("#camera={id}"));
+        self.pushed.set_value((true, false));
+        self.notice.set(None);
+        self.settings.set(false);
+        self.open.set(Some((home, id, None)));
+        util::window().scroll_to_with_x_and_y(0.0, 0.0);
+    }
+
+    /// What the address asked for, once its home shows.
+    fn show(self, home: HomeCtx, (id, day, set): Wanted) {
+        let set = set && self.ctx.owner.get_untracked();
+        if !set {
+            let day = day.as_ref().map_or_default(|d| format!("&day={d}"));
+            replace_url(&format!("#camera={id}{day}"));
+        }
+        self.notice.set(None);
+        self.settings.set(set);
+        self.open.set(Some((home, id, day)));
+        util::window().scroll_to_with_x_and_y(0.0, 0.0);
+    }
+
+    /// Back to the overview, where it was.
+    fn close(self) {
+        self.open.set(None);
+        self.settings.set(false);
+        self.pushed.set_value((false, false));
+        let (y, id) = self.came_from.get_value();
+        self.came_from.set_value((0.0, String::new()));
         request_animation_frame(move || {
             util::window().scroll_to_with_x_and_y(0.0, y);
-            focus(&card_sel(&id));
+            if !focus(&card_sel(&id)) && !focus("button.cam, .cam.waiting .approve") {
+                focus("#page-title");
+            }
         });
         // a rename made in the camera's settings shows at once
-        ctx.refresh();
-    });
-    on_cleanup(move || popped.remove());
-    (selected, open, back)
+        self.ctx.refresh();
+    }
+
+    /// "‹ Cameras"
+    fn back(self) {
+        if self.pushed.get_value().0 {
+            history_go(-1);
+        } else {
+            replace_url("/watch");
+            self.close();
+        }
+    }
+
+    fn open_settings(self) {
+        push_url(&format!("{}&settings", hash()));
+        self.pushed.update_value(|p| p.1 = true);
+        self.settings.set(true);
+    }
+
+    fn close_settings(self) {
+        if self.pushed.get_value().1 {
+            history_go(-1);
+        } else {
+            replace_url(&hash().replace("&settings", ""));
+            self.settings.set(false);
+        }
+    }
+
+    /// The camera was removed from its settings: the overview says so.
+    fn removed(self, name: &str) {
+        self.ctx.frame.say(format!("{name} removed."), false);
+        self.came_from.update_value(|c| c.1.clear());
+        let (cam, set) = self.pushed.get_value();
+        if cam {
+            history_go(-1 - i32::from(set));
+        } else {
+            replace_url("/watch");
+            self.close();
+        }
+        self.notice.set(Some(("ok", format!("{name} was removed."), "To bring it back, approve it again when it asks to join.".into())));
+    }
 }
 
 /// The page while it first connects: the layout's shapes, pulsing.
@@ -464,19 +678,26 @@ fn Skeleton(connecting: Signal<bool>) -> impl IntoView {
 
 /// One home: its name, its status, a camera waiting to join, the cameras, the owner's settings.
 #[component]
-fn Home(site: SiteInfo, several: Memo<bool>, open: Callback<(SiteInfo, Camera)>) -> impl IntoView {
+fn Home(site: SiteInfo, several: Memo<bool>, open: Callback<Pick>, wanted: RwSignal<Option<Wanted>>, show: Callback<(HomeCtx, Wanted)>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let id = site.id.clone();
     let site = Memo::new(move |prev: Option<&SiteInfo>| ctx.sites.with(|v| v.iter().find(|s| s.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| site.clone()));
     let home = HomeCtx { site, health: RwSignal::new(None), checking: RwSignal::new(false), check_failed: RwSignal::new(false) };
+    // a camera of this home the address asked for opens
+    Effect::new(move |_| {
+        let Some(w) = wanted.get() else { return };
+        if site.with(|s| s.cameras.iter().any(|c| c.id == w.0 && !c.pending)) {
+            wanted.set(None);
+            show.run((home, w));
+        }
+    });
     // health: on each connect, then every minute while the page is in view
     Effect::new(move |_| {
         ctx.connects.track();
         home.load_health(ctx);
     });
     let timer = util::Interval::new(60_000, move || {
-        let shown = util::window().document().is_some_and(|d| d.visibility_state() == web_sys::VisibilityState::Visible);
-        if shown {
+        if visible() {
             home.load_health(ctx);
         }
     });
@@ -498,8 +719,7 @@ fn Home(site: SiteInfo, several: Memo<bool>, open: Callback<(SiteInfo, Camera)>)
         let Ok(Some(card)) = s.query_selector(".cam.waiting") else { return };
         let o = web_sys::ScrollIntoViewOptions::new();
         o.set_block(web_sys::ScrollLogicalPosition::Center);
-        let calm = util::window().match_media("(prefers-reduced-motion: reduce)").ok().flatten().is_some_and(|m| m.matches());
-        o.set_behavior(if calm { web_sys::ScrollBehavior::Auto } else { web_sys::ScrollBehavior::Smooth });
+        o.set_behavior(if calm() { web_sys::ScrollBehavior::Auto } else { web_sys::ScrollBehavior::Smooth });
         card.scroll_into_view_with_scroll_into_view_options(&o);
         if let Ok(Some(b)) = card.query_selector(".approve")
             && let Ok(b) = b.dyn_into::<web_sys::HtmlElement>()

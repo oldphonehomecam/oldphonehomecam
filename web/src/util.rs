@@ -139,8 +139,37 @@ pub fn save(url: &str, name: &str) {
     let Some(a) = window().document().and_then(|d| d.create_element("a").ok()) else { return };
     let _ = a.set_attribute("href", url);
     let _ = a.set_attribute("download", name);
-    if let Ok(click) = get(&a, "click").dyn_into::<js_sys::Function>() {
-        let _ = click.call0(&a);
+    call(&a, "click", &JsValue::UNDEFINED);
+}
+
+/// Call `o.name(arg)` if `o` has such a method; false if it hasn't, or it threw.
+pub fn call(o: &JsValue, name: &str, arg: &JsValue) -> bool {
+    get(o, name).dyn_into::<js_sys::Function>().is_ok_and(|f| f.call1(o, arg).is_ok())
+}
+
+/// A browser observer (`IntersectionObserver`, `ResizeObserver`) of some elements, with its
+/// callback; it stops when dropped.
+pub struct Observer {
+    obs: JsValue,
+    _f: Closure<dyn FnMut(js_sys::Array)>,
+}
+
+impl Observer {
+    /// `kind` with `options`, watching `els`; `f` gets the entries.
+    pub fn new(kind: &str, options: &JsValue, els: &[&web_sys::Element], f: impl FnMut(js_sys::Array) + 'static) -> Option<Self> {
+        let f = Closure::<dyn FnMut(js_sys::Array)>::new(f);
+        let ctor = get(&js_sys::global(), kind).dyn_into::<js_sys::Function>().ok()?;
+        let obs = Reflect::construct(&ctor, &js_sys::Array::of2(f.as_ref(), options)).ok()?;
+        for e in els {
+            call(&obs, "observe", e);
+        }
+        Some(Self { obs, _f: f })
+    }
+}
+
+impl Drop for Observer {
+    fn drop(&mut self) {
+        call(&self.obs, "disconnect", &JsValue::UNDEFINED);
     }
 }
 
@@ -153,9 +182,12 @@ pub fn file(bytes: &[u8], name: &str, mime: &str) -> Option<JsValue> {
     Reflect::construct(&ctor, &js_sys::Array::of3(&parts, &name.into(), &opts)).ok()
 }
 
-fn share_data(files: &[JsValue]) -> JsValue {
+fn share_data(files: &[JsValue], title: &str) -> JsValue {
     let d = js_sys::Object::new();
     set(&d, "files", files.iter().collect::<js_sys::Array>());
+    if !title.is_empty() {
+        set(&d, "title", title);
+    }
     d.into()
 }
 
@@ -163,14 +195,14 @@ fn share_data(files: &[JsValue]) -> JsValue {
 pub fn can_share(files: &[JsValue]) -> bool {
     let nav = window().navigator();
     let Ok(f) = get(&nav, "canShare").dyn_into::<js_sys::Function>() else { return false };
-    !files.is_empty() && f.call1(&nav, &share_data(files)).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    !files.is_empty() && f.call1(&nav, &share_data(files, "")).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Open the share sheet with these files (call it from a click: browsers require one).
-pub async fn share(files: &[JsValue]) -> Res<()> {
+pub async fn share(files: &[JsValue], title: &str) -> Res<()> {
     let nav = window().navigator();
     let f = get(&nav, "share").dyn_into::<js_sys::Function>().map_err(|_| "this browser cannot share files")?;
-    let p = f.call1(&nav, &share_data(files)).map_err(msg)?;
+    let p = f.call1(&nav, &share_data(files, title)).map_err(msg)?;
     wait_any(p).await.map(|_| ())
 }
 

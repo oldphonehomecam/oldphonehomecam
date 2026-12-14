@@ -4,102 +4,442 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use proto::{Action, Between, Camera, CameraSettings, Keep, Places};
 
-use super::{ClientSig, Ctx, HomeCtx, focus_soon, reason};
+use super::{Ctx, HomeCtx, focus_soon, reason};
 use crate::client::Client;
 use crate::util;
 
-#[component]
-pub(super) fn Settings(site: String, cam: Camera, home_keep: Places, has_server: bool, client: ClientSig, removed: Callback<()>) -> impl IntoView {
-    let s = cam.settings;
-    // where its video is kept: the home's choice, or its own
-    let (own, set_own) = signal(s.keep.is_some());
-    let places = RwSignal::new(s.keep.unwrap_or(home_keep));
-    let (name, set_name) = signal(cam.name.clone());
-    let (every, set_every) = signal(match s.between {
-        Between::Pictures { every_s } => every_s,
-        _ => 0,
-    });
-    let (height, set_height) = signal(s.max_height);
-    let (fps, set_fps) = signal(s.fps);
-    let (pre, set_pre) = signal(s.pre_roll_s);
-    let (post, set_post) = signal(s.post_roll_s);
-    let (retired, set_retired) = signal(s.retired);
-    let (note, set_note) = signal(String::new());
-    let num = |e: &leptos::ev::Event| event_target_value(e).parse::<u32>().unwrap_or(0);
-    // two clicks: no browser dialog
-    let (sure, set_sure) = signal(false);
-    let remove = {
-        let (site, id) = (site.clone(), cam.id.clone());
-        move |_| {
-            if !sure.get_untracked() {
-                set_sure.set(true);
-                return;
-            }
-            let (site, id) = (site.clone(), id.clone());
-            spawn_local(async move {
-                let Some(c) = client.get_untracked() else { return };
-                match c.act(Action::RemoveCamera { camera: cam_ref(&c, &site, &id) }).await {
-                    Ok(()) => removed.run(()),
-                    Err(e) => set_note.set(e),
-                }
-            });
-        }
-    };
-    let save = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        let settings = CameraSettings {
-            between: if every.get_untracked() == 0 { Between::Nothing } else { Between::Pictures { every_s: every.get_untracked() } },
-            max_height: height.get_untracked(),
-            fps: fps.get_untracked().clamp(1, 30),
-            audio: s.audio,
-            pre_roll_s: pre.get_untracked().min(30),
-            post_roll_s: post.get_untracked().min(30),
-            keep: own.get_untracked().then(|| places.get_untracked()),
-            retired: retired.get_untracked(),
+/// A camera's settings as typed in its form (numbers as text, checked on Save).
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct CamDraft {
+    name: String,
+    height: u32,
+    fps: String,
+    pre: String,
+    post: String,
+    /// between videos: 0 pictures, 1 nothing, 2 low-quality video (set elsewhere; kept)
+    between: u8,
+    every: String,
+    /// its own places, not the home's
+    own: bool,
+    places: Places,
+    retired: bool,
+}
+
+impl CamDraft {
+    fn of(c: &Camera, home: Places) -> Self {
+        let s = c.settings;
+        let (between, every) = match s.between {
+            Between::Pictures { every_s } => (0, every_s),
+            Between::Nothing => (1, 60),
+            Between::Video { .. } => (2, 60),
         };
-        let (site, id) = (site.clone(), cam.id.clone());
-        spawn_local(async move {
-            let Some(c) = client.get_untracked() else { return };
-            match c.act(Action::SetCamera { camera: cam_ref(&c, &site, &id), name: name.get_untracked(), settings }).await {
-                Ok(()) => set_note.set("saved".into()),
-                Err(e) => set_note.set(e),
-            }
-        });
-    };
-    view! {
-        <details class="settings"><summary>"Camera settings"</summary>
-            <form on:submit=save>
-                <label>"Name " <input prop:value=name on:input=move |e| set_name.set(event_target_value(&e)) /></label>
-                <label>"Still every (s, 0 = none) " <input type="number" min="0" prop:value=every on:input=move |e| set_every.set(num(&e)) /></label>
-                <label>"Height " <select on:change=move |e| set_height.set(num(&e)) prop:value=move || height.get().to_string()>
-                    <option value="480">"480p"</option><option value="720">"720p"</option><option value="1080">"1080p"</option>
-                </select></label>
-                <label>"fps " <input type="number" min="1" max="30" prop:value=fps on:input=move |e| set_fps.set(num(&e)) /></label>
-                <label>"Before (s) " <input type="number" min="0" max="30" prop:value=pre on:input=move |e| set_pre.set(num(&e)) /></label>
-                <label>"After (s) " <input type="number" min="0" max="30" prop:value=post on:input=move |e| set_post.set(num(&e)) /></label>
-                <fieldset class="keep">
-                    <legend>"Video kept"</legend>
-                    <label><input type="checkbox" prop:checked=move || !own.get() on:change=move |e| set_own.set(!event_target_checked(&e)) /> "as the home says"</label>
-                    <Show when=move || own.get()>{places_boxes(places, has_server)}</Show>
-                </fieldset>
-                <label><input type="checkbox" prop:checked=retired on:change=move |e| set_retired.set(event_target_checked(&e)) /> "Retired: keep its recordings, stop counting it as offline"</label>
-                <button type="submit">"Save"</button> <span class="note">{note}</span>
-            </form>
-            <p class="note">"Removing keeps its recordings; the camera must be approved again to come back."</p>
-            <button class="plain small" on:click=remove>{move || if sure.get() { "Click again to remove this camera" } else { "Remove camera" }}</button>
-        </details>
+        let n = |v: u32| v.to_string();
+        Self {
+            name: c.name.clone(),
+            height: s.max_height,
+            fps: n(s.fps),
+            pre: n(s.pre_roll_s),
+            post: n(s.post_roll_s),
+            between,
+            every: n(every),
+            own: s.keep.is_some(),
+            places: s.keep.unwrap_or(home),
+            retired: s.retired,
+        }
+    }
+
+    /// The settings to send, or the first thing wrong: (field, error). Fields: 0 name, 1 frames
+    /// per second, 2 before, 3 after, 4 picture every, 5 places.
+    fn check(&self, stored: CameraSettings, has_server: bool) -> Result<(String, CameraSettings), (u8, &'static str)> {
+        let int = |t: &str, lo: u32, hi: u32| t.trim().parse::<u32>().ok().filter(|v| (lo..=hi).contains(v));
+        let name = self.name.trim();
+        if name.is_empty() {
+            return Err((0, "⚠ Give the camera a name."));
+        }
+        if name.chars().count() > 60 {
+            return Err((0, "⚠ Use 60 characters or fewer."));
+        }
+        let fps = int(&self.fps, 1, 30).ok_or((1, "⚠ Use a whole number from 1 to 30."))?;
+        let pre = int(&self.pre, 0, 30).ok_or((2, "⚠ Use a whole number from 0 to 30."))?;
+        let post = int(&self.post, 0, 30).ok_or((3, "⚠ Use a whole number from 0 to 30."))?;
+        let between = match self.between {
+            0 => Between::Pictures { every_s: int(&self.every, 1, 3600).ok_or((4, "⚠ Use a whole number of seconds, from 1 to 3600."))? },
+            1 => Between::Nothing,
+            _ => stored.between,
+        };
+        if self.own && !self.places.somewhere(has_server) {
+            return Err((5, "⚠ Pick at least one place."));
+        }
+        let keep = self.own.then_some(self.places);
+        Ok((name.to_string(), CameraSettings { between, max_height: self.height, fps, audio: stored.audio, pre_roll_s: pre, post_roll_s: post, keep, retired: self.retired }))
     }
 }
 
-/// Three boxes: where video is kept.
-pub(super) fn places_boxes(places: RwSignal<Places>, has_server: bool) -> impl IntoView {
-    let boxed = move |label: &'static str, get: fn(&Places) -> bool, set: fn(&mut Places, bool)| {
-        view! { <label><input type="checkbox" prop:checked=move || places.with(get) on:change=move |e| places.update(|p| set(p, event_target_checked(&e))) /> {label}</label> }
+/// The settings form's state, shared by its parts.
+#[derive(Clone, Copy)]
+struct Form {
+    ctx: Ctx,
+    home: HomeCtx,
+    id: StoredValue<String>,
+    cam: Memo<Option<Camera>>,
+    /// what is saved, and what is typed
+    saved: RwSignal<CamDraft>,
+    draft: RwSignal<CamDraft>,
+    has_server: Memo<bool>,
+    saving: RwSignal<bool>,
+    /// the first field that is wrong: (field, error)
+    error: RwSignal<Option<(u8, &'static str)>>,
+    /// a save that didn't go through
+    failed: RwSignal<String>,
+    /// "✓ Saved." for a while: its words, and the newest save's number
+    done: RwSignal<(String, u32)>,
+}
+
+impl Form {
+    fn new(ctx: Ctx, home: HomeCtx, cam: Memo<Option<Camera>>) -> Self {
+        let id = cam.with_untracked(|c| c.as_ref().map(|c| c.id.clone())).unwrap_or_default();
+        let now = move || cam.with(|c| c.as_ref().map(|c| CamDraft::of(c, home.site.with(|s| s.keep.places))));
+        let blank = || {
+            CamDraft::of(
+                &Camera { id: id.clone(), name: String::new(), settings: CameraSettings::default(), seen: 0, online: false, pending: false },
+                Places { camera: false, home: true, server: true },
+            )
+        };
+        let saved = RwSignal::new(untrack(now).unwrap_or_else(blank));
+        // edits not saved yet wait here while the page lives
+        let draft = RwSignal::new(ctx.drafts.with_untracked(|d| d.get(&id).cloned()).unwrap_or_else(|| saved.get_untracked()));
+        // the list says what is saved; edits not saved yet stay
+        Effect::new(move |_| {
+            if let Some(n) = now()
+                && n != saved.get_untracked()
+            {
+                if draft.get_untracked() == saved.get_untracked() {
+                    draft.set(n.clone());
+                }
+                saved.set(n);
+            }
+        });
+        let f = Self {
+            ctx,
+            home,
+            id: StoredValue::new(id),
+            cam,
+            saved,
+            draft,
+            has_server: Memo::new(move |_| home.site.with(|s| s.server)),
+            saving: RwSignal::new(false),
+            error: RwSignal::new(None),
+            failed: RwSignal::new(String::new()),
+            done: RwSignal::new((String::new(), 0)),
+        };
+        Effect::new(move |_| {
+            let (d, dirty) = (draft.get(), f.dirty());
+            ctx.drafts.update(|m| {
+                if dirty {
+                    m.insert(f.id.get_value(), d)
+                } else {
+                    m.remove(&f.id.get_value())
+                };
+            });
+        });
+        f
+    }
+
+    fn dirty(self) -> bool {
+        self.draft.with(|d| self.saved.with(|s| d != s))
+    }
+
+    /// Why it can't be saved now, if it can't.
+    fn blocked(self) -> Option<&'static str> {
+        self.home.blocked(self.ctx).map(|lost| if lost { "Not connected. You can save when the connection is back." } else { "The home is offline. You can save when it's back." })
+    }
+
+    fn edit(self, f: impl FnOnce(&mut CamDraft)) {
+        self.draft.update(f);
+        self.done.update(|d| d.0.clear());
+    }
+
+    fn save(self) {
+        let ctx = self.ctx;
+        if self.saving.get_untracked() || self.blocked().is_some() {
+            return;
+        }
+        self.failed.set(String::new());
+        self.done.update(|d| d.0.clear());
+        let stored = self.cam.with_untracked(|c| c.as_ref().map(|c| c.settings)).unwrap_or_default();
+        let (new_name, settings) = match self.draft.with_untracked(|d| d.check(stored, self.has_server.get_untracked())) {
+            Ok(x) => x,
+            Err(e) => {
+                self.error.set(Some(e));
+                focus_soon(if e.0 == 5 { "#cs-place-0".to_string() } else { format!("#cs-f{}", e.0) });
+                return;
+            }
+        };
+        self.error.set(None);
+        let Some(c) = ctx.client.get_untracked() else { return };
+        let (site, id) = (self.home.site.with_untracked(|s| s.id.clone()), self.id.get_value());
+        self.saving.set(true);
+        spawn_local(async move {
+            match c.act(Action::SetCamera { camera: cam_ref(&c, &site, &id), name: new_name.clone(), settings }).await {
+                Ok(()) => {
+                    let mut d = self.draft.get_untracked();
+                    d.name.clone_from(&new_name);
+                    self.saved.try_set(d.clone());
+                    self.draft.try_set(d);
+                    let off = self.cam.with_untracked(|c| c.as_ref().is_some_and(|c| !c.online));
+                    let text = if off { format!("✓ Saved. {new_name} gets them when it's back online.") } else { "✓ Saved.".into() };
+                    let n = self.done.try_update(|d| {
+                        d.1 += 1;
+                        d.0.clone_from(&text);
+                        d.1
+                    });
+                    ctx.frame.say("Settings saved.", false);
+                    ctx.refresh();
+                    util::sleep(if off { 6_000 } else { 4_000 }).await;
+                    self.done.try_update(|d| {
+                        if Some(d.1) == n {
+                            d.0.clear();
+                        }
+                    });
+                }
+                Err(e) if e.contains("at least one place") => {
+                    self.error.try_set(Some((5, "⚠ Pick at least one place.")));
+                }
+                Err(e) => {
+                    let t = format!("⚠ Couldn't save: {}. Your changes are still here; try again.", reason(&e));
+                    ctx.frame.say(t.clone(), true);
+                    self.failed.try_set(t);
+                }
+            }
+            self.saving.try_set(false);
+            focus_soon("#cs-save");
+        });
+    }
+
+    fn cancel(self) {
+        self.draft.set(self.saved.get_untracked());
+        self.error.set(None);
+        self.failed.set(String::new());
+        self.done.update(|d| d.0.clear());
+        focus_soon("#cs-f0");
+    }
+
+    /// Field `i`'s error, under it.
+    fn err(self, i: u8) -> impl Fn() -> Option<AnyView> + Send + Sync + 'static {
+        move || self.error.get().filter(|e| e.0 == i).map(|e| view! { <p class="field-error" id=format!("cs-e{i}")>{e.1}</p> }.into_any())
+    }
+
+    fn invalid(self, i: u8) -> impl Fn() -> String + Send + Sync + 'static {
+        move || self.error.with(|e| e.is_some_and(|e| e.0 == i)).to_string()
+    }
+
+    /// A number field: label, field, unit.
+    fn num(self, i: u8, label: &'static str, unit: &'static str, hint: &'static str, get: fn(&CamDraft) -> &String, set: fn(&mut CamDraft, String)) -> impl IntoView {
+        view! {
+            <div class="cs-num">
+                <label for=format!("cs-f{i}")>{label}</label>
+                <input id=format!("cs-f{i}") inputmode="numeric" aria-invalid=self.invalid(i) aria-describedby=format!("cs-e{i} {hint}")
+                    prop:value=move || self.draft.with(|d| get(d).clone()) on:input=move |e| self.edit(|d| set(d, event_target_value(&e))) />
+                <span>{unit}</span>
+            </div>
+            {self.err(i)}
+        }
+    }
+
+    fn radio(self, group: &'static str, label: &'static str, on: fn(&CamDraft) -> bool, set: fn(&mut CamDraft)) -> impl IntoView {
+        view! {
+            <label class="check"><input type="radio" name=group prop:checked=move || self.draft.with(on) on:change=move |_| self.edit(set) />{label}</label>
+        }
+    }
+
+    /// Place `i`: 0 the camera, 1 home, 2 the server.
+    fn place(self, i: usize, label: &'static str) -> impl IntoView {
+        let get = move |d: &CamDraft| [d.places.camera, d.places.home, d.places.server][i];
+        view! {
+            <label class="check"><input type="checkbox" id=format!("cs-place-{i}") prop:checked=move || self.draft.with(get)
+                on:change=move |e| { let on = event_target_checked(&e); self.edit(|d| *[&mut d.places.camera, &mut d.places.home, &mut d.places.server][i] = on) } />{label}</label>
+        }
+    }
+}
+
+/// A camera's settings screen (owner): its form, and removing it.
+#[component]
+pub(super) fn CamSettings(home: HomeCtx, cam: Memo<Option<Camera>>, name: Memo<String>, back: Callback<()>, removed: Callback<String>) -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    let f = Form::new(ctx, home, cam);
+    let dirty = Memo::new(move |_| f.dirty());
+    focus_soon("#cs-title");
+    util::window().scroll_to_with_x_and_y(0.0, 0.0);
+    let parts = (video_fields(&f), between_fields(&f), where_fields(&f));
+    view! {
+        <section class="camsettings">
+            <button class="quiet back" on:click=move |_| back.run(())>{move || format!("‹ {}", name.get())}</button>
+            <h1 id="cs-title" tabindex="-1">{move || format!("{} settings", name.get())}<Show when=move || dirty.get()>" "<span class="badge warn">"Not saved"</span></Show></h1>
+            <form class="panel cs-form" novalidate on:submit=move |ev: leptos::ev::SubmitEvent| { ev.prevent_default(); f.save(); }>
+                <fieldset class="all" disabled=move || f.saving.get()>
+                    <div class="field">
+                        <label for="cs-f0">"Name"</label>
+                        <input id="cs-f0" maxlength="80" aria-invalid=f.invalid(0) aria-describedby="cs-e0" prop:value=move || f.draft.with(|d| d.name.clone()) on:input=move |e| f.edit(|d| d.name = event_target_value(&e)) />
+                        {f.err(0)}
+                    </div>
+                    {parts}
+                    <label class="check"><input type="checkbox" aria-describedby="cs-h6" prop:checked=move || f.draft.with(|d| d.retired) on:change=move |e| { let on = event_target_checked(&e); f.edit(|d| d.retired = on) } />"Retired"</label>
+                    <p class="hint indent" id="cs-h6">"It stays here with its videos and isn't counted as offline. For a camera you've put away."</p>
+                    {move || f.blocked().map(|t| view! { <p class="hint cs-why">{t}</p> })}
+                    <div class="actions">
+                        <button type="submit" id="cs-save" disabled=move || f.saving.get() || f.blocked().is_some() aria-busy=move || f.saving.get().to_string()>
+                            {move || if f.saving.get() { "Saving…" } else { "Save" }}
+                        </button>
+                        <Show when=move || dirty.get()>
+                            <button type="button" class="quiet" on:click=move |_| f.cancel()>"Cancel"</button>
+                        </Show>
+                        <Show when=move || !f.done.with(|d| d.0.is_empty())>
+                            <span class="done" role="status">{move || f.done.with(|d| d.0.clone())}</span>
+                        </Show>
+                        <Show when=move || !f.failed.with(String::is_empty)>
+                            <p class="field-error">{f.failed}</p>
+                        </Show>
+                    </div>
+                </fieldset>
+            </form>
+            <RemoveCam f=f name=name removed=removed />
+        </section>
+    }
+}
+
+fn video_fields(f: &Form) -> impl IntoView + use<> {
+    let f = *f;
+    let quality = move || {
+        let h = f.draft.with(|d| d.height);
+        let odd = ![480, 720, 1080].contains(&h);
+        view! {
+            {odd.then(|| view! { <option value=h.to_string()>{format!("{h}p (current)")}</option> })}
+            <option value="1080">"High (1080p)"</option>
+            <option value="720">"Medium (720p)"</option>
+            <option value="480">"Low (480p)"</option>
+        }
     };
     view! {
-        {boxed("on the camera", |p| p.camera, |p, v| p.camera = v)}
-        {boxed("at home (the agent)", |p| p.home, |p, v| p.home = v)}
-        {has_server.then(|| boxed("on the server", |p| p.server, |p, v| p.server = v))}
+        <fieldset>
+            <legend>"Video"</legend>
+            <div class="cs-num">
+                <label for="cs-q">"Quality"</label>
+                <select id="cs-q" prop:value=move || f.draft.with(|d| d.height.to_string()) on:change=move |e| { let h = event_target_value(&e).parse().unwrap_or(1080); f.edit(|d| d.height = h) }>{quality}</select>
+            </div>
+            {f.num(1, "Frames per second", "", "cs-h1", |d| &d.fps, |d, v| d.fps = v)}
+            <p class="hint" id="cs-h1">"1 to 30. Fewer frames use less space."</p>
+            {f.num(2, "Keep before movement", "seconds", "cs-h2", |d| &d.pre, |d, v| d.pre = v)}
+            {f.num(3, "Keep after movement", "seconds", "cs-h2", |d| &d.post, |d, v| d.post = v)}
+            <p class="hint" id="cs-h2">"Up to 30 seconds each."</p>
+        </fieldset>
+    }
+}
+
+fn between_fields(f: &Form) -> impl IntoView + use<> {
+    let f = *f;
+    view! {
+        <fieldset aria-describedby="cs-e4">
+            <legend>"Between videos"</legend>
+            <div class="check">
+                {f.radio("between", "A picture every", |d| d.between == 0, |d| d.between = 0)}
+                <input id="cs-f4" class="every" inputmode="numeric" aria-label="Seconds between pictures" aria-invalid=f.invalid(4) disabled=move || f.draft.with(|d| d.between != 0)
+                    prop:value=move || f.draft.with(|d| d.every.clone()) on:input=move |e| f.edit(|d| d.every = event_target_value(&e)) />
+                <span>"seconds"</span>
+            </div>
+            {f.err(4)}
+            {f.radio("between", "Nothing", |d| d.between == 1, |d| d.between = 1)}
+            <Show when=move || f.saved.with(|d| d.between == 2)>
+                {f.radio("between", "Low-quality video", |d| d.between == 2, |d| d.between = 2)}
+                <p class="hint indent">"Set up outside this page. Pick another choice to replace it."</p>
+            </Show>
+        </fieldset>
+    }
+}
+
+fn where_fields(f: &Form) -> impl IntoView + use<> {
+    let f = *f;
+    let home_places = move || f.home.site.with(|s| s.keep.places);
+    view! {
+        <fieldset aria-describedby="cs-e5">
+            <legend>"Where to keep its video"</legend>
+            {f.radio("where", "Same as the home", |d| !d.own, |d| d.own = false)}
+            <p class="hint indent">{move || format!("Now: {}.", places_words(home_places(), f.has_server.get()))}</p>
+            {f.radio("where", "Choose for this camera", |d| d.own, |d| d.own = true)}
+            <Show when=move || f.draft.with(|d| d.own)>
+                <div class="indent">
+                    {f.place(0, "On this camera")}
+                    {f.place(1, "At home")}
+                    {move || f.has_server.get().then(|| f.place(2, "On the server"))}
+                </div>
+            </Show>
+            {f.err(5)}
+        </fieldset>
+    }
+}
+
+/// Where a camera can be removed: a button, then its confirm.
+#[component]
+fn RemoveCam(f: Form, name: Memo<String>, removed: Callback<String>) -> impl IntoView {
+    let ctx = f.ctx;
+    // idle, asking, removing
+    let stage = RwSignal::new(0u8);
+    let rm_err = RwSignal::new(String::new());
+    let remove = move |_| {
+        let Some(c) = ctx.client.get_untracked() else { return };
+        let (site, id, n) = (f.home.site.with_untracked(|s| s.id.clone()), f.id.get_value(), name.get_untracked());
+        stage.set(2);
+        rm_err.set(String::new());
+        spawn_local(async move {
+            match c.act(Action::RemoveCamera { camera: cam_ref(&c, &site, &id) }).await {
+                Ok(()) => {
+                    ctx.drafts.update(|d| {
+                        d.remove(&id);
+                    });
+                    removed.run(n);
+                }
+                Err(e) => {
+                    stage.try_set(1);
+                    rm_err.try_set(format!("⚠ Couldn't remove: {}. Try again.", reason(&e)));
+                    focus_soon("#cs-cancel");
+                }
+            }
+        });
+    };
+    let ask = move |_| {
+        stage.set(1);
+        focus_soon("#cs-cancel");
+    };
+    let no = move || {
+        stage.set(0);
+        rm_err.set(String::new());
+        focus_soon("#cs-remove");
+    };
+    let keys = move |e: leptos::ev::KeyboardEvent| {
+        if e.key() == "Escape" && stage.get_untracked() == 1 {
+            no();
+        }
+    };
+    let blocked = move || f.blocked().map(|t| t.replace("save", "remove"));
+    view! {
+        <h2>"Remove this camera"</h2>
+        <div class="panel cs-remove" on:keydown=keys>
+            <p>"It stops recording here, and its videos can't be opened from here any more. To keep them in view, mark it Retired instead."</p>
+            {move || (!rm_err.with(String::is_empty)).then(|| view! { <p class="field-error">{rm_err}</p> })}
+            {move || blocked().map(|t| view! { <p class="hint">{t}</p> })}
+            {move || if stage.get() == 0 {
+                view! { <div class="actions"><button class="danger-secondary" id="cs-remove" disabled=move || blocked().is_some() on:click=ask>"Remove camera"</button></div> }.into_any()
+            } else {
+                let busy = move || stage.get() == 2;
+                view! {
+                    <p class="ask">{move || format!("Remove {}? Its videos can't be opened from here after this. To come back, it has to be approved again.", name.get())}</p>
+                    <div class="actions">
+                        <button class="danger" disabled=move || busy() || blocked().is_some() aria-busy=move || busy().to_string() on:click=remove>{move || if busy() { "Removing…" } else { "Remove" }}</button>
+                        <button class="quiet" id="cs-cancel" disabled=busy on:click=move |_| no()>"Cancel"</button>
+                    </div>
+                }
+                .into_any()
+            }}
+        </div>
     }
 }
 
@@ -139,14 +479,19 @@ fn parse_days(t: &str) -> Option<u32> {
     if t.is_empty() { Some(0) } else { t.parse().ok().filter(|&d| d >= 1) }
 }
 
-/// "At home and on the server" (places in their order).
-fn places_line(p: Places, has_server: bool) -> String {
+/// "at home and on the server" (places in their order).
+fn places_words(p: Places, has_server: bool) -> String {
     let w: Vec<&str> = [(p.camera, "on each camera"), (p.home, "at home"), (p.server && has_server, "on the server")].into_iter().filter(|x| x.0).map(|x| x.1).collect();
-    let s = match w.as_slice() {
+    match w.as_slice() {
         [] => "nowhere".to_string(),
         [one] => (*one).to_string(),
         [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    };
+    }
+}
+
+/// "At home and on the server"
+fn places_line(p: Places, has_server: bool) -> String {
+    let s = places_words(p, has_server);
     let mut c = s.chars();
     c.next().map_or_default(|f| f.to_uppercase().chain(c).collect())
 }

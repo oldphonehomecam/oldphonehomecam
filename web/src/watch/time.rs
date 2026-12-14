@@ -1,5 +1,8 @@
 //! Times and sizes in words, in the home's timezone.
 
+use std::cell::RefCell;
+
+use js_sys::Intl::DateTimeFormat;
 use proto::{Ms, days_from_civil};
 use wasm_bindgen::JsCast;
 
@@ -7,9 +10,16 @@ use crate::util;
 
 pub(super) const DAY: Ms = 86_400_000;
 
-/// The wall clock at `ms` in the home's timezone `tz` (the browser's own if empty or unknown):
-/// year, month, day, hour, minute, second.
-pub(super) fn clock(ms: Ms, tz: &str) -> [i64; 6] {
+thread_local! {
+    /// the last formatter made, by time zone (making one is slow, and a day's list asks often)
+    static FORMAT: RefCell<Option<(String, DateTimeFormat)>> = const { RefCell::new(None) };
+}
+
+/// A formatter for the wall clock in `tz` (the browser's own if empty or unknown).
+fn format(tz: &str) -> Option<DateTimeFormat> {
+    if let Some(f) = FORMAT.with_borrow(|f| f.as_ref().filter(|f| f.0 == tz).map(|f| f.1.clone())) {
+        return Some(f);
+    }
     let o = js_sys::Object::new();
     for k in ["year", "month", "day", "hour", "minute", "second"] {
         util::set(&o, k, "numeric");
@@ -25,9 +35,16 @@ pub(super) fn clock(ms: Ms, tz: &str) -> [i64; 6] {
         util::set(&with, "timeZone", tz);
         make(&with).or_else(|_| make(&o)) // an unknown zone: the browser's
     };
+    let f: DateTimeFormat = f.ok()?.unchecked_into();
+    FORMAT.set(Some((tz.to_string(), f.clone())));
+    Some(f)
+}
+
+/// The wall clock at `ms` in the home's timezone `tz` (the browser's own if empty or unknown):
+/// year, month, day, hour, minute, second.
+pub(super) fn clock(ms: Ms, tz: &str) -> [i64; 6] {
     let mut out = [1970, 1, 1, 0, 0, 0];
-    let Ok(f) = f else { return out };
-    let f: js_sys::Intl::DateTimeFormat = f.unchecked_into();
+    let Some(f) = format(tz) else { return out };
     for part in f.format_to_parts(&js_sys::Date::new(&(ms as f64).into())).iter() {
         let v: i64 = util::get(&part, "value").as_string().and_then(|v| v.parse().ok()).unwrap_or(0);
         let i = match util::get(&part, "type").as_string().as_deref() {
@@ -50,11 +67,6 @@ pub(super) fn midnight(ms: Ms, tz: &str) -> Ms {
     let day = days_from_civil(y, mo, d) * DAY;
     let offset = day + (h * 3600 + mi * 60 + s) * 1000 - (ms - ms.rem_euclid(1000));
     day - offset
-}
-
-pub(super) fn time_of(ms: Ms, tz: &str) -> String {
-    let [_, _, _, h, mi, s] = clock(ms, tz);
-    format!("{h:02}:{mi:02}:{s:02}")
 }
 
 /// `2026-12-05` (`with_time`: `2026-12-05-09-24`), for file names.
@@ -113,8 +125,29 @@ fn day_words([y, mo, d, ..]: [i64; 6]) -> String {
     format!("{wd} {d} {mon}")
 }
 
-/// "Sun 13 Dec 2026"
-pub(super) fn day_of(ms: Ms, tz: &str) -> String {
-    let c = clock(ms, tz);
-    format!("{} {}", day_words(c), c[0])
+/// "Today", "Yesterday", "Sat 12 Dec", "Fri 12 Dec 2025" (the year when not this one); with
+/// `dated`, always the date ("Sat 12 Dec"), for sentences.
+pub(super) fn day_label(day: Ms, tz: &str, now: Ms, dated: bool) -> String {
+    let today = midnight(now, tz);
+    if !dated && day >= today {
+        return "Today".into();
+    }
+    if !dated && day >= midnight(today - DAY / 2, tz) {
+        return "Yesterday".into();
+    }
+    let c = clock(day, tz);
+    if c[0] == clock(now, tz)[0] { day_words(c) } else { format!("{} {}", day_words(c), c[0]) }
+}
+
+/// A length: "7 s", "2 min 10 s", "1 h 12 min" (`long`: "7 seconds", "2 minutes 10 seconds").
+pub(super) fn length(s: i64, long: bool) -> String {
+    let unit = |n: i64, short: &str, word: &str| if long { format!("{n} {word}{}", if n == 1 { "" } else { "s" }) } else { format!("{n} {short}") };
+    match s {
+        ..60 => unit(s, "s", "second"),
+        60..3600 => {
+            let m = unit(s / 60, "min", "minute");
+            if s % 60 == 0 { m } else { format!("{m} {}", unit(s % 60, "s", "second")) }
+        }
+        _ => format!("{} {}", unit(s / 3600, "h", "hour"), unit(s / 60 % 60, "min", "minute")),
+    }
 }
