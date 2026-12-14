@@ -30,7 +30,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 |---|---|---|---|
 | A1 | `./check.sh` | AUTO | "check: all good": fmt clean, no clippy warning (pedantic and nursery, newest stable), every test passes |
 | A2 | `eval/run.sh` | AUTO | At or above the baseline: 27/29 kitchen visits, 0 false alarms, the light-change clips quiet |
-| A3 | `web/build.sh` | AUTO | `web/dist` built; the app is about 250 KB compressed |
+| A3 | `web/build.sh` | AUTO | `web/dist` built; the app is about 330 KB compressed |
 | A4 | The Android APK builds (`build-rust.sh`, `gradlew assembleRelease`) | AUTO | `app-release.apk` built |
 | A5 | `bin/deploy-server` builds for the VPS (glibc 2.39) | AUTO | the binary runs there (`--help` or the unit starts) |
 

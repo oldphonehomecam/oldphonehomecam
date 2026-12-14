@@ -76,3 +76,95 @@ Same setup (test server, agent with `AGENT_HTTPS`, headless Chrome with a fake c
 - A removed or never-approved camera keeps asking (every 5 s) and shows up again as waiting. There is no "block".
 - After Stop, the closing record of a period waits on the device until the next start; until then viewers see that period as "cut short".
 - Not run in either round: permission denied (A6), long outage with a full outbox (A7), odd camera names (A8), settings changed while recording (A11), wrong camera clock (A12), switching camera while live (B4), a period across midnight (B5), playback with missing pieces (B9, C4), many periods in a day (B10), wrong agent token and two agents for one site (C2), load (C6), and everything on real devices.
+
+# Round 3: full regression with our server (2026-12-13)
+
+The first run of [QA-SPECS.md](QA-SPECS.md), after the kitchen linked to `https://api.oldphonehomecam.com`. Code at 885c6aa, then the fixes below. Envs: AUTO, PAIR (test server and agent, headless Chrome with kitchen footage), HOME (the kitchen), SRV (our server, seen from outside), EMU (the Android app). Started from the owner's report: past periods seen from outside loaded forever.
+
+## Found and fixed in this round
+
+| # | Case | What happened | Severity | Fix |
+|---|---|---|---|---|
+| 1 | E7, D2 | With video kept at home only, the agent never told the server about the video pieces, so a past period (or a day recap's video) watched from outside loaded forever. | High: the main outside feature | The agent lists that video on the server as entries without bytes (as for video kept on a camera); watching pulls it from the agent through the server, which keeps nothing (9a0eb95). The kitchen's 2,921 video pieces were offered again; the server was deployed. |
+| 2 | G4 | The camera page wiped the reason Start failed (another tab, the agent refusing, …): the preview reopened and cleared the line. Start looked dead. | Medium | The preview clears only its own "no camera" line (5225083) |
+| 3 | F9 | On the agent's own page with the agent down, a network error was retried up to 30 s apart with the browser's words ("Failed to fetch"). The delay also grew without a cap and overflowed after about 3 minutes down, after which it retried without pause. | Medium | Every error on the agent's page: "the home's agent is not answering: trying again", at most 10 s apart, the delay capped (5225083) |
+| 4 | J1 | A leftover failed unit (`homecam-finalize.timer`, removed on 2026-12-12) | Low | `systemctl --user reset-failed` |
+
+## Open findings
+
+| # | Case | What happens | Severity | Suggestion |
+|---|---|---|---|---|
+| 5 | C13 | Delete removes a period everywhere with one click and no undo; Remove camera asks for a second click. | Medium | The same "click again to delete" |
+| 6 | E11 | Right after an agent restart, Health outside shows the cameras offline for up to a minute (the report goes out before the cameras reconnect). | Low | Send Health again when a camera connects |
+| 7 | E11 | The retired "Kitchen (before Dec 12)" keeps Health at "1 thing to check" forever. | Low | A camera that only holds history (or one the owner marks retired) is not a thing to check |
+| 8 | E11 | The server's disk line says "video since Wed 9 Dec" while it keeps no video (only the listings). | Low | Say "listings since", or count only stored video |
+| 9 | E7 | (Code reading) Video the agent's disk floor has already removed is still listed on the server; watching it waits 30 s for "the piece did not arrive". | Low | The agent answers a Want it cannot serve, and passes floor deletes on as listings removed |
+| 10 | E6 | (Code reading) Video first listed as kept at home is not copied when the owner later ticks Server: the server already has the entry. Same for video kept on a camera. | Low | On a keep change, let the server ask for the bytes of listed entries |
+| 11 | H2 | The Android status shows the error of the last address tried only (e.g. the typed wrong address), not that it tries several. | Low | "not connected to the home (tried 2 addresses)" |
+| 12 | A3 | The app is 332 KB with brotli (the README said about 250 KB). | Low | README updated |
+| 13 | E4 | The home router (192.168.1.1) cached the old `*.example.com` answer for hours, so the kitchen couldn't link. Worked around with a hosts file for the agent only (drop-in, to remove once the cache expires). A home whose router caches like this waits hours after a DNS change. | Ops | Nothing in the product; keep the server's address stable |
+
+## Results
+
+| Case | Result |
+|---|---|
+| A1 check.sh | pass (also after the fixes) |
+| A2 eval | pass: 27/29 visits (the same two known misses), 10/10 empty windows clean, all light-change clips quiet, the cat among light steps found |
+| A3 web build | pass, 332 KB brotli (see 12) |
+| A4 APK | pass (Rust core and Gradle) |
+| A5 deploy | pass (twice) |
+| B1 camera connected | pass |
+| B2 pre-roll, post-roll | pass: 10–11.5 s before, 5.5–7 s after (one 7 s pre-roll right after a camera start); no period left open |
+| B3 stills | pass: 60 s apart |
+| B4 agent restart | pass: camera back in 10 s, outbox empty |
+| B5 resources | pass: ffmpeg 11% of a core, 250 MB |
+| B6, G5 outbox after an outage | pass: agent down 60 s, chunks 8 → 29 delivered after |
+| C1–C3 agent, index, floor | pass: 300 sampled files all present, every period has a picture, 174 GB free |
+| C4 days limit | unit test (`each_store_keeps_what_the_setting_says`) |
+| C6 approval | pass |
+| C7 remove camera | pass: cut off at once ("the owner removed this camera") |
+| C8 LAN owner login | pass: wrong refused, right works, survives a reload |
+| C10, C11, I2, I3 hostile client | pass: keyless Hello refused; bad hash, 500 MB, other camera: no Want; garbage ignored |
+| C13 delete everywhere | pass: gone on agent and server (see 5) |
+| D1 recaps | pass: every finished day of both cameras |
+| D2 recap outside | pass after fix 1: picture and video play from outside |
+| D3 rebuilds | unit tests (`only_new_footage_rebuilds`, `a_rebuilt_recap_replaces_the_older`) |
+| E1 HTTPS | pass: Let's Encrypt, until 2027-03-13 |
+| E2 login, cookie | pass: wrong 401; HttpOnly, Secure, SameSite=Strict, 30 days |
+| E3 rate limit | pass on PAIR: 429 on the 6th wrong try, the right password waits too |
+| E4 agent link | pass (after the hosts workaround, see 13); "all sent" |
+| E5 wrong agent token | pass: 401 after 0.8 s |
+| E6 forwarding follows Video kept | pass: home only, no video bytes on the server; Server ticked, video copied |
+| E7 past period outside, home only | **failed, fixed (1)**: plays from the kitchen at 1280×720 (a 96 s period fully loaded in 35 s, playing from the first seconds); the server keeps nothing; with the agent down, "this video is kept at home (or on the camera), and the home's agent is offline" |
+| E8 server copy, agent down | pass |
+| E9 kept on the camera only | pass: plays through agent and server |
+| E10 live outside | pass: 1280×720 |
+| E11 Health outside | pass (see 6–8) |
+| E12 server restart | pass: agent linked again at once, the owner's session kept |
+| E13 agent offline | pass: home and cameras shown offline |
+| E14 owner actions outside | pass: Video kept, approve, delete, remove |
+| E15, H3 join through the server | pass on the emulator: joined, approved, sends to the home's LAN address |
+| E16 other sites on the VPS | pass: as before |
+| E17 deploy | pass |
+| F1–F4 viewer | pass on SRV and HOME |
+| F6 save | pass: a 24 s H.264 MP4 |
+| F7 live | pass on SRV and HOME (the stop timing was not measured this round) |
+| F8 camera gone during live | pass: "live stopped: no video from the camera for 8 s" |
+| F9 link lost | **failed, fixed (3)**: back 1 s after the agent returns |
+| F11 Video kept panel | pass |
+| F12 old camera | pass: Dec 11 plays on SRV and HOME |
+| F13 phone size | pass: 412 px wide, no sideways scroll |
+| G1 browser camera | pass |
+| G4 second tab | **failed, fixed (2)** |
+| G6 double Start | pass: one session |
+| H1–H4 Android | pass: joined through the server (agent up and down), recorded away, delivered after |
+| H5 screen off, Doze | pass: 41 pieces in 75 s |
+| H6 on battery | pass: "saving power (720p, 10 fps)" |
+| I1 actions without login | pass (LAN and server) |
+| I4 secrets | pass: mode 600, no token in either log, the server's store owned by `homecam` |
+| J1 units | pass after 4 |
+| J2 old viewer | pass |
+| J3 prune | pass: nothing older than 30 days |
+| J4, J5 server unit, disk | pass: as `homecam`, 0 restarts, 61 GB free |
+
+Not run this round: C9 (the agent's login limit; the server's passed), C12, F5, F10 (quality and keep override; rename passed), F14, G2 (inconclusive in headless Chrome; passed in round 2), G3, D4, I5; and DEV: G7, H7 (the owner's phone with `https://api.oldphonehomecam.com`).

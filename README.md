@@ -55,7 +55,7 @@ Android phones can instead run the app in `android/` (see android/README.md), wh
 
 ### The web app (`web/`)
 
-One Leptos (Rust to wasm) app for both modes, about 250 KB compressed:
+One Leptos (Rust to wasm) app for both modes, about 330 KB compressed:
 - **Camera** (`/camera`): any browser with a camera records the same way the kitchen does. Its own detector in wasm, WebCodecs encoding (H.264; VP9 or AV1 when every viewer plays it and the hardware encodes it), periods with pre-roll in a persistent outbox (OPFS), upload to the agent with resume after any outage, live view on demand. Browsers allow cameras only on HTTPS pages, so camera mode is served by the server. Not yet: audio, and the "video between periods" setting.
 - **Watch** (`/watch`): on the LAN from the agent's own page, outside through the server after login.
 - Build: `web/build.sh` (rustup stable with the wasm32 target, `wasm-bindgen` 0.2.130 and `wasm-opt`), output in `web/dist`, which the agent and server serve. It is a separate crate (`web/`, out of the workspace) because it needs the wasm target and `web_sys_unstable_apis`.
