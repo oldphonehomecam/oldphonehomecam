@@ -63,20 +63,25 @@ pub(super) fn stamp(ms: Ms, tz: &str, with_time: bool) -> String {
     if with_time { format!("{y}-{mo:02}-{d:02}-{h:02}-{mi:02}") } else { format!("{y}-{mo:02}-{d:02}") }
 }
 
-/// How long ago, in words: "now", "5 min ago", "3 h ago", "2 days ago".
-pub(super) fn ago(ms: Ms) -> String {
+/// How long ago, in words: "just now", "5 min ago", "3 h ago"; older than a day, the day and
+/// time ("Sat 12 Dec, 14:02"). A time in the future (clocks differ) is "just now".
+pub(super) fn ago(ms: Ms, tz: &str) -> String {
     let s = (util::now_ms() - ms).max(0) / 1000;
     match s {
-        0..60 => "now".into(),
+        0..60 => "just now".into(),
         60..3600 => format!("{} min ago", s / 60),
-        3600..172_800 => format!("{} h ago", s / 3600),
-        _ => format!("{} days ago", s / 86_400),
+        3600..86_400 => format!("{} h ago", s / 3600),
+        _ => {
+            let c = clock(ms, tz);
+            format!("{}, {:02}:{:02}", day_words(c), c[3], c[4])
+        }
     }
 }
 
-/// [`ago`], or "never" (no time, or zero).
-pub(super) fn ago_or_never(ms: Option<Ms>) -> String {
-    ms.filter(|&t| t > 0).map_or_else(|| "never".into(), ago)
+/// The clock time: "14:02".
+pub(super) fn hm(ms: Ms, tz: &str) -> String {
+    let [_, _, _, h, mi, _] = clock(ms, tz);
+    format!("{h:02}:{mi:02}")
 }
 
 /// A day's recap as a file: `kitchen-cam-2026-12-10-recap.jpg`.
@@ -84,13 +89,32 @@ pub(super) fn recap_file(camera: &str, day: Ms, tz: &str, ext: &str) -> String {
     util::file_name(camera, &format!("{}-recap", stamp(day, tz, false)), ext)
 }
 
+/// "1,234.5 GB"
 pub(super) fn gb(bytes: u64) -> String {
-    format!("{:.1} GB", bytes as f64 / (1u64 << 30) as f64)
+    let tenths = (bytes as f64 / f64::from(1u32 << 30) * 10.0).round() as u64;
+    let mut whole = (tenths / 10).to_string();
+    let mut i = whole.len();
+    while i > 3 {
+        i -= 3;
+        whole.insert(i, ',');
+    }
+    format!("{whole}.{} GB", tenths % 10)
 }
 
-pub(super) fn day_of(ms: Ms, tz: &str) -> String {
-    let [y, mo, d, ..] = clock(ms, tz);
+/// "Sun 13 Dec"
+pub(super) fn short_day(ms: Ms, tz: &str) -> String {
+    day_words(clock(ms, tz))
+}
+
+/// "Sun 13 Dec", from a [`clock`] reading.
+fn day_words([y, mo, d, ..]: [i64; 6]) -> String {
     let wd = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][days_from_civil(y, mo, d).rem_euclid(7) as usize];
     let mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(mo - 1).clamp(0, 11) as usize];
-    format!("{wd} {d} {mon} {y}")
+    format!("{wd} {d} {mon}")
+}
+
+/// "Sun 13 Dec 2026"
+pub(super) fn day_of(ms: Ms, tz: &str) -> String {
+    let c = clock(ms, tz);
+    format!("{} {}", day_words(c), c[0])
 }

@@ -111,6 +111,11 @@ impl Link {
         self.ws.send_with_u8_array(b).map_err(msg)
     }
 
+    /// Close the socket (what arrives then is `In::Closed`).
+    pub fn close(&self) {
+        let _ = self.ws.close();
+    }
+
     pub fn buffered(&self) -> u32 {
         self.ws.buffered_amount()
     }

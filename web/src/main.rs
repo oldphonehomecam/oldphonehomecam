@@ -228,12 +228,127 @@ fn CameraPage() -> impl IntoView {
     }
 }
 
+/// How the top bar's owner control looks; the page that has one sets it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum OwnerCtl {
+    #[default]
+    None,
+    /// "Owner log in", its panel open or not
+    LogIn { open: bool },
+    /// "Owner" and "Log out" (busy: logging out)
+    Owner { busy: bool },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tone {
+    Ok,
+    Warn,
+    Danger,
+    /// a note with no dot (surface tone)
+    Info,
+}
+
+/// The strip under the top bar: connection problems, and a few notes about the session.
+#[derive(Clone)]
+pub struct Banner {
+    pub tone: Tone,
+    pub text: String,
+    pub more: String,
+    /// quiet buttons at its end
+    pub actions: Vec<(&'static str, Callback<()>)>,
+}
+
+impl Banner {
+    pub fn new(tone: Tone, text: impl Into<String>, more: impl Into<String>) -> Self {
+        Self { tone, text: text.into(), more: more.into(), actions: vec![] }
+    }
+}
+
+/// The page frame every screen shares: the top bar's owner control, the banner slot and the
+/// screen reader's live regions. A page sets them; the frame shows them.
+#[derive(Clone, Copy)]
+pub struct Frame {
+    pub owner: RwSignal<OwnerCtl>,
+    /// what the owner control does when clicked
+    pub owner_click: RwSignal<Option<Callback<()>>>,
+    pub banner: RwSignal<Option<Banner>>,
+    polite: RwSignal<String>,
+    assertive: RwSignal<String>,
+}
+
+impl Frame {
+    /// Tell a screen reader (politely, or at once for errors). Set afresh, so the same words
+    /// twice are read twice.
+    pub fn say(self, text: impl Into<String>, urgent: bool) {
+        let region = if urgent { self.assertive } else { self.polite };
+        let text = text.into();
+        region.set(String::new());
+        set_timeout(move || region.set(text), std::time::Duration::from_millis(50));
+    }
+}
+
+#[component]
+fn TopBar(frame: Frame) -> impl IntoView {
+    let click = move |_| {
+        if let Some(f) = frame.owner_click.get_untracked() {
+            f.run(());
+        }
+    };
+    view! {
+        <header class="topbar"><div class="row">
+            <A href="/">"homecam"</A>
+            <div class="owner-ctl">{move || match frame.owner.get() {
+                OwnerCtl::None => None,
+                OwnerCtl::LogIn { open } => Some(view! {
+                    <button id="owner-btn" class="quiet" aria-expanded=if open { "true" } else { "false" } on:click=click>"Owner log in"</button>
+                }.into_any()),
+                OwnerCtl::Owner { busy } => Some(view! {
+                    <span class="who">"Owner"</span>
+                    <button id="owner-btn" class="quiet" disabled=busy aria-busy=if busy { "true" } else { "false" } on:click=click>
+                        {if busy { "Logging out…" } else { "Log out" }}
+                    </button>
+                }.into_any()),
+            }}</div>
+        </div></header>
+        {move || frame.banner.get().map(|b| {
+            let (class, dot, role) = match b.tone {
+                Tone::Ok => ("banner ok", Some("dot ok"), "status"),
+                Tone::Warn => ("banner warn", Some("dot warn"), "status"),
+                Tone::Danger => ("banner danger", Some("dot danger"), "alert"),
+                Tone::Info => ("banner info", None, "status"),
+            };
+            view! {
+                <div class=class role=role><div class="row">
+                    {dot.map(|d| view! { <i class=d aria-hidden="true"></i> })}
+                    <div class="text">
+                        <p class="l1">{b.text}</p>
+                        {(!b.more.is_empty()).then(|| view! { <p class="l2">{b.more}</p> })}
+                    </div>
+                    {(!b.actions.is_empty()).then(|| view! {
+                        <div class="actions">{b.actions.into_iter().map(|(label, f)| view! {
+                            <button class="quiet" on:click=move |_| f.run(())>{label}</button>
+                        }).collect_view()}</div>
+                    })}
+                </div></div>
+            }
+        })}
+    }
+}
+
 fn main() {
     console_error_panic_hook::set_once();
     mount_to_body(|| {
+        let frame = Frame {
+            owner: RwSignal::new(OwnerCtl::None),
+            owner_click: RwSignal::new(None),
+            banner: RwSignal::new(None),
+            polite: RwSignal::new(String::new()),
+            assertive: RwSignal::new(String::new()),
+        };
+        provide_context(frame);
         view! {
             <Router>
-                <nav><A href="/">"homecam"</A></nav>
+                <TopBar frame=frame />
                 <main>
                     <Routes fallback=|| "not found">
                         <Route path=path!("/") view=Home/>
@@ -241,6 +356,8 @@ fn main() {
                         <Route path=path!("/watch") view=watch::Watch/>
                     </Routes>
                 </main>
+                <div class="sr" aria-live="polite">{frame.polite}</div>
+                <div class="sr" aria-live="assertive">{frame.assertive}</div>
             </Router>
         }
     });

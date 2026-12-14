@@ -171,6 +171,11 @@ impl Client {
         let _ = self.link.send(&Msg::Watch { site: site.into(), camera: camera.into(), on });
     }
 
+    /// End the session: its link closes, and with it the routing of what comes back.
+    pub fn close(&self) {
+        self.link.close();
+    }
+
     /// Talking to the home's agent (which names its site), not the server.
     pub fn is_lan(&self) -> bool {
         !self.site().is_empty()

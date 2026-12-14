@@ -1,43 +1,321 @@
-//! A camera: its card in the list, and its view (a day's periods, playback, live, recaps).
+//! A camera: its card in the overview (or, waiting to join, its waiting card), and its view (a day's periods, playback, live, recaps).
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Camera, Kind, Ms, Period, Piece, Query, SiteInfo};
+use proto::{Action, Camera, CameraSettings, Kind, Ms, Period, Piece, Query, SiteInfo};
 
-use super::settings::Settings;
+use super::settings::{Settings, cam_ref};
 use super::time::{DAY, day_of, midnight, recap_file, stamp, time_of};
-use super::{ClientSig, Pics, blob_url};
+use super::{ClientSig, Ctx, Dot, HomeCtx, Pics, blob_url, card_sel, focus_soon, reason};
 use crate::player::{Player, mime_of};
 use crate::util::{self, Res};
 
 /// A live segment waiting for the player: (is the init segment, its bytes).
 pub(super) type Segment = (bool, Vec<u8>);
 
+/// A camera in the overview's grid: its card, or, while it waits to join, a waiting card. The
+/// same tile stays while the list is read again, so what it shows changes in place.
 #[component]
-#[allow(clippy::needless_pass_by_value, reason = "Leptos props are owned")]
-pub(super) fn CamCard(site: SiteInfo, cam: Camera, client: ClientSig, pics: Pics, open: Callback<(SiteInfo, Camera)>) -> impl IntoView {
-    let (img, set_img) = signal(None::<String>);
-    {
-        let (site, id) = (site.id.clone(), cam.id.clone());
-        spawn_local(async move {
-            let Some(c) = client.get_untracked() else { return };
-            let now = util::now_ms();
-            let stills: Vec<Piece> = c.query(Query::Stills { site, camera: id, from: now - DAY, to: now + 60_000 }).await.unwrap_or_default();
-            if let Some(last) = stills.iter().max_by_key(|p| p.t0) {
-                set_img.set(pics.url(&c, &last.hash).await);
-            }
-        });
+pub(super) fn CamTile(home: HomeCtx, id: String, open: Callback<(SiteInfo, Camera)>) -> impl IntoView {
+    let cam = Memo::new(move |prev: Option<&Camera>| {
+        home.site.with(|s| s.cameras.iter().find(|c| c.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| Camera {
+            id: id.clone(),
+            name: String::new(),
+            settings: CameraSettings::default(),
+            seen: 0,
+            online: false,
+            pending: false,
+        })
+    });
+    let pending = Memo::new(move |_| cam.with(|c| c.pending));
+    // "✓ Added." for a moment once approved
+    let added = RwSignal::new(false);
+    move || {
+        if pending.get() { view! { <WaitingCard home=home cam=cam added=added /> }.into_any() } else { view! { <CamCard home=home cam=cam added=added open=open /> }.into_any() }
     }
-    let (s2, c2) = (site, cam.clone());
-    let pick = move |_| open.run((s2.clone(), c2.clone()));
+}
+
+/// A card's picture: the newest of the last day.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Pic {
+    Loading,
+    /// its object URL and when it was taken
+    Shown(String, Ms),
+    /// none in the last day
+    Empty,
+    /// it didn't load
+    Failed,
+}
+
+/// The card that opens a camera: its newest picture, its name, how it is.
+#[component]
+fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callback<(SiteInfo, Camera)>) -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    let pic = RwSignal::new(Pic::Loading);
+    let fetching = StoredValue::new(false);
+    let fetch = move || {
+        let Some(c) = ctx.client.get_untracked() else { return };
+        if fetching.get_value() {
+            return;
+        }
+        fetching.set_value(true);
+        let (site, camera) = (home.site.with_untracked(|s| s.id.clone()), cam.with_untracked(|c| c.id.clone()));
+        spawn_local(async move {
+            let now = util::now_ms();
+            let stills: Res<Vec<Piece>> = c.query(Query::Stills { site, camera, from: now - DAY, to: now + 60_000 }).await;
+            let next = match stills.map(|v| v.into_iter().max_by_key(|p| p.t0)) {
+                Ok(Some(last)) => ctx.pics.url(&c, &last.hash).await.map(|u| Pic::Shown(u, last.t0)),
+                Ok(None) => Some(Pic::Empty),
+                Err(_) => None,
+            };
+            // a picture that didn't come keeps the one shown
+            pic.try_update(|p| match next {
+                Some(n) => *p = n,
+                None if *p == Pic::Loading => *p = Pic::Failed,
+                None => {}
+            });
+            fetching.try_set_value(false);
+        });
+    };
+    // on each list read, a newer picture from a camera that is online
+    Effect::new(move |_| {
+        ctx.listed.track();
+        let online = cam.with_untracked(|c| c.online);
+        let due = match pic.get_untracked() {
+            Pic::Loading => true,
+            Pic::Shown(_, t0) => online && util::now_ms() - t0 > 120_000,
+            Pic::Empty | Pic::Failed => online,
+        };
+        if due {
+            fetch();
+        }
+    });
+    // (dot, words, the end of its accessible name); seen from outside with the home offline,
+    // the server says every camera is offline
+    let state = Memo::new(move |_| {
+        let c = cam.get();
+        if !ctx.connected.get() {
+            (Dot::Unknown, "Not known right now".to_string(), "status not known".to_string())
+        } else if c.online && !home.offline() {
+            (Dot::Ok, "Online".into(), "online".into())
+        } else if c.settings.retired && !home.offline() {
+            (Dot::Off, "Retired".into(), "retired".into())
+        } else if c.seen > 0 && !home.offline() {
+            let a = ctx.ago(c.seen, &home.tz());
+            (Dot::Off, format!("Offline · seen {a}"), format!("offline, seen {a}"))
+        } else {
+            (Dot::Off, "Offline".into(), "offline".into())
+        }
+    });
+    let id = cam.with_untracked(|c| c.id.clone());
+    // no picture: none today from a camera that has sent some, or none ever
+    let never = {
+        let id = id.clone();
+        move || home.health.with(|h| h.as_ref().and_then(|h| h.cameras.iter().find(|x| x.id == id)).and_then(|x| x.last_still).is_none_or(|t| t <= 0))
+    };
+    let shown = Memo::new(move |_| pic.with(|p| matches!(p, Pic::Shown(..))));
+    let url = move || pic.with(|p| if let Pic::Shown(u, _) = p { u.clone() } else { String::new() });
+    let age = move || {
+        pic.with(|p| match p {
+            Pic::Shown(_, t0) if util::now_ms() - t0 > 600_000 => Some(*t0),
+            _ => None,
+        })
+        .map(|t0| view! { <span class="age">{ctx.ago(t0, &home.tz())}</span> })
+    };
+    let empty = move || match pic.get() {
+        Pic::Empty if !never() => Some("No picture today"),
+        Pic::Empty | Pic::Failed => Some("No picture yet"),
+        Pic::Loading | Pic::Shown(..) => None,
+    };
+    let name = move || cam.with(|c| c.name.clone());
+    let pick = move |_| open.run((home.site.get_untracked(), cam.get_untracked()));
     view! {
-        <button class="cam plain" on:click=pick>
-            {picture(img, set_img, "no picture yet")}
-            <span><i class=if cam.online { "dot on" } else { "dot" }></i>{cam.name.clone()} {if cam.online { "" } else { " · offline" }}</span>
+        <button class="bare cam" data-cam=id title=name aria-label=move || format!("{}, {}", name(), state.with(|s| s.2.clone())) on:click=pick>
+            <span class="pic" class:sk=move || pic.with(|p| *p == Pic::Loading)>
+                <Show when=move || shown.get()>
+                    <img src=url alt="" on:error=move |_| pic.set(Pic::Failed) />
+                </Show>
+                {move || empty().map(|t| view! { <span>{t}</span> })}
+                {age}
+            </span>
+            <span class="name">{name}</span>
+            <span class="state" class:ok=move || state.with(|s| s.0 == Dot::Ok)>
+                <i class=move || state.with(|s| s.0.class()) aria-hidden="true"></i>
+                {move || state.with(|s| s.1.clone())}
+            </span>
+            <Show when=move || added.get()>
+                <span class="added">"✓ Added."</span>
+            </Show>
         </button>
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Stage {
+    Idle,
+    Approving,
+    /// "Remove Porch?"
+    Confirm,
+    Removing,
+}
+
+/// A camera asking to join: the owner approves or removes it (two steps); anyone else sees it
+/// waits.
+#[component]
+fn WaitingCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>) -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    let stage = RwSignal::new(Stage::Idle);
+    let err = RwSignal::new(String::new());
+    let root = NodeRef::<leptos::html::Div>::new();
+    let id = cam.with_untracked(|c| c.id.clone());
+    let name = move || cam.with(|c| c.name.clone());
+    let here = format!(".cam.waiting[data-cam=\"{id}\"]");
+    let act = {
+        let (here, id) = (here.clone(), id.clone());
+        move |approve: bool| {
+            let Some(c) = ctx.client.get_untracked() else { return };
+            let (site, camera_id, name) = (home.site.with_untracked(|s| s.id.clone()), id.clone(), name());
+            let next = (!approve).then(|| next_focus(root));
+            let here = here.clone();
+            stage.set(if approve { Stage::Approving } else { Stage::Removing });
+            err.set(String::new());
+            spawn_local(async move {
+                let camera = cam_ref(&c, &site, &camera_id);
+                let r = c.act(if approve { Action::ApproveCamera { camera } } else { Action::RemoveCamera { camera } }).await;
+                match r {
+                    Ok(()) => {
+                        added.try_set(approve);
+                        ctx.reload().await;
+                        ctx.frame.say(format!("{name} {}.", if approve { "added" } else { "removed" }), false);
+                        if approve {
+                            focus_soon(card_sel(&camera_id));
+                            util::sleep(4_000).await;
+                            added.try_set(false);
+                        } else if let Some(next) = next {
+                            focus_soon(next);
+                        }
+                    }
+                    Err(e) => {
+                        let what = if approve { "approve" } else { "remove" };
+                        stage.try_set(if approve { Stage::Idle } else { Stage::Confirm });
+                        err.try_set(format!("⚠ Couldn't {what}: {}. Try again.", reason(&e)));
+                        focus_soon(format!("{here} {}", if approve { ".approve" } else { ".danger" }));
+                    }
+                }
+            });
+        }
+    };
+    let ask = {
+        let here = here.clone();
+        move |_| {
+            err.set(String::new());
+            stage.set(Stage::Confirm);
+            focus_soon(format!("{here} .cancel"));
+        }
+    };
+    let cancel = move || {
+        err.set(String::new());
+        stage.set(Stage::Idle);
+        focus_soon(format!("{here} .remove"));
+    };
+    let keys = {
+        let cancel = cancel.clone();
+        move |e: leptos::ev::KeyboardEvent| {
+            if e.key() == "Escape" && stage.get_untracked() == Stage::Confirm {
+                cancel();
+            }
+        }
+    };
+    let blocked = move || home.blocked(ctx);
+    let busy = move || matches!(stage.get(), Stage::Approving | Stage::Removing);
+    let confirming = Memo::new(move |_| matches!(stage.get(), Stage::Confirm | Stage::Removing));
+    let seen = move || {
+        let (online, seen) = cam.with(|c| (c.online, c.seen));
+        if online {
+            "Connected now".to_string()
+        } else if seen > 0 {
+            format!("Last seen {}", ctx.ago(seen, &home.tz()))
+        } else {
+            "Not connected yet".into()
+        }
+    };
+    let (approve, remove) = (act.clone(), act);
+    let actions = move || {
+        if !ctx.owner.get() {
+            return view! { <p class="wait-note">"Waiting for the owner to approve."</p> }.into_any();
+        }
+        let why = move || {
+            blocked().map(|lost| {
+                view! {
+                    <p class="wait-note">{if lost { "You can approve when the connection is back." } else { "You can approve when the home is back online." }}</p>
+                }
+            })
+        };
+        let error = move || (!err.with(String::is_empty)).then(|| view! { <p class="field-error" role="alert">{err.get()}</p> });
+        let off = move || busy() || blocked().is_some();
+        if confirming.get() {
+            let (remove, cancel) = (remove.clone(), cancel.clone());
+            view! {
+                <div class="actions">
+                    <p class="ask">{move || format!("Remove {}? It can ask to join again.", name())}</p>
+                    {error}
+                    {why}
+                    <button class="danger" disabled=off aria-busy=move || (stage.get() == Stage::Removing).to_string() on:click=move |_| remove(false)>
+                        {move || if stage.get() == Stage::Removing { "Removing…" } else { "Remove" }}
+                    </button>
+                    <button class="quiet cancel" disabled=busy on:click=move |_| cancel()>"Cancel"</button>
+                </div>
+            }
+            .into_any()
+        } else {
+            let (approve, ask) = (approve.clone(), ask.clone());
+            view! {
+                <div class="actions">
+                    {error}
+                    {why}
+                    <button class="approve" disabled=off aria-busy=move || (stage.get() == Stage::Approving).to_string() on:click=move |_| approve(true)>
+                        {move || if stage.get() == Stage::Approving { "Approving…" } else { "Approve" }}
+                    </button>
+                    <button class="danger-secondary remove" disabled=off on:click=ask>"Remove"</button>
+                </div>
+            }
+            .into_any()
+        }
+    };
+    view! {
+        <div class="cam waiting" data-cam=id node_ref=root on:keydown=keys>
+            <span class="pic">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 8h3.5l2-2.5h7l2 2.5H21v11H3z"></path>
+                    <circle cx="12" cy="13" r="3.5"></circle>
+                </svg>
+                <span>"New camera"</span>
+            </span>
+            <span class="name" title=name>{name}</span>
+            <span class="badge warn">"Waiting to join"</span>
+            <span class="seen">{seen}</span>
+            {actions}
+        </div>
+    }
+}
+
+/// Where focus goes once this card has left: the next card (a waiting card's Approve), else
+/// the grid's first card.
+fn next_focus(root: NodeRef<leptos::html::Div>) -> String {
+    let Some(me) = root.get_untracked() else { return "#page-title".into() };
+    let pick = |e: web_sys::Element| {
+        let id = e.get_attribute("data-cam").unwrap_or_default();
+        if e.class_list().contains("waiting") { format!(".cam.waiting[data-cam=\"{id}\"] .approve") } else { card_sel(&id) }
+    };
+    if let Some(next) = me.next_element_sibling() {
+        return pick(next);
+    }
+    match me.parent_element().and_then(|p| p.first_element_child()) {
+        Some(first) if !first.is_same_node(Some(&me)) => pick(first),
+        _ => "#page-title".into(),
     }
 }
 

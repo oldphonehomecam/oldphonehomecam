@@ -1,128 +1,288 @@
-//! How the home is doing: the health panel.
+//! How the home is doing: the status card and its details.
 
 use leptos::prelude::*;
-use leptos::task::spawn_local;
-use proto::{Disk, Health, Query};
+use proto::{Disk, Health};
 
-use super::ClientSig;
-use super::time::{ago, ago_or_never, day_of, gb};
+use super::time::{gb, hm, short_day};
+use super::{Ctx, Dot, HomeCtx};
 
-/// What needs a look, in words; empty when all is well.
-pub(super) fn problems(h: &Health) -> Vec<String> {
+/// Something that needs a look, in words: what, more about it, what to do, and the short form
+/// for the status card's second line.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct Problem {
+    /// the home computer is offline (the one problem in the danger color)
+    pub home_offline: bool,
+    pub headline: String,
+    pub detail: String,
+    pub todo: &'static str,
+    pub short: String,
+}
+
+/// What needs a look; empty when all is well. While the home computer is offline, its cameras
+/// being offline follows from it and isn't listed.
+pub(super) fn problems(ctx: Ctx, h: &Health, tz: &str) -> Vec<Problem> {
     let mut v = vec![];
+    let mut add = |headline: String, detail: String, todo: &'static str, short: String| v.push(Problem { home_offline: false, headline, detail, todo, short });
     if !h.agent_online {
-        v.push(format!("The home's agent is offline (last heard {}).", ago_or_never(Some(h.at))));
+        add(
+            "The home is offline".into(),
+            format!("Last heard {} ({}).", ctx.ago(h.at, tz), hm(h.at, tz)),
+            "Check that the home computer is on and has internet. Cameras show again when it's back.",
+            String::new(),
+        );
     }
-    for (d, whose) in [(Some(&h.disk), "home"), (h.server_disk.as_ref(), "server")] {
+    for (d, home) in [(Some(&h.disk), true), (h.server_disk.as_ref(), false)] {
         let Some(d) = d.filter(|d| d.total > 0) else { continue };
+        let (place, todo) = if home {
+            ("at home", "Keep video at home for fewer days in Video kept, or free up space on the home computer.")
+        } else {
+            ("on the server", "Keep video on the server for fewer days in Video kept.")
+        };
         if d.free < d.floor {
-            v.push(format!("The {whose} disk is full: the oldest video is being deleted."));
+            add(format!("Space {place} is full"), "The oldest video is being deleted to make room.".into(), todo, "Deleting the oldest video".into());
         } else if d.free < d.floor + d.total / 20 {
-            v.push(format!("The {whose} disk is almost full ({} free).", gb(d.free)));
+            add(format!("Space {place} is almost full"), format!("{} free.", gb(d.free)), todo, format!("{} free", gb(d.free)));
         }
     }
     if h.agent_online && h.server_linked == Some(false) {
-        v.push("The agent cannot reach the server: recordings wait at home.".into());
+        add("The home can't reach the server".into(), "Video waits at home and is sent when the link is back.".into(), "Check the home's internet.", "Video waits at home".into());
     }
     if h.unsent > 500 {
-        v.push(format!("{} recordings still to send to the server.", h.unsent));
+        add(
+            format!("{} videos still to send to the server", h.unsent),
+            "The home sends them as fast as its internet allows.".into(),
+            "Nothing to do unless this number keeps growing; then check the home's internet.",
+            "Sending".into(),
+        );
     }
-    // waiting for approval, or retired by the owner and gone: nothing to check
+    // waiting to join, or retired by the owner and gone: nothing to check
     for c in h.cameras.iter().filter(|c| !c.pending && (c.online || !c.retired)) {
         let p = c.power.unwrap_or_default();
-        if !c.online {
-            let battery = p.battery.filter(|_| p.low()).map_or_default(|b| format!(", battery was {b}%"));
-            v.push(format!("{} is offline (last seen {}{battery}).", c.name, ago_or_never(Some(c.seen))));
-        } else if p.low() {
-            v.push(format!("{}'s battery is low ({}%): plug it in.", c.name, p.battery.unwrap_or(0)));
-        } else if p.hot {
-            v.push(format!("{} is hot: recording at lower quality.", c.name));
+        if !c.online && h.agent_online {
+            let (detail, short) = if c.seen > 0 {
+                let ago = ctx.ago(c.seen, tz);
+                (format!("Last seen {ago}."), format!("Seen {ago}"))
+            } else {
+                ("It hasn't connected yet.".into(), "Not seen yet".into())
+            };
+            let battery = p.battery.map_or_default(|b| format!(" Battery was {b}%."));
+            add(format!("{} is offline", c.name), detail + &battery, "Check that it's on, plugged in, and has the camera page or app open.", short);
+        } else if c.online && p.low() {
+            add(format!("{}'s battery is low ({}%)", c.name, p.battery.unwrap_or(0)), "It stops recording when the battery runs out.".into(), "Plug it in.", "Plug it in".into());
+        } else if c.online && p.hot {
+            add(format!("{} is hot", c.name), "It records at lower quality to cool down.".into(), "Move it out of the sun or away from heat.", "Recording at lower quality".into());
         }
+    }
+    if let Some(p) = v.first_mut().filter(|_| !h.agent_online) {
+        p.home_offline = true;
     }
     v
 }
 
-/// A camera's state, with its battery when it has one: "online · battery 54%, saving power".
-pub(super) fn camera_now(c: &proto::CameraHealth) -> String {
-    let state = if c.pending {
-        "waiting for approval"
-    } else if c.online {
-        "online"
-    } else if c.retired {
-        "retired"
-    } else {
-        "offline"
-    };
-    let Some(p) = c.power.filter(|p| p.battery.is_some() || p.hot) else { return state.into() };
+/// A camera's state in More details: "Online · battery 54%, saving power", "Offline · seen 3 h
+/// ago (battery was 100%)".
+fn camera_now(ctx: Ctx, c: &proto::CameraHealth, tz: &str) -> String {
+    let p = c.power.unwrap_or_default();
+    if c.pending {
+        return "Waiting to join".into();
+    }
+    if !c.online {
+        let state = if c.retired { "Retired" } else { "Offline" };
+        let seen = if c.seen > 0 { format!(" · seen {}", ctx.ago(c.seen, tz)) } else { String::new() };
+        let battery = p.battery.map_or_default(|b| format!(" (battery was {b}%)"));
+        return format!("{state}{seen}{battery}");
+    }
     let mut parts = vec![];
     parts.extend(p.battery.map(|b| format!("battery {b}%{}", if p.charging == Some(true) { ", charging" } else { "" })));
     parts.extend(p.hot.then(|| "hot".to_string()));
     parts.extend(p.saver.then(|| "saving power".to_string()));
-    format!("{state} · {}", parts.join(", "))
+    if parts.is_empty() { "Online".into() } else { format!("Online · {}", parts.join(", ")) }
 }
 
-pub(super) fn disk_line(d: &Disk, tz: &str) -> String {
-    let back = d.oldest_video.map_or_default(|t| format!(" · video since {}", day_of(t, tz)));
-    format!("{} free of {} (keeps {} free){back}", gb(d.free), gb(d.total), gb(d.floor))
+/// "Moved 1 min ago · picture just now"
+fn camera_activity(ctx: Ctx, c: &proto::CameraHealth, tz: &str) -> String {
+    let when = |t: Option<proto::Ms>| t.filter(|&t| t > 0).map(|t| ctx.ago(t, tz));
+    let moved = when(c.last_period).map_or_else(|| "No movement yet".to_string(), |a| format!("Moved {a}"));
+    let picture = when(c.last_still).map_or_else(|| "no picture yet".to_string(), |a| format!("picture {a}"));
+    format!("{moved} · {picture}")
 }
 
-/// How the home is doing: the agent, its link to the server, disks, and each camera's last
-/// recording. Shown folded, with a one-line summary.
+/// "173.6 GB free of 929.5 GB", and "Keeps 92.9 GB free. Video since Sun 13 Dec."
+fn space(d: &Disk, tz: &str) -> (String, String) {
+    let since = d.oldest_video.map_or_default(|t| format!(" Video since {}.", short_day(t, tz)));
+    (format!("{} free of {}", gb(d.free), gb(d.total)), format!("Keeps {} free.{since}", gb(d.floor)))
+}
+
+/// The home's status in one line and a sentence (opens to the details). The first matching
+/// rule wins: not connected, not known yet, couldn't check, home offline, problems, all good.
 #[component]
-pub(super) fn HealthPanel(site: String, tz: String, client: ClientSig) -> impl IntoView {
-    let health = RwSignal::new(None::<Health>);
-    let load = move || {
-        let site = site.clone();
-        spawn_local(async move {
-            let Some(c) = client.get_untracked() else { return };
-            if let Ok(h) = c.query::<Health>(Query::Health { site }).await {
-                health.set(Some(h));
-            }
-        });
+pub(super) fn StatusCard(home: HomeCtx) -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    let open = RwSignal::new(false);
+    let more = RwSignal::new(false);
+    // the cameras that should be online, and those that are (from the list)
+    let counts = move || {
+        home.site.with(|s| {
+            let live: Vec<_> = s.cameras.iter().filter(|c| !c.pending && !c.settings.retired).collect();
+            (live.iter().filter(|c| c.online).count(), live.len())
+        })
     };
-    load();
+    let online_line = move || match counts() {
+        (_, 0) => "No cameras yet".to_string(),
+        (1, 1) => "1 camera online".into(),
+        (k, n) if k == n => format!("{n} cameras online"),
+        (k, n) => format!("{k} of {n} cameras online"),
+    };
+    let checked = move |h: &Health| {
+        let mut s = if home.checking.get() { "checking…".to_string() } else { format!("checked {}", ctx.ago(h.at, &home.tz())) };
+        if home.check_failed.get() {
+            s.push_str(" · last check failed");
+        }
+        s
+    };
+    // (dot, headline, second line, the headline in the danger color, "Try now")
+    let summary = move || -> (Dot, String, String, bool, bool) {
+        if !ctx.connected.get() {
+            return (Dot::Unknown, "Not connected".into(), format!("Showing what we saw at {}.", hm(ctx.listed_at.get(), &home.tz())), false, false);
+        }
+        let Some(h) = home.health.get() else {
+            return if home.check_failed.get() {
+                (Dot::Unknown, "Couldn't check the home".into(), "Cameras below may still work. Trying again in a minute.".into(), false, true)
+            } else {
+                let line = if counts().1 == 0 { String::new() } else { online_line() };
+                (Dot::Unknown, "Checking…".into(), line, false, false)
+            };
+        };
+        let tz = home.tz();
+        let list = problems(ctx, &h, &tz);
+        match list.as_slice() {
+            _ if !h.agent_online => (Dot::Danger, "The home is offline".into(), format!("Last heard {} · cameras show again when it's back", ctx.ago(h.at, &tz)), true, false),
+            [] => (Dot::Ok, "All good".into(), format!("{} · {}", online_line(), checked(&h)), false, false),
+            [p] => (Dot::Warn, p.headline.clone(), format!("{} · {}", p.short, checked(&h)), false, false),
+            [p, rest @ ..] => (Dot::Warn, format!("{} things to check", rest.len() + 1), format!("{} and {} more · {}", p.headline, rest.len(), checked(&h)), false, false),
+        }
+    };
+    let summary = Memo::new(move |_| summary());
+    let toggle = move |_| {
+        open.update(|o| *o = !*o);
+        if open.get_untracked() {
+            home.load_health(ctx);
+        }
+    };
+    let details_id = move || format!("status-{}", home.site.with(|s| s.id.clone()));
     view! {
-        <details class="health" on:toggle=move |_| load()>
-            <summary>{move || match health.get() {
-                None => "Health".to_string(),
-                Some(h) => match problems(&h).len() {
-                    0 => "Health: all good".into(),
-                    1 => "Health: 1 thing to check".into(),
-                    n => format!("Health: {n} things to check"),
-                },
-            }}</summary>
-            {move || health.get().map(|h| {
+        <div class="status-card">
+            <button class="bare fold-head" aria-expanded=move || open.get().to_string() aria-controls=details_id on:click=toggle>
+                <i class=move || summary.with(|s| s.0.class()) aria-hidden="true"></i>
+                <span class="text">
+                    <span class="headline" class:danger=move || summary.with(|s| s.3)>{move || summary.with(|s| s.1.clone())}</span>
+                    <span class="sub">{move || summary.with(|s| s.2.clone())}</span>
+                </span>
+                <span class="fold-hint">{move || if open.get() { "Hide ▴" } else { "Details ▾" }}</span>
+            </button>
+            <Show when=move || summary.with(|s| s.4)>
+                <div class="try"><button class="quiet" on:click=move |_| home.load_health(ctx)>"Try now"</button></div>
+            </Show>
+            <Show when=move || open.get()>
+                <StatusDetails home=home id=details_id() more=more />
+            </Show>
+        </div>
+    }
+}
+
+/// Inside the open status card: what to check and what to do, then More details.
+#[component]
+fn StatusDetails(home: HomeCtx, id: String, more: RwSignal<bool>) -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    let list = move || {
+        home.health.with(|h| h.as_ref().map(|h| problems(ctx, h, &home.tz()))).map(|list| {
+            if list.is_empty() {
+                return view! { <p class="hint">"Nothing to check."</p> }.into_any();
+            }
+            view! {
+                <ul class="problems">{list.into_iter().map(|p| view! {
+                    <li class="problem">
+                        <i class=if p.home_offline { Dot::Danger.class() } else { Dot::Warn.class() } aria-hidden="true"></i>
+                        <div>
+                            <p class="h">{p.headline}</p>
+                            <p class="d">{p.detail}</p>
+                            <p class="t">{p.todo}</p>
+                        </div>
+                    </li>
+                }).collect_view()}</ul>
+            }
+            .into_any()
+        })
+    };
+    view! {
+        <div class="details" id=id>
+            <Show when=move || !ctx.connected.get()>
+                <p class="hint strong">{move || format!("From {}, before the connection was lost.", hm(ctx.listed_at.get(), &home.tz()))}</p>
+            </Show>
+            {list}
+            <Show when=move || home.health.with(Option::is_some)>
+                <button class="quiet fold-btn" aria-expanded=move || more.get().to_string() on:click=move |_| more.update(|m| *m = !*m)>
+                    {move || if more.get() { "More details ▴" } else { "More details ▾" }}
+                </button>
+                <Show when=move || more.get()>
+                    {move || home.health.get().map(|h| view! { <MoreDetails h=h tz=home.tz() /> })}
+                </Show>
+            </Show>
+        </div>
+    }
+}
+
+/// The plumbing, in plain words: how this page watches, the home computer, the link to the
+/// server, space, addresses at home, and each camera.
+#[component]
+#[allow(clippy::needless_pass_by_value, reason = "Leptos props are owned")]
+fn MoreDetails(h: Health, tz: String) -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    let (home_space, home_keeps) = space(&h.disk, &tz);
+    let at = h.at;
+    view! {
+        <div class="more">
+            {(!h.agent_online).then(|| {
                 let tz = tz.clone();
-                view! {
-                    <ul class="problems">{problems(&h).into_iter().map(|p| view! { <li>{p}</li> }).collect_view()}</ul>
-                    <table>
-                        <tr><th>"Agent"</th><td>{if h.agent_online { format!("running, started {}", ago(h.agent_started)) } else { "offline".into() }}</td></tr>
-                        <tr><th>"Server"</th><td>{match h.server_linked {
-                            Some(true) if h.unsent > 0 => format!("linked, {} to send", h.unsent),
-                            Some(true) => "linked, all sent".into(),
-                            Some(false) => format!("not linked, {} waiting", h.unsent),
-                            None => "none (home network only)".into(),
-                        }}</td></tr>
-                        <tr><th>"Home disk"</th><td>{disk_line(&h.disk, &tz)}</td></tr>
-                        {(!h.lan.is_empty()).then(|| view! {
-                            <tr><th>"At home"</th><td>{h.lan.iter().map(|u| view! { <a href=u.clone()>{u.clone()}</a> " " }).collect_view()}</td></tr>
-                        })}
-                        {h.server_disk.as_ref().map(|d| view! { <tr><th>"Server disk"</th><td>{disk_line(d, &tz)}</td></tr> })}
-                    </table>
-                    <table>
-                        <tr><th>"Camera"</th><th>"Now"</th><th>"Last movement"</th><th>"Last picture"</th></tr>
-                        {h.cameras.iter().map(|c| view! {
-                            <tr>
-                                <td>{c.name.clone()}</td>
-                                <td>{camera_now(c)}</td>
-                                <td>{ago_or_never(c.last_period)}</td>
-                                <td>{ago_or_never(c.last_still)}</td>
-                            </tr>
-                        }).collect_view()}
-                    </table>
-                    <p class="note">"Measured " {ago(h.at)} "."</p>
-                }
+                view! { <p class="hint strong">{move || format!("From the home's last report, {} ({}).", hm(at, &tz), ctx.ago(at, &tz))}</p> }
             })}
-        </details>
+            <dl class="facts">
+                <dt>"Connection"</dt>
+                <dd>{move || if ctx.lan.get() { "Watching on the home Wi-Fi" } else { "Watching through the server" }}</dd>
+                <dt>"Home computer"</dt>
+                <dd>{let tz = tz.clone(); move || if h.agent_online { format!("Running, started {}", ctx.ago(h.agent_started, &tz)) } else { format!("Offline, last heard {}", ctx.ago(h.at, &tz)) }}</dd>
+                <dt>"Server link"</dt>
+                <dd>{match h.server_linked {
+                    Some(true) if h.unsent > 0 => format!("Linked, {} videos to send", h.unsent),
+                    Some(true) => "Linked, everything sent".into(),
+                    Some(false) => format!("Not linked, {} videos waiting", h.unsent),
+                    None => "None: this home has no server".into(),
+                }}</dd>
+                <dt>"Space at home"</dt>
+                <dd>{home_space}<span class="hint block">{home_keeps}</span></dd>
+                {h.server_disk.as_ref().map(|d| {
+                    let (a, b) = space(d, &tz);
+                    view! { <dt>"Space on the server"</dt><dd>{a}<span class="hint block">{b}</span></dd> }
+                })}
+                {(!h.lan.is_empty()).then(|| view! {
+                    <dt>"Open at home"</dt>
+                    <dd>{h.lan.iter().map(|u| view! { <a class="block" href=u.clone()>{u.clone()}</a> }).collect_view()}</dd>
+                })}
+            </dl>
+            <h3>"Cameras"</h3>
+            <ul class="cam-rows">
+                {h.cameras.iter().map(|c| {
+                    let (c, tz) = (c.clone(), tz.clone());
+                    view! {
+                        <li>
+                            <p class="name">{c.name.clone()}</p>
+                            <p>{let (c, tz) = (c.clone(), tz.clone()); move || camera_now(ctx, &c, &tz)}</p>
+                            {(!c.pending).then(|| view! { <p class="hint">{move || camera_activity(ctx, &c, &tz)}</p> })}
+                        </li>
+                    }
+                }).collect_view()}
+            </ul>
+            <p class="hint">{let tz = tz.clone(); move || format!("Checked {}.", ctx.ago(at, &tz))}</p>
+        </div>
     }
 }
