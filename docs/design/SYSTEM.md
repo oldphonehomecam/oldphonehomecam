@@ -1,6 +1,7 @@
 # homecam visual system
 
-Set by the Home overview (01-home, 2026-12-13). Every screen follows it. If a screen needs
+Set by the Home overview (01-home, 2026-12-13); §12-§16 added by the Camera view (02-camview).
+Every screen follows it. If a screen needs
 something new, add it here and keep it short. All values are CSS variables on `:root` in
 `web/style.css`, with dark values in `@media (prefers-color-scheme: dark)`. No web fonts, no icon
 fonts, no libraries: system fonts, Unicode, small inline SVG.
@@ -26,6 +27,7 @@ fonts, no libraries: system fonts, Unicode, small inline SVG.
 | `--off` | `#7d8794` | `#8a939f` | offline / unknown dot |
 | `--focus` | `#1d5fb4` | `#7cb0ff` | focus ring |
 | `--scrim` | `rgba(0,0,0,.65)` | same | badge on a picture (white text) |
+| `--live` | `#e5332a` | same | the dot of "● Live", on the scrim or next to text (02-camview) |
 
 Contrast, computed (WCAG): text on bg 16.6 / 15.2; muted on bg 6.3 / 7.9, on surface 5.8 / 7.1,
 on surface-2 5.3 / 6.1; accent on bg 6.3 / 8.4; on-accent on accent 6.3 / 8.3; ok on ok-bg
@@ -60,7 +62,8 @@ sizes.
   summary and checkbox row is at least `--tap` tall and wide. Gap between adjacent targets at
   least `--sp-2`.
 - No shadows. Separation comes from `--border` and `--surface`.
-- Motion: only the skeleton pulse and fold open; both off under `prefers-reduced-motion`.
+- Motion: only the skeleton pulse, fold open and the smooth scroll of an hour-bar jump; all off
+  under `prefers-reduced-motion`.
 
 ## 4. Buttons
 
@@ -119,7 +122,8 @@ Status is always **dot plus words**; color never carries meaning alone.
 | unknown | 2 px ring `--off`, empty inside | `--text-muted` | "Not known right now" |
 
 Badge: pill, radius `--r-full`, `--fs-sm` 600, padding `2px var(--sp-2)`, bg `--<state>-bg`,
-text `--<state>`. Picture badge (on a photo): `--scrim` bg, white text, `--fs-sm`, radius
+text `--<state>`. Neutral badge (a fact, not a state: "Close to the camera"): bg `--surface-2`,
+text `--text`. Picture badge (on a photo): `--scrim` bg, white text, `--fs-sm`, radius
 `--r-sm`, 6 px from the picture's corner.
 
 ## 8. Focus
@@ -181,3 +185,71 @@ next sensible place, named in each screen's spec.
 - In-progress labels end with "…" (U+2026). Lists of places join with commas and "and".
 - Truncate single-line names with an ellipsis and put the full name in `title` and in the
   accessible name; let headings and sentences wrap.
+
+## 12. Player (stage)
+
+Set by the camera view (02-camview). One player per screen, for live and past video.
+
+- Box: `aspect-ratio: 16/9`, bg `#000` in both modes, radius `--r-md`, overflow hidden. It keeps
+  its size before, during and after video (no jump). Video and pictures inside use
+  `object-fit: contain`.
+- **Badge on the picture**: SYSTEM §7 picture badge, top-left, 8 px in. Live: "● Live", the dot
+  8 px `--live` with a 1.5 px white border (so it shows on the scrim over any picture). Past:
+  "Today 15:02". The word carries the meaning; the dot only helps.
+- **Message on the picture**: centred box, `max-width: min(20rem, 90%)`, bg `--scrim`, radius
+  `--r-md`, padding `--sp-3 --sp-4`, white, centred text: title `--fs-md` 600, optional line
+  `--fs-sm`, optional buttons. The picture under a message is dimmed by a 50% black layer. Shown
+  after 1 s for "loading"/"connecting" kinds, at once for the rest.
+- **On-picture button**: `--tap` tall, radius `--r-sm`, `--fs-md` 600, white text, transparent bg,
+  1 px `rgba(255,255,255,.7)` border; hover `rgba(255,255,255,.15)` fill. Icon-only ones (full
+  screen) are 44 × 44 with `--scrim` bg and an `aria-label`.
+- Live never shows native controls (their time and scrub bar aren't "now"); past video does, from
+  0:00. A stopped or frozen live picture is always dimmed and loses its badge.
+- **Now bar**: the line under the player: what it shows (left) and the live toggle (right, fixed
+  place). It replaces any "status line"; there is no catch-all message line.
+
+## 13. Hour bar
+
+A day at a glance and a way to jump in it. 24 equal columns (gap 2 px) in a 44 px tall area, then
+a labels row (18 px, "00 06 12 18", `--fs-sm` muted). An hour with items: a bar from the bottom,
+`6px + 32px × count / busiest`, `--accent`, top corners 2 px, inside a full-height `<button>`
+("15:00, 4 videos"). Passed hour with none: 2 px `--border-strong` tick. Future hour: nothing. Now:
+1 px `--text-muted` line. Hour in view: 3 px `--text` underline. Tap or drag jumps the list
+(nearest hour with items); one tab stop with arrow keys. Its narrow columns are allowed because
+the list beside it does the same job at full size.
+
+## 14. List rows with a drawer
+
+- Row: one `<button>`, grid `[picture] [text]`, gap `--sp-3`, padding `--sp-2`, radius `--r-md`,
+  no border; hover `--surface`. Picture 16:9 (112 × 63 phone, 128 × 72 from 60rem), radius
+  `--r-sm`, `cover`; missing: "No picture" `--fs-sm` muted on `--surface-2`.
+- Selected row (the one on the player): `aria-current="true"`, bg `--surface`, 4 px `--accent`
+  left edge, and a word in the text ("· Playing"), never colour alone.
+- **Drawer**: only on the selected row, inside its rounded area: a wrapping row of `--tap`
+  buttons (secondary; danger-secondary last). Actions on an item live here, not on every row.
+- **Row message line**: `--fs-sm` under the row's text: progress muted, done `--ok` "✓ …" (4 s),
+  error `--danger` "⚠ …" (until the next action on that row). It stays on its own row even when
+  another row is selected.
+- **Group heading**: `h3`, 32 px, sticky under whatever is sticky above it, bg `--bg`, 1 px
+  `--border` bottom; left the group name (`--fs-sm` 600), right its count (`--fs-sm` muted).
+
+## 15. Inline confirm
+
+For anything that can't be undone (delete a video, remove a camera, remove a waiting camera). The
+first button is replaced, in place, by: one sentence that names the thing and the effect
+("Delete this video everywhere? It can't be undone."), then the danger button (verb only) and a
+quiet "Cancel". The danger button never sits where the first button was, so a double tap can't
+confirm. Focus moves to "Cancel"; Escape cancels and returns focus to the first button. Busy:
+"Deleting…" / "Removing…", both disabled. Error: "⚠ Couldn't <verb>: <reason>. Try again." above
+the buttons, confirm kept. No timer; it closes when the person moves on to something else.
+
+## 16. Sub-screens and page notices
+
+- **Sub-screen** (a screen opened from another, like camera settings): its own history entry; a
+  quiet back button "‹ <parent name>" (`--tap`) above the h1; `document.title` "<h1> · homecam";
+  focus on the h1 on open, back on the button that opened it on return.
+- **Page notice** (something the person should know on arrival, e.g. after an action took them
+  here): a notice panel (SYSTEM §6, 4 px left edge in its tone) at the top of the content, line 1
+  `--fs-md` 600, optional line 2 `--fs-sm`. One-off news (ok: "Desk was removed.") has a quiet
+  "OK" that closes it and goes when the person leaves the screen; no timer. A notice about an
+  ongoing state (danger: "The home is offline.") has no "OK" and goes when the state ends.
