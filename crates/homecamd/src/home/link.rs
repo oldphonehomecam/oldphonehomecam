@@ -229,14 +229,10 @@ impl Link<'_> {
             let st = agent.store.lock().expect("store lock");
             (st.unforwarded(200).unwrap_or_default(), st.cameras(&agent.site).unwrap_or_default())
         };
-        // video of cameras whose video is not kept on the server never goes there
-        let to_server = |p: &proto::Piece| p.held || !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| keep.places_for(&c.settings).server);
-        let (todo, held): (Vec<_>, Vec<_>) = todo.into_iter().partition(to_server);
-        if !held.is_empty() {
-            let hashes: Vec<String> = held.into_iter().map(|p| p.hash).collect();
-            let _ = agent.store.lock().expect("store lock").mark_forwarded(&hashes);
-        }
-        let pieces: Vec<_> = todo.into_iter().filter(|p| !self.inflight.contains(&p.hash)).take(40).collect();
+        // video not kept on the server goes there as an entry only (held): watching it from
+        // outside pulls it from here through the server, which keeps nothing
+        let on_server = |p: &proto::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| keep.places_for(&c.settings).server);
+        let pieces: Vec<_> = todo.into_iter().filter(|p| !self.inflight.contains(&p.hash)).take(40).map(|p| if on_server(&p) { p } else { proto::Piece { held: true, ..p } }).collect();
         if pieces.is_empty() {
             return true;
         }
