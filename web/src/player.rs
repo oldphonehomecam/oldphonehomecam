@@ -107,7 +107,7 @@ impl Player {
             self.idle().await;
         }
         if self.video.paused() {
-            let _ = self.video.play();
+            util::play(&self.video);
         }
     }
 
@@ -128,6 +128,6 @@ impl Player {
         if let Some(s) = self.start() {
             self.video.set_current_time(s);
         }
-        let _ = self.video.play();
+        util::play(&self.video);
     }
 }

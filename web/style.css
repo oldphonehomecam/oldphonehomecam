@@ -54,7 +54,7 @@ h1:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* frame: top bar, banner, page */
 .topbar { height: 52px; background: var(--bg); border-bottom: 1px solid var(--border); }
 .topbar .row { max-width: 64rem; height: 100%; margin: 0 auto; padding: 0 var(--sp-4); display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }
-.topbar .row > a { font-size: var(--fs-lg); font-weight: 600; color: var(--text); text-decoration: none; }
+.topbar .row > a { font-size: var(--fs-lg); font-weight: 600; color: var(--text); text-decoration: none; min-height: var(--tap); display: inline-flex; align-items: center; }
 .owner-ctl { display: flex; align-items: center; gap: var(--sp-2); }
 .owner-ctl button.quiet { margin-right: calc(var(--sp-2) * -1); }
 .owner-ctl .who { font-size: var(--fs-sm); color: var(--text-muted); }
@@ -256,14 +256,16 @@ button.onpic { background: transparent; color: #fff; border: 1px solid rgba(255,
 button.fs { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; padding: 0; background: var(--scrim); color: #fff; border: 0; }
 .nowbar { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) 0; background: var(--bg); }
 .nowbar button { flex: none; }
-.now { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.nowtext { flex: 1 1 auto; min-width: 0; }
+.nowtext .why { font-size: var(--fs-sm); color: var(--text-muted); }
+.now { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .now:has(b:empty) { color: var(--text-muted); }
 .now b { font-weight: 600; }
 .now.live b { display: inline-flex; align-items: center; gap: var(--sp-2); }
 
 /* the day bar and the hour bar (SYSTEM §13) */
 .cv-list { margin-top: var(--sp-3); }
-.daybar { position: relative; display: flex; align-items: center; gap: var(--sp-2); }
+.daybar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }
 button.sq { width: var(--tap); padding: 0; font-size: var(--fs-lg); }
 .daylabel { min-width: 10rem; font-variant-numeric: tabular-nums; }
 .datepick { position: absolute; left: calc(var(--tap) + var(--sp-2)); bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
@@ -300,7 +302,7 @@ button.rowbtn { width: 100%; min-height: 80px; display: grid; grid-template-colu
 .rowmsg.err { color: var(--danger); }
 .drawer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-2) var(--sp-2); }
 .drawer p { flex-basis: 100%; font-size: var(--fs-sm); color: var(--text-muted); }
-.drawer.ask p { font-size: var(--fs-md); color: var(--text); }
+.drawer.ask p.q { font-size: var(--fs-md); color: var(--text); min-height: var(--tap); }
 @media (max-width: 26rem) { .drawer button, .drawer a.button { flex: 1 1 auto; } }
 button.more { width: 100%; margin-top: var(--sp-1); }
 .sk-rows .row { display: grid; grid-template-columns: 112px 1fr; gap: var(--sp-3); padding: var(--sp-2); }
@@ -316,6 +318,10 @@ button.more { width: 100%; margin-top: var(--sp-1); }
 @media (max-width: 59.99rem) and (min-height: 30rem) {
   .cv-stagebox { position: sticky; top: 0; z-index: 3; background: var(--bg); padding-top: var(--sp-2); }
   .stage { width: min(100%, calc(28vh * 16 / 9)); }
+}
+/* a short screen (a phone on its side): the stage and the now bar fit under the top bar */
+@media (max-height: 29.99rem) {
+  .stage { width: min(100%, calc((100svh - 104px) * 16 / 9)); }
 }
 @media (min-width: 60rem) {
   .cv-body { display: grid; grid-template-columns: minmax(0, 1fr) 24rem; gap: var(--sp-5); align-items: start; }

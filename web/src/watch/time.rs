@@ -141,7 +141,7 @@ pub(super) fn day_label(day: Ms, tz: &str, now: Ms, dated: bool) -> String {
 
 /// A length: "7 s", "2 min 10 s", "1 h 12 min" (`long`: "7 seconds", "2 minutes 10 seconds").
 pub(super) fn length(s: i64, long: bool) -> String {
-    let unit = |n: i64, short: &str, word: &str| if long { format!("{n} {word}{}", if n == 1 { "" } else { "s" }) } else { format!("{n} {short}") };
+    let unit = |n: i64, short: &str, word: &str| if long { format!("{n} {word}{}", if n == 1 { "" } else { "s" }) } else { format!("{n}\u{a0}{short}") };
     match s {
         ..60 => unit(s, "s", "second"),
         60..3600 => {

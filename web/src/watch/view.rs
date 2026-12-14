@@ -526,7 +526,7 @@ impl V {
             match (r, self.video.get_untracked()) {
                 (Ok(u), Some(v)) => {
                     v.set_src(&u);
-                    let _ = v.play();
+                    util::play(&v);
                 }
                 (Err(e), _) => self.note.set(Some(past_error(&e, &self.name.get_untracked()))),
                 _ => {}
@@ -1268,12 +1268,18 @@ fn stage(v: V) -> impl IntoView {
 fn now_bar(v: V) -> impl IntoView {
     let bar = Memo::new(move |_| v.now_bar());
     let live = move || v.mode.with(|m| *m == Mode::Live);
+    // why live can't start, when a video of the day hides the stage's own message about it
+    let why = Memo::new(move |_| v.mode.with(|m| matches!(m, Mode::Past(_) | Mode::Summary(_))).then(|| v.blocked().map(|n| n.now)).flatten());
     view! {
         <div class="nowbar">
-            <p class="now" class:live=move || live() && v.frame.get()>
-                <b>{move || bar.get().0}</b>{move || bar.get().1}
-            </p>
-            <button class=move || if live() { "secondary" } else { "" } disabled=move || !live() && v.blocked().is_some() on:click=move |_| v.toggle()>
+            <div class="nowtext">
+                <p class="now" class:live=move || live() && v.frame.get()>
+                    <b>{move || bar.get().0}</b>{move || bar.get().1}
+                </p>
+                {move || why.get().map(|w| view! { <p class="why" id="cv-why">{w}</p> })}
+            </div>
+            <button class=move || if live() { "secondary" } else { "" } disabled=move || !live() && v.blocked().is_some()
+                aria-describedby=move || why.with(Option::is_some).then_some("cv-why") on:click=move |_| v.toggle()>
                 {move || if live() { "Stop live" } else { "Watch live" }}
             </button>
         </div>
@@ -1643,10 +1649,18 @@ fn drawer(v: V, p: Period, time: String, job: Memo<Job>, cut: impl Fn() -> bool 
     let cut = std::sync::Arc::new(cut);
     move || {
         let (p, time, sl, shl, dl, cut) = (p.clone(), time.clone(), sl.clone(), shl.clone(), dl.clone(), cut.clone());
+        // an open period's drawer explains why it can't be saved yet
+        let explain = p.open.then(|| {
+            let line = move || if cut() { format!("This video was cut short when {} went offline, so it can't be saved.", v.name.get()) } else { "You can save it when it's done recording.".into() };
+            view! { <p>{line}</p> }
+        });
         if v.confirm.get() && ctx.owner.get() {
+            // the line stays and the question is at least a tap tall, so the danger button never
+            // sits where the first Delete was (a double tap can't confirm)
             return view! {
                 <div class="drawer ask">
-                    <p>"Delete this video everywhere? It can't be undone."</p>
+                    {explain}
+                    <p class="q">"Delete this video everywhere? It can't be undone."</p>
                     <button class="danger" disabled=move || busy() || off() aria-busy=move || busy().to_string() on:click=move |_| v.delete(p.clone(), time.clone())>
                         {move || if busy() { "Deleting…" } else { "Delete" }}
                     </button>
@@ -1655,9 +1669,8 @@ fn drawer(v: V, p: Period, time: String, job: Memo<Job>, cut: impl Fn() -> bool 
             }
             .into_any();
         }
-        let actions = if p.open {
-            let line = move || if cut() { format!("This video was cut short when {} went offline, so it can't be saved.", v.name.get()) } else { "You can save it when it's done recording.".into() };
-            view! { <p>{line}</p> }.into_any()
+        let actions = if let Some(explain) = explain {
+            explain.into_any()
         } else {
             let (p2, t2) = (p.clone(), time.clone());
             let share = can_share().then(|| {
@@ -1757,7 +1770,7 @@ fn SumRow(v: V) -> impl IntoView {
                         <span class="thumb">{s.url.clone().map(|u| view! { <img src=u alt="" /> })}</span>
                         <span class="txt">
                             <b>"Day summary"<Show when=move || sel.get()><span class="playing">" · Playing"</span></Show></b>
-                            <span class="l2">{if has_video { "10 s video of the day" } else { "Picture of the day" }}</span>
+                            <span class="l2">{if has_video { "10\u{a0}s video of the day" } else { "Picture of the day" }}</span>
                         </span>
                     </button>
                     {job_line(job)}

@@ -334,18 +334,8 @@ pub fn Watch() -> impl IntoView {
             d.set_title("homecam");
         }
     });
-    // the tab's title: the home's name
-    Effect::new(move |_| {
-        let t = ctx.sites.with(|s| match s.as_slice() {
-            [one] => format!("{} · homecam", one.name),
-            [] => "homecam".into(),
-            _ => "Your homes · homecam".into(),
-        });
-        if let Some(d) = util::window().document() {
-            d.set_title(&t);
-        }
-    });
     let screen = Screen::new(ctx, need_login);
+    home_title(ctx, screen.open);
     let open = Callback::new(move |pick: Pick| screen.open(pick));
     let show = Callback::new(move |(home, w): (HomeCtx, Wanted)| screen.show(home, w));
     let nav = screen.nav();
@@ -487,6 +477,24 @@ fn address() -> Option<Wanted> {
         }
     }
     Some((id?, day, settings))
+}
+
+/// The tab's title: the home's name, while no camera is open (the camera view sets its own, and
+/// the camera list's refresh must not undo it).
+fn home_title(ctx: Ctx, open: RwSignal<Option<(HomeCtx, String, Option<String>)>>) {
+    Effect::new(move |_| {
+        if open.with(Option::is_some) {
+            return;
+        }
+        let t = ctx.sites.with(|s| match s.as_slice() {
+            [one] => format!("{} · homecam", one.name),
+            [] => "homecam".into(),
+            _ => "Your homes · homecam".into(),
+        });
+        if let Some(d) = util::window().document() {
+            d.set_title(&t);
+        }
+    });
 }
 
 /// The camera screens over the overview: a camera's view, and its settings in front of it. Each

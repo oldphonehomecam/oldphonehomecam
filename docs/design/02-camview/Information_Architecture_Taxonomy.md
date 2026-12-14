@@ -67,12 +67,13 @@ listed (as today).
 | "on the camera" / "at home (the agent)" / "on the server" | "On this camera" / "At home" / "On the server" | settings |
 | "Retired: keep its recordings, stop counting it as offline" | "Retired" + hint "It stays here with its videos and isn't counted as offline. For a camera you've put away." | settings |
 | "Save" / "saved" | "Save" / "Saving…" / "✓ Saved." | settings |
-| "Removing keeps its recordings; the camera must be approved again to come back." | h2 "Remove this camera" + "It stops recording here. To come back, it has to ask to join and be approved again. Its videos are kept." | settings |
-| "Remove camera" / "Click again to remove this camera" | "Remove camera" → "Remove Desk? It stops recording here. To come back, it has to be approved again. Its videos are kept." + "Remove" / "Cancel"; "Removing…" | settings |
+| "Removing keeps its recordings; the camera must be approved again to come back." | h2 "Remove this camera" + "It stops recording here, and its videos can't be opened from here any more. To keep them in view, mark it Retired instead." | settings |
+| "Remove camera" / "Click again to remove this camera" | "Remove camera" → "Remove Desk? Its videos can't be opened from here after this. To come back, it has to be approved again." + "Remove" / "Cancel"; "Removing…" | settings |
 | (nothing after removal) | overview notice "Desk was removed." / "To bring it back, approve it again when it asks to join." | overview |
 
 **Fallback strings** (to check while building; decisions.md "To check"):
-- If a removed camera's videos can't be opened in the viewer any more, the Remove texts become:
+- Settled while building (critique 1, C2-09): a removed camera's videos can't be opened in the
+  viewer any more, so the Remove texts above use this wording:
   "It stops recording here, and its videos can't be opened from here any more. To keep them in view,
   mark it Retired instead." (section text) and "Remove Desk? Its videos can't be opened from here
   after this. To come back, it has to be approved again." (confirm).

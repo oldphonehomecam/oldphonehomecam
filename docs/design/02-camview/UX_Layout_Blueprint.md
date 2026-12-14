@@ -130,6 +130,9 @@ justify-content: space-between; gap: var(--sp-3)`, padding `var(--sp-1) 0`, bg `
   idle and connecting texts are `--text-muted` 400.
 - Right: the live toggle: "Watch live" (primary) or "Stop live" (secondary); `--tap` tall; never
   moves (it is the last item, `flex: none`).
+- While a past video or the summary is on the stage and live can't start, a second line under the
+  text, `--fs-sm` muted, says why ("Garage is offline", "Not connected", "The home is offline"); the
+  disabled toggle's `aria-describedby` points to it (critique 1, C2-08).
 
 ## 5. Day bar (H) and hour bar (I)
 
@@ -206,7 +209,7 @@ secondary, "Delete" danger-secondary and last. Under 22rem of row width each but
 | Still recording | text `--fs-sm` muted "You can save it when it's done recording." · "Delete" (owner) |
 | Cut short | text "This video was cut short when <camera> went offline, so it can't be saved." · "Delete" (owner) |
 | Day summary | "Save video" (if the video exists) · "Save picture" · "Share" (if possible) · quiet "Open picture" |
-| Delete confirm | replaces the buttons: text `--fs-md` "Delete this video everywhere? It can't be undone." then "Delete" (danger) + "Cancel" (quiet), gap `--sp-2` |
+| Delete confirm | replaces the buttons: text `--fs-md` "Delete this video everywhere? It can't be undone." (`min-height: var(--tap)`) then "Delete" (danger) + "Cancel" (quiet), gap `--sp-2`. A still-recording or cut-short drawer keeps its explaining line above the question. So the danger button always starts at least a tap and a gap below where the first "Delete" began (critique 1, C2-01) |
 
 **Day summary row**: same grid as a video row, but with a 1 px `--border` outline (radius
 `--r-md`). Picture = the summary picture (`object-fit: cover`). Line 1 "Day summary" (`--fs-md`
@@ -292,9 +295,10 @@ Replaces the camera view in `main` (the view stays mounted, hidden, like the ove
        │                                          │ 32 px
        │ Remove this camera                       │ h2 --fs-lg 600
        │ ╭──────────────────────────────────────╮ │ panel --surface
-       │ │ It stops recording here. To come     │ │ --fs-sm --text
-       │ │ back, it has to ask to join and be   │ │
-       │ │ approved again. Its videos are kept. │ │
+       │ │ It stops recording here, and its     │ │ --fs-sm --text
+       │ │ videos can't be opened from here any │ │
+       │ │ more. To keep them in view, mark it  │ │
+       │ │ Retired instead.                     │ │
        │ │ [ Remove camera ]                    │ │ danger-secondary
        │ ╰──────────────────────────────────────╯ │
 ```
@@ -304,8 +308,8 @@ Replaces the camera view in `main` (the view stays mounted, hidden, like the ove
 - "Low-quality video" appears as a third "Between videos" choice only when the camera already
   uses it (checked), with hint "Set up outside this page. Pick another choice to replace it."
 - Quality gets a fourth option "<n>p (current)" only when the stored value isn't 480, 720 or 1080.
-- The Remove confirm replaces the button inside its panel: text `--fs-md` "Remove Desk? It stops
-  recording here. To come back, it has to be approved again. Its videos are kept." then "Remove"
+- The Remove confirm replaces the button inside its panel: text `--fs-md` "Remove Desk? Its videos
+  can't be opened from here after this. To come back, it has to be approved again." then "Remove"
   (danger) + "Cancel" (quiet), stacked full width under 22rem, side by side otherwise.
 - The offline line (Playbook §5) sits above the Save row, `--fs-sm` `--text-muted`.
 
@@ -314,7 +318,7 @@ Replaces the camera view in `main` (the view stays mounted, hidden, like the ove
 | Width / height | Stage | Sticky | `--stick-top` for hour headings |
 |---|---|---|---|
 | < 60rem wide, ≥ 30rem tall (phones upright, tablets) | 16:9 box, `width: min(100%, calc(28vh * 16 / 9))`, centred (`margin-inline: auto`), so it is never taller than 28% of the screen; the now bar under it keeps the full content width | stage + now bar as one block, `position: sticky; top: 0; z-index: 2`, bg `--bg`, padding-top `--sp-2` when stuck | height of that block (set by the page from a `ResizeObserver`) |
-| < 30rem tall (phone on its side) | full width, no cap | nothing sticky except hour headings | 0 |
+| < 30rem tall (phone on its side) | 16:9 box, `width: min(100%, calc((100svh - 104px) * 16 / 9))`, centred, so the stage and the now bar fit under the top bar (critique 1, C2-05) | nothing sticky except hour headings | 0 |
 | ≥ 60rem wide | left column | left column (top `--sp-4`), right list head (top 0) | list head height |
 
 Measured on an 844 px phone: block = 201 (video) + 52 (now bar) = 253 px, 30% of the screen; on a

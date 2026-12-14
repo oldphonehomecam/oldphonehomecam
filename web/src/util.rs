@@ -7,6 +7,24 @@ use wasm_bindgen_futures::JsFuture;
 
 pub type Res<T> = Result<T, String>;
 
+/// Starts a video. When a newer request pauses or replaces it first, the browser rejects `play()`
+/// with "AbortError": expected (the newest request wins), so it is dropped; any other failure
+/// still reaches the console.
+pub fn play(video: &web_sys::HtmlVideoElement) {
+    thread_local! {
+        static QUIET: Closure<dyn FnMut(JsValue)> = Closure::new(|e: JsValue| {
+            if e.dyn_ref::<web_sys::DomException>().is_none_or(|e| e.name() != "AbortError") {
+                web_sys::console::error_1(&e);
+            }
+        });
+    }
+    if let Ok(p) = video.play() {
+        QUIET.with(|q| {
+            let _ = p.catch(q);
+        });
+    }
+}
+
 /// A readable message from a JS exception or value.
 /// A JS event callback kept alive by its owner.
 pub type Handler = Closure<dyn FnMut(JsValue)>;

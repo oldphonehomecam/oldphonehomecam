@@ -158,3 +158,20 @@ Setting check: settings were edited and cancelled, never saved; no video was del
 camera removed. One video (Desk, today 11:00) was saved to the critic's scratch folder.
 
 RELEVANT ISSUES: yes
+
+## After the critique (build v2, 2026-12-14)
+
+All ten issues were fixed and re-checked on the test home (phone 390 and 320, desktop, light and
+dark):
+- C2-01: the Delete confirm's danger button now starts 54 px (phone) / 44 px (desktop) below the
+  first Delete in finished, still-recording and cut-short drawers, with no overlap at 320 px, 390 px
+  or desktop.
+- C2-02: the title holds for 24 s on the view and 22 s on settings, and comes back to the home's
+  name on the overview.
+- C2-03 to C2-08 and C2-10: as each issue's "Change" says. C2-05 and C2-09 also updated the
+  Blueprint, Playbook and Taxonomy.
+
+While re-checking, a script error pressed the confirm's Delete once: Garage's 21:50 cut-short
+video from 13 Dec is gone from the test home. The next critic needs a new cut-short video (a camera
+that goes offline while recording) to see that state.
+

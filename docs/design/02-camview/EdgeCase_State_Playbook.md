@@ -140,7 +140,7 @@ The camera view itself never shows a red line of text for a connection problem: 
 | Not connected / home offline | Save and Remove disabled with the line above the buttons |
 | Camera uses low-quality video between videos | third choice "Low-quality video" checked, hint "Set up outside this page. Pick another choice to replace it." |
 | Stored height not 480/720/1080 | Quality shows "<n>p (current)" selected |
-| Remove confirm | "Remove <name>? It stops recording here. To come back, it has to be approved again. Its videos are kept." + "Remove" + "Cancel" |
+| Remove confirm | "Remove <name>? Its videos can't be opened from here after this. To come back, it has to be approved again." + "Remove" + "Cancel" |
 | Removing | "Removing…", both disabled |
 | Remove failed | "⚠ Couldn't remove: <reason>. Try again." above the confirm buttons |
 | Removed | overview with notice "<name> was removed." |

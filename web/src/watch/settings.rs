@@ -256,7 +256,7 @@ impl Form {
     fn place(self, i: usize, label: &'static str) -> impl IntoView {
         let get = move |d: &CamDraft| [d.places.camera, d.places.home, d.places.server][i];
         view! {
-            <label class="check"><input type="checkbox" id=format!("cs-place-{i}") prop:checked=move || self.draft.with(get)
+            <label class="check"><input type="checkbox" id=format!("cs-place-{i}") aria-describedby="cs-e5" aria-invalid=self.invalid(5) prop:checked=move || self.draft.with(get)
                 on:change=move |e| { let on = event_target_checked(&e); self.edit(|d| *[&mut d.places.camera, &mut d.places.home, &mut d.places.server][i] = on) } />{label}</label>
         }
     }
@@ -342,7 +342,7 @@ fn between_fields(f: &Form) -> impl IntoView + use<> {
             <legend>"Between videos"</legend>
             <div class="check">
                 {f.radio("between", "A picture every", |d| d.between == 0, |d| d.between = 0)}
-                <input id="cs-f4" class="every" inputmode="numeric" aria-label="Seconds between pictures" aria-invalid=f.invalid(4) disabled=move || f.draft.with(|d| d.between != 0)
+                <input id="cs-f4" class="every" inputmode="numeric" aria-label="Seconds between pictures" aria-describedby="cs-e4" aria-invalid=f.invalid(4) disabled=move || f.draft.with(|d| d.between != 0)
                     prop:value=move || f.draft.with(|d| d.every.clone()) on:input=move |e| f.edit(|d| d.every = event_target_value(&e)) />
                 <span>"seconds"</span>
             </div>
