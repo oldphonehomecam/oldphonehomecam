@@ -281,6 +281,11 @@ impl Store {
             .query_row("SELECT min(t0), max(t0) FROM pieces WHERE site = ?1 AND (?2 IS NULL OR camera = ?2) AND kind = ?3", params![site, camera, kind.name()], |r| Ok((r.get(0)?, r.get(1)?)))?)
     }
 
+    /// The oldest video whose bytes this store holds (held entries, kept elsewhere, left out).
+    pub fn oldest_stored_video(&self, site: &str) -> Result<Option<Ms>> {
+        Ok(self.db.query_row("SELECT min(t0) FROM pieces WHERE site = ?1 AND kind = 'chunk' AND path != ''", params![site], |r| r.get(0))?)
+    }
+
     /// The video of one period: its init segment(s) and chunks, in order.
     pub fn period_video(&self, site: &str, camera: &str, period: &str) -> Result<Vec<Piece>> {
         let mut st = self.db.prepare(&format!("SELECT {PIECE_COLS} FROM pieces WHERE site = ?1 AND camera = ?2 AND period = ?3 AND kind IN ('init', 'chunk') ORDER BY seq, kind = 'chunk', t0"))?;
@@ -727,6 +732,7 @@ mod tests {
         assert!(!s.put_held(&p).unwrap());
         assert!(s.put_held(&Piece { kind: Kind::Picture, ..p.clone() }).is_err(), "only video stays on a camera");
         assert!(s.piece(&p.hash).unwrap().unwrap().held);
+        assert_eq!(s.oldest_stored_video("home").unwrap(), None, "a held entry is not video this store holds");
         assert_eq!(s.read(&p.hash).unwrap(), None);
         assert_eq!(s.period_video("home", "cam", "p1").unwrap().len(), 1);
         assert_eq!(s.delete_video("home", "cam", i64::MAX, false, false).unwrap(), 0);

@@ -38,6 +38,8 @@ pub(super) struct Agent {
     /// clips held on a camera that someone is waiting for: their frames go straight through
     pub(super) pulls: Mutex<HashMap<String, Vec<Waiter>>>,
     pub(super) forward: Notify,
+    /// a camera came or went: send the health report again
+    pub(super) health_changed: Notify,
     pub(super) limiter: auth::Limiter,
     /// UTC ms
     pub(super) started: Ms,
@@ -140,6 +142,7 @@ impl Agent {
                 last_period: span(Some(&c.id), Kind::Period).1,
                 last_still: span(Some(&c.id), Kind::Still).1,
                 power: power.get(&c.id).copied(),
+                retired: c.settings.retired,
                 id: c.id,
                 name: c.name,
                 online: c.online,

@@ -64,10 +64,11 @@ pub fn every(period: Duration, job: impl Fn() + Send + Sync + 'static) {
     });
 }
 
-/// The store's disk, for the health page: its size, free space, floor, and oldest video kept.
+/// The store's disk, for the health page: its size, free space, floor, and oldest video it
+/// holds (a server that only lists the home's video has none).
 pub fn disk(store: &Store, site: &str) -> proto::Disk {
     let (free, total) = disk_space(store.root()).unwrap_or_default();
-    proto::Disk { total, free, floor: default_floor(total), oldest_video: store.span(site, None, proto::Kind::Chunk).ok().and_then(|s| s.0) }
+    proto::Disk { total, free, floor: default_floor(total), oldest_video: store.oldest_stored_video(site).ok().flatten() }
 }
 
 /// Keep the store's disk above its floor: delete the oldest recordings if it is below.

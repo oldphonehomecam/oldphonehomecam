@@ -448,6 +448,19 @@ where
     let (p1, p2, p3) = (p.clone(), p.clone(), p.clone());
     let closed = !p.open;
     let id = p.id.clone();
+    // two clicks (like Remove camera): a delete reaches every place and has no undo; the
+    // second click is asked for 5 s
+    let (sure, set_sure) = signal(false);
+    let del = move |_| {
+        if sure.get_untracked() {
+            return delete(p2.clone());
+        }
+        set_sure.set(true);
+        spawn_local(async move {
+            util::sleep(5000).await;
+            set_sure.try_set(false);
+        });
+    };
     view! {
         <li>
             <button class="plain period" class:on=move || playing.with(|x| x.as_deref() == Some(id.as_str())) on:click=move |_| play(p1.clone())>
@@ -458,7 +471,7 @@ where
                 <button class="plain small" on:click={let (s, p3) = (save.clone(), p3.clone()); move |_| s(p3.clone())}>"Save"</button>
             </Show>
             <Show when=move || owner.get()>
-                <button class="plain small" on:click={let (d, p2) = (delete.clone(), p2.clone()); move |_| d(p2.clone())}>"Delete"</button>
+                <button class="plain small" class:danger=sure on:click=del.clone()>{move || if sure.get() { "Click again to delete" } else { "Delete" }}</button>
             </Show>
         </li>
     }

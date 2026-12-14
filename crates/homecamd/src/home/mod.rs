@@ -62,6 +62,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         link: Mutex::default(),
         pulls: Mutex::default(),
         forward: Notify::new(),
+        health_changed: Notify::new(),
         limiter: auth::Limiter::default(),
         started: now_ms(),
         has_server: cfg.server.is_some(),

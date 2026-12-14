@@ -261,11 +261,15 @@ pub struct CameraSettings {
     /// where this camera's video is kept, if not where the home's setting says
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep: Option<Places>,
+    /// the owner retired it (replaced, or moved away): its recordings stay, and the health page
+    /// does not count it as offline
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retired: bool,
 }
 
 impl Default for CameraSettings {
     fn default() -> Self {
-        Self { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None }
+        Self { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None, retired: false }
     }
 }
 
@@ -407,6 +411,9 @@ pub struct CameraHealth {
     pub name: String,
     pub online: bool,
     pub pending: bool,
+    /// the owner retired it ([`CameraSettings::retired`])
+    #[serde(default)]
+    pub retired: bool,
     /// last time it was connected, UTC ms
     pub seen: Ms,
     /// start of its newest period, UTC ms

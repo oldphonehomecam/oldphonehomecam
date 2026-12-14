@@ -168,3 +168,13 @@ The first run of [QA-SPECS.md](QA-SPECS.md), after the kitchen linked to `https:
 | J4, J5 server unit, disk | pass: as `homecam`, 0 restarts, 61 GB free |
 
 Not run this round: C9 (the agent's login limit; the server's passed), C12, F5, F10 (quality and keep override; rename passed), F14, G2 (inconclusive in headless Chrome; passed in round 2), G3, D4, I5; and DEV: G7, H7 (the owner's phone with `https://api.oldphonehomecam.com`).
+
+## Fixed after round 3 (2026-12-13)
+
+| # | Fix | Checked |
+|---|---|---|
+| 5 | Delete asks for a second click ("Click again to delete", in red, for 5 s), like Remove camera. | One click: nothing deleted, back to "Delete" after 5 s. Two clicks: deleted. |
+| 6 | The agent sends Health again whenever a camera comes or goes. | Agent restarted with a camera open: Health outside "all good, Desk online" after 12 s. |
+| 7 | A camera can be marked Retired in its settings: it keeps its recordings, Health shows it as "retired" and no longer counts it while offline. | Offline camera: "1 thing to check"; after Retired: "all good". |
+| 8 | "video since" counts only video the store holds (a server that only lists the home's video shows none). | Unit test (held entries). |
+

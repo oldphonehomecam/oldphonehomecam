@@ -22,6 +22,7 @@ pub(super) fn Settings(site: String, cam: Camera, home_keep: Places, has_server:
     let (fps, set_fps) = signal(s.fps);
     let (pre, set_pre) = signal(s.pre_roll_s);
     let (post, set_post) = signal(s.post_roll_s);
+    let (retired, set_retired) = signal(s.retired);
     let (note, set_note) = signal(String::new());
     let num = |e: &leptos::ev::Event| event_target_value(e).parse::<u32>().unwrap_or(0);
     // two clicks: no browser dialog
@@ -53,6 +54,7 @@ pub(super) fn Settings(site: String, cam: Camera, home_keep: Places, has_server:
             pre_roll_s: pre.get_untracked().min(30),
             post_roll_s: post.get_untracked().min(30),
             keep: own.get_untracked().then(|| places.get_untracked()),
+            retired: retired.get_untracked(),
         };
         let (site, id) = (site.clone(), cam.id.clone());
         spawn_local(async move {
@@ -79,6 +81,7 @@ pub(super) fn Settings(site: String, cam: Camera, home_keep: Places, has_server:
                     <label><input type="checkbox" prop:checked=move || !own.get() on:change=move |e| set_own.set(!event_target_checked(&e)) /> "as the home says"</label>
                     <Show when=move || own.get()>{places_boxes(places, has_server)}</Show>
                 </fieldset>
+                <label><input type="checkbox" prop:checked=retired on:change=move |e| set_retired.set(event_target_checked(&e)) /> "Retired: keep its recordings, stop counting it as offline"</label>
                 <button type="submit">"Save"</button> <span class="note">{note}</span>
             </form>
             <p class="note">"Removing keeps its recordings; the camera must be approved again to come back."</p>

@@ -27,7 +27,8 @@ pub(super) fn problems(h: &Health) -> Vec<String> {
     if h.unsent > 500 {
         v.push(format!("{} recordings still to send to the server.", h.unsent));
     }
-    for c in h.cameras.iter().filter(|c| !c.pending) {
+    // waiting for approval, or retired by the owner and gone: nothing to check
+    for c in h.cameras.iter().filter(|c| !c.pending && (c.online || !c.retired)) {
         let p = c.power.unwrap_or_default();
         if !c.online {
             let battery = p.battery.filter(|_| p.low()).map_or_default(|b| format!(", battery was {b}%"));
@@ -47,6 +48,8 @@ pub(super) fn camera_now(c: &proto::CameraHealth) -> String {
         "waiting for approval"
     } else if c.online {
         "online"
+    } else if c.retired {
+        "retired"
     } else {
         "offline"
     };

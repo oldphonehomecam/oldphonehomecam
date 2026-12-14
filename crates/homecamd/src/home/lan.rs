@@ -194,6 +194,7 @@ impl Conn {
         if let Some(old) = old {
             let _ = old.send(Out::Text(Msg::Replaced.to_json())).await;
         }
+        agent.health_changed.notify_one();
         eprintln!("homecamd: camera {id} ({name}) connected from {}", self.peer);
         self.role = Some(Role::Camera);
         self.device = id;
@@ -349,6 +350,7 @@ impl Conn {
             let mut cams = agent.cameras.lock().expect("cameras lock");
             if cams.get(&self.device).is_some_and(|t| t.same_channel(&self.tx)) {
                 cams.remove(&self.device);
+                agent.health_changed.notify_one();
             }
         }
         {

@@ -79,14 +79,18 @@ async fn link(agent: &Arc<Agent>, server: &str, token: &str, tls: Arc<rustls::Cl
     for m in agent.recent_forgets(None) {
         let _ = tx.send(LinkOut::Text(m)).await;
     }
-    // how the home is doing, for the health page outside: now and once a minute
+    // how the home is doing, for the health page outside: now, once a minute, and when a
+    // camera comes or goes (after an agent restart they reconnect within seconds)
     let (a, tx2) = (agent.clone(), tx.clone());
     let reporter = tokio::spawn(async move {
         loop {
             if tx2.send(LinkOut::Text(Msg::Health(a.health()).to_json())).await.is_err() {
                 break;
             }
-            tokio::time::sleep(Duration::from_secs(60)).await;
+            tokio::select! {
+                () = tokio::time::sleep(Duration::from_secs(60)) => {}
+                () = a.health_changed.notified() => {}
+            }
         }
     });
     let mut l = Link { agent, tx, inflight: HashSet::new(), progress: Instant::now(), announced: Instant::now(), relays: HashMap::new() };

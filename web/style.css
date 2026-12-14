@@ -42,6 +42,7 @@ video.player { width: 100%; max-height: 70vh; background: #000; border-radius: .
 .period img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
 .period span { padding: 0 .6rem .5rem; }
 button.small { font-size: .85rem; padding: .2rem .4rem; align-self: flex-start; color: var(--muted); }
+button.small.danger { color: #c53030; border-color: #c53030; }
 form.login, .settings form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
 details { margin: .6rem 0; }
 summary { cursor: pointer; color: var(--accent); }
