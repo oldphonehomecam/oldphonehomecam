@@ -1,3 +1,5 @@
+The cases every regression runs are in [QA-SPECS.md](QA-SPECS.md); this file keeps the results of each round.
+
 # QA round 1 (2026-12-10)
 
 Exploratory testing in headless Chrome against a test server and agent on the laptop, with a fake camera playing real kitchen footage, plus a scripted hostile LAN client. The kitchen recorder and its store were not touched. Plan: 28 cases in camera, viewer and agent/server groups; the ones run are below, the rest are listed at the end.
