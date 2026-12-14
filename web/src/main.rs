@@ -115,7 +115,12 @@ fn CameraPage() -> impl IntoView {
                         v.set_src_object(Some(&s));
                     }
                     preview.set_value(Some(s));
-                    status.state.set(String::new());
+                    // the camera works again; any other line (why Start failed) stays
+                    status.state.update(|t| {
+                        if t.starts_with("no camera") {
+                            t.clear();
+                        }
+                    });
                     set_lenses.set(camera::camera_count().await);
                 }
                 Err(e) => status.state.set(format!("no camera: {e}")),

@@ -213,13 +213,13 @@ impl Connection {
                         set_error.set("connection lost: reconnecting…".into());
                     }
                 }
-                // the home's agent is gone for now: wait for it (or the owner logs in to
-                // watch through the server)
-                Err(e) if e == "login" && had_lan => {
+                // the home's agent is gone for now: keep trying it often (where the server
+                // answers, the owner can also log in to watch through it)
+                Err(e) if had_lan => {
                     set_error.set("the home's agent is not answering: trying again".into());
-                    set_need_login.set(true);
-                    util::sleep(backoff.min(10_000)).await;
-                    backoff *= 2;
+                    set_need_login.set(e == "login");
+                    util::sleep(backoff).await;
+                    backoff = (backoff * 2).min(10_000);
                 }
                 Err(e) if e == "login" => {
                     set_error.set(String::new());
