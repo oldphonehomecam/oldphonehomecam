@@ -12,7 +12,7 @@ pub enum Here {
     Server,
 }
 
-/// The video this store must not keep (docs/ARCHITECTURE.md, Where video is kept): older than
+/// The video this store must not keep (docs/ARCHITECTURE.md, Storage): older than
 /// its days limit, or of a camera whose video is not kept here. The home's agent lets go of
 /// video only once the server has it. Entries of video held on a camera go with the camera's
 /// days limit.

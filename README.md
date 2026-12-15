@@ -2,7 +2,7 @@
 
 Periods with movement, live view, day recaps and history for our cameras. It replaced Alfred in the kitchen on 2026-12-12; outside viewing comes back with the public server.
 
-Where this is going: the design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (a free agent at home that cameras send to, our paid server, and later a hosted agent; full-quality periods only) and the phases in [docs/ROADMAP.md](docs/ROADMAP.md).
+The base everything is built on (principles, parts, limits, how it works) is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the backlog is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **Kitchen cam** = this laptop (HP webcam): `homecamd-camera` sending to `homecamd-agent`, both on this laptop.
 - **Living room cam** = a Windows PC on the LAN. Not set up yet: it joins as a browser camera once the agent serves HTTPS.

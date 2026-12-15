@@ -289,7 +289,7 @@ impl Default for CameraSettings {
     }
 }
 
-/// Where full video is kept (docs/ARCHITECTURE.md, Where video is kept). Period records,
+/// Where full video is kept (docs/ARCHITECTURE.md, Storage). Period records,
 /// pictures and stills go to every store the home has, whatever is ticked.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Places {
