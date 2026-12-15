@@ -253,7 +253,8 @@ Same phone and home as round 4, over adb. Results:
 | H47 | fail, fixed | After Force stop the app said "It stopped when the phone restarted." and posted "The phone restarted. Tap to start…": Android sends "booted" to a force-stopped app when it's next opened. Now the boot count tells them apart: a Force stop is a plain stop ("The camera is off.", no notification); checked. The home saw it offline at once. |
 | H52 | pass | Start tapped twice: one service, one connection. Stop then Start: one disconnect, one connection. |
 | H19 | pass | Refused twice: "homecam can't use the camera" with Open settings, which opens homecam's page in Android's settings. |
-| H18 | pass, with a fix | "Only this time": recording went on with the app left (Android keeps it while the camera runs); after Stop and 90 s away Android took it back and Start asked again. But the off screen said "homecam can't use the camera" (the refusal from H19 was never forgotten). Now a camera allowed since clears it; not re-checked (the phone was unplugged). |
+| H18 | pass, with a fix | "Only this time": recording went on with the app left (Android keeps it while the camera runs); after Stop and 90 s away Android took it back and Start asked again. But the off screen said "homecam can't use the camera" (the refusal from H19 was never forgotten). Now a camera allowed since clears it; checked: once "Only this time" ran out, "homecam needs the camera" with Allow the camera, which asks. |
+| H22 | pass | Off the battery allowlist: "Android may stop the camera to save battery." with "Let it run in the background", which shows Android's question. Deny: the notice stays, nothing asks again. Allow: the notice goes. |
 | H57 | pass | A standing phone's video (1080×1440, 142 s) plays whole with bars on the sides; the card pictures are cropped, not stretched. |
 
 Found along the way:
@@ -273,6 +274,6 @@ Found along the way:
 
 Not run: H3, H4, H9, H12 (a phone that never joined: clearing this one would drop its camera
 id, and there is no emulator image here), H10 (a firewall change), H7 and H14 (the owner password
-on the server), H22 (the phone was unplugged first), H26 and H38 (by hand), H32 (15 minutes of
-movement in view), H43 (it sends over mobile data). H37 (all night) did not run: the phone was
-unplugged at 01:37.
+on the server), H26 and H38 (by hand), H32 (15 minutes of
+movement in view), H43 (it sends over mobile data). H37 (a long run) started at 13:32 UTC instead,
+plugged in.
