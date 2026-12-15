@@ -440,7 +440,11 @@ class MainActivity : AppCompatActivity() {
 
     /** Off: the picture for aiming, bound to this screen. The service takes the camera on Start. */
     private fun showPreview() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+        val allowed = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        // allowed since (here or in Android's settings): a refusal before no longer counts, so
+        // "Only this time" running out later asks again instead of sending to the settings
+        if (allowed && prefs.contains("denied_camera")) prefs.edit().remove("denied_camera").apply()
+        if (!allowed) {
             // refused, and Android no longer asks: only its settings can allow it
             if (prefs.getBoolean("denied_camera", false) && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
                 stageMessage("homecam can't use the camera", "In Android's settings, open Permissions, then Camera, and choose Allow only while using the app.", "Open settings") {

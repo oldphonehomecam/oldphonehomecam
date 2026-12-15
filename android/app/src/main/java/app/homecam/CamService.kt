@@ -23,6 +23,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Size
 import android.view.Display
+import android.view.OrientationEventListener
 import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
@@ -38,6 +39,7 @@ import androidx.lifecycle.LifecycleService
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import org.json.JSONObject
+import kotlin.math.abs
 
 /**
  * The camera, recording in the background: a foreground service, so it keeps going with the
@@ -71,7 +73,7 @@ class CamService : LifecycleService() {
     private val turns = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) {}
         override fun onDisplayRemoved(id: Int) {}
-        override fun onDisplayChanged(id: Int) { if (id == Display.DEFAULT_DISPLAY) turn() }
+        override fun onDisplayChanged(id: Int) { if (id == Display.DEFAULT_DISPLAY) screenTurned() }
     }
     @Volatile private var encode = Pair(0, 0)
     private var encoder: Encoder? = null
@@ -125,12 +127,13 @@ class CamService : LifecycleService() {
         running = this
         // kept on disk: a camera that is "on" with no service was stopped by Android (an update,
         // a restart), and the screen and Restarted say so
-        prefs.edit().putBoolean("on", true).remove("ended").apply()
+        prefs.edit().putBoolean("on", true).putInt("boot", Restarted().bootCount(this)).remove("ended").apply()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(Restarted.ID)
         wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homecam:camera").apply { acquire() }
         @Suppress("DEPRECATION")
         wifi = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "homecam:upload").apply { acquire() }
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(turns, main)
+        if (standing.canDetectOrientation()) standing.enable()
         ProcessCameraProvider.getInstance(this).addListener({
             provider = ProcessCameraProvider.getInstance(this).get()
             tick()
@@ -201,19 +204,56 @@ class CamService : LifecycleService() {
     /** How the screen is turned now (a phone's natural side is ROTATION_0). */
     private fun rotation(): Int = (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
 
-    /** The screen turned: the picture on screen follows it now; the frames (and so the video)
-     *  once no video is being recorded, since a video keeps one shape (the encoder restarts at
-     *  the new one). Called on each turn and every second. */
-    private fun turn() {
-        val r = rotation()
-        shown?.let { if (it.targetRotation != r) it.targetRotation = r }
-        val recording = JSONObject(status).optBoolean("recording")
-        analysis?.let {
-            if (it.targetRotation != r && !recording) {
-                it.targetRotation = r
-                Native.turned(handle)
+    /** How the phone stands, from its motion sensor, as a screen rotation: what is recorded
+     *  follows the phone, not the screen (off, or showing the home screen or the lock screen,
+     *  which stay upright). -1 while it lies flat (no side is up): the screen's side then. */
+    @Volatile private var stands = -1
+    private val standing by lazy {
+        object : OrientationEventListener(this) {
+            override fun onOrientationChanged(deg: Int) {
+                if (deg == ORIENTATION_UNKNOWN) {
+                    stands = -1
+                    return
+                }
+                // degrees the phone is turned clockwise: 90 is lying on its right side, the
+                // screen turned the other way (ROTATION_270)
+                val side = ((deg + 45) / 90) % 4
+                val off = abs(deg - side * 90).let { minOf(it, 360 - it) }
+                // within 30° of a side, so a phone near the edge between two doesn't flap
+                if (stands == -1 || off <= 30) stands = intArrayOf(Surface.ROTATION_0, Surface.ROTATION_270, Surface.ROTATION_180, Surface.ROTATION_90)[side]
             }
         }
+    }
+    /** the side the frames should turn to, and the seconds it has held */
+    private var wanted = -1
+    private var wantedFor = 0
+
+    /** The side the frames follow: the phone's, else the screen's. */
+    private fun side(): Int = stands.takeIf { it >= 0 } ?: rotation()
+
+    /** The screen turned: the picture on screen follows it. */
+    private fun screenTurned() {
+        val r = rotation()
+        shown?.let { if (it.targetRotation != r) it.targetRotation = r }
+    }
+
+    /** Every second: the frames (and so the video) follow how the phone stands, once it has
+     *  stood so for 2 s and no video is being recorded (a video keeps one shape; the encoder
+     *  restarts at the new one). */
+    private fun turn() {
+        val r = side()
+        if (r != wanted) {
+            wanted = r
+            wantedFor = 0
+        } else {
+            wantedFor++
+        }
+        val a = analysis ?: return
+        if (a.targetRotation == r || wantedFor < 2) return
+        // asked now, not from the last second's status: a video opening meanwhile keeps its shape
+        if (JSONObject(Native.status(handle)).optBoolean("recording")) return
+        a.targetRotation = r
+        Native.turned(handle)
     }
 
     /** Show the camera on [p] (the screen is open), or stop showing it (null). */
@@ -234,7 +274,7 @@ class CamService : LifecycleService() {
         val res = ResolutionSelector.Builder()
             .setResolutionStrategy(ResolutionStrategy(size, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
             .build()
-        val turned = rotation()
+        val turned = side()
         if (this.analysis.let { it != null && it.targetRotation != turned }) Native.turned(handle)
         val analysis = ImageAnalysis.Builder()
             .setResolutionSelector(res)
@@ -249,7 +289,7 @@ class CamService : LifecycleService() {
         val front = getSharedPreferences("homecam", MODE_PRIVATE).getBoolean("front", false)
         val lens = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         val cases = mutableListOf<androidx.camera.core.UseCase>(analysis)
-        shown = preview?.let { p -> Preview.Builder().setResolutionSelector(res).setTargetRotation(turned).build().also { it.surfaceProvider = p } }
+        shown = preview?.let { p -> Preview.Builder().setResolutionSelector(res).setTargetRotation(rotation()).build().also { it.surfaceProvider = p } }
         shown?.let { cases.add(it) }
         frames.execute { encoder?.stop(); encoder = null }
         prov.unbindAll()
@@ -296,6 +336,7 @@ class CamService : LifecycleService() {
         looking?.stop()
         getSharedPreferences("homecam", MODE_PRIVATE).edit().putBoolean("on", false).putString("ended", ended).apply()
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(turns)
+        standing.disable()
         main.removeCallbacksAndMessages(null)
         provider?.unbindAll()
         val h = handle

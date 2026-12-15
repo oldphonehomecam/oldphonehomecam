@@ -237,3 +237,42 @@ its videos; it was approved again after.
 
 New, low: with the phone at an angle where the screen doesn't turn (flat, or leaning far back), the
 frames follow the screen, not the phone, so the picture can come out sideways.
+
+## Round 5: the Android app, priority 2 (2026-12-15)
+
+Same phone and home as round 4, over adb. Results:
+
+| # | Result | What happened |
+|---|---|---|
+| H6 | pass | Unplugged: 600×800 instead of 1440×1080; "On battery: it records at lower quality." / "Plug it in for full quality."; Details "Battery 63%, lower quality to save power". |
+| H33 | pass | 15%: "The battery is low (15%)." / "Plug it in: the camera stops when the battery runs out." |
+| H34 | pass | Severe heat: "This phone is hot." / "It records at lower quality to cool down. Move it out of the sun or away from heat."; gone after the heat ended. |
+| H35 | pass | Battery Saver on for 75 s: still on, pictures kept coming. |
+| H58 | pass | The home's status line: "2 things to check · Phone's battery is low (15%) and 1 more", then "Phone is hot and 1 more". |
+| H29 | pass | Medium/10 fps saved: the next pictures 600×800. High/15 fps saved while a video recorded: it kept 600×800 to its end (0 decode errors); the next opened at 1440×1080, 15 fps. |
+| H47 | fail, fixed | After Force stop the app said "It stopped when the phone restarted." and posted "The phone restarted. Tap to start…": Android sends "booted" to a force-stopped app when it's next opened. Now the boot count tells them apart: a Force stop is a plain stop ("The camera is off.", no notification); checked. The home saw it offline at once. |
+| H52 | pass | Start tapped twice: one service, one connection. Stop then Start: one disconnect, one connection. |
+| H19 | pass | Refused twice: "homecam can't use the camera" with Open settings, which opens homecam's page in Android's settings. |
+| H18 | pass, with a fix | "Only this time": recording went on with the app left (Android keeps it while the camera runs); after Stop and 90 s away Android took it back and Start asked again. But the off screen said "homecam can't use the camera" (the refusal from H19 was never forgotten). Now a camera allowed since clears it; not re-checked (the phone was unplugged). |
+| H57 | pass | A standing phone's video (1080×1440, 142 s) plays whole with bars on the sides; the card pictures are cropped, not stretched. |
+
+Found along the way:
+- **Sideways video with auto-rotate off (high):** what was recorded followed the screen, and with
+  auto-rotate off (this phone's setting) the screen never turns: a phone placed on its side
+  recorded a sideways video. Now it follows the phone's motion sensor (a side counts after 2 s);
+  lying flat (no side is up), the screen. Checked: flat follows the screen (tall when upright,
+  wide with the screen turned). A bump left the sensor on a side after the phone lay flat again,
+  and one video came out wide; flat now counts as no side. Not checked: the phone stood on its
+  side (needs hands).
+- **A video's record could say the wrong shape (medium):** three videos said 1080×1440 while two
+  of them are 1440×1080, because a new encoder during the video changed the record, and the turn
+  check read a status a second old. The record keeps the shape the video opened with (test
+  added), and the turn asks the core at that moment.
+- A video cut by an update (the app killed mid-video) stays without an end on disk; the home
+  shows it right ("2 minutes 10 seconds of movement"), it plays to its last piece.
+
+Not run: H3, H4, H9, H12 (a phone that never joined: clearing this one would drop its camera
+id, and there is no emulator image here), H10 (a firewall change), H7 and H14 (the owner password
+on the server), H22 (the phone was unplugged first), H26 and H38 (by hand), H32 (15 minutes of
+movement in view), H43 (it sends over mobile data). H37 (all night) did not run: the phone was
+unplugged at 01:37.

@@ -418,7 +418,10 @@ impl<O: Out> Rec<O> {
                 let jpeg = jpeg.clone();
                 self.out.put(&pic, &jpeg);
             }
-            if let Some(t) = &self.track {
+            // the video's shape: the track it opened with (a new encoder may have started since)
+            if open.rec.codec.is_some() {
+                (rec.codec, rec.width, rec.height) = (open.rec.codec.clone(), open.rec.width, open.rec.height);
+            } else if let Some(t) = &self.track {
                 (rec.codec, rec.width, rec.height) = (Some(t.codec_string()), u32::from(t.width), u32::from(t.height));
             }
             self.periods += 1;
@@ -626,6 +629,26 @@ mod tests {
         assert!((10..=14).contains(&chunks), "{chunks} chunks");
         assert!(r.out.open.is_none());
         assert_eq!(r.periods, 1);
+    }
+
+    #[test]
+    fn a_video_keeps_the_shape_it_opened_with() {
+        let settings = CameraSettings { between: Between::Nothing, ..Default::default() };
+        let mut r = Rec::new("home", "k-1", settings, Mem::default());
+        let avcc = vec![1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 0, 1, 0, 0];
+        r.set_track(Track { codec: Codec::Avc { avcc: avcc.clone() }, width: 640, height: 360 });
+        for n in 0..(60 * 2) {
+            let t_us = i64::from(n) * 500_000;
+            if n == 50 {
+                // a new encoder in the middle of the movement (20 s to 28 s)
+                r.set_track(Track { codec: Codec::Avc { avcc: avcc.clone() }, width: 360, height: 640 });
+            }
+            for want in r.gray(t_us, &frame(t_us as f64 / 1e6), detect::W, detect::H, detect::W) {
+                r.jpeg(want.id, b"jpeg".to_vec());
+            }
+        }
+        let last: Period = r.out.pieces.iter().rev().find(|(p, _)| p.kind == Kind::Period).map(|(_, b)| serde_json::from_slice(b).unwrap()).unwrap();
+        assert!(!last.open && (last.width, last.height) == (640, 360), "{last:?}");
     }
 
     #[test]
