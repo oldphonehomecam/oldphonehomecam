@@ -154,6 +154,7 @@ class CamService : LifecycleService() {
         closedTicks = if (cameraOpen) 0 else closedTicks + 1
         if (closedTicks >= 3) s.put("blind", true)
         status = s.toString()
+        fixed = if (s.isNull("stands")) "" else s.optString("stands")
         lookForTheHome(s.optString("link").startsWith("not connected"))
         if (ticks % 10 == 0) power()
         turn()
@@ -228,8 +229,18 @@ class CamService : LifecycleService() {
     private var wanted = -1
     private var wantedFor = 0
 
-    /** The side the frames follow: the phone's, else the screen's. */
-    private fun side(): Int = stands.takeIf { it >= 0 } ?: rotation()
+    /** How the owner says it stands ("up", "left", "right", "down"), from the status; else "". */
+    @Volatile private var fixed = ""
+
+    /** The side the frames follow: the owner's, else the phone's, else the screen's. Lying on
+     *  its right side (seen from behind it, its top to the right) is the screen turned to 270. */
+    private fun side(): Int = when (fixed) {
+        "up" -> Surface.ROTATION_0
+        "right" -> Surface.ROTATION_270
+        "down" -> Surface.ROTATION_180
+        "left" -> Surface.ROTATION_90
+        else -> stands.takeIf { it >= 0 } ?: rotation()
+    }
 
     /** The screen turned: the picture on screen follows it. */
     private fun screenTurned() {

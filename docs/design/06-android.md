@@ -23,7 +23,7 @@ Turns to any side, without restarting the screen (typed text stays). Lying on it
 front camera" / "Switch to back camera" bottom-right (off, with two cameras). Right (1 part), a
 scroll column clear of the system bars. Standing: the picture on top (1 part), the column under it
 (1.3 parts). What is recorded turns with the phone (its motion sensor; lying flat, with the
-screen), also with auto-rotate off or the screen off, so the video is upright however the phone
+screen; fixed by the owner's "Picture" setting, when set), also with auto-rotate off or the screen off, so the video is upright however the phone
 stands (standing gives a tall video); a side counts after 2 s; a video keeps one shape, so a turn
 while one records reaches the frames when it ends; a turn is not movement (the detector starts
 over):

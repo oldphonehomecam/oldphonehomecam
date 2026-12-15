@@ -173,7 +173,10 @@ Unsaved edits are kept per camera while the page lives.
 
 - **Name**.
 - **Video**: Quality "Low (480p)" / "Medium (720p)" / "High (1080p)" (+ "<n>p (current)" when the
-  stored height is another); "Frames per second" (1 to 30. Fewer frames use less space.); "Keep
+  stored height is another); "Frames per second" (1 to 30. Fewer frames use less space.); "Picture"
+  "Turns with the camera" (default) / "Fixed: standing up" / "Fixed: on its left side" / "Fixed: on
+  its right side" / "Fixed: upside down" (Fix it if the video comes out turned, as for a phone lying
+  flat. Seen from behind the camera. A browser camera turns with its screen.); "Keep
   before movement" / "Keep after movement" [ ] seconds (Up to 30 seconds each.).
 - **Between videos**: "A picture every [ ] seconds" / "Nothing" (+ "Low-quality video", checked,
   only when the camera already uses it: "Set up outside this page. Pick another choice to replace

@@ -265,11 +265,27 @@ pub struct CameraSettings {
     /// does not count it as offline
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retired: bool,
+    /// how the owner says it stands, which fixes how its picture is turned; none: the picture
+    /// turns with the device (the Android app; a browser camera turns with its screen)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stands: Option<Stand>,
+}
+
+/// How a camera stands, seen from behind it: up as made, or lying on a side.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum Stand {
+    Up,
+    /// lying on its left side (its top to the left)
+    Left,
+    /// lying on its right side (its top to the right)
+    Right,
+    Down,
 }
 
 impl Default for CameraSettings {
     fn default() -> Self {
-        Self { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None, retired: false }
+        Self { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None, retired: false, stands: None }
     }
 }
 

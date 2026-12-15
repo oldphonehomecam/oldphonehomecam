@@ -179,7 +179,8 @@ impl Camera {
     }
 
     /// For the screen and the encoder, as JSON: link, recording, live, periods, video, outbox
-    /// (pieces, bytes), encode (height, fps), power, failed (why it stopped by itself).
+    /// (pieces, bytes), encode (height, fps), power, failed (why it stopped by itself), stands
+    /// (how the owner says it stands: up, left, right, down; null: the device's sensor).
     pub fn status(&self) -> String {
         let (link, n, bytes) = self.sh.link.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let r = self.sh.rec();
@@ -194,6 +195,7 @@ impl Camera {
             "encode": [r.encode.0, r.encode.1],
             "power": r.power,
             "failed": r.out.failed,
+            "stands": r.settings.stands,
         })
         .to_string()
     }

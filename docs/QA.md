@@ -264,7 +264,10 @@ Found along the way:
   lying flat (no side is up), the screen. Checked: flat follows the screen (tall when upright,
   wide with the screen turned). A bump left the sensor on a side after the phone lay flat again,
   and one video came out wide; flat now counts as no side. Not checked: the phone stood on its
-  side (needs hands).
+  side (needs hands). For what the sensor can't tell (a phone lying flat), the owner can fix it:
+  camera settings, "Picture", "Fixed: on its left side" and the like. Checked: "on its right side"
+  turned the pictures and the next video a quarter clockwise within a minute; "Turns with the
+  camera" turned them back.
 - **A video's record could say the wrong shape (medium):** three videos said 1080×1440 while two
   of them are 1440×1080, because a new encoder during the video changed the record, and the turn
   check read a status a second old. The record keeps the shape the video opened with (test

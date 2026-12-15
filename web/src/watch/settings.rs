@@ -2,7 +2,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Between, Camera, CameraSettings, Keep, Places};
+use proto::{Action, Between, Camera, CameraSettings, Keep, Places, Stand};
 
 use super::{Ctx, HomeCtx, focus_soon, reason};
 use crate::client::Client;
@@ -23,6 +23,8 @@ pub(super) struct CamDraft {
     own: bool,
     places: Places,
     retired: bool,
+    /// how it stands, if the owner fixed it
+    stands: Option<Stand>,
 }
 
 impl CamDraft {
@@ -45,6 +47,7 @@ impl CamDraft {
             own: s.keep.is_some(),
             places: s.keep.unwrap_or(home),
             retired: s.retired,
+            stands: s.stands,
         }
     }
 
@@ -71,7 +74,7 @@ impl CamDraft {
             return Err((5, "⚠ Pick at least one place."));
         }
         let keep = self.own.then_some(self.places);
-        Ok((name.to_string(), CameraSettings { between, max_height: self.height, fps, audio: stored.audio, pre_roll_s: pre, post_roll_s: post, keep, retired: self.retired }))
+        Ok((name.to_string(), CameraSettings { between, max_height: self.height, fps, audio: stored.audio, pre_roll_s: pre, post_roll_s: post, keep, retired: self.retired, stands: self.stands }))
     }
 }
 
@@ -329,10 +332,42 @@ fn video_fields(f: &Form) -> impl IntoView + use<> {
             </div>
             {f.num(1, "Frames per second", "", "cs-h1", |d| &d.fps, |d, v| d.fps = v)}
             <p class="hint" id="cs-h1">"1 to 30. Fewer frames use less space."</p>
+            <div class="cs-num">
+                <label for="cs-turn">"Picture"</label>
+                <select id="cs-turn" aria-describedby="cs-h5" prop:value=move || f.draft.with(|d| stand_value(d.stands)) on:change=move |e| { let s = stand_of(&event_target_value(&e)); f.edit(|d| d.stands = s) }>
+                    <option value="auto">"Turns with the camera"</option>
+                    <option value="up">"Fixed: standing up"</option>
+                    <option value="left">"Fixed: on its left side"</option>
+                    <option value="right">"Fixed: on its right side"</option>
+                    <option value="down">"Fixed: upside down"</option>
+                </select>
+            </div>
+            <p class="hint" id="cs-h5">"Fix it if the video comes out turned, as for a phone lying flat. Seen from behind the camera. A browser camera turns with its screen."</p>
             {f.num(2, "Keep before movement", "seconds", "cs-h2", |d| &d.pre, |d, v| d.pre = v)}
             {f.num(3, "Keep after movement", "seconds", "cs-h2", |d| &d.post, |d, v| d.post = v)}
             <p class="hint" id="cs-h2">"Up to 30 seconds each."</p>
         </fieldset>
+    }
+}
+
+fn stand_value(s: Option<Stand>) -> String {
+    match s {
+        None => "auto",
+        Some(Stand::Up) => "up",
+        Some(Stand::Left) => "left",
+        Some(Stand::Right) => "right",
+        Some(Stand::Down) => "down",
+    }
+    .into()
+}
+
+fn stand_of(v: &str) -> Option<Stand> {
+    match v {
+        "up" => Some(Stand::Up),
+        "left" => Some(Stand::Left),
+        "right" => Some(Stand::Right),
+        "down" => Some(Stand::Down),
+        _ => None,
     }
 }
 
