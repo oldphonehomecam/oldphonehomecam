@@ -69,6 +69,9 @@ fn power_words(p: proto::Power) -> String {
     cap(&v.join(", "))
 }
 
+/// Saved while this browser's camera is on: a page that finds it set turns the camera back on.
+const ON: &str = "hc_on";
+
 /// The page's state; copied into every closure.
 #[derive(Clone, Copy)]
 struct Cam {
@@ -86,6 +89,12 @@ struct Cam {
     preview: RwSignal<Preview>,
     /// the camera takes over a second to open
     slow: RwSignal<bool>,
+    /// it hasn't opened in 10 s: say so, and offer to try again
+    stuck: RwSignal<bool>,
+    /// which ask for the camera is the latest: an older one that answers late gives its camera back
+    asks: StoredValue<u32>,
+    /// this page load has tried to turn the camera back on (`ON`)
+    resumed: StoredValue<bool>,
     lens: RwSignal<String>,
     lenses: RwSignal<usize>,
     on: RwSignal<bool>,
@@ -104,7 +113,12 @@ impl Cam {
         let facing = self.lens.get_untracked();
         self.preview.set(Preview::Opening);
         self.slow.set(false);
-        set_timeout(move || self.slow.set(self.preview.get_untracked() == Preview::Opening), std::time::Duration::from_secs(1));
+        self.stuck.set(false);
+        let ask = self.asks.get_value().wrapping_add(1);
+        self.asks.set_value(ask);
+        let still = move || self.asks.try_get_value() == Some(ask) && self.preview.try_get_untracked() == Some(Preview::Opening);
+        set_timeout(move || self.slow.set(still()), std::time::Duration::from_secs(1));
+        set_timeout(move || self.stuck.set(still()), std::time::Duration::from_secs(10));
         if !secure_page() {
             self.preview.set(Preview::No(NoCamera::Insecure));
             return;
@@ -113,7 +127,15 @@ impl Cam {
             if let Some(old) = self.stream.get_value() {
                 camera::close(&old);
             }
-            match camera::open(&facing).await {
+            let opened = camera::open(&facing).await;
+            if self.asks.try_get_value() != Some(ask) {
+                // a later ask took over (or the page is gone)
+                if let Ok(s) = &opened {
+                    camera::close(s);
+                }
+                return;
+            }
+            match opened {
                 Ok(s) => {
                     if let Some(v) = self.video.get_untracked() {
                         v.set_src_object(Some(&s));
@@ -121,10 +143,22 @@ impl Cam {
                     self.stream.set_value(Some(s));
                     self.preview.set(Preview::Showing);
                     self.lenses.set(camera::camera_count().await);
+                    self.resume();
                 }
                 Err(e) => self.preview.set(Preview::No(e)),
             }
         });
+    }
+
+    /// The camera was on when this page went away (a reload, the browser closed or crashed), not
+    /// turned off here: turn it on again, once, so it doesn't stay off unnoticed, and the videos it
+    /// held go out.
+    fn resume(self) {
+        if self.resumed.get_value() || self.on.get_untracked() || self.starting.get_untracked() || util::local_get(ON).as_deref() != Some("1") {
+            return;
+        }
+        self.resumed.set_value(true);
+        self.start();
     }
 
     fn switch(self) {
@@ -160,6 +194,7 @@ impl Cam {
             match opened {
                 Ok(st) => match camera::start(site.id, n, video, st, self.status).await {
                     Ok(r) => {
+                        util::local_set(ON, "1");
                         self.running.set_value(Some(r));
                         self.off_note.set(None);
                         self.on.set(true);
@@ -193,6 +228,7 @@ impl Cam {
     }
 
     fn stop(self) {
+        util::local_set(ON, "");
         self.let_go(OffNote::Stopped);
         self.frame.say("Camera off.", false);
     }
@@ -201,6 +237,7 @@ impl Cam {
     fn stage(self) -> impl IntoView {
         let msg = move || {
             let (t, l) = match self.preview.get() {
+                Preview::Opening if self.stuck.get() => ("The camera hasn't opened", "If you chose Allow, try again.".to_string()),
                 Preview::Opening if self.slow.get() => ("Opening the camera…", "If your browser asks to use the camera, choose Allow.".to_string()),
                 Preview::Opening | Preview::Showing => return None,
                 Preview::No(NoCamera::Blocked) => ("Can't use the camera", "Allow the camera for this page in your browser's settings, then try again.".to_string()),
@@ -210,7 +247,7 @@ impl Cam {
                 Preview::No(NoCamera::Insecure) => ("This address can't use the camera", "Browsers allow the camera only on a secure address.".to_string()),
             };
             let secure = (self.preview.get() == Preview::No(NoCamera::Insecure)).then(|| self.site.get().and_then(|f| crate::start::camera_href(&f))).flatten();
-            let again = self.blocked() && self.preview.get() != Preview::No(NoCamera::Insecure);
+            let again = (self.blocked() && self.preview.get() != Preview::No(NoCamera::Insecure)) || (self.stuck.get() && self.preview.get() == Preview::Opening);
             Some(view! {
                 <div class="msg" id="cam-msg">
                     <span class="t">{t}</span>
@@ -354,6 +391,33 @@ impl Cam {
     }
 }
 
+/// When the camera is allowed while the page still waits for it, ask again: Chrome on Linux can
+/// leave the first ask unanswered after Allow (seen 2026-12-15; a reload opened it at once).
+fn retry_when_allowed(c: &Cam) {
+    use wasm_bindgen::JsCast;
+    let c = *c;
+    spawn_local(async move {
+        let perms = util::get(&util::window().navigator(), "permissions");
+        if perms.is_undefined() {
+            return;
+        }
+        let q = js_sys::Object::new();
+        util::set(&q, "name", "camera");
+        let query: js_sys::Function = util::get(&perms, "query").unchecked_into();
+        let Ok(asked) = query.call1(&perms, &q) else { return };
+        let Ok(status) = util::wait_any(asked).await else { return };
+        let st = status.clone();
+        let changed = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+            if util::get(&st, "state").as_string().as_deref() == Some("granted") && c.preview.try_get_untracked() == Some(Preview::Opening) {
+                c.show();
+            }
+        });
+        util::set(&status, "onchange", changed.as_ref().clone());
+        // lives as long as the browser's permission object; does nothing once the page is gone
+        changed.forget();
+    });
+}
+
 #[component]
 pub fn CameraPage() -> impl IntoView {
     let found = crate::use_site();
@@ -369,6 +433,9 @@ pub fn CameraPage() -> impl IntoView {
         start_err: RwSignal::new(None),
         preview: RwSignal::new(Preview::Opening),
         slow: RwSignal::new(false),
+        stuck: RwSignal::new(false),
+        asks: StoredValue::new(0),
+        resumed: StoredValue::new(false),
         lens: RwSignal::new(camera::facing()),
         lenses: RwSignal::new(0),
         on: RwSignal::new(false),
@@ -387,6 +454,7 @@ pub fn CameraPage() -> impl IntoView {
         }
         ready
     });
+    retry_when_allowed(&c);
     on_cleanup(move || {
         if let Some(s) = c.stream.try_get_value().flatten() {
             camera::close(&s);
