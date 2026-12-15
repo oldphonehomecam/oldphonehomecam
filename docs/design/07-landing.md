@@ -1,0 +1,224 @@
+# Landing page (oldphonehomecam.com)
+
+The public page that turns a search for "old phone security camera" into a home that records. This
+spec holds the page's decisions and its words; the look follows [SYSTEM.md](SYSTEM.md) and is
+designed when the page is built. Decided 2026-12-15.
+
+## Decisions
+
+| What | Decided |
+|---|---|
+| **Name** | **Old Phone Home Cam**, on the page and everywhere a person sees the product (app label, page titles, notifications). The code keeps `homecam` |
+| **Voice** | First person, "I": one person built it and runs the cloud |
+| **Model** | Open core. The home computer, the cameras and the web app are free and open source (AGPL-3.0). The cloud is closed and paid |
+| **Who comes** | People who search for "old phone security camera" (most aren't developers), and developers with an AI coding agent |
+| **Order** | Free first: the main button copies the setup prompt. The cloud plan has its own section further down |
+| **Cloud plan** | $5 a month per home, first month free. Either I run the home for you (no computer needed) or I keep a copy of yours. Watch from anywhere. The last 30 days of video are kept |
+| **Paying** | A Stripe Payment Link; the account is made by hand after payment. Cancel, card and receipts through the Stripe customer portal |
+| **Support** | GitHub issues. Billing through the Stripe portal. Privacy requests: see [docs/legal/privacy.md](../legal/privacy.md) |
+| **Limits** | Not a section of their own: they are answered in the questions |
+| **Story** | Right under the hero. The app it replaced is not named there |
+| **Comparison** | A short table with Ring and Alfred, facts only |
+| **Pictures** | Staged screenshots of the real product (an empty room or a pet), and a photo of a real old phone on a shelf. Never footage of real people |
+| **Launch** | Live as soon as it's built, with no waitlist. It assumes the public repo (without the server code), the AI-agent README, the APK download and the hosted home exist |
+| **Language** | English |
+
+## Search
+
+- **Title:** Old Phone Home Cam: turn old phones into free home security cameras
+- **Description:** Turn the old Android phones and laptops in your drawer into home security
+  cameras. They keep only what moves, and your video stays at home. Free and open source, or $5
+  a month and I run it for you.
+- The H1 and the questions carry the searches: "old phone security camera", "turn old laptop into
+  security camera", and alternatives to a camera subscription.
+
+## The page, in order
+
+The words below are the copy. *Italics* describe what isn't text.
+
+### 1. Hero
+
+**Your old phones are home cameras now.**
+
+Turn the old Android phones and laptops in your drawer into security cameras that keep only what
+moves. Free and open source, and your video stays in your house.
+
+[ **Copy the setup prompt** ]  Get the Android app · Or let me run it: $5/month
+
+*Under the button:* Paste it into Claude Code, Codex or any AI coding agent, on a Linux computer
+that stays on.
+
+*Picture: the watch page with three cameras, one live.*
+
+### 2. Why I built it
+
+I used a phone camera app for years. When I paid for its subscription again, the browser viewer
+I relied on had been cut back, even on the paid plan. So I built my own, to never need them again.
+It has recorded my kitchen every day since December 2026, and it's free for anyone who wants it.
+
+### 3. How it works
+
+*Two short paths side by side.*
+
+**Free, on your own computer**
+1. Paste the setup prompt into your AI agent, on a Linux computer that stays on.
+2. Open the app on an old Android phone, or the camera page on any laptop, and press Start.
+   Approve it once.
+3. Watch on any phone or computer at home: live, the day's videos and a recap of each day.
+
+**With my cloud, no computer needed**
+1. Subscribe: $5 a month, the first month free.
+2. Open the app on your old phones and press Start.
+3. Watch from anywhere.
+
+### 4. Why it's different
+
+- **It keeps movement, not hours of an empty room.** Full quality while something moves, with the
+  10 seconds before it, and a picture a minute otherwise. About 0.5 to 0.9 GB a day per camera,
+  where recording all day takes 5.4 GB. Lamps, sunlight and the camera's own brightness changes
+  don't count as movement.
+- **Your video can stay home.** On your own computer it records and you watch without the
+  internet. Nothing leaves the house unless you choose the cloud.
+- **Nothing is lost when the Wi-Fi drops.** A camera keeps recording while it's cut off, up to
+  2 GB, and sends it all when it's back.
+- **No logins to watch at home.** Anyone on your home Wi-Fi can watch. Only the owner approves
+  cameras and deletes video.
+- **Your video is plain files.** Folders by camera and by day, on your computer, open from the
+  watch page. Copy them and back them up with what you already use.
+- **A camera never fails silently.** It's recording, or it says why not. Stopping it takes one
+  tap.
+
+### 5. Cameras you can use
+
+| Camera | How |
+|---|---|
+| An old Android phone (Android 10 and later) | The app. It records with the screen off, at full quality on the charger |
+| A laptop, a PC, an iPhone | A page in the browser, open while it records. A secure address, no warning to click through |
+| A webcam on the home computer | Built in |
+
+### 6. Set it up with your AI agent
+
+*The main button's target: the prompt in a copy box.*
+
+```
+Set up Old Phone Home Cam on this Linux computer as my home camera hub.
+Clone https://github.com/<org>/<repo> and follow the README section
+"Install with an AI agent". Ask me what to call the home, where to keep
+the video, and the owner password. When it's done, give me the address
+to open on my phone.
+```
+
+What it does:
+- checks what the computer has and installs what's missing;
+- builds and starts it, and starts it again after a restart;
+- gives your home a secure address, free;
+- opens the way in only for your home Wi-Fi;
+- tells you the address to open on your phone.
+
+You need a Linux computer that stays on, with 1 GB of memory (an old laptop or a mini PC), and
+about 0.5 to 0.9 GB of disk per camera per day. When space runs low it deletes the oldest video
+first.
+
+Rather do it by hand? Clone the repo and run `./install.sh`.
+
+### 7. Compared
+
+| | **Old Phone Home Cam** | **Ring** | **Alfred** |
+|---|---|---|---|
+| Cameras | The phones and laptops you have | Ring cameras, bought | Phones you have |
+| Free | Everything, on your own computer | No recording without a plan | Up to 2 cameras |
+| Paid | $5/month per home, all cameras | $4.99/month one camera, $9.99 all cameras at one place | $35.99/year, up to 4 cameras |
+| Video kept in the cloud | 30 days | Up to 180 days | Depends on plan |
+| Where the video can live | Your computer, or my cloud | Ring's cloud | Alfred's cloud |
+| Open source | Yes (AGPL-3.0) | No | No |
+
+Sources, checked 2026-12-15; check again before launch: Ring plans (ring.com/plans; the plans
+were renamed in 2026 and differ by country), Alfred's "2026 Plan and Pricing" announcement
+(support.alfred.camera; camera limits roll out during 2026). The cells "No recording without a
+plan" and Alfred's "Depends on plan" need a direct check on their pages.
+
+### 8. Free or cloud
+
+| | **Free**, open source | **Cloud**, $5/month per home |
+|---|---|---|
+| Record and keep video | On your computer | On your computer, or with me |
+| Watch at home, live view, recaps | ✓ | ✓ |
+| A secure address for your home | ✓ | ✓ |
+| Watch from anywhere | | ✓ |
+| No computer needed | | ✓ |
+| A copy away from home | | ✓, last 30 days |
+| | [ Copy the setup prompt ] | [ Start the free month ] |
+
+*Under the table:* Cancel any time in the billing portal. When a subscription ends, its account
+is read-only for 30 days, then deleted. Video on your own computer is never touched.
+
+### 9. Questions
+
+**Can I use an old phone as a security camera?**
+Yes. Any Android phone from Android 10 on runs the app. Leave it on its charger, point it at the
+room and press Start. It records with the screen off.
+
+**Can I turn an old laptop into a security camera?**
+Yes, two ways. Open the camera page in its browser and leave it open, or make the laptop itself
+the home computer and use its webcam.
+
+**Does it work on an iPhone?**
+As a camera through the browser, with the page open and the screen on. There's no iPhone app yet.
+Any iPhone can watch.
+
+**Do I need a subscription?**
+No. Everything works at home for free on your own computer. The cloud is for watching from
+anywhere, a copy away from home, or not running a computer at all.
+
+**Does it work without the internet?**
+On your own computer, yes: recording and watching at home need only your Wi-Fi.
+
+**How much storage does it use?**
+About 0.5 to 0.9 GB a day per camera, because it keeps video only while something moves. A 500 GB
+disk holds well over a year of one camera.
+
+**Will it send me alerts?**
+Not yet.
+
+**Does it record sound?**
+Not yet.
+
+**Does it know what moved?**
+No. It finds movement, not what moved, so a TV in view records like movement. Point cameras away
+from screens.
+
+**Which computer can be the home computer?**
+Linux, for now. Windows and Mac come later. Or skip it with the cloud.
+
+**What does your server know about my home?**
+Without the cloud: a random name for your home and its address on your Wi-Fi, so it gets a
+secure address, and a short code each time that address's certificate renews. Never video, never
+pictures. With the cloud: what [the privacy policy](../legal/privacy.md) lists.
+
+**Is it really free?**
+The home computer, the apps and the camera page are open source (AGPL-3.0) and stay free. I earn
+from the cloud.
+
+**Where's the Android app?**
+A direct download from this page. It's not in the Play Store yet.
+
+**I need help.**
+Open an issue on GitHub. For billing, use the billing portal linked in your receipt.
+
+### 10. Footer
+
+Old Phone Home Cam · Read the code (AGPL-3.0) · Get the Android app · Help (GitHub issues) ·
+Billing · Privacy · Terms
+
+## Pictures to make
+
+1. The watch page with three cameras, one live (hero).
+2. An old phone on a shelf, plugged in, recording with the screen off.
+3. A laptop with the camera page open.
+4. A day's recap.
+5. The video folder listing.
+
+## Sources for the claims
+
+Each claim on the page comes from [ARCHITECTURE.md](../ARCHITECTURE.md) (Principles, Limits,
+Storage, Home names) or [QA.md](../QA.md). Change a number there, change it here.

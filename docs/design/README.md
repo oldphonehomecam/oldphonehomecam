@@ -17,6 +17,7 @@ What the web app's screens should be, kept as small as possible:
 | Camera page | `/camera`: this device as a camera | [04-camera.md](04-camera.md) |
 | Start page | `/`: the home and its two jobs, or the way in | [05-start.md](05-start.md) |
 | Android app | the app's one screen: this phone as a camera | [06-android.md](06-android.md) |
+| Landing page | oldphonehomecam.com: the pitch, free and cloud | [07-landing.md](07-landing.md) |
 
 ## How a screen is designed
 
