@@ -1,6 +1,6 @@
 # homecam visual system
 
-Set by the Home overview (01-home, 2026-12-13); §12-§16 added by the Camera view (02-camview).
+Set by the Home overview (01-home, 2026-12-13); §12-§16 added by the Camera view (02-camview), §17 by the Login (03-login).
 Every screen follows it. If a screen needs
 something new, add it here and keep it short. All values are CSS variables on `:root` in
 `web/style.css`, with dark values in `@media (prefers-color-scheme: dark)`. No web fonts, no icon
@@ -253,3 +253,17 @@ the buttons, confirm kept. No timer; it closes when the person moves on to somet
   `--fs-md` 600, optional line 2 `--fs-sm`. One-off news (ok: "Desk was removed.") has a quiet
   "OK" that closes it and goes when the person leaves the screen; no timer. A notice about an
   ongoing state (danger: "The home is offline.") has no "OK" and goes when the state ends.
+
+## 17. Login page
+
+Set by the login (03-login).
+
+- A page that only asks for a secret has its own h1 ("Log in") and title ("Log in · homecam"), and
+  focus starts in its field.
+- One column, top-aligned (never vertically centered, so a phone keyboard doesn't move it).
+  - Phone: on `--bg`, no panel.
+  - From 40rem: a centered `--surface` panel, `max-width: 24rem`.
+- Password fields: a quiet "Show" / "Hide" button beside the field (`aria-pressed`); a hidden
+  `autocomplete="username"` field when there is no name to type; "Caps Lock is on." as a hint.
+- Limits are said as they are: tries left before a wait, then a countdown ("You can try again in
+  8 s.") with the button disabled and that line as its reason.

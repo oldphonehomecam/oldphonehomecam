@@ -23,6 +23,8 @@ Where this is going: the design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 
 
 `bin/homecamd <role>` reads `homecam.env` and runs `target/release/homecamd-<role>` (build with `cargo build --release -p homecamd`, and `web/build.sh` for the app). Logs: `journalctl --user -u homecam-camera -u homecam-agent -f`. The camera costs about 10% of a core and 280 MB (mostly ffmpeg). History from before the switch is the camera "Kitchen (before Dec 12)" (id `kitchen`); the new one is "Kitchen".
 
+**Stop recording on this laptop:** `systemctl --user stop homecam-camera` (the agent and its videos stay). It starts again at the next login unless you also run `systemctl --user disable homecam-camera`. To record again: `systemctl --user start homecam-camera` (`enable` to start at login). Nothing on the machine shows that it is recording (ROADMAP, holes to close, 8).
+
 ### The old stack (until 2027-01-11)
 
 Until 2026-12-12 one ffmpeg recorded 24/7 and fed Alfred's virtual camera (v4l2loopback), and a pinned older `homecamd` found the periods. The recorder, its remux timer and the loopback setup are gone (the module stays loaded until a reboot, or `sudo modprobe -r v4l2loopback`; its boot files are `/etc/modprobe.d/v4l2loopback.conf` and `/etc/modules-load.d/v4l2loopback.conf`). Its 24/7 recordings (56 GB in `~/Videos/homecam/kitchen`) age out with `homecam-prune` (30 days) and stay viewable at http://127.0.0.1:8765 (`homecam-viewer`). After that, `bin/homecam-prune`, `bin/homecam-viewer`, `viewer/`, their units, the old-stack lines in `homecam.env` and the pinned program (`~/.local/share/homecam/kitchen-homecamd`, kept for a rollback) go. The index as it was before the switch: `~/Videos/homecam/index-backup-2026-12-12.sqlite`.

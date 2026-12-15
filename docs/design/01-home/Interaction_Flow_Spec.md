@@ -133,8 +133,10 @@ buttons: "The home is offline. You can save when it's back." Edits are still all
    focuses the password field. The button in the top bar gets `aria-expanded="true"`; tapping it
    again closes the panel.
 2. Enter or "Log in": the button reads "Logging in…", disabled.
-3. Wrong: "⚠ That password didn't work. After 5 wrong tries, wait a few minutes before trying
-   again." The field is cleared and focused.
+3. Wrong: "⚠ That password didn't work. Check it and try again." with the tries-left and wait
+   messages of the login page (03-login Playbook §2, which replaced the "After 5 wrong tries…"
+   sentence; the home computer answers with tries left and the wait like the server). The field
+   is cleared and focused.
 4. Right: panel closes; top bar shows "Owner · Log out"; F and H appear; polite live region
    "Logged in as the owner."; focus to the h1 (`tabindex="-1"`). The key is kept in this browser
    for 30 days (as today).
