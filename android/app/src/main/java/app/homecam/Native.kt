@@ -29,6 +29,8 @@ object Native {
     @JvmStatic external fun sample(h: Long, tUs: Long, data: ByteBuffer, off: Int, len: Int, key: Boolean)
 
     /** [battery] percent or -1; [charging] 1, 0 or -1 (unknown). */
+    /** The frames turn with the screen from now (the detector starts over). */
+    @JvmStatic external fun turned(h: Long)
     @JvmStatic external fun power(h: Long, battery: Int, charging: Int, hot: Boolean)
 
     /** JSON: link, recording, live, periods, video, outbox [n, bytes], encode [height, fps], power, failed. */

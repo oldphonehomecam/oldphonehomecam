@@ -155,6 +155,11 @@ impl Camera {
 
     /// Battery (percent, if known), charging (if known) and heat: on battery or hot the camera
     /// saves power (see [`Camera::status`]'s `encode`).
+    /// The device turned its frames (see [`Rec::turned`]).
+    pub fn turned(&self) {
+        self.sh.rec().turned();
+    }
+
     pub fn power(&self, battery: Option<u8>, charging: Option<bool>, hot: bool) {
         self.sh.rec().power = Power { battery, charging, hot, saver: charging == Some(false) || hot };
     }

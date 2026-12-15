@@ -195,7 +195,7 @@ fn picture(work: &Path, f: &Fonts, title: &str, subtitle: &str, per_hour: &[f64;
         let (cw, ch, cx, cy) = t.crop;
         let _ = write!(
             g,
-            ";[{i}:v]crop=w=iw*{cw:.4}:h=ih*{ch:.4}:x=iw*{cx:.4}:y=ih*{cy:.4},scale={TW}:{TH},setsar=1,\
+            ";[{i}:v]crop=w=iw*{cw:.4}:h=ih*{ch:.4}:x=iw*{cx:.4}:y=ih*{cy:.4},scale={TW}:{TH}:force_original_aspect_ratio=increase,crop={TW}:{TH},setsar=1,\
              drawtext={bold}:textfile=tile{i}.txt:fontsize=30:fontcolor=white:box=1:boxcolor=black:boxborderw=8:x=16:y=h-th-18[t{i}]"
         );
     }

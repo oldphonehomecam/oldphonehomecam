@@ -134,6 +134,12 @@ pub extern "system" fn Java_app_homecam_Native_power(_: JNIEnv<'_>, _: JClass<'_
 }
 
 #[no_mangle]
+pub extern "system" fn Java_app_homecam_Native_turned(_: JNIEnv<'_>, _: JClass<'_>, h: jlong) {
+    // SAFETY: see cam
+    unsafe { cam(h) }.turned();
+}
+
+#[no_mangle]
 pub extern "system" fn Java_app_homecam_Native_status(env: JNIEnv<'_>, _: JClass<'_>, h: jlong) -> jstring {
     // SAFETY: see cam
     let s = unsafe { cam(h) }.status();

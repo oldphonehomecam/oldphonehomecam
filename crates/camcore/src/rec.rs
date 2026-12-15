@@ -101,6 +101,8 @@ pub struct Rec<O: Out> {
     det: Detector,
     grouper: Grouper<u32>,
     next_det: f64,
+    /// looks left before the detector starts over: the device turned its frames
+    turning: u8,
     track: Option<Track>,
     init: Option<Vec<u8>>,
     cur: Vec<Smp>,
@@ -193,6 +195,7 @@ impl<O: Out> Rec<O> {
             det: Detector::new(&params),
             grouper: Grouper::new(&params),
             next_det: 0.0,
+            turning: 0,
             track: None,
             init: None,
             cur: vec![],
@@ -423,6 +426,13 @@ impl<O: Out> Rec<O> {
         self.record(&rec);
     }
 
+    /// The device turns its frames (they follow its screen): the turned picture is the room
+    /// standing still, not movement. The detector skips a look while the frames turn, then
+    /// starts over.
+    pub const fn turned(&mut self) {
+        self.turning = 2;
+    }
+
     /// Is it time to look at a frame (twice a second)? Lets a device skip making gray frames.
     pub fn wants_gray(&self, t_us: i64) -> bool {
         match self.base {
@@ -439,6 +449,13 @@ impl<O: Out> Rec<O> {
             return vec![];
         }
         self.next_det = t + 0.5;
+        if self.turning > 0 {
+            self.turning -= 1;
+            if self.turning > 0 {
+                return vec![];
+            }
+            self.det = Detector::new(&Params::default());
+        }
         let f = if w == detect::W && h == detect::H && stride == w { self.det.push(y) } else { self.det.push(&shrink(y, w, h, stride)) };
         let was = self.grouper.is_open();
         let pid = self.next_peak;
@@ -626,6 +643,36 @@ mod tests {
         let last: Period = r.out.pieces.iter().rev().find(|(p, _)| p.kind == Kind::Period).map(|(_, b)| serde_json::from_slice(b).unwrap()).unwrap();
         assert!(!last.open && last.kind == "motion" && last.end > last.start, "{last:?}");
         assert!(r.out.open.is_none() && !r.recording());
+    }
+
+    #[test]
+    fn turning_the_device_is_not_movement() {
+        let (w, h) = (detect::W, detect::H);
+        let side = frame(0.0);
+        // the same room standing (tall frames, turned a quarter), and on its other side
+        let standing: Vec<u8> = (0..w * h).map(|i| side[(i % h) * w + (w - 1 - i / h)]).collect();
+        let other_side: Vec<u8> = side.iter().rev().copied().collect();
+        for (turned, tall) in [(&standing, true), (&other_side, false)] {
+            for tell in [true, false] {
+                let settings = CameraSettings { between: Between::Nothing, ..Default::default() };
+                let mut r = Rec::new("home", "k-1", settings, Mem::default());
+                let mut opened = false;
+                for n in 0..(40 * 2) {
+                    let t_us = i64::from(n) * 500_000;
+                    if n == 20 && tell {
+                        r.turned();
+                    }
+                    let asks = match (n < 20 || (n == 20 && tell), tall) {
+                        (true, _) => r.gray(t_us, &side, w, h, w),
+                        (false, true) => r.gray(t_us, turned, h, w, h),
+                        (false, false) => r.gray(t_us, turned, w, h, w),
+                    };
+                    opened |= !asks.is_empty() || r.recording();
+                }
+                // told, no period; untold, the test itself would see none
+                assert_eq!(opened, !tell, "tall {tall}, told {tell}");
+            }
+        }
     }
 
     #[test]

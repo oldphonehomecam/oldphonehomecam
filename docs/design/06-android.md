@@ -18,10 +18,13 @@ in `android/.../Ui.kt`; the words are in `Words.kt`.
 
 ## Layout
 
-Landscape only. Left (1.2 parts): the picture, black, `--r-lg`, with "Not recording" / "● On" /
+Turns to any side, without restarting the screen (typed text stays). Lying on its side: left (1.2 parts): the picture, black, `--r-lg`, with "Not recording" / "● On" /
 "● Recording" top-left, "Someone is watching" top-right, messages in the middle, and "Switch to
 front camera" / "Switch to back camera" bottom-right (off, with two cameras). Right (1 part), a
-scroll column clear of the system bars:
+scroll column clear of the system bars. Standing: the picture on top (1 part), the column under it
+(1.3 parts). What is recorded turns with the screen, so the video is upright however the phone
+stands (standing gives a tall video); a video keeps one shape, so a turn while one records reaches
+the frames when it ends; a turn is not movement (the detector starts over):
 
 - **Off**: h1 "Use this phone as a camera"; "For <home>" once known; the off notice (info "The
   camera is off." / "This phone isn't recording.", or danger "The camera stopped by itself." / why +
@@ -47,7 +50,7 @@ The status line, the notices and the details are the camera page's tables, with 
 
 | When | Where | Words |
 |---|---|---|
-| no camera permission | picture | "homecam needs the camera" / "To show what it sees, and to record." [Allow the camera]; refused for good: "homecam can't use the camera" / "Allow the camera for homecam in Android's settings." [Open settings] |
+| no camera permission | picture | "homecam needs the camera" / "When Android asks, choose While using the app. Only this time makes it ask again every time." [Allow the camera]; refused for good: "homecam can't use the camera" / "In Android's settings, open Permissions, then Camera, and choose Allow only while using the app." [Open settings] |
 | looking for the home (10 s) | Start | "Looking for your home…", disabled |
 | not found, new phone | panel | "Can't find your home on this Wi-Fi" / "Check the address. Or join through the homecam server: the owner logs in there, and the video still goes only to the home." Server address, Owner password, 6-digit code ("Only if two-step login is on."), "Join through the server" ("Joining…"); "Still looking for the home on this Wi-Fi…" |
 | server errors | under the button | "⚠ " + the reason as a sentence |

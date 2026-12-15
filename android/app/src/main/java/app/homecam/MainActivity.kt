@@ -13,6 +13,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.content.res.Configuration
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -52,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ui: Ui
     private lateinit var root: LinearLayout
     private lateinit var scroll: ScrollView
+    private lateinit var stageView: View
     private lateinit var preview: PreviewView
     private lateinit var badge: TextView
     private lateinit var watching: TextView
@@ -108,12 +112,13 @@ class MainActivity : AppCompatActivity() {
         ui = Ui(this)
         discover = Discover(this) { f -> if (found == null) { found = f; refresh() } }
         scroll = ScrollView(this).apply { isFillViewport = true; addView(column()) }
+        stageView = stage()
         root = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(ui.bg)
-            addView(stage(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.2f).apply { setMargins(ui.dp(16), ui.dp(12), ui.dp(8), ui.dp(12)) })
-            addView(scroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            addView(stageView)
+            addView(scroll)
         }
+        arrange()
         // edge to edge: keep clear of the status and navigation bars and the camera cutout
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -124,6 +129,40 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.getInsetsController(window, root).apply {
             isAppearanceLightStatusBars = !ui.dark
             isAppearanceLightNavigationBars = !ui.dark
+        }
+    }
+
+    /** Side by side when the phone lies on its side, the picture over the column when it stands. */
+    private fun arrange() {
+        val standing = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val fill = ViewGroup.LayoutParams.MATCH_PARENT
+        root.orientation = if (standing) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        stageView.layoutParams = if (standing) {
+            LinearLayout.LayoutParams(fill, 0, 1f).apply { setMargins(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(8)) }
+        } else {
+            LinearLayout.LayoutParams(0, fill, 1.2f).apply { setMargins(ui.dp(16), ui.dp(12), ui.dp(8), ui.dp(12)) }
+        }
+        scroll.layoutParams = if (standing) LinearLayout.LayoutParams(fill, 0, 1.3f) else LinearLayout.LayoutParams(0, fill, 1f)
+        scroll.setPadding(if (standing) ui.dp(8) else 0, 0, 0, 0)
+    }
+
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        arrange()
+    }
+
+    /** The screen turned (also upside down, which changes no layout): the picture and what is
+     *  recorded follow it. */
+    private val turns = object : DisplayManager.DisplayListener {
+        private var last = -1
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) {
+            val r = (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(id)?.rotation ?: return
+            if (id != Display.DEFAULT_DISPLAY || r == last) return
+            last = r
+            // the service turns its own frames; before Start, the preview binds again
+            if (CamService.running == null) { previewOn = false; refresh() }
         }
     }
 
@@ -260,6 +299,7 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         previewOn = false
         CamService.running?.showOn(preview.surfaceProvider)
+        (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(turns, main)
         // not joined yet: look for the home on this Wi-Fi rather than ask its address
         if (prefs.getString("site", "").isNullOrEmpty()) {
             discover.start()
@@ -270,6 +310,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         discover.stop()
+        (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(turns)
         CamService.running?.showOn(null)
         main.removeCallbacksAndMessages(null)
         super.onStop()
@@ -387,11 +428,11 @@ class MainActivity : AppCompatActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             // refused, and Android no longer asks: only its settings can allow it
             if (prefs.getBoolean("denied_camera", false) && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-                stageMessage("homecam can't use the camera", "Allow the camera for homecam in Android's settings.", "Open settings") {
+                stageMessage("homecam can't use the camera", "In Android's settings, open Permissions, then Camera, and choose Allow only while using the app.", "Open settings") {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }
             } else {
-                stageMessage("homecam needs the camera", "To show what it sees, and to record.", "Allow the camera") { askCamera() }
+                stageMessage("homecam needs the camera", "When Android asks, choose While using the app. Only this time makes it ask again every time.", "Allow the camera") { askCamera() }
             }
             return
         }
