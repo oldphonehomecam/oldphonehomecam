@@ -809,6 +809,10 @@ fn Home(site: SiteInfo, several: Memo<bool>, open: Callback<Pick>, wanted: RwSig
             <Show when=move || site.with(|s| !s.cameras.is_empty())>
                 <p class="add-cam hint">"To add a camera, open this app on that device, at home, and choose "<a href="/camera">"Use this device as a camera"</a>"."</p>
             </Show>
+            // the files themselves are on the home computer: its own page only
+            <Show when=move || ctx.lan.get()>
+                <p class="files-link hint">"The videos as files, as the home computer keeps them: "<a href="/files/" target="_blank">"open the video folder"</a>"."</p>
+            </Show>
             <Show when=move || ctx.owner.get()>
                 <div class="home-settings">
                     <h2>"Home settings"</h2>

@@ -4,11 +4,13 @@
 //!
 //! - `agent`: its state, and what the owner's actions do
 //! - `lan`: its page on the home network and the browser sessions
+//! - `files`: the home's video files as they are on disk, on the home network
 //! - `link`: the link to the server
 //! - `names`: the home's name, for a real certificate on its HTTPS page
 //! - `session`: one browser session's messages, and the home-network check
 
 mod agent;
+mod files;
 mod lan;
 mod link;
 mod names;

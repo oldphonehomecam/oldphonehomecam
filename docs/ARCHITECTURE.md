@@ -246,6 +246,9 @@ forwards its recording stream, frame by frame, as fragmented MP4:
   - A SQLite index of videos, pieces and pictures can be rebuilt from the file names.
   - `homecam.json` at the top names the home, and an agent refuses a folder of another home.
   - On a network share, `INDEX_FILE` keeps the index on the agent's own disk.
+  - On the home network the files are browsable as they are (`/files/` on the agent's page,
+    linked from the watch page): read-only, and only the home's folder, never the store's root
+    (it holds the agent's keys).
 - **Time:** stored in UTC; each home has a time zone, and the viewer shows local time.
 - **Where video is kept:** a setting per home, which a camera can override. At least one place is
   ticked.

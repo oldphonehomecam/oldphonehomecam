@@ -30,6 +30,9 @@ use crate::common::{auth, now_ms, unix};
 pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
     let mut app = Router::new()
         .route("/ws/view", get(view))
+        .route("/files", get(super::files::files))
+        .route("/files/", get(super::files::files))
+        .route("/files/{*path}", get(super::files::files))
         // no_owner: no owner password yet (set on the home computer), so any camera here joins
         .route("/api/me", get(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!({ "owner": false, "lan": true, "no_owner": a.get("owner").is_none() })) }))
         .route("/api/status", get(|State(a): State<Arc<Agent>>| async move { axum::Json(status(&a.site_info())) }))
