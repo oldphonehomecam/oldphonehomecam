@@ -110,7 +110,8 @@ fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callba
             fetch();
         }
     });
-    let state = Memo::new(move |_| cam.with(|c| cam_state(ctx, home, c)));
+    // just approved: the camera comes back on its next try
+    let state = Memo::new(move |_| cam.with(|c| if added.get() && !c.online && ctx.connected.get() { (Dot::Unknown, "Joining…".into(), "joining".into()) } else { cam_state(ctx, home, c) }));
     let id = cam.with_untracked(|c| c.id.clone());
     // no picture: none today from a camera that has sent some, or none ever
     let never = {
@@ -193,6 +194,14 @@ fn WaitingCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>) -> impl 
                         ctx.frame.say(format!("{name} {}.", if approve { "added" } else { "removed" }), false);
                         if approve {
                             focus_soon(card_sel(&camera_id));
+                            // read the list often until it is online (it says "Joining…")
+                            for _ in 0..30 {
+                                util::sleep(2_000).await;
+                                ctx.reload().await;
+                                if ctx.sites.with_untracked(|v| v.iter().flat_map(|s| &s.cameras).any(|c| c.id == camera_id && c.online)) {
+                                    break;
+                                }
+                            }
                             util::sleep(4_000).await;
                             added.try_set(false);
                         } else if let Some(next) = next {

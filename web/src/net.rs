@@ -121,8 +121,13 @@ impl Link {
     }
 }
 
+/// What whoever serves this page says of this browser (`/api/me`), if it answered.
+pub async fn me() -> Option<serde_json::Value> {
+    let t = util::fetch_text("/api/me", None).await.ok()?;
+    serde_json::from_str(&t).ok()
+}
+
 /// Is this page served by a home's agent (on the LAN, without the server)?
 pub async fn served_by_agent() -> bool {
-    let Ok(t) = util::fetch_text("/api/me", None).await else { return false };
-    serde_json::from_str::<serde_json::Value>(&t).is_ok_and(|me| me["lan"].as_bool() == Some(true))
+    me().await.is_some_and(|me| me["lan"].as_bool() == Some(true))
 }

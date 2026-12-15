@@ -4,7 +4,7 @@
 //! Both check the password the same way and say the same things when it doesn't work.
 
 use super::{Ctx, focus, focus_soon, lan_session_key, notice};
-use crate::util;
+use crate::{net, util};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use proto::Action;
@@ -317,15 +317,39 @@ fn password_field(f: &Form, about: &'static str) -> impl IntoView + use<> {
 /// The panel the top bar's "Owner log in" opens on the home Wi-Fi (docs/design/01-home.md).
 #[component]
 pub(super) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl IntoView {
-    let f = Form::new(expect_context::<Ctx>(), true);
-    request_animation_frame(|| {
-        focus("#owner-pw");
+    // a home without an owner password yet: no form, how to set one (asked once, on open)
+    let no_owner = RwSignal::new(None::<bool>);
+    spawn_local(async move {
+        let none = net::me().await.is_some_and(|m| m["no_owner"].as_bool() == Some(true));
+        no_owner.try_set(Some(none));
+        request_animation_frame(move || {
+            focus(if none { ".panel.login button" } else { "#owner-pw" });
+        });
     });
     let keys = move |e: leptos::ev::KeyboardEvent| {
         if e.key() == "Escape" {
             on_cancel.run(());
         }
     };
+    move || match no_owner.get() {
+        None => ().into_any(),
+        Some(true) => view! {
+            <div class="panel login" on:keydown=keys>
+                <h2>"No owner yet"</h2>
+                <p>"Until this home has an owner password, any device on this Wi-Fi can add a camera, and nobody can change settings."</p>
+                <p class="hint">"Set it on the home computer, in the homecam folder: "<code>"bin/homecamd agent password"</code>". Then reload this page and log in."</p>
+                <div class="actions">
+                    <button type="button" class="quiet" on:click=move |_| on_cancel.run(())>"Close"</button>
+                </div>
+            </div>
+        }
+        .into_any(),
+        Some(false) => owner_form(on_done, on_cancel, keys).into_any(),
+    }
+}
+
+fn owner_form(on_done: Callback<()>, on_cancel: Callback<()>, keys: impl Fn(leptos::ev::KeyboardEvent) + 'static) -> impl IntoView {
+    let f = Form::new(expect_context::<Ctx>(), true);
     view! {
         <form class="panel login" on:submit=move |e| { e.prevent_default(); f.submit(on_done); } on:keydown=keys novalidate>
             <h2>"Owner log in"</h2>

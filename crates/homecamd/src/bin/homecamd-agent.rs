@@ -10,6 +10,8 @@ use homecamd::home;
 const USAGE: &str = "usage:
   homecamd-agent password
       set the owner password on an agent without a server (reads it from stdin; STORE_DIR)
+  homecamd-agent name <name>
+      name the home, as its pages show it, on an agent without a server (STORE_DIR)
   homecamd-agent
       the site's store on the LAN. Environment: STORE_DIR (the home folder), INDEX_FILE
       (optional: the index elsewhere, needed when STORE_DIR is a network share), SITE,
@@ -28,6 +30,17 @@ fn main() {
             let mut st = open_store(&PathBuf::from(need_env("STORE_DIR", USAGE)));
             st.set("owner", &auth::hash_password(&pw)).unwrap_or_else(|e| die(&e.to_string()));
             eprintln!("homecamd-agent: owner password set on this agent (restart it to apply to open sessions)");
+        }
+        Some("name") => {
+            // a server, once linked, names the home instead
+            let name = std::env::args().skip(2).collect::<Vec<_>>().join(" ");
+            let name = name.trim();
+            if name.is_empty() || name.chars().count() > 60 {
+                die("give the home a name of 1 to 60 characters");
+            }
+            let mut st = open_store(&PathBuf::from(need_env("STORE_DIR", USAGE)));
+            st.set("site_name", name).unwrap_or_else(|e| die(&e.to_string()));
+            eprintln!("homecamd-agent: this home is now named {name:?}");
         }
         None => {
             let addr = |k: &str| opt_env(k).map(|v| v.parse().unwrap_or_else(|e| die(&format!("{k}: {e}"))));

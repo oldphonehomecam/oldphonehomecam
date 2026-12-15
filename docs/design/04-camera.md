@@ -68,7 +68,7 @@ Picture ("1280 × 720"), Power ("Battery 80%, charging").
 | no camera | on the picture | "No camera found" / "This device has no camera this browser can use." [Try again] |
 | plain address (not HTTPS) | on the picture | "This address can't use the camera" / "Browsers allow the camera only on a secure address." [Open the secure address] when the home has one, no "Try again" |
 | camera busy | on the picture | "The camera is busy" / "Another app is using it. Close that app, then try again." [Try again] |
-| opening (after 1 s) | on the picture | "Opening the camera…" |
+| opening (after 1 s) | on the picture | "Opening the camera…" / "If your browser asks to use the camera, choose Allow." |
 | no name | under the field | "⚠ Give this camera a name." (over 60: "⚠ Use 60 characters or fewer.") |
 | another tab runs it | under Start | "⚠ This browser already runs a camera in another tab. Use that tab, or close it and try again." |
 | it stopped by itself | danger notice | the camera went away: "The camera was disconnected, or another app took it."; no video for 15 s: "The camera sent no video for 15 seconds. Another app may be using it."; started elsewhere: "This camera was started again somewhere else."; encoder: "This browser couldn't make the video (<reason>)." |

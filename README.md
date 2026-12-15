@@ -45,7 +45,7 @@ It keeps everything until free space falls below the larger of 10% of the disk a
 
 On this laptop the agent runs (`homecam-agent.service`) without a server yet: it serves the LAN only, including the web app's viewer over plain HTTP at **http://home-computer:8766/watch** (cameras, the day's periods with pictures, playback, live view; changes need the owner password). With a server, put `SERVER_URL` and `AGENT_TOKEN` in `~/.config/homecam/agent.env` and restart the unit.
 
-Without a server, `echo '<password>' | STORE_DIR=… homecamd-agent password` makes an owner on the agent, and `AGENT_HTTPS=0.0.0.0:8767` serves the whole app over HTTPS with a self-signed certificate (browsers warn once), so phones on the LAN can be cameras. Once a home has an owner, a new camera waits on the watch page until the owner approves it.
+Without a server, `bin/homecamd agent password` (reads it from stdin) makes an owner on the agent and `bin/homecamd agent name "<name>"` names the home (install.sh does both), and `AGENT_HTTPS=0.0.0.0:8767` serves the whole app over HTTPS with a self-signed certificate (browsers warn once), so phones on the LAN can be cameras. Once a home has an owner, a new camera waits on the watch page until the owner approves it.
 
 Day recaps: after midnight `homecamd-recaps` (its own low-priority process next to the agent, sharing its store; `systemd/homecam-recaps.service`) makes, for each camera, a picture of the day's moments and a 10 s video, shown at the top of each day in the viewer (docs/ROADMAP.md). `homecamd-recaps build <store> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>` builds one into a folder to look at; `homecamd-recaps once <store> <site> <time zone>` runs a pass now; `homecamd-recaps add <store> <site> <camera> <YYYY-MM-DD> <time zone> <dir>` adds a recap built elsewhere for a day from before the store.
 
@@ -86,7 +86,7 @@ Rust workspace:
 
 ## Install (one time)
 
-`~/projects/homecam/install.sh` builds the programs and the web app, links the systemd user units and starts the agent, this machine's camera and the recaps. Then open `http://<this machine>:8766/watch`. Settings are in `homecam.env`.
+On an always-on Linux computer at home, from this folder (anywhere): `./install.sh`. It checks the tools (and says how to get any that are missing), asks the home's name, where to keep the video, whether to use this computer's webcam (off by default) and the owner password, builds the programs and the web app (a few minutes), runs the agent and the recaps as systemd user services (`--no-service`: you run `bin/homecamd agent`), and prints the address to open on a phone or laptop at home. The settings go to `~/.config/homecam/homecam.env` (this checkout's `homecam.env` is the kitchen's, used only when that file is missing). Run it again to update: it rebuilds and restarts, and asks nothing.
 
 ## Living room cam (Windows PC): what's needed
 

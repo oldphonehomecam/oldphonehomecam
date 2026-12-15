@@ -200,7 +200,7 @@ impl Cam {
     fn stage(self) -> impl IntoView {
         let msg = move || {
             let (t, l) = match self.preview.get() {
-                Preview::Opening if self.slow.get() => ("Opening the camera…", String::new()),
+                Preview::Opening if self.slow.get() => ("Opening the camera…", "If your browser asks to use the camera, choose Allow.".to_string()),
                 Preview::Opening | Preview::Showing => return None,
                 Preview::No(NoCamera::Blocked) => ("Can't use the camera", "Allow the camera for this page in your browser's settings, then try again.".to_string()),
                 Preview::No(NoCamera::Missing) => ("No camera found", "This device has no camera this browser can use.".to_string()),

@@ -67,7 +67,7 @@ A `<button aria-expanded>` panel: dot, headline (`--fs-lg`), sub line (muted), "
 | Home offline (outside) | danger | "The home is offline" (in `--danger`) | "Last heard <ago> · cameras show again when it's back" |
 | 1 problem | warn | the problem's headline | its short detail + " · checked <ago>" |
 | 2+ problems | warn | "<N> things to check" | "<first headline> and <N-1> more · checked <ago>" |
-| No problems | ok | "All good" | "<n> cameras online · checked <ago>" / "<k> of <n> cameras online · …" / "No cameras yet · …" |
+| No problems | ok | "All good" | "<n> cameras online · checked <ago>" / "<k> of <n> cameras online · …" / "No cameras yet · …" / "1 camera waiting to join · …" (none approved yet) |
 
 When the home is offline, its cameras' "is offline" problems are not counted. A failed reload after
 a good one keeps the last answer and adds " · last check failed".
@@ -106,7 +106,9 @@ swapped when loaded (no flash). Relative times tick every 30 s without a fetch.
 **Review** scrolls to the first waiting card and focuses its "Approve".
 
 **Approve**: "Approving…", both disabled; then the camera becomes a normal card in its place with
-"✓ Added." for 4 s, focus on it, "Porch added." said. Failure: "⚠ Couldn't approve: <reason>. Try
+"✓ Added.", focus on it, "Porch added." said. Until the camera comes back on its next try (the
+list is read every 2 s, up to a minute) its status is "○ Joining…", never "Offline"; "✓ Added."
+goes 4 s after. Failure: "⚠ Couldn't approve: <reason>. Try
 again.", focus stays.
 
 **Remove** (SYSTEM §15): "Remove Porch? It can ask to join again." + "Remove" + "Cancel"; focus on
@@ -145,7 +147,10 @@ screen (`aria-expanded` on the button): h2 "Owner log in", "The owner can approv
 choose where video is kept.", "Owner password", "Log in" + quiet "Cancel". Wrong tries and waits use
 the login's words ([03-login.md](03-login.md)). Right: the panel closes, owner things appear,
 "Logged in as the owner." said, focus on the h1; the key is kept 30 days. Cancel or Escape closes it
-and returns focus to "Owner log in".
+and returns focus to "Owner log in". A home with no owner password yet (the agent's `/api/me` says
+`no_owner`) gets no form: h2 "No owner yet", "Until this home has an owner password, any device on
+this Wi-Fi can add a camera, and nobody can change settings.", where to set it (the home computer,
+`bin/homecamd agent password`), and "Close" (focused).
 
 **Log out.** Home Wi-Fi: forget the key; owner things go; "Logged out." said; focus to "Owner log
 in"; no confirm. Outside: the server ends the login, then the login page. If that fails: "⚠ Couldn't
@@ -177,7 +182,9 @@ the connection was lost."; owner buttons disabled with their reason; cards still
   program on a computer at home and link it to this server. Its cameras will show here."
 - A home with no cameras: the status card, then a panel "No cameras yet" / "Turn an old phone or
   laptop into a camera: open this app on it, at home, and choose “Use this device as a camera”." +
-  secondary "Use this device as a camera" (→ `/camera`).
+  secondary "Use this device as a camera" (→ `/camera`). Once there is a camera, a line under the
+  grid keeps the way: "To add a camera, open this app on that device, at home, and choose “Use this
+  device as a camera”." (the link → `/camera`).
 - Every camera waits: no empty panel; the notice and waiting cards.
 
 ## Words and reasons

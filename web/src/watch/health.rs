@@ -124,14 +124,16 @@ pub(super) fn StatusCard(home: HomeCtx) -> impl IntoView {
     let counts = move || {
         home.site.with(|s| {
             let live: Vec<_> = s.cameras.iter().filter(|c| !c.pending && !c.settings.retired).collect();
-            (live.iter().filter(|c| c.online).count(), live.len())
+            (live.iter().filter(|c| c.online).count(), live.len(), s.cameras.iter().filter(|c| c.pending).count())
         })
     };
     let online_line = move || match counts() {
-        (_, 0) => "No cameras yet".to_string(),
-        (1, 1) => "1 camera online".into(),
-        (k, n) if k == n => format!("{n} cameras online"),
-        (k, n) => format!("{k} of {n} cameras online"),
+        (_, 0, 0) => "No cameras yet".to_string(),
+        (_, 0, 1) => "1 camera waiting to join".into(),
+        (_, 0, w) => format!("{w} cameras waiting to join"),
+        (1, 1, _) => "1 camera online".into(),
+        (k, n, _) if k == n => format!("{n} cameras online"),
+        (k, n, _) => format!("{k} of {n} cameras online"),
     };
     let checked = move |h: &Health| {
         let mut s = if home.checking.get() { "checking…".to_string() } else { format!("checked {}", ctx.ago(h.at, &home.tz())) };

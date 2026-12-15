@@ -805,6 +805,10 @@ fn Home(site: SiteInfo, several: Memo<bool>, open: Callback<Pick>, wanted: RwSig
                     <a class="button secondary" href="/camera">"Use this device as a camera"</a>
                 </div>
             </Show>
+            // the way to the next camera stays once there is one
+            <Show when=move || site.with(|s| !s.cameras.is_empty())>
+                <p class="add-cam hint">"To add a camera, open this app on that device, at home, and choose "<a href="/camera">"Use this device as a camera"</a>"."</p>
+            </Show>
             <Show when=move || ctx.owner.get()>
                 <div class="home-settings">
                     <h2>"Home settings"</h2>

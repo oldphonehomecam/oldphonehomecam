@@ -122,6 +122,7 @@ label.check { display: flex; align-items: center; gap: var(--sp-2); min-height: 
 .empty { margin-top: var(--sp-4); }
 .empty p { margin-bottom: var(--sp-3); }
 .empty p:last-child { margin-bottom: 0; }
+.add-cam { margin-top: var(--sp-3); }
 .panel.login { max-width: 28rem; margin-top: var(--sp-4); }
 /* the password field: Show / Hide beside it (SYSTEM §17), under it when the field would be narrow */
 .pwrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
