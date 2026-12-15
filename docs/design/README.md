@@ -16,7 +16,7 @@ What the web app's screens should be, kept as small as possible:
 | Login | `/watch` from outside, logged out | [03-login.md](03-login.md) |
 | Camera page | `/camera`: this device as a camera | [04-camera.md](04-camera.md) |
 | Start page | `/`: the home and its two jobs, or the way in | [05-start.md](05-start.md) |
-| Android app | the app's one screen | not yet |
+| Android app | the app's one screen: this phone as a camera | [06-android.md](06-android.md) |
 
 ## How a screen is designed
 

@@ -45,7 +45,15 @@ class CamService : LifecycleService() {
     companion object {
         /** The running service, for the screen. */
         @Volatile var running: CamService? = null
-        const val CHANNEL = "camera"
+
+        /** How the last run ended: null while on (or never ran), "" stopped by a person, else
+         *  why it stopped by itself (the core's words). */
+        @Volatile var ended: String? = null
+
+        /** Its own channel at default importance (silent), so the notification stays in the
+         *  main section, not folded into the silent ones (SYSTEM §18). */
+        const val CHANNEL = "camera-on"
+        const val STOP = "app.homecam.STOP"
     }
 
     private var handle = 0L
@@ -61,19 +69,27 @@ class CamService : LifecycleService() {
     @Volatile var status: String = "{}"
         private set
     private var ticks = 0
+    private var name = ""
+    private var shownText = ""
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
+        if (intent?.action == STOP) {
+            ended = ""
+            stopSelf()
+            return START_NOT_STICKY
+        }
         if (handle != 0L) return START_STICKY
+        ended = null
         val prefs = getSharedPreferences("homecam", MODE_PRIVATE)
         val agent = prefs.getString("agent", "") ?: ""
         val site = prefs.getString("site", "") ?: ""
-        val name = prefs.getString("name", "") ?: ""
-        startForeground(1, notification("Starting…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
+        name = prefs.getString("name", "") ?: ""
+        startForeground(1, notification("Camera on", "Connecting to the home computer…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
         try {
             handle = Native.start(filesDir.resolve("cam").path, agent, site, name)
         } catch (e: IllegalStateException) {
-            status = JSONObject().put("failed", "could not start: ${e.message}").toString()
+            ended = "could not start: ${e.message}"
             stopSelf()
             return START_NOT_STICKY
         }
@@ -94,6 +110,7 @@ class CamService : LifecycleService() {
         status = Native.status(handle)
         val s = JSONObject(status)
         if (s.optString("failed").isNotEmpty()) {
+            ended = s.optString("failed")
             stopSelf()
             return
         }
@@ -103,12 +120,10 @@ class CamService : LifecycleService() {
             encode = e
             bind()
         }
-        if (ticks % 5 == 0) {
-            val text = buildString {
-                append(if (s.optBoolean("recording")) "Movement: recording" else "Watching")
-                append(" · ").append(s.optString("link").ifEmpty { "connecting…" })
-            }
-            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(1, notification(text))
+        val shown = Words.Shown(s, name)
+        if (shown.headline + shown.sub != shownText) {
+            shownText = shown.headline + shown.sub
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(1, notification(shown.headline, shown.sub))
         }
         ticks++
         main.postDelayed({ tick() }, 1000)
@@ -186,6 +201,7 @@ class CamService : LifecycleService() {
 
     override fun onDestroy() {
         running = null
+        if (ended == null) ended = ""
         main.removeCallbacksAndMessages(null)
         provider?.unbindAll()
         val h = handle
@@ -201,16 +217,30 @@ class CamService : LifecycleService() {
         super.onDestroy()
     }
 
-    private fun notification(text: String): Notification {
+    /** The sign while it records (SYSTEM §18): "Camera on · <name>" or "Recording a video ·
+     *  <name>", what it does, and "Stop camera". */
+    private fun notification(headline: String, line: String): Notification {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Camera", NotificationManager.IMPORTANCE_LOW))
+        nm.deleteNotificationChannel("camera")
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Camera on", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Shows while this phone is a camera, with a button to stop it."
+            setSound(null, null)
+            enableVibration(false)
+            setShowBadge(false)
+        })
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, CamService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("homecam camera is on")
-            .setContentText(text)
+            .setContentTitle(if (name.isEmpty()) headline else "$headline · $name")
+            .setContentText(line)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
+            .addAction(0, "Stop camera", stop)
             .build()
     }
 }

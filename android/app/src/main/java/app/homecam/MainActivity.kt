@@ -4,129 +4,253 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
 /**
- * Set up and watch this phone's camera: the home's address (the agent, on the home Wi-Fi), where
- * the camera is, front or back lens; Start and Stop. Recording runs in [CamService], so it
- * goes on with the screen off.
+ * The app's one screen (docs/design/06-android.md): this phone as one of the home's cameras. Off:
+ * the picture, the home's address, the camera's name and "Start camera". On: what it does, in the
+ * words of the browser's camera page, and "Stop camera". Recording runs in [CamService], so it
+ * goes on with the screen off; its notification says so and can stop it too.
  *
- * Start looks for the home's agent for 10 s. A phone that joined before starts anyway (it records
+ * Start looks for the home computer for 10 s. A phone that joined before starts anyway (it records
  * into itself and sends once it finds the home). A new one is offered the homecam server, which
  * helps it join ([Join]); meanwhile it keeps looking for the home.
  */
+@SuppressLint("SetTextI18n") // the words live in code, in one language, like the web app
 class MainActivity : AppCompatActivity() {
+    private lateinit var ui: Ui
+    private lateinit var root: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var preview: PreviewView
+    private lateinit var badge: TextView
+    private lateinit var watching: TextView
+    private lateinit var lens: Button
+    private lateinit var msg: LinearLayout
+    private lateinit var msgTitle: TextView
+    private lateinit var msgLine: TextView
+    private lateinit var msgButton: Button
+    private lateinit var title: TextView
+    private lateinit var lead: TextView
+    private lateinit var offGroup: LinearLayout
+    private lateinit var onGroup: LinearLayout
+    private lateinit var offNotice: FrameLayout
+    private lateinit var agentBox: View
+    private lateinit var changeHome: Button
+    private var editHome = false
     private lateinit var agent: EditText
     private lateinit var name: EditText
-    private lateinit var lens: Button
+    private lateinit var nameErr: TextView
     private lateinit var start: Button
-    private lateinit var stop: Button
-    private lateinit var battery: Button
-    private lateinit var state: TextView
-    private lateinit var preview: PreviewView
-    private lateinit var serverBox: LinearLayout
+    private lateinit var serverPanel: LinearLayout
     private lateinit var server: EditText
     private lateinit var password: EditText
     private lateinit var code: EditText
+    private lateinit var join: Button
+    private lateinit var serverErr: TextView
+    private lateinit var stillLooking: TextView
+    private lateinit var battery: View
+    private lateinit var headline: TextView
+    private lateinit var sub: TextView
+    private lateinit var notices: LinearLayout
+    private lateinit var foldHint: TextView
+    private lateinit var foldBody: LinearLayout
     private val main = Handler(Looper.getMainLooper())
-    private var note = ""
 
-    /** looking for the home's agent in the background, while the server is offered */
+    /** looking for the home computer in the background, while the server is offered */
     @Volatile private var searching = false
+    private var wasOn = false
+    private var previewOn = false
+    private var lenses = 0
+    private var detailsOpen = false
+    private var noticesKey = ""
+    private var detailsKey = ""
 
     private val prefs get() = getSharedPreferences("homecam", MODE_PRIVATE)
 
-    @SuppressLint("SetTextI18n")
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        val pad = (12 * resources.displayMetrics.density).toInt()
-        preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
-        agent = EditText(this).apply {
-            hint = "Home address, e.g. http://192.168.1.10:8766"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            isSingleLine = true
-            setText(prefs.getString("agent", ""))
-        }
-        name = EditText(this).apply {
-            hint = "Where is this camera? e.g. Front door"
-            isSingleLine = true
-            setText(prefs.getString("name", ""))
-        }
-        lens = Button(this).apply { setOnClickListener { prefs.edit().putBoolean("front", !prefs.getBoolean("front", false)).apply(); refresh() } }
-        start = Button(this).apply { text = "Start camera"; setOnClickListener { begin() } }
-        stop = Button(this).apply { text = "Stop"; setOnClickListener { stopService(Intent(this@MainActivity, CamService::class.java)); note = "stopped"; refresh() } }
-        battery = Button(this).apply {
-            text = "Let it run in the background"
-            setOnClickListener {
-                @SuppressLint("BatteryLife")
-                val i = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))
-                startActivity(i)
-            }
-        }
-        server = EditText(this).apply {
-            hint = "Server, e.g. https://homecam.example.com"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            isSingleLine = true
-            setText(prefs.getString("server", ""))
-        }
-        password = EditText(this).apply {
-            hint = "Owner password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            isSingleLine = true
-        }
-        code = EditText(this).apply {
-            hint = "6-digit code (only if you set one)"
-            inputType = InputType.TYPE_CLASS_NUMBER
-            isSingleLine = true
-        }
-        serverBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            addView(TextView(this@MainActivity).apply {
-                text = "Can't find your home's agent on this Wi-Fi. Connect through the homecam server? It helps this phone join your home; the video still goes only to your home, once the phone is on its Wi-Fi."
-            })
-            for (v in listOf(server, password, code)) addView(v)
-            addView(Button(this@MainActivity).apply { text = "Connect through the server"; setOnClickListener { viaServer() } })
-        }
-        state = TextView(this).apply { setTextIsSelectable(true) }
-        val hint = TextView(this).apply {
-            text = "Place the phone sideways, plugged in. The camera keeps recording with the screen off; on battery it records at 720p, 10 fps."
-            alpha = 0.7f
-        }
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-            for (v in listOf(agent, name, lens, start, stop, serverBox, battery, state, hint)) addView(v)
-        }
-        val root = LinearLayout(this).apply {
+        ui = Ui(this)
+        scroll = ScrollView(this).apply { isFillViewport = true; addView(column()) }
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(preview, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1.2f))
-            addView(ScrollView(this@MainActivity).apply { addView(form) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+            setBackgroundColor(ui.bg)
+            addView(stage(), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.2f).apply { setMargins(ui.dp(16), ui.dp(12), ui.dp(8), ui.dp(12)) })
+            addView(scroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }
+        // edge to edge: keep clear of the status and navigation bars and the camera cutout
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(b.left, b.top, b.right, b.bottom)
+            insets
         }
         setContentView(root)
+        WindowCompat.getInsetsController(window, root).apply {
+            isAppearanceLightStatusBars = !ui.dark
+            isAppearanceLightNavigationBars = !ui.dark
+        }
+    }
+
+    /** The picture, with its badges, its messages and the lens switch (SYSTEM §12). */
+    private fun stage(): View {
+        preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; contentDescription = "What the camera sees" }
+        badge = ui.badge()
+        watching = ui.badge().apply { text = "Someone is watching"; visibility = View.GONE }
+        lens = ui.button("Switch to front camera", Ui.Kind.OnPicture) { switchLens() }.apply { background = ui.round(ui.scrim, 6, 1, Color.argb(178, 255, 255, 255)) }
+        msgTitle = ui.text("", 18f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
+        msgLine = ui.text("", 16f, Color.WHITE).apply { gravity = Gravity.CENTER }
+        msgButton = ui.button("", Ui.Kind.OnPicture) {}
+        msg = ui.column().apply {
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(24), 0, ui.dp(24), 0)
+            visibility = View.GONE
+            addView(msgTitle)
+            addView(msgLine, ui.gap(top = 4))
+            addView(msgButton, ui.gap(top = 12, w = ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val pad = ui.dp(8)
+        return FrameLayout(this).apply {
+            background = ui.round(Color.BLACK, 14)
+            clipToOutline = true
+            addView(preview, FrameLayout.LayoutParams(-1, -1))
+            addView(msg, FrameLayout.LayoutParams(-1, -1))
+            addView(badge, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { setMargins(pad, pad, pad, pad) })
+            addView(watching, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(pad, pad, pad, pad) })
+            addView(lens, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(pad, pad, pad, pad) })
+        }
+    }
+
+    private fun column(): View {
+        title = ui.h1("Use this phone as a camera")
+        lead = ui.muted()
+        offGroup = offView()
+        onGroup = onView()
+        return ui.column().apply {
+            setPadding(ui.dp(8), ui.dp(4), ui.dp(16), ui.dp(24))
+            addView(title)
+            addView(lead, ui.gap(top = 2))
+            addView(offGroup, ui.gap(top = 8))
+            addView(onGroup, ui.gap(top = 8))
+        }
+    }
+
+    @SuppressLint("BatteryLife")
+    private fun offView(): LinearLayout {
+        offNotice = FrameLayout(this)
+        val (box, a) = ui.field("Home address", "Like 192.168.1.10:8766. The owner finds it under Open at home.", uri = true)
+        agentBox = box
+        agent = a.apply { setText(prefs.getString("agent", "")?.split(' ')?.firstOrNull() ?: "") }
+        changeHome = ui.button("Change the home address", Ui.Kind.Quiet) { editHome = true; refresh(); agent.requestFocus() }
+        val (nameBox, n) = ui.field("Camera name", "Where it is, like Front door. The family sees this name.")
+        name = n.apply { setText(prefs.getString("name", "")) }
+        nameErr = ui.error()
+        start = ui.button("Start camera", Ui.Kind.Primary) { begin() }
+        val (serverBox, srv) = ui.field("Server address", "", uri = true)
+        server = srv.apply { setText(prefs.getString("server", "")) }
+        val (passBox, pw) = ui.field("Owner password", "", password = true)
+        password = pw
+        val (codeBox, cd) = ui.field("6-digit code", "Only if two-step login is on.", number = true)
+        code = cd
+        join = ui.button("Join through the server") { viaServer() }
+        serverErr = ui.error()
+        stillLooking = ui.muted("Still looking for the home on this Wi-Fi…", 14f)
+        serverPanel = ui.column().apply {
+            background = ui.round(ui.surface, 14)
+            setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
+            visibility = View.GONE
+            addView(ui.h2("Can't find your home on this Wi-Fi"))
+            addView(ui.text("Check the address. Or join through the homecam server: the owner logs in there, and the video still goes only to the home."), ui.gap(top = 4))
+            addView(serverBox, ui.gap(top = 12))
+            addView(passBox, ui.gap(top = 12))
+            addView(codeBox, ui.gap(top = 12))
+            addView(join, ui.gap(top = 16))
+            addView(serverErr, ui.gap(top = 8))
+            addView(stillLooking, ui.gap(top = 8))
+        }
+        battery = ui.notice(Ui.Tone.Info, "Android may stop the camera to save battery.", "Let homecam run in the background so it keeps recording.", ui.button("Let it run in the background") {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        })
+        return ui.column().apply {
+            addView(offNotice, ui.gap(bottom = 4))
+            addView(agentBox, ui.gap(top = 4))
+            addView(nameBox, ui.gap(top = 12))
+            addView(nameErr, ui.gap(top = 4))
+            addView(start, ui.gap(top = 12))
+            addView(changeHome, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(serverPanel, ui.gap(top = 16))
+            addView(battery, ui.gap(top = 16))
+            for (t in listOf("Place it sideways and plug it in.", "Point it at what you want to watch.", "It keeps recording with the screen off. Stop it here or from the notification.")) {
+                addView(ui.muted("•  $t", 14f), ui.gap(top = 8))
+            }
+        }
+    }
+
+    private fun onView(): LinearLayout {
+        headline = ui.text("", 18f, bold = true)
+        sub = ui.muted("", 14f)
+        val status = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            addView(ui.dot(ui.live), LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { topMargin = ui.dp(9); marginEnd = ui.dp(12) })
+            addView(ui.column().apply { addView(headline); addView(sub, ui.gap(top = 2)) }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        notices = ui.column()
+        foldHint = ui.text("Show ▾", 14f, ui.accent, bold = true)
+        foldBody = ui.column().apply { visibility = View.GONE; setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(12)) }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = ui.dp(48)
+            setPadding(ui.dp(16), 0, ui.dp(16), 0)
+            isClickable = true
+            isFocusable = true
+            addView(ui.text("Details", bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(foldHint)
+            setOnClickListener { detailsOpen = !detailsOpen; detailsKey = ""; refresh() }
+        }
+        return ui.column().apply {
+            // Stop right under the status, before any notice, so it never leaves the screen (SYSTEM §18)
+            addView(status)
+            addView(ui.button("Stop camera", Ui.Kind.Danger) { stopCamera() }, ui.gap(top = 12))
+            addView(ui.muted("It keeps recording with the screen off. Stop it here or from the notification.", 14f), ui.gap(top = 8))
+            addView(notices, ui.gap(top = 4))
+            addView(ui.column().apply { background = ui.round(ui.surface, 14); addView(head); addView(foldBody) }, ui.gap(top = 16))
+        }
     }
 
     override fun onStart() {
         super.onStart()
+        previewOn = false
         CamService.running?.showOn(preview.surfaceProvider)
         loop()
     }
@@ -147,62 +271,203 @@ class MainActivity : AppCompatActivity() {
         main.postDelayed({ loop() }, 1000)
     }
 
-    @SuppressLint("SetTextI18n")
     private fun refresh() {
         val svc = CamService.running
         val on = svc != null
-        for (v in listOf(agent, name, lens, start)) v.isEnabled = !on
-        if (on) serverBox.visibility = View.GONE
-        stop.visibility = if (on) View.VISIBLE else View.GONE
+        if (on != wasOn) {
+            wasOn = on
+            @Suppress("DEPRECATION")
+            root.announceForAccessibility(if (on) "Camera on." else "Camera off.")
+            if (on) title.post { title.requestFocus(); title.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED) } else previewOn = false
+        }
+        offGroup.visibility = if (on) View.GONE else View.VISIBLE
+        onGroup.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val home = prefs.getString("home", "") ?: ""
+        title.text = if (on) prefs.getString("name", "") else "Use this phone as a camera"
+        lead.text = if (home.isNotEmpty()) "For $home" else ""
+        lead.visibility = if (home.isEmpty()) View.GONE else View.VISIBLE
+        if (svc != null) showOn(JSONObject(svc.status)) else showOff()
+    }
+
+    private fun showOn(s: JSONObject) {
+        val shown = Words.Shown(s, prefs.getString("name", "") ?: "")
+        (shown.conn as? Words.Conn.In)?.let { if (it.home != prefs.getString("home", "")) prefs.edit().putString("home", it.home).apply() }
+        msg.visibility = View.GONE
+        lens.visibility = View.GONE
+        badge.visibility = View.VISIBLE
+        badge.text = if (shown.recording) "Recording" else "On"
+        badge.setCompoundDrawablesRelativeWithIntrinsicBounds(liveDot(), null, null, null)
+        badge.compoundDrawablePadding = ui.dp(6)
+        watching.visibility = if (shown.live) View.VISIBLE else View.GONE
+        headline.text = shown.headline
+        sub.text = shown.sub
+        val noNotify = !NotificationManagerCompat.from(this).areNotificationsEnabled()
+        val key = shown.notices.joinToString("|") + noNotify
+        if (key != noticesKey) {
+            noticesKey = key
+            notices.removeAllViews()
+            for (n in shown.notices) notices.addView(ui.notice(n.tone, n.title, n.line), ui.gap(top = 12))
+            if (noNotify) {
+                notices.addView(ui.notice(Ui.Tone.Warn, "Notifications are off for homecam.", "With the screen off, the notification is the only sign that it records.", ui.button("Allow notifications") { allowNotifications() }), ui.gap(top = 12))
+            }
+        }
+        foldHint.text = if (detailsOpen) "Hide ▴" else "Show ▾"
+        foldBody.visibility = if (detailsOpen) View.VISIBLE else View.GONE
+        val dkey = shown.details.toString()
+        if (detailsOpen && dkey != detailsKey) {
+            detailsKey = dkey
+            foldBody.removeAllViews()
+            for ((k, v) in shown.details) {
+                foldBody.addView(ui.muted(k, 14f), ui.gap(top = 8))
+                foldBody.addView(ui.text(v).apply { setTextIsSelectable(true) })
+            }
+        }
+    }
+
+    private fun showOff() {
+        watching.visibility = View.GONE
+        val ended = CamService.ended
+        if (offNotice.tag != ended) {
+            offNotice.tag = ended
+            offNotice.removeAllViews()
+            when {
+                ended == null -> {}
+                ended.isEmpty() -> offNotice.addView(ui.notice(Ui.Tone.Info, "The camera is off.", "This phone isn't recording."))
+                else -> offNotice.addView(ui.notice(Ui.Tone.Danger, "The camera stopped by itself.", Words.stopped(ended) + " Start it again below."))
+            }
+        }
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         battery.visibility = if (pm.isIgnoringBatteryOptimizations(packageName)) View.GONE else View.VISIBLE
-        lens.text = if (prefs.getBoolean("front", false)) "Lens: front (tap for back)" else "Lens: back (tap for front)"
-        // keep the screen on only while it shows the camera; off is fine too
-        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (svc == null) {
-            state.text = note
+        stillLooking.visibility = if (searching) View.VISIBLE else View.GONE
+        // a phone that joined a home keeps its address: the field is one tap away
+        val joined = !prefs.getString("site", "").isNullOrEmpty() && !editHome && serverPanel.visibility != View.VISIBLE
+        agentBox.visibility = if (joined) View.GONE else View.VISIBLE
+        changeHome.visibility = if (joined) View.VISIBLE else View.GONE
+        if (!previewOn) showPreview()
+        badge.visibility = if (previewOn && msg.visibility == View.GONE) View.VISIBLE else View.GONE
+        badge.text = "Not recording"
+        badge.setCompoundDrawablesRelative(null, null, null, null)
+        lens.visibility = if (previewOn && lenses > 1 && msg.visibility == View.GONE) View.VISIBLE else View.GONE
+        lens.text = if (prefs.getBoolean("front", false)) "Switch to back camera" else "Switch to front camera"
+    }
+
+    private fun liveDot() = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(ui.live)
+        setSize(ui.dp(8), ui.dp(8))
+    }
+
+    /** Off: the picture for aiming, bound to this screen. The service takes the camera on Start. */
+    private fun showPreview() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            if (prefs.getBoolean("asked_camera", false) && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+                stageMessage("homecam can't use the camera", "Allow the camera for homecam in Android's settings.", "Open settings") {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+            } else {
+                stageMessage("homecam needs the camera", "To show what it sees, and to record.", "Allow the camera") { askCamera() }
+            }
             return
         }
-        val s = JSONObject(svc.status)
-        val out = s.optJSONArray("outbox")
-        val waiting = if (out == null || out.getInt(0) == 0) "nothing" else "${out.getInt(0)} files, ${"%.1f".format(out.getLong(1) / 1e6)} MB"
-        val p = s.optJSONObject("power")
-        val power = buildList {
-            if (p != null && !p.isNull("battery")) add("battery ${p.getInt("battery")}%" + if (p.optBoolean("charging")) ", charging" else "")
-            if (p?.optBoolean("hot") == true) add("hot")
-            if (p?.optBoolean("saver") == true) add("saving power (720p, 10 fps)")
-        }.joinToString(" · ")
-        state.text = listOf(
-            "Agent: " + s.optString("link").ifEmpty { "connecting…" },
-            "Video: " + s.optString("video").ifEmpty { "starting…" },
-            "Now: " + (if (s.optBoolean("recording")) "movement, recording" else "quiet") + (if (s.optBoolean("live")) ", someone is watching live" else ""),
-            "Periods: " + s.optInt("periods"),
-            "Waiting to send: $waiting",
-            "Power: " + power.ifEmpty { "—" },
-            "Camera id: " + s.optString("camera"),
-        ).joinToString("\n")
+        previewOn = true
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            if (CamService.running != null) return@addListener
+            try {
+                val prov = future.get()
+                val back = prov.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
+                val front = prov.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
+                lenses = listOf(back, front).count { it }
+                if (lenses == 0) {
+                    stageMessage("No camera found", "This phone has no camera homecam can use.", null) {}
+                    return@addListener
+                }
+                val useFront = prefs.getBoolean("front", false) && front || !back
+                prov.unbindAll()
+                prov.bindToLifecycle(this, if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider })
+                msg.visibility = View.GONE
+            } catch (e: IllegalStateException) {
+                busy()
+            } catch (e: IllegalArgumentException) {
+                busy()
+            } catch (e: java.util.concurrent.ExecutionException) {
+                busy()
+            }
+            refresh()
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun busy() = stageMessage("The camera is busy", "Another app may be using it. Close that app, then try again.", "Try again") { previewOn = false; refresh() }
+
+    private fun stageMessage(t: String, line: String, button: String?, action: () -> Unit) {
+        msg.visibility = View.VISIBLE
+        msgTitle.text = t
+        msgLine.text = line
+        msgButton.visibility = if (button == null) View.GONE else View.VISIBLE
+        msgButton.text = button ?: ""
+        msgButton.setOnClickListener { action() }
+        badge.visibility = View.GONE
+        lens.visibility = View.GONE
+    }
+
+    private fun switchLens() {
+        prefs.edit().putBoolean("front", !prefs.getBoolean("front", false)).apply()
+        previewOn = false
+        refresh()
+    }
+
+    private fun askCamera() {
+        prefs.edit().putBoolean("asked_camera", true).apply()
+        requestPermissions(arrayOf(Manifest.permission.CAMERA), 2)
+    }
+
+    private fun allowNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("asked_notify", false)) {
+            prefs.edit().putBoolean("asked_notify", true).apply()
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
+        } else {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        }
+    }
+
+    private fun stopCamera() {
+        CamService.ended = ""
+        stopService(Intent(this, CamService::class.java))
+        refresh()
+        start.post { start.requestFocus() }
     }
 
     /** The typed home address, as a URL (empty if none). */
     private fun typedAgent(): String = agent.text.toString().trim().let { if (it.isEmpty() || it.startsWith("http")) it else "http://$it" }
 
+    private fun showError(v: TextView, text: String?) {
+        v.text = text ?: ""
+        v.visibility = if (text == null) View.GONE else View.VISIBLE
+    }
+
     private fun begin() {
-        val a = typedAgent()
-        if (name.text.toString().trim().isEmpty()) {
-            note = "Say where this camera is."
-            refresh()
+        val n = name.text.toString().trim()
+        showError(nameErr, null)
+        if (n.isEmpty() || n.length > 60) {
+            showError(nameErr, if (n.isEmpty()) "⚠ Give this camera a name." else "⚠ Use 60 characters or fewer.")
+            name.requestFocus()
             return
         }
-        val need = listOf(Manifest.permission.CAMERA, Manifest.permission.POST_NOTIFICATIONS)
-            .filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        val need = buildList {
+            add(Manifest.permission.CAMERA)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (need.isNotEmpty()) {
+            prefs.edit().putBoolean("asked_camera", true).putBoolean("asked_notify", true).apply()
             requestPermissions(need.toTypedArray(), 1)
             return
         }
-        note = if (a.isEmpty()) "" else "Looking for the home at $a…"
-        refresh()
+        val a = typedAgent()
+        start.isEnabled = false
+        start.text = "Looking for your home…"
         thread {
-            // 10 s for the home's agent
+            // 10 s for the home computer
             val until = System.currentTimeMillis() + 10_000
             var home = find(a)
             while (home == null && a.isNotEmpty() && System.currentTimeMillis() < until) {
@@ -210,11 +475,13 @@ class MainActivity : AppCompatActivity() {
                 home = find(a)
             }
             runOnUiThread {
+                start.isEnabled = true
+                start.text = "Start camera"
                 val saved = prefs.getString("site", "") ?: ""
                 when {
-                    home != null -> go(a, home.getString("id"), "Home: ${home.getString("name")}")
+                    home != null -> go(a, home.getString("id"), home.getString("name"))
                     // joined before: record now, send once the home is found
-                    saved.isNotEmpty() -> go(addresses(listOf(a, prefs.getString("agent", "") ?: "")), saved, "Can't reach the home now: recording into this phone; it sends once it finds the home.")
+                    saved.isNotEmpty() -> go(addresses(listOf(a, prefs.getString("agent", "") ?: "")), saved, prefs.getString("home", "") ?: "")
                     else -> offerServer(a)
                 }
             }
@@ -224,7 +491,7 @@ class MainActivity : AppCompatActivity() {
     /** Agent addresses as the camera takes them: space-separated, each once. */
     private fun addresses(list: List<String>): String = list.flatMap { it.split(' ') }.filter { it.isNotBlank() }.distinct().joinToString(" ")
 
-    /** The home the agent at [a] serves, or null. */
+    /** The home the home computer at [a] serves, or null. */
     private fun find(a: String): JSONObject? {
         if (a.isEmpty()) return null
         return try {
@@ -235,10 +502,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Start recording for home [site], sending to [agents] (space-separated addresses). */
-    private fun go(agents: String, site: String, msg: String) {
+    private fun go(agents: String, site: String, home: String) {
         searching = false
-        prefs.edit().putString("agent", agents).putString("name", name.text.toString().trim()).putString("site", site).apply()
-        note = msg
+        serverPanel.visibility = View.GONE
+        prefs.edit().putString("agent", agents).putString("name", name.text.toString().trim()).putString("site", site).putString("home", home).apply()
+        CamService.ended = null
         ContextCompat.startForegroundService(this, Intent(this, CamService::class.java))
         main.postDelayed({ CamService.running?.showOn(preview.surfaceProvider) }, 500)
         refresh()
@@ -247,17 +515,17 @@ class MainActivity : AppCompatActivity() {
     /** The home is not found: offer the server (and use it right away if logged in), and keep
      *  looking for the home meanwhile. */
     private fun offerServer(a: String) {
-        serverBox.visibility = View.VISIBLE
-        note = ""
-        refresh()
+        serverPanel.visibility = View.VISIBLE
+        serverPanel.post { scroll.smoothScrollTo(0, offGroup.top + serverPanel.top - ui.dp(12)) }
         if (!prefs.getString("cookie", "").isNullOrEmpty() && server.text.isNotBlank()) viaServer()
         if (a.isEmpty() || searching) return
         searching = true
+        refresh()
         thread {
             while (searching && CamService.running == null) {
                 Thread.sleep(5_000)
                 val home = find(a) ?: continue
-                runOnUiThread { if (searching && CamService.running == null) go(a, home.getString("id"), "Home: ${home.getString("name")}") }
+                runOnUiThread { if (searching && CamService.running == null) go(a, home.getString("id"), home.getString("name")) }
                 break
             }
         }
@@ -267,23 +535,24 @@ class MainActivity : AppCompatActivity() {
         val typed = server.text.toString()
         val pass = password.text.toString()
         val c = code.text.toString().trim()
-        note = "Connecting to the server…"
-        refresh()
+        showError(serverErr, null)
+        join.isEnabled = false
+        join.text = "Joining…"
         thread {
             val r = runCatching {
                 val srv = Join.server(typed)
                 var cookie = prefs.getString("cookie", "") ?: ""
                 if (pass.isNotEmpty() || cookie.isEmpty()) {
-                    if (pass.isEmpty()) throw IllegalStateException("type the owner's password")
+                    if (pass.isEmpty()) throw IllegalStateException("type the owner password")
                     cookie = Join.login(srv, pass, c)
                 }
                 prefs.edit().putString("server", srv).putString("cookie", cookie).apply()
                 val homes = Join.homes(srv, cookie)
                 if (homes == null) {
                     prefs.edit().remove("cookie").apply()
-                    throw IllegalStateException("log in again with the owner's password")
+                    throw IllegalStateException("log in again with the owner password")
                 }
-                if (homes.isEmpty()) throw IllegalStateException("no homes on this server yet")
+                if (homes.isEmpty()) throw IllegalStateException("there are no homes on this server yet")
                 Triple(srv, cookie, homes)
             }
             runOnUiThread {
@@ -293,33 +562,39 @@ class MainActivity : AppCompatActivity() {
                     if (homes.size == 1) {
                         joinHome(srv, cookie, homes[0])
                     } else {
+                        joinDone()
                         android.app.AlertDialog.Builder(this).setTitle("Which home?")
                             .setItems(homes.map { it.name }.toTypedArray()) { _, i -> joinHome(srv, cookie, homes[i]) }
                             .show()
                     }
-                }.onFailure { note = "Server: ${it.message}"; refresh() }
+                }.onFailure { joinDone(); showError(serverErr, "⚠ " + Words.sentence(it.message ?: "it didn't work")) }
             }
         }
     }
 
+    private fun joinDone() {
+        join.isEnabled = true
+        join.text = "Join through the server"
+    }
+
     private fun joinHome(srv: String, cookie: String, home: Join.Home) {
-        note = "Joining ${home.name}…"
-        refresh()
         thread {
             val r = runCatching { Join.join(srv, cookie, home.id, Native.cameraId(filesDir.resolve("cam").path)) }
             runOnUiThread {
+                joinDone()
                 r.onSuccess {
-                    // the agent's plain addresses on the home network (the camera does not speak HTTPS)
+                    // the home computer's plain addresses on the home Wi-Fi (the camera does not speak HTTPS)
                     val agents = addresses(home.lan.filter { it.startsWith("http://") } + typedAgent())
-                    go(agents, home.id, "Joined ${home.name} through the server. This phone records now and sends to the home once it is on the home Wi-Fi.")
-                }.onFailure { note = "Server: ${it.message}"; refresh() }
+                    go(agents, home.id, home.name)
+                }.onFailure { showError(serverErr, "⚠ " + Words.sentence(it.message ?: "it didn't work")) }
             }
         }
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) begin()
-        else { note = "The camera permission is needed."; refresh() }
+        previewOn = false
+        val camera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (code == 1 && camera) begin() else refresh()
     }
 }

@@ -1,13 +1,14 @@
 # homecam for Android
 
-A phone as a homecam camera that keeps recording with the screen off (a foreground service with
-a "camera is on" notification). It records exactly like the browser camera: the Rust core
+A phone as a homecam camera that keeps recording with the screen off (a foreground service whose
+notification says "Camera on" or "Recording a video" and has "Stop camera"). The screen is
+docs/design/06-android.md. It records exactly like the browser camera: the Rust core
 (`crates/camcore`: movement detection, MP4 pieces, outbox, the link to the agent) runs inside
 the app; Kotlin handles the camera (CameraX), the hardware H.264 encoder (MediaCodec), battery
 and heat, and the screen.
 
 On the phone: type the home's address (the agent on the home Wi-Fi, e.g.
-`http://192.168.1.10:8766`) and where the camera is, then Start. The owner approves it on the
+`http://192.168.1.10:8766`) and the camera's name, then Start. The owner approves it on the
 watch page, as with browser cameras.
 
 If the agent doesn't answer within 10 s (the phone is away, or the address is unknown), a phone

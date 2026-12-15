@@ -1,0 +1,58 @@
+# Android app
+
+The app's one screen: this phone as one of the home's cameras, recording with the screen off.
+Same states and words as the camera page ([04-camera.md](04-camera.md)); follows
+[SYSTEM.md](SYSTEM.md), §18 in particular. Built in code (no XML layouts) from the SYSTEM tokens
+in `android/.../Ui.kt`; the words are in `Words.kt`.
+
+## Principles
+
+- **Recording is never hidden** (§18): the badge on the picture, the status line, and a
+  notification that stays in the main section of the shade (its own channel, default importance,
+  silent) with "Stop camera". With the screen off, the notification is the sign.
+- **Stop is always on screen**: right under the status line, before any notice.
+- **The main action fits a phone on its side**: "Start camera" in view without scrolling on first
+  run and after a stop; a phone that joined keeps its address behind "Change the home address".
+- **The picture shows before Start**, so the phone can be aimed.
+
+## Layout
+
+Landscape only. Left (1.2 parts): the picture, black, `--r-lg`, with "Not recording" / "● On" /
+"● Recording" top-left, "Someone is watching" top-right, messages in the middle, and "Switch to
+front camera" / "Switch to back camera" bottom-right (off, with two cameras). Right (1 part), a
+scroll column clear of the system bars:
+
+- **Off**: h1 "Use this phone as a camera"; "For <home>" once known; the off notice (info "The
+  camera is off." / "This phone isn't recording.", or danger "The camera stopped by itself." / why +
+  "Start it again below."); "Home address" (hint "Like 192.168.1.10:8766. The owner finds it under
+  Open at home.") until joined; "Camera name" (hint "Where it is, like Front door. The family sees
+  this name."); "Start camera" (primary); "Change the home address" (quiet, once joined); the
+  server panel when needed; the battery notice (info "Android may stop the camera to save
+  battery." with "Let it run in the background") until allowed; tips: "Place it sideways and plug
+  it in." · "Point it at what you want to watch." · "It keeps recording with the screen off. Stop it
+  here or from the notification."
+- **On**: h1 the camera's name; "For <home>"; the status line (the `--live` dot, headline 18 sp,
+  sub line); "Stop camera" (danger-secondary); "It keeps recording with the screen off. Stop it
+  here or from the notification."; the notices; a "Details" fold (Home, Videos since it started,
+  Waiting to send, Picture, Power, Camera id).
+
+## States and words
+
+The status line, the notices and the details are the camera page's tables, with "this phone" for
+"this device". The notification's title is "<headline> · <name>", its text the sub line. Also:
+
+| When | Where | Words |
+|---|---|---|
+| no camera permission | picture | "homecam needs the camera" / "To show what it sees, and to record." [Allow the camera]; refused for good: "homecam can't use the camera" / "Allow the camera for homecam in Android's settings." [Open settings] |
+| looking for the home (10 s) | Start | "Looking for your home…", disabled |
+| not found, new phone | panel | "Can't find your home on this Wi-Fi" / "Check the address. Or join through the homecam server: the owner logs in there, and the video still goes only to the home." Server address, Owner password, 6-digit code ("Only if two-step login is on."), "Join through the server" ("Joining…"); "Still looking for the home on this Wi-Fi…" |
+| server errors | under the button | "⚠ " + the reason as a sentence |
+| notifications off, while on | warn notice | "Notifications are off for homecam." / "With the screen off, the notification is the only sign that it records." [Allow notifications] |
+| stopped by itself | danger notice | started elsewhere: "This camera was started again somewhere else."; storage: "This phone couldn't save the videos (…)."; encoder: "This phone's video encoder didn't work."; "It couldn't start (…)." |
+
+## Accessibility
+
+- h1 and panel titles are headings; the status line is a polite live region; errors are assertive.
+- "Camera on." / "Camera off." are announced; on start focus goes to the h1, on stop to "Start
+  camera".
+- Every button is at least 48 dp tall; labels sit above fields (`labelFor`).
