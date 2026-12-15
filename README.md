@@ -2,6 +2,8 @@
 
 Periods with movement, live view, day recaps and history for our cameras. It replaced Alfred in the kitchen on 2026-12-12; outside viewing comes back with the public server.
 
+**Setting up a home with an AI coding agent:** [AGENTS.md](AGENTS.md), "Setting up a home". By hand: `./install.sh` (`--help` for the options).
+
 The base everything is built on (principles, parts, limits, how it works) is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the backlog is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 - **Kitchen cam** = this laptop (HP webcam): `homecamd-camera` sending to `homecamd-agent`, both on this laptop.

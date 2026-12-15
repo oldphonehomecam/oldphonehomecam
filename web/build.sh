@@ -4,7 +4,8 @@
 # 0.2.130 and wasm-opt (binaryen); brotli and gzip for the precompressed copies.
 set -euo pipefail
 cd "$(dirname "$0")"
-TC="${RUSTUP_TOOLCHAIN_DIR:-$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu}/bin"
+# rustup's own stable toolchain, whatever the machine (x86_64, arm64), past any shims
+TC="${RUSTUP_TOOLCHAIN_DIR:-$(dirname "$(rustup which --toolchain stable rustc)")/..}/bin"
 RUSTC="$TC/rustc" "$TC/cargo" build --release
 rm -rf dist && mkdir -p dist
 wasm-bindgen --target web --no-typescript --out-dir dist --out-name app target/wasm32-unknown-unknown/release/web.wasm

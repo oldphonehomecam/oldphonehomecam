@@ -4,17 +4,43 @@
 # app; run the agent (and the webcam) as systemd user services, with a sign on the desktop's bar
 # (homecam-tray: red while the webcam records); say which address to open.
 # Run it again to update: it rebuilds and restarts what runs, and asks nothing.
-#   --no-service   set up without systemd: run `bin/homecamd agent` yourself
+#   --no-service      set up without systemd: run `bin/homecamd agent` yourself
+#   --check           only check the tools: what's missing, and exit 1 if anything is
+# For an AI agent, which can't answer questions (AGENTS.md): any of these sets the home up
+# without asking; it never runs sudo (it prints what the person should run) and leaves the owner
+# password for the person:
+#   --name NAME       the home's name (default Home)
+#   --store DIR       where to keep the video (default ~/Videos/homecam)
+#   --webcam NAME|no  use this computer's webcam as a camera named NAME (default no)
+#   ./install.sh password   set or change the owner password (typed by the person, hidden)
 # AGENT_HTTP / AGENT_HTTPS in the environment pick other ports (defaults 0.0.0.0:8766 / :8767).
 # NAMES_SERVER picks who gives the home's page its name and real certificate (default ours; set
 # it empty for none: browser cameras then accept a warning once).
 set -euo pipefail
+# rustup's tools, also in a shell that started before rustup was installed
+[[ -d $HOME/.cargo/bin ]] && PATH="$HOME/.cargo/bin:$PATH"
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/homecam"
 ENV_FILE="$CONF/homecam.env"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-service=1
-[[ ${1:-} == --no-service ]] && service=0
+service=1 auto=0 only="" name="" store="" webcam=""
+while (($#)); do
+  case $1 in
+    --no-service) service=0 ;;
+    --check) only=check ;;
+    password) only=password ;;
+    --name | --store | --webcam)
+      [[ $# -ge 2 ]] || { echo "$1 needs a value"; exit 2; }
+      auto=1
+      case $1 in --name) name=$2 ;; --store) store=$2 ;; --webcam) webcam=$2 ;; esac
+      shift
+      ;;
+    -h | --help) sed -n '2,/^set -euo/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0 ;;
+    *) echo "Unknown option: $1 (see --help)"; exit 2 ;;
+  esac
+  shift
+done
+[[ $webcam == [nN][oO] ]] && webcam="" # --webcam no
 
 step() { printf '\n== %s\n' "$*"; }
 ask() { # ask <question> <default>: the answer, or the default
@@ -23,6 +49,37 @@ ask() { # ask <question> <default>: the answer, or the default
   printf '%s' "${a:-$2}"
 }
 have() { command -v "$1" >/dev/null; }
+ask_password() { # into $pw: typed twice, hidden
+  echo "The owner password approves new cameras and changes settings. Keep it somewhere safe."
+  while :; do
+    read -rsp "Choose the owner password (10 characters or more): " pw || exit 1
+    echo
+    if ((${#pw} < 10)); then echo "Too short."; continue; fi
+    read -rsp "Type it again: " pw2 || exit 1
+    echo
+    [[ $pw == "$pw2" ]] && break
+    echo "They differ; again."
+  done
+  unset pw2
+}
+
+# --- the owner password alone, for a home already set up (the person types it, not an agent)
+if [[ $only == password ]]; then
+  [[ -f $ENV_FILE ]] || { echo "Set up the home first: $0"; exit 1; }
+  [[ -t 0 ]] || { echo "Run this in a terminal yourself: it asks for the password."; exit 1; }
+  ask_password
+  printf '%s\n' "$pw" | "$ROOT/bin/homecamd" agent password 2>/dev/null
+  unset pw
+  ((service)) && systemctl --user try-restart homecam-agent.service 2>/dev/null || true
+  echo "Owner password set."
+  exit 0
+fi
+
+# no systemd user services here (some containers, WSL without systemd): run without them
+if ((service)) && ! systemctl --user show-environment >/dev/null 2>&1; then
+  service=0
+  echo "No systemd user services on this machine: setting up without them (start the home with bin/homecamd agent)."
+fi
 
 # --- 1. what is there already: an update asks nothing
 update=0
@@ -45,26 +102,39 @@ if ! have wasm-bindgen || [[ $(wasm-bindgen --version) != *" $want_wb"* ]]; then
 fi
 have wasm-opt || missing+=("wasm-opt: the binaryen package")
 have gzip || missing+=("gzip")
+have cc || missing+=("a C compiler (cc)")
+have git || missing+=("git")
+[[ -n $webcam ]] && ! have ffmpeg && missing+=("ffmpeg (for the webcam)")
 if ((${#missing[@]})); then
   echo "Install these first, then run this again:"
   printf '  - %s\n' "${missing[@]}"
   exit 1
 fi
 echo "All there."
+[[ $only == check ]] && exit 0
 
 # --- 3. a new home: the questions (the password is kept for after the build)
 if ((!update)); then
   step "About this home"
-  name=$(ask "Name this home, as the family will see it" "Home")
-  store=$(ask "Where to keep the video" "$HOME/Videos/homecam")
-  store="${store/#\~/$HOME}"
-  webcam=$(ask "Use this computer's webcam as a camera too? It records while this computer is on (y/n)" "n")
   cam_name=""
-  if [[ $webcam == [yY]* ]]; then
-    [[ -e /dev/video0 ]] || { echo "No webcam found (/dev/video0). Run this again and answer n."; exit 1; }
-    have ffmpeg || { echo "The webcam needs ffmpeg: install it, then run this again."; exit 1; }
-    cam_name=$(ask "Name the webcam, by where it is" "Office")
+  if ((auto)); then
+    name=${name:-Home} store=${store:-$HOME/Videos/homecam} cam_name=$webcam
+  else
+    name=$(ask "Name this home, as the family will see it" "Home")
+    store=$(ask "Where to keep the video" "$HOME/Videos/homecam")
+    webcam=$(ask "Use this computer's webcam as a camera too? It records while this computer is on (y/n)" "n")
+    if [[ $webcam == [yY]* ]]; then
+      have ffmpeg || { echo "The webcam needs ffmpeg: install it, then run this again."; exit 1; }
+      cam_name=$(ask "Name the webcam, by where it is" "Office")
+    fi
   fi
+  store="${store/#\~/$HOME}"
+  if ((${#name} < 1 || ${#name} > 60)); then echo "Give the home a name of 1 to 60 characters."; exit 1; fi
+  if [[ -n $cam_name && ! -e /dev/video0 ]]; then
+    echo "No webcam found (/dev/video0). Run this again without the webcam."
+    exit 1
+  fi
+  echo "Home: $name. Video in: $store.${cam_name:+ Webcam: $cam_name.}"
   http="${AGENT_HTTP:-0.0.0.0:8766}" https="${AGENT_HTTPS:-0.0.0.0:8767}"
   for p in "${http##*:}" "${https##*:}"; do
     if ss -ltn 2>/dev/null | grep -q ":$p\b"; then
@@ -73,18 +143,10 @@ if ((!update)); then
       exit 1
     fi
   done
-  echo
-  echo "The owner password approves new cameras and changes settings. Keep it somewhere safe."
-  while :; do
-    read -rsp "Choose the owner password (10 characters or more): " pw || exit 1
+  if ((!auto)); then
     echo
-    if ((${#pw} < 10)); then echo "Too short."; continue; fi
-    read -rsp "Type it again: " pw2 || exit 1
-    echo
-    [[ $pw == "$pw2" ]] && break
-    echo "They differ; again."
-  done
-  unset pw2
+    ask_password
+  fi
 fi
 
 # --- the firewall: where ufw is on (Omarchy turns it on), other devices can't reach the home's
@@ -100,7 +162,10 @@ if have ufw && systemctl is-active -q ufw 2>/dev/null; then
   if ((!update)) && [[ -n $net ]]; then
     step "The firewall"
     echo "This computer's firewall (ufw) keeps phones and other computers away from the home's page."
-    if [[ $(ask "Open ports ${http##*:} and ${https##*:} to this network only ($net)? It asks for your password (y/n)" "y") == [yY]* ]]; then
+    if ((auto)); then
+      echo "To open it to this network only ($net), the person runs (it asks for their password):"
+      echo "  $rule && sudo ufw allow from $net to any port 5353 proto udp comment homecam-discovery"
+    elif [[ $(ask "Open ports ${http##*:} and ${https##*:} to this network only ($net)? It asks for your password (y/n)" "y") == [yY]* ]]; then
       $rule && sudo ufw allow from "$net" to any port 5353 proto udp comment homecam-discovery && echo "Opened."
     else
       echo "Phones won't reach this home until you run: $rule"
@@ -144,9 +209,11 @@ if ((!update)); then
     fi
   } >"$ENV_FILE"
   "$ROOT/bin/homecamd" agent name "$name"
-  printf '%s\n' "$pw" | "$ROOT/bin/homecamd" agent password 2>/dev/null
-  unset pw
-  echo "Owner password set."
+  if ((!auto)); then
+    printf '%s\n' "$pw" | "$ROOT/bin/homecamd" agent password 2>/dev/null
+    unset pw
+    echo "Owner password set."
+  fi
 fi
 
 # --- 6. run
@@ -209,11 +276,19 @@ cat <<END
 
     $addr
 
-- To make it a camera: choose "Use this device as a camera". The browser then warns once
-  that the connection is not private: that is this computer's own certificate. Choose
-  "Advanced", then "Proceed", and allow the camera.
+- To make it a camera: choose "Use this device as a camera", and allow the camera.
 - To watch, and to approve each new camera: "Watch", then "Owner log in".
 END
+if [[ -z ${NAMES_SERVER:-} ]]; then
+  echo "- Without a home name, a browser camera warns once that the connection is not private: that"
+  echo "  is this computer's own certificate. Choose \"Advanced\", then \"Proceed\"."
+fi
+if ((auto)); then
+  echo
+  echo "LAST STEP, for the person: until the owner password is set, any device on this Wi-Fi can"
+  echo "join as a camera without approval. In a terminal, run:"
+  echo "    $ROOT/install.sh password"
+fi
 if ((service && desktop)); then
   echo "- The bar shows homecam: a grey ring while it runs, a red dot while this computer's webcam records."
 fi

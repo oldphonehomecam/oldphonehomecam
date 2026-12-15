@@ -1,0 +1,165 @@
+# AGENTS.md
+
+Old Phone Home Cam (code name homecam) turns old phones and laptops into home cameras that keep
+only what moves. One always-on Linux computer is **the home computer**: it keeps the video and
+serves the page the family opens. There are two kinds of jobs here; find yours.
+
+- **Someone asked you to set up their home** (install it, "make my house setup", "follow the
+  setup"): read [Setting up a home](#setting-up-a-home). Follow it in order.
+- **You're changing the code:** read [Working on the code](#working-on-the-code).
+
+---
+
+## Setting up a home
+
+You install the home computer on the machine you're running on. The person can't see your shell
+and you can't type their passwords, so: ask what you need once, run everything else yourself,
+and hand them the few commands that need them. Speak plainly; they may not be a developer.
+
+### Rules
+
+- **Never ask for, read, or set the owner password.** The person sets it in their own terminal
+  (step 5). If they paste it to you anyway, don't use it, and tell them to choose another.
+- **Never run `sudo` yourself.** When a step needs it, give the person the one command and wait
+  until they say it's done.
+- Install as the person's normal user, never as root. Touch nothing outside this checkout, the
+  person's `~/.config/homecam`, `~/.config/systemd/user`, `~/.cargo`, `~/.rustup` and the video
+  folder.
+- Don't open ports on their router, and don't change other services.
+
+### 1. Check the machine
+
+```sh
+uname -sm                            # Linux, x86_64 or aarch64
+systemctl --user is-system-running   # anything but "offline": systemd user services work
+df -h ~                              # free space for the video
+```
+
+- Not Linux: stop. Tell the person the home computer runs on Linux for now.
+- No systemd user services (`systemctl` not found, or "offline": some containers, WSL without
+  systemd): install.sh notices and sets up without them, but then nothing starts the home after a
+  reboot; tell the person. Right after step 4, start it yourself, and again after each reboot:
+
+  ```sh
+  nohup bin/homecamd agent >~/.config/homecam/agent.log 2>&1 &
+  nohup bin/homecamd recaps >~/.config/homecam/recaps.log 2>&1 &
+  ```
+
+  In step 6, read those logs instead of `systemctl` and `journalctl`.
+- The video needs about **0.5 to 0.9 GB a day per camera**. It deletes the oldest video when
+  free space falls below the larger of 10% of the disk and 20 GB, so it never fills the disk.
+- It should be a computer that stays on: an old laptop or a mini PC. It runs in 1 GB of memory,
+  but building it wants about 2 GB (or swap). ARM boards like a Raspberry Pi should work; they
+  aren't tested yet.
+
+### 2. Ask the person, all at once
+
+1. **The home's name**, as the family will see it. Default: "Home".
+2. **Where to keep the video.** Default: `~/Videos/homecam`. A bigger disk or a mounted drive is
+   fine; it must stay mounted.
+3. **This computer's own webcam as a camera too?** Only if it has one (`ls /dev/video0`); it then
+   records whenever the computer is on. Default: no. If yes, its name, like "Office".
+
+Don't ask for the password here: step 5.
+
+### 3. The tools
+
+```sh
+./install.sh --check
+```
+
+It lists what's missing; exit 0 means all there. In this order:
+
+1. **System packages first: the person runs it.** Rust's installer needs `curl` and a C
+   compiler, and without curl it fails silently. Pick their distribution (`cat /etc/os-release`);
+   add `ffmpeg` only if they want the webcam:
+
+   | Distribution | Command |
+   |---|---|
+   | Debian, Ubuntu, Raspberry Pi OS, Mint | `sudo apt update && sudo apt install -y build-essential pkg-config git curl gzip brotli binaryen` |
+   | Fedora | `sudo dnf install -y gcc make pkgconf-pkg-config git curl gzip brotli binaryen` |
+   | Arch, Manjaro, Omarchy | `sudo pacman -S --needed base-devel git curl gzip brotli binaryen` |
+
+   Skip it if `--check` lists none of: a C compiler, git, wasm-opt, gzip (and ffmpeg for a
+   webcam).
+2. **Rust**, if missing: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal`.
+   Then check it worked: `~/.cargo/bin/rustup --version`. New login shells find it by
+   themselves; in a shell that's already open, `export PATH="$HOME/.cargo/bin:$PATH"`.
+3. **The wasm target:** `rustup target add wasm32-unknown-unknown`.
+4. **wasm-bindgen:** the exact `cargo install wasm-bindgen-cli --version …` line `--check`
+   prints, plus `--locked` (it compiles for a minute or more).
+
+If their distribution's `binaryen` is too old for `wasm-opt` (the build fails on its flags), get
+a current release from github.com/WebAssembly/binaryen/releases into `~/.local/bin`.
+
+### 4. Install
+
+```sh
+./install.sh --name "Home" --store ~/Videos/homecam --webcam no
+```
+
+Use their answers (`--webcam "Office"` for a webcam). It builds everything (10 to 30 minutes the
+first time on a small computer; give the command a long timeout or run it in the background),
+starts the home as user services, and prints the home's address.
+
+- **"Port … is in use":** another program has 8766 or 8767. Run it again with
+  `AGENT_HTTP=0.0.0.0:8866 AGENT_HTTPS=0.0.0.0:8867 ./install.sh --name …`.
+- **A "The firewall" section** in the output: ufw is on and would keep phones out. Give the
+  person the command it prints (it opens the ports to their own network only), and wait.
+
+### 5. The owner password: the person
+
+Tell the person, in these words or close:
+
+> Last step, and it's yours: the owner password. It approves new cameras and changes settings.
+> Open a terminal on this computer and run:
+>
+> `<this checkout>/install.sh password`
+>
+> It asks twice and hides what you type. Keep it somewhere safe. Tell me when it's done.
+
+Until it's set, any device on the Wi-Fi can join as a camera without approval: don't skip it.
+Check that it was set: `curl -s http://127.0.0.1:8766/api/me` shows `"no_owner":false`.
+
+### 6. Check, then hand over
+
+```sh
+systemctl --user is-active homecam-agent homecam-recaps   # active, active
+curl -s http://127.0.0.1:8766/api/status                  # answers
+journalctl --user -u homecam-agent -n 20 --no-pager       # no errors
+```
+
+Within a minute the log says `this home's name is *.<id>.home.oldphonehomecam.com`: the page has
+a secure address, and browser cameras get no warning. If not, it still works; browsers then warn
+once on the camera page.
+
+Then tell the person what to do next:
+1. On a phone or laptop on the same Wi-Fi, open the address install.sh printed
+   (`http://<this computer's address>:8766/`).
+2. **To watch:** "Watch", then "Owner log in" with the owner password.
+3. **To add a camera:** on the old Android phone, install the app (Google Play: "Old Phone Home
+   Cam - Camera", or the APK from oldphonehomecam.com), or on any laptop open the same address and choose "Use this device
+   as a camera". Name it, press Start, then approve it on the watch page.
+4. Keep this computer on and plugged in; the cameras keep recording through Wi-Fi drops and send
+   it all when it's back.
+
+### Later
+
+- **Update:** `git pull && ./install.sh` (asks nothing; restarts what runs).
+- **Change the owner password:** the person runs `./install.sh password`.
+- **Stop it:** `systemctl --user stop homecam-agent homecam-recaps homecam-camera`.
+- **Phones can't reach the page:** the firewall (step 4), the phone on a guest Wi-Fi, or a router
+  that keeps devices apart ("AP isolation"): the person turns that off in the router.
+
+---
+
+## Working on the code
+
+- The base is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): principles, parts, limits. The
+  backlog and the decisions are in [docs/ROADMAP.md](docs/ROADMAP.md); each screen's spec is in
+  [docs/design/](docs/design/README.md).
+- Rust workspace (`crates/`), the web app in Leptos (`web/`, built by `web/build.sh`), the
+  Android app in Kotlin (`android/`).
+- Before a commit: `./check.sh` (format, strict clippy, tests) must say "all good".
+- Words people see follow [docs/design/SYSTEM.md](docs/design/SYSTEM.md) §11: plain sentences,
+  "home computer", "picture", "video".

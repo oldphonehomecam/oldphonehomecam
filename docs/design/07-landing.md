@@ -102,17 +102,18 @@ It has recorded my kitchen every day since December 2026, and it's free for anyo
 
 ```
 Set up Old Phone Home Cam on this Linux computer as my home camera hub.
-Clone https://github.com/<org>/<repo> and follow the README section
-"Install with an AI agent". Ask me what to call the home, where to keep
-the video, and the owner password. When it's done, give me the address
-to open on my phone.
+Clone https://github.com/<org>/<repo> and follow "Setting up a home"
+in its AGENTS.md, step by step.
 ```
 
 What it does:
-- checks what the computer has and installs what's missing;
+- asks you what to call the home and where to keep the video;
+- checks what the computer has and installs what's missing (you run the one command that needs
+  your computer's password);
 - builds and starts it, and starts it again after a restart;
 - gives your home a secure address, free;
-- opens the way in only for your home Wi-Fi;
+- tells you how to open the way in for your home Wi-Fi, if the computer's firewall is on;
+- leaves the owner password to you, in your own terminal: the AI never sees it;
 - tells you the address to open on your phone.
 
 You need a Linux computer that stays on, with 1 GB of memory (an old laptop or a mini PC), and
