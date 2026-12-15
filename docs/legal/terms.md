@@ -14,8 +14,8 @@ Last updated: [DATE]
 
 ## 1. Who I am, and what these terms cover
 
-Old Phone Home Cam (oldphonehomecam.com) is made and run by one person: me, [OPERATOR NAME], in
-[COUNTRY]. "You" means the person who uses my services.
+Old Phone Home Cam (oldphonehomecam.com) is offered by [ORG LEGAL NAME], in [COUNTRY]. One
+person builds and runs it, so these pages speak as "I"; legally, "I" means [ORG LEGAL NAME]. "You" means the person who uses my services.
 
 These terms cover my services:
 - **home names:** the free secure address my server gives each home;
@@ -238,7 +238,7 @@ please write to me first: most problems can be fixed by talking.
 - **Billing, card, receipts and cancelling:** the billing portal, linked in every receipt.
 - **Private matters only:** [CONTACT EMAIL]. Use it for privacy requests, account or refund
   problems that can't be public, and legal notices. It's not for product support.
-- **Postal address:** [OPERATOR NAME], [POSTAL ADDRESS], [COUNTRY].
+- **Postal address:** [ORG LEGAL NAME], [POSTAL ADDRESS], [COUNTRY].
 
 ## 15. The rest
 
@@ -253,7 +253,7 @@ please write to me first: most problems can be fixed by talking.
 
 Fill in and send this only if you want to withdraw from the contract (section 3).
 
-> To: [OPERATOR NAME], [CONTACT EMAIL]
+> To: [ORG LEGAL NAME], [CONTACT EMAIL]
 >
 > I withdraw from my contract for the cloud plan.
 >
@@ -263,9 +263,10 @@ Fill in and send this only if you want to withdraw from the contract (section 3)
 
 ## Open decisions (for the owner; remove before publishing)
 
-1. Individual or registered business. This also settles [POSTAL ADDRESS] (EU consumer law asks
-   for a geographic address; Brazil adds name, CPF/CNPJ and address) and the tax setup behind
-   "including any tax I have to charge" (ask an accountant).
+1. [ORG LEGAL NAME] and its [POSTAL ADDRESS] (decided 2026-12-15: the enrichreader
+   organization, the same one as on Google Play). EU consumer law asks for a geographic address;
+   Brazil adds the CNPJ. The tax setup behind "including any tax I have to charge": ask an
+   accountant.
 2. [COUNTRY]: governing law and courts in section 13, and whether an EU or UK representative is
    needed.
 3. [GB CAP]: the storage cap per home.

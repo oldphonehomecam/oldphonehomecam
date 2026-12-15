@@ -14,8 +14,8 @@ Last updated: [DATE]
 
 ## 1. Who I am
 
-Old Phone Home Cam (oldphonehomecam.com) is made and run by one person: me, [OPERATOR NAME], in
-[COUNTRY]. My contact for anything private is **[CONTACT EMAIL]**.
+Old Phone Home Cam (oldphonehomecam.com) is offered by [ORG LEGAL NAME], in [COUNTRY]. One
+person builds and runs it, so these pages speak as "I"; legally, "I" means [ORG LEGAL NAME]. My contact for anything private is **[CONTACT EMAIL]**.
 
 This policy covers my free services (home names, the website and the app download), the cloud
 plan, and the Android app and camera page where they send data to me. It doesn't cover the software once it runs on your
@@ -241,7 +241,8 @@ customers at least 30 days ahead. Every past version is public on GitHub.
 
 ## Open decisions (for the owner; remove before publishing)
 
-1. Individual or registered business: it decides the name in section 1.
+1. [ORG LEGAL NAME]: the exact legal name of the organization that publishes the app (decided
+   2026-12-15: the enrichreader organization, the same one as on Google Play).
 2. [COUNTRY], and whether an EU or UK representative is needed (GDPR Art. 27).
 3. [HOSTING PROVIDER] and [HOSTING COUNTRY] (likely Finland, EU); [EMAIL PROVIDER];
    [WEBSITE HOST] for the website, and [WEB LOG DAYS], how long its logs are kept; where the app
