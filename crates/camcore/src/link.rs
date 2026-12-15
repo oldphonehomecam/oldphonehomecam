@@ -108,7 +108,8 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
         let r = sh.rec();
         (r.camera.clone(), r.site.clone())
     };
-    send(&mut ws, &Msg::Hello { role: Role::Camera, version: 1, site, camera: Some(camera), name: Some(sh.name.clone()), codecs: vec!["avc1".into()], key: Some(sh.key.public.clone()) })?;
+    let fresh = sh.fresh.swap(false, Ordering::Relaxed);
+    send(&mut ws, &Msg::Hello { role: Role::Camera, version: 2, site, camera: Some(camera), name: Some(sh.name.clone()), codecs: vec!["avc1".into()], key: Some(sh.key.public.clone()), fresh })?;
     let (live_tx, live_rx) = channel::<Vec<u8>>();
     let live = LiveTx { tx: live_tx, queued: Arc::default() };
     let t0 = Instant::now();

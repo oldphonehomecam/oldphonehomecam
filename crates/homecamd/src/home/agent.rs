@@ -12,7 +12,7 @@ use tokio::sync::{mpsc, Notify};
 
 use super::session::{self, Out};
 use crate::common::live::{Live, Watcher};
-use crate::common::marks::{self, approved, approved_key};
+use crate::common::marks::{self, approved, approved_key, removed_key};
 use crate::common::sync;
 use crate::common::{auth, now_ms};
 
@@ -234,6 +234,19 @@ impl Agent {
 
     /// A camera that proved its key: listed (by `label` the first time), and approved if the
     /// owner did so, or if there is no owner yet to ask. Returns its name, settings, approval.
+    /// May this camera ask to join? Not one the owner removed, until a person starts it again
+    /// (`asks_again`), which forgets the removal.
+    pub(super) fn may_ask(&self, id: &str, asks_again: bool) -> bool {
+        let mut st = self.store.lock().expect("store lock");
+        if st.get(&removed_key(id)).ok().flatten().is_none() {
+            return true;
+        }
+        if asks_again {
+            let _ = st.delete_key(&removed_key(id));
+        }
+        asks_again
+    }
+
     pub(super) fn camera_joins(&self, id: &str, label: &str) -> (String, CameraSettings, bool, bool) {
         let mut st = self.store.lock().expect("store lock");
         let existing = st.camera(&self.site, id).ok().flatten();
@@ -340,6 +353,7 @@ impl Agent {
                 let r = {
                     let mut st = self.store.lock().expect("store lock");
                     let _ = st.delete_key(&approved_key(&camera));
+                    let _ = st.set(&removed_key(&camera), "1");
                     st.remove_camera(&self.site, &camera)
                 };
                 // and off it goes: it has to be approved again to come back

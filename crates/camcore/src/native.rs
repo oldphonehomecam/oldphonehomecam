@@ -74,6 +74,8 @@ pub(crate) struct Shared {
     pub(crate) name: String,
     pub(crate) dir: PathBuf,
     pub(crate) stop: AtomicBool,
+    /// no connection has said hello yet since a person started the camera
+    pub(crate) fresh: AtomicBool,
     /// the link's state in words, and the outbox (pieces, bytes)
     pub(crate) link: Mutex<(String, usize, u64)>,
 }
@@ -132,6 +134,7 @@ impl Camera {
             name: name.into(),
             dir: dir.into(),
             stop: AtomicBool::new(false),
+            fresh: AtomicBool::new(true),
             link: Mutex::new((String::new(), 0, 0)),
         });
         sh.outbox_ready();

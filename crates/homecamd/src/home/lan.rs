@@ -118,6 +118,8 @@ struct Challenge {
     id: String,
     label: String,
     key: String,
+    /// a person started it just now: if the owner removed it, it may ask to join again
+    asks_again: bool,
 }
 
 struct Conn {
@@ -152,7 +154,11 @@ impl Conn {
         let Ok(msg) = Msg::from_json(t) else { return true };
         let can_watch = self.lan || self.owner;
         match (msg, self.role) {
-            (Msg::Hello { role, camera, name, codecs, key, .. }, None) if self.challenge.is_none() => return self.hello(role, camera.unwrap_or_default(), name, &codecs, key).await,
+            (Msg::Hello { role, version, camera, name, codecs, key, fresh, .. }, None) if self.challenge.is_none() => {
+                // before version 2 a camera didn't say when a person started it: a removal doesn't stick
+                let asks_again = fresh || version < 2;
+                return self.hello(role, camera.unwrap_or_default(), name, &codecs, key, asks_again).await;
+            }
             (Msg::Proof { sig }, None) => return self.proof(&sig).await,
             (Msg::Have { pieces }, Some(Role::Camera)) => self.have(pieces).await,
             (Msg::Power(p), Some(Role::Camera)) => {
@@ -167,7 +173,7 @@ impl Conn {
     }
 
     /// A viewer is in; a camera must first prove it holds its key.
-    async fn hello(&mut self, role: Role, id: String, name: Option<String>, codecs: &[String], key: Option<String>) -> bool {
+    async fn hello(&mut self, role: Role, id: String, name: Option<String>, codecs: &[String], key: Option<String>, asks_again: bool) -> bool {
         if !safe_id(&id) {
             return self.refuse("a device id (letters, digits, '-') is required").await;
         }
@@ -180,7 +186,7 @@ impl Conn {
                 return self.refuse("this camera page is out of date: reload it").await;
             };
             let nonce = auth::token();
-            self.challenge = Some(Challenge { nonce: nonce.clone(), id, label: name.unwrap_or_default(), key });
+            self.challenge = Some(Challenge { nonce: nonce.clone(), id, label: name.unwrap_or_default(), key, asks_again });
             self.say(Msg::Challenge { nonce }).await;
             return true;
         }
@@ -193,11 +199,17 @@ impl Conn {
 
     /// The camera's proof: in if approved (the newest session of a camera wins), else it waits.
     async fn proof(&mut self, sig: &str) -> bool {
-        let Some(Challenge { nonce, id, label, key }) = self.challenge.take() else { return false };
+        let Some(Challenge { nonce, id, label, key, asks_again }) = self.challenge.take() else { return false };
         if !auth::camera_proof_ok(&key, &nonce, sig) {
             return self.refuse("the camera's key did not check out").await;
         }
         let agent = self.agent.clone();
+        // the owner removed it: it stays out until a person starts it again (not a reconnect,
+        // which would put it straight back on the waiting list)
+        if !agent.may_ask(&id, asks_again) {
+            eprintln!("homecamd: camera {id} from {} was removed by the owner: refused", self.peer);
+            return self.refuse("the owner removed this camera").await;
+        }
         let (name, settings, approved, new) = agent.camera_joins(&id, &label);
         if !approved {
             eprintln!("homecamd: camera {id} ({name}) from {} waits for the owner's approval", self.peer);

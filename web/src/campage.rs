@@ -158,7 +158,7 @@ impl Cam {
             return;
         }
         self.resumed.set_value(true);
-        self.start();
+        self.start(false);
     }
 
     fn switch(self) {
@@ -168,8 +168,8 @@ impl Cam {
         self.show();
     }
 
-    /// "Start camera": check the name, then start.
-    fn start(self) {
+    /// "Start camera": check the name, then start. `by_person`: pressed, not turned back on.
+    fn start(self, by_person: bool) {
         let (Some(site), Some(video)) = (self.site.get_untracked(), self.video.get_untracked()) else { return };
         if self.starting.get_untracked() {
             return;
@@ -183,6 +183,8 @@ impl Cam {
         }
         self.name_err.set(None);
         util::local_set("hc_camera_name", &n);
+        // turning it back on is for a fresh page only, not after it stops here
+        self.resumed.set_value(true);
         self.starting.set(true);
         self.status.reset();
         spawn_local(async move {
@@ -192,7 +194,7 @@ impl Cam {
             };
             self.stream.set_value(None);
             match opened {
-                Ok(st) => match camera::start(site.id, n, video, st, self.status).await {
+                Ok(st) => match camera::start(site.id, n, video, st, self.status, by_person).await {
                     Ok(r) => {
                         util::local_set(ON, "1");
                         self.running.set_value(Some(r));
@@ -288,7 +290,7 @@ impl Cam {
                 OffNote::Stopped => notice("info", "The camera is off.".into(), "This device isn't recording.", None).into_any(),
                 OffNote::Failed(w) => notice("danger", "The camera stopped by itself.".into(), format!("{} Start it again below.", why_words(&w)), None).into_any(),
             })}
-            <form novalidate on:submit=move |e: leptos::ev::SubmitEvent| { e.prevent_default(); self.start() }>
+            <form novalidate on:submit=move |e: leptos::ev::SubmitEvent| { e.prevent_default(); self.start(true) }>
                 <div class="field">
                     <label for="cam-name">"Camera name"</label>
                     <p class="hint" id="cam-name-hint">"Where it is, like Front door. The family sees this name."</p>
@@ -465,6 +467,10 @@ pub fn CameraPage() -> impl IntoView {
     Effect::new(move |_| {
         if let Some(why) = c.status.failed.get() {
             c.frame.say(format!("The camera stopped by itself. {}", why_words(&why)), true);
+            // the owner took it out, or it runs elsewhere now: a reload doesn't bring it back
+            if matches!(why, Why::Removed | Why::Replaced) {
+                util::local_set(ON, "");
+            }
             c.let_go(OffNote::Failed(why));
         }
     });

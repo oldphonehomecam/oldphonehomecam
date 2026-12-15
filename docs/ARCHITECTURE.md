@@ -284,8 +284,8 @@ forwards its recording stream, frame by frame, as fragmented MP4:
   - Login guessing is limited per address.
 - **Cameras:** a camera makes its key on first use, and its id comes from it.
   - Every new camera waits for the owner's approval.
-  - Removing a camera stops it with "The owner removed this camera from the home." Started again,
-    it asks again.
+  - Removing a camera, even one still waiting, stops it with "The owner removed this camera from
+    the home." It stays out: its reconnects are refused. Started again by a person, it asks again.
 - **Grouping:** a home is one agent and its cameras, one list by name. No rooms or tags.
 - **Our server is trusted:** it sees plain video, for the homes that keep video there.
 

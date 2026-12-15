@@ -22,6 +22,11 @@ pub fn approved_key(camera: &str) -> String {
     format!("camera_ok:{camera}")
 }
 
+/// Set when the owner removes a camera; a person starting it again clears it.
+pub fn removed_key(camera: &str) -> String {
+    format!("removed:{camera}")
+}
+
 /// A timezone by IANA name, else this machine's.
 pub fn zone(name: &str) -> TimeZone {
     TimeZone::get(name).unwrap_or_else(|_| TimeZone::system())

@@ -497,7 +497,9 @@ async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedRecei
 /// Talks to the agent: hello and the key's proof, then the exchange every camera follows
 /// (`camcore::uplink`): settings, sending what the outbox holds, live requests. Ends when the
 /// camera stops.
-async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
+/// `fresh`: a person started it (not turned back on after a reload): it may ask again to join a
+/// home whose owner removed it.
+async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, mut fresh: bool) {
     let (site, camera, status, video) = {
         let st = me.borrow();
         (st.rec.site.clone(), st.rec.camera.clone(), st.status, st.video.clone())
@@ -522,7 +524,8 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
         };
         let link = Rc::new(link);
         let codecs = encodable(video.video_width(), video.video_height()).await;
-        let _ = link.send(&Msg::Hello { role: Role::Camera, version: 1, site: site.clone(), camera: Some(camera.clone()), name: Some(name.clone()), codecs, key: Some(key.public.clone()) });
+        let _ = link.send(&Msg::Hello { role: Role::Camera, version: 2, site: site.clone(), camera: Some(camera.clone()), name: Some(name.clone()), codecs, key: Some(key.public.clone()), fresh });
+        fresh = false;
         let mut up = Uplink::<Entry>::new(mono());
         while !stopped() {
             if up.due(mono()) {
@@ -772,7 +775,7 @@ pub fn close(stream: &web_sys::MediaStream) {
 
 /// Start recording `stream` (from [`open`]) on `video`. The camera's id comes from this
 /// browser's camera key. The recording owns the stream: stopping it closes the stream.
-pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: web_sys::MediaStream, status: Status) -> Res<Running> {
+pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: web_sys::MediaStream, status: Status, fresh: bool) -> Res<Running> {
     let release = camera_lock().await?.ok_or(OTHER_TAB)?;
     // let go of the lock if anything below fails
     let mut guard = Release(Some(release.clone()));
@@ -854,7 +857,7 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
         let _ = d.add_event_listener_with_callback("visibilitychange", on_visible.as_ref().unchecked_ref());
     }
     let sensors = Sensors::start(&me);
-    wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key));
+    wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key, fresh));
     guard.0 = None;
     Ok(Running { _tick: tick, _watchdog: watchdog, _sensors: sensors, stream, me, wake, on_visible, _on_ended: on_ended, release })
 }

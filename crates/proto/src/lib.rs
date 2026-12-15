@@ -539,6 +539,10 @@ pub enum Msg {
         /// a browser camera's public key (P-256, raw, hex); its id is `k-` and the first 24 hex digits of its SHA-256
         #[serde(default, skip_serializing_if = "Option::is_none")]
         key: Option<String>,
+        /// a camera's first ask since a person started it (not a reconnect): one the owner
+        /// removed may ask to join again (version 2 on; before, a removal didn't stick)
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        fresh: bool,
     },
     /// the agent asks a camera to sign this to prove it holds its key
     Challenge {
