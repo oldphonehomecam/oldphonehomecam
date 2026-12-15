@@ -70,7 +70,7 @@ pub(crate) struct Shared {
     pub(crate) rec: Mutex<rec::Rec<NativeOut>>,
     pub(crate) outbox: Arc<outbox::Outbox>,
     pub(crate) key: key::DeviceKey,
-    pub(crate) agent: String,
+    pub(crate) agent: Mutex<String>,
     pub(crate) name: String,
     pub(crate) dir: PathBuf,
     pub(crate) stop: AtomicBool,
@@ -124,7 +124,16 @@ impl Camera {
         let out = NativeOut { outbox: outbox.clone(), open_file, live: None, failed: String::new() };
         let mut rec = rec::Rec::new(site, &key.id, settings, out);
         rec.recover(saved);
-        let sh = Arc::new(Shared { rec: Mutex::new(rec), outbox, key, agent: agent.into(), name: name.into(), dir: dir.into(), stop: AtomicBool::new(false), link: Mutex::new((String::new(), 0, 0)) });
+        let sh = Arc::new(Shared {
+            rec: Mutex::new(rec),
+            outbox,
+            key,
+            agent: Mutex::new(agent.into()),
+            name: name.into(),
+            dir: dir.into(),
+            stop: AtomicBool::new(false),
+            link: Mutex::new((String::new(), 0, 0)),
+        });
         sh.outbox_ready();
         let s = sh.clone();
         let link = std::thread::Builder::new().name("homecam-link".into()).spawn(move || link::run(&s)).map_err(|e| e.to_string())?;
@@ -155,6 +164,11 @@ impl Camera {
 
     /// Battery (percent, if known), charging (if known) and heat: on battery or hot the camera
     /// saves power (see [`Camera::status`]'s `encode`).
+    /// The home's agent is (also) at these addresses now: tried from the next connection.
+    pub fn set_agent(&self, agent: &str) {
+        *self.sh.agent.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = agent.into();
+    }
+
     /// The device turned its frames (see [`Rec::turned`]).
     pub fn turned(&self) {
         self.sh.rec().turned();

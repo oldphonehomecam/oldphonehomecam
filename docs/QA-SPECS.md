@@ -14,7 +14,8 @@ feature lands or a bug is found (the bug's case stays, as a regression check).
 | **HOME** | The kitchen, our real home: `homecam-agent` (`:8766`), `homecam-camera`, `homecam-recaps`, `homecam-viewer` (`:8765`, old recordings), `homecam-prune.timer` | `http://home-computer:8766/watch`; `journalctl --user -u homecam-*` |
 | **SRV** | Our server: `https://api.oldphonehomecam.com` (VPS, Caddy in front, `homecam-server` unit), linked to the kitchen | a browser outside the home network (or headless Chrome mapping the name to the VPS) |
 | **EMU** | The Android app on the emulator (`emulator-5560`) | `adb`; the emulator reaches this machine as `10.0.2.2` |
-| **DEV** | Real devices: a phone with the app, phone browsers, Safari, Firefox | by hand (the owner) |
+| **PHONE** | The owner's phone with the app (a Pixel, Android 17), joined to HOME as "Phone" | `adb` over USB; settings a test changes are put back |
+| **DEV** | Real devices: other phones, phone browsers, Safari, Firefox | by hand (the owner) |
 
 Rules for HOME and SRV: they hold real footage. Tests there only read, watch, or do things that
 are undone right after (a setting changed and put back). Never delete a real period; deletes are
@@ -127,15 +128,104 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 
 ## H. Android app
 
-| # | Case | Env | Expected |
-|---|---|---|---|
-| H1 | Install and start with the agent found | EMU | connects; the owner approves; video arrives |
-| H2 | Agent not found, phone joined before | EMU | starts after 10 s, records into itself, sends once the agent is back |
-| H3 | Agent not found, new phone | EMU | offers the server; login, pick the home, joined; keeps looking for the home |
-| H4 | Join while the agent is down | EMU | the approval lands when the agent links; video arrives after |
-| H5 | Screen off, Doze | EMU | keeps recording |
-| H6 | On battery | EMU | 720p, 10 fps; battery in Health |
-| H7 | Real phone with `https://api.oldphonehomecam.com` | DEV | the owner's test |
+Run on PHONE unless marked EMU. `adb` is `~/Android/sdk/platform-tools/adb`. A case that changes
+the phone (rotation, permission, Wi-Fi, battery, clock) puts it back after. Pri 1 = footage lost
+or a silent failure if it breaks; run those first.
+
+### H-a. First run and joining
+
+| # | Case | Pri | How | Expected |
+|---|---|---|---|---|
+| H1 | Install and start with the agent found | 1 | `adb install -r`; open | connects; the owner approves; video arrives |
+| H2 | Agent not found, phone joined before | 1 | agent stopped; Start | starts after 10 s, records into itself, sends once the agent is back |
+| H3 | Agent not found, new phone | 2 | `pm clear app.homecam`; agent stopped | offers the server; login, pick the home, joined; keeps looking for the home |
+| H4 | Join while the agent is down | 2 | as H3 | the approval lands when the agent links; video arrives after |
+| H8 | Found on this Wi-Fi | 1 | `pm clear`; open on the home Wi-Fi | "Looking for your home on this Wi-Fi…", then "Found <home> on this Wi-Fi (<ip>)." in a few seconds; only the name is typed |
+| H9 | Nothing announces | 2 | agent stopped, or mDNS blocked | after 8 s "Couldn't find a home on this Wi-Fi. Type the home computer's address." and the field shows |
+| H10 | Announced but the port is closed (firewall) | 2 | `ufw deny` 8766 for a moment | Start waits 10 s, then the server offer; no endless "Looking…" |
+| H11 | Two homes on one Wi-Fi | 3 | a second test agent with another name | the found line names one; "Enter the address yourself" reaches the other; never joins a home without showing its name |
+| H12 | Typed address forms | 2 | `192.168.x.y`, `:8766`, `http://…/`, `homecam-home.local`, an `https://` address, junk | the plain ones work; https and junk get a clear error, not a hang |
+| H13 | Camera name | 3 | empty, 61 characters, emoji, `<b>x</b>`, same name as another camera | empty and too long refused under the field; the rest shown as typed on the watch page, never as HTML |
+| H14 | Server path errors | 2 | wrong password, 2FA on and off, wrong code, server down, no homes, two homes | each says what to do; "Which home?" lists both; the password field is cleared after |
+| H15 | Owner refuses or removes the camera | 1 | Remove on the watch page while it waits, and while it records | the phone says the home refused it, stops sending, keeps nothing secret; Start again asks for approval again |
+| H16 | Change the home address | 3 | joined; "Change the home address"; another address | the new address is used; the old home sees the camera offline |
+| H17 | App data cleared | 3 | `pm clear app.homecam` | a new camera id: the watch page shows a new camera waiting; the old card stays offline (Remove or Retired) |
+
+### H-b. Permissions
+
+| # | Case | Pri | How | Expected |
+|---|---|---|---|---|
+| H18 | Camera: Only this time | 2 | choose it; leave the app; come back | the app asks again (the hint said so); a running camera keeps recording until stopped |
+| H19 | Camera refused, then refused for good | 2 | Don't allow twice | "homecam can't use the camera" with Open settings, which opens the app's page |
+| H20 | Camera taken away while it records | 1 | `pm revoke app.homecam android.permission.CAMERA` | no crash loop; on open: "The camera stopped by itself. Android stopped it…"; the owner sees it offline |
+| H21 | Notifications refused (Android 13+) | 1 | refuse at Start | the notice "Notifications are off for homecam." with Allow notifications; it still records |
+| H22 | Battery: Let it run in the background | 2 | tap it; allow and refuse | the notice goes once allowed; stays (no nagging loop) when refused |
+
+### H-c. Recording and the camera
+
+| # | Case | Pri | How | Expected |
+|---|---|---|---|---|
+| H23 | Movement makes a video | 1 | wave in front of it | "Recording a video", then a period on the watch page with picture and video that plays |
+| H24 | Turning the phone | 1 | `cmd window fixed-to-user-rotation enabled`; `cmd window user-rotation lock 0..3` | the screen follows; videos upright (standing 1080×1440); a turn opens no recording; a turn mid-video lands when it ends and the video decodes to the end |
+| H25 | Another app takes the camera | 1 | open the Camera app while it records | not a frozen silent camera: it says the camera is busy or stopped, the owner sees it, and it comes back (or says how) when the other app closes |
+| H26 | Phone call or video call | 2 | call the phone; a video call app | as H25 for the call; recording resumes after |
+| H27 | Switch lens | 3 | Switch to front / back before Start | the picture changes; front video is upright and named in Details; the switch is hidden while on |
+| H28 | No camera / camera busy before Start | 3 | EMU without camera; another app holding it | "No camera found" / "The camera is busy" with Try again |
+| H29 | Owner changes settings while it records | 2 | quality, fps, pictures between, keep | applied when the open video ends; that video stays one size and plays |
+| H30 | Pictures between videos | 3 | "a picture every N s" | stills arrive at that rate, right side up |
+| H31 | Low light and a bright window | 3 | lights off / point at a window | no endless video from noise or exposure; the picture is usable |
+| H32 | Long movement | 2 | a fan or TV in view for 15 min | periods are capped and cut, not one endless video held on the phone |
+
+### H-d. Screen off, power and heat
+
+| # | Case | Pri | How | Expected |
+|---|---|---|---|---|
+| H5 | Screen off, Doze | 1 | screen off; `dumpsys deviceidle force-idle` 30 min | keeps recording and sending; the notification stays |
+| H6 | On battery | 2 | `dumpsys battery unplug` | 720p, 10 fps; "On battery: it records at lower quality."; battery in Health |
+| H33 | Low battery | 2 | `dumpsys battery set level 15` | "The battery is low (15%)." |
+| H34 | Hot | 2 | `cmd thermalservice override-status 3` | "This phone is hot." and lower quality; back when cooled |
+| H35 | Battery Saver on | 2 | Settings, Battery Saver | keeps recording (or says why not) |
+| H36 | App standby: restricted | 1 | `am set-standby-bucket app.homecam restricted` | keeps recording, or the screen says Android limits it, with the fix |
+| H37 | All night on the charger | 1 | 8 h plugged in, screen off | no gaps in stills; no crash; the phone stays below hot |
+| H38 | Battery runs out, phone off | 2 | by hand | the owner sees it offline; the videos it held go once it's back on and started |
+
+### H-e. Network
+
+| # | Case | Pri | How | Expected |
+|---|---|---|---|---|
+| H39 | Wi-Fi drops while recording | 1 | `svc wifi disable` for 2 min | "Can't reach the home computer… sends the videos when it's back"; all of it arrives after |
+| H40 | Long outage, outbox fills | 1 | Wi-Fi off for hours with movement | oldest dropped at the cap with a clear count; the phone never fills up |
+| H41 | Agent restarts | 1 | `systemctl --user restart homecam-agent` | reconnects in seconds; nothing lost |
+| H42 | The home computer's address changes | 1 | DHCP or the laptop on another network | the joined phone finds the home again by itself (the announcement or the server), not stuck on "Can't reach" |
+| H43 | Phone away on mobile data | 2 | Wi-Fi off, data on | records into itself; nothing sent over data unless the home is reachable; sends on return |
+| H44 | Guest Wi-Fi with client isolation | 3 | a guest network | says it can't find or reach the home, with the next step |
+| H45 | VPN on the phone | 3 | a VPN app | finding and reaching the home still work, or it says why |
+
+### H-f. Lifecycle
+
+| # | Case | Pri | How | Expected |
+|---|---|---|---|---|
+| H46 | Swiped away from recents | 1 | swipe the app away while on | keeps recording; the notification stays |
+| H47 | Force stop | 2 | App info, Force stop | stops; the owner sees it offline; the next open shows it off, not a ghost "on" |
+| H48 | Killed for memory | 1 | `am kill app.homecam` with the screen on another app | comes back or stops cleanly with a reason; never a crash loop; the open video isn't lost |
+| H49 | App updated while on | 1 | `adb install -r` while recording | after the update the screen says it's off and why; the open video isn't lost |
+| H50 | Phone restarts | 1 | reboot | decide: starts by itself, or the owner and the phone show it off; today nothing starts |
+| H51 | Stop from the notification | 1 | Stop camera in the shade | stops at once; the screen shows "The camera is off." |
+| H52 | Start twice fast, Stop then Start | 2 | double tap | one camera session; the agent sees one connection |
+| H53 | Dark/light switch, font size, display size | 3 | Quick settings; Display size largest; Font 200% | no restart of a running camera; nothing cut off; Stop always on screen |
+| H54 | Split screen and pop-up window | 3 | open in split screen | layout holds; the camera keeps running when the other app takes focus |
+| H55 | TalkBack | 3 | TalkBack on | every control named; status read out when it changes |
+
+### H-g. Seen from the home
+
+| # | Case | Pri | How | Expected |
+|---|---|---|---|---|
+| H56 | Live view of the phone | 1 | open it on the watch page | live in seconds; "Someone is watching" on the phone; it ends when the viewer leaves |
+| H57 | Tall video in the viewer | 2 | a standing phone's period | plays whole with bars on the sides; the card picture is cropped, not stretched; recap tile not stretched |
+| H58 | Health shows the phone | 2 | battery, on battery, hot | Health lines match the phone's Details |
+| H59 | Owner renames the camera | 3 | rename on the watch page | the phone's screen and notification use the new name |
+| H60 | Retired camera starts again | 3 | Retired, then Start on the phone | decide: it comes back as active, or is refused with words |
+| H7 | Real phone with `https://api.oldphonehomecam.com` | 2 | away from home, through the server | the owner's test |
 
 ## I. Security
 
@@ -146,6 +236,8 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | I3 | Keyless or wrongly signed camera Hello | PAIR | refused |
 | I4 | Secrets | HOME, SRV | `agent.env` mode 600; the token never in logs; the server's store and env readable only by their users |
 | I5 | Cleartext | EMU | the app allows plain HTTP only to the emulator host and localhost |
+| I6 | A fake home announced on the Wi-Fi | PHONE | another machine announces `_homecam._tcp` with the same name: a new phone shows the address it found and never joins anything without the owner seeing it; a joined phone keeps its home |
+| I7 | The phone's camera key and server login | PHONE | the key and cookie stay in the app's private folder, left out of backups and device transfer; `adb backup` gets neither |
 
 ## J. Operations
 

@@ -54,8 +54,11 @@ The status line, the notices and the details are the camera page's tables, with 
 | looking for the home (10 s) | Start | "Looking for your home…", disabled |
 | not found, new phone | panel | "Can't find your home on this Wi-Fi" / "Check the address. Or join through the homecam server: the owner logs in there, and the video still goes only to the home." Server address, Owner password, 6-digit code ("Only if two-step login is on."), "Join through the server" ("Joining…"); "Still looking for the home on this Wi-Fi…" |
 | server errors | under the button | "⚠ " + the reason as a sentence |
-| notifications off, while on | warn notice | "Notifications are off for homecam." / "With the screen off, the notification is the only sign that it records." [Allow notifications] |
-| stopped by itself | danger notice | started elsewhere: "This camera was started again somewhere else."; storage: "This phone couldn't save the videos (…)."; encoder: "This phone's video encoder didn't work."; "It couldn't start (…)." |
+| notifications off, while on | warn notice | "Notifications are off for homecam." / "With the screen off, the notification is the only sign that it records." [Allow notifications] (Android's page for them). Asked once, at the first Start; refused, it records without them |
+| another app holds the camera (3 s) | status, notification, warn notice | "Camera paused" / "Another app is using the camera."; notice "Another app is using the camera." / "Nothing is recorded until it lets go. homecam starts again by itself." A camera opening (again) is not movement: the detector starts over after 1.5 s |
+| stopped by itself | danger notice | started elsewhere: "This camera was started again somewhere else."; removed by the owner: "The owner removed this camera from the home. Started again, it waits for the owner to approve it." (it stops; a person starts it again); storage: "This phone couldn't save the videos (…)."; encoder: "This phone's video encoder didn't work."; "It couldn't start (…)."; updated: "It stopped when homecam was updated."; restarted: "It stopped when the phone restarted."; else "Android stopped it." (the reason is kept on disk) |
+| updated or restarted while on | notification (own channel "Camera stopped") | "Camera off · <name>" / "homecam was updated." or "The phone restarted." + " Tap to start the camera again."; the tap starts it (Android lets a camera start only from the screen) |
+| the home can't be reached for 20 s, joined | none | it looks for the same home (site id) on this Wi-Fi and adds the address it finds to the ones it tries |
 
 ## Accessibility
 

@@ -35,6 +35,7 @@ fn why_words(w: &Why) -> String {
         Why::Gone => "The camera was disconnected, or another app took it.".into(),
         Why::NoVideo => "The camera sent no video for 15 seconds. Another app may be using it.".into(),
         Why::Replaced => "This camera was started again somewhere else.".into(),
+        Why::Removed => "The owner removed this camera from the home. Started again, it waits for the owner to approve it.".into(),
         Why::Encoder(e) => format!("This browser couldn't make the video ({e})."),
     }
 }

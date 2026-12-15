@@ -134,6 +134,13 @@ pub extern "system" fn Java_app_homecam_Native_power(_: JNIEnv<'_>, _: JClass<'_
 }
 
 #[no_mangle]
+pub extern "system" fn Java_app_homecam_Native_agents(mut env: JNIEnv<'_>, _: JClass<'_>, h: jlong, agent: JString<'_>) {
+    let agent = text(&mut env, &agent);
+    // SAFETY: see cam
+    unsafe { cam(h) }.set_agent(&agent);
+}
+
+#[no_mangle]
 pub extern "system" fn Java_app_homecam_Native_turned(_: JNIEnv<'_>, _: JClass<'_>, h: jlong) {
     // SAFETY: see cam
     unsafe { cam(h) }.turned();

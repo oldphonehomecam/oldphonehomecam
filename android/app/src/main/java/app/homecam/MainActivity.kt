@@ -126,10 +126,23 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         setContentView(root)
+        startAsked(intent)
         WindowCompat.getInsetsController(window, root).apply {
             isAppearanceLightStatusBars = !ui.dark
             isAppearanceLightNavigationBars = !ui.dark
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        startAsked(intent)
+    }
+
+    /** The "tap to start" notification (Restarted): start the camera as if Start was tapped. */
+    private fun startAsked(i: Intent?) {
+        if (i?.getBooleanExtra(Restarted.START, false) != true) return
+        i.removeExtra(Restarted.START)
+        main.post { if (CamService.running == null && !prefs.getString("site", "").isNullOrEmpty()) begin() }
     }
 
     /** Side by side when the phone lies on its side, the picture over the column when it stands. */
@@ -382,7 +395,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun showOff() {
         watching.visibility = View.GONE
-        val ended = CamService.ended
+        // why it's off: this run's reason, else the one kept on disk; "on" with no camera running
+        // is Android having stopped it
+        val ended = CamService.ended ?: prefs.getString("ended", null) ?: if (prefs.getBoolean("on", false)) "killed" else null
         if (offNotice.tag != ended) {
             offNotice.tag = ended
             offNotice.removeAllViews()
@@ -520,7 +535,8 @@ class MainActivity : AppCompatActivity() {
         }
         val need = buildList {
             add(Manifest.permission.CAMERA)
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            // asked once: refused, it records without them (the notice says so)
+            if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("denied_notify", false)) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (need.isNotEmpty()) {
             requestPermissions(need.toTypedArray(), 1)
@@ -571,7 +587,7 @@ class MainActivity : AppCompatActivity() {
     private fun go(agents: String, site: String, home: String) {
         searching = false
         serverPanel.visibility = View.GONE
-        prefs.edit().putString("agent", agents).putString("name", name.text.toString().trim()).putString("site", site).putString("home", home).apply()
+        prefs.edit().putString("agent", agents).putString("name", name.text.toString().trim()).putString("site", site).putString("home", home).remove("ended").apply()
         CamService.ended = null
         ContextCompat.startForegroundService(this, Intent(this, CamService::class.java))
         main.postDelayed({ CamService.running?.showOn(preview.surfaceProvider) }, 500)

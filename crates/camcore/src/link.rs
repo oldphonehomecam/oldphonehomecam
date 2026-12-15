@@ -61,12 +61,14 @@ fn send(ws: &mut WebSocket<TcpStream>, m: &Msg) -> Result<(), String> {
 
 /// Runs until the camera stops.
 /// `sh.agent` may hold several addresses (space-separated, e.g. the agent's addresses the server
-/// gave): each failed try moves to the next.
+/// gave): each failed try moves to the next. The device may change them while it runs (the home
+/// found at a new address).
 pub fn run(sh: &Arc<Shared>) {
     let stopped = || sh.stop.load(Ordering::Relaxed);
-    let addrs: Vec<&str> = sh.agent.split_whitespace().filter(|a| endpoint(a, "").is_ok()).collect();
     let mut i = 0;
     while !stopped() {
+        let agent = sh.agent.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let addrs: Vec<&str> = agent.split_whitespace().filter(|a| endpoint(a, "").is_ok()).collect();
         let wait = match addrs.get(i % addrs.len().max(1)) {
             None => {
                 sh.set_link("no address for the home's agent");
@@ -167,6 +169,11 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
             }
             Step::Replaced => {
                 sh.rec().out.failed = "stopped: this camera was started again somewhere else".into();
+                sh.stop.store(true, Ordering::Relaxed);
+                return Ok(0);
+            }
+            Step::Removed => {
+                sh.rec().out.failed = "stopped: the owner removed this camera".into();
                 sh.stop.store(true, Ordering::Relaxed);
                 return Ok(0);
             }

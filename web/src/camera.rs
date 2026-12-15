@@ -56,6 +56,8 @@ pub enum Why {
     NoVideo,
     /// the same camera was started again elsewhere
     Replaced,
+    /// the owner removed this camera
+    Removed,
     /// the browser's video encoder failed: its words
     Encoder(String),
 }
@@ -572,6 +574,10 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                 }
                 Step::Replaced => {
                     me.borrow_mut().fail(Why::Replaced);
+                    break;
+                }
+                Step::Removed => {
+                    me.borrow_mut().fail(Why::Removed);
                     break;
                 }
                 Step::Refused { status: why, approving: a, wait_s } => {

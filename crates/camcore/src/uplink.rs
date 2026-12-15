@@ -45,6 +45,8 @@ pub enum Step<P> {
     Forget(String),
     /// this camera was started again elsewhere: stop
     Replaced,
+    /// the owner removed this camera: stop (a person starting it again asks to join again)
+    Removed,
     /// the agent refused the camera: show `status`, close, and try again after `wait_s`
     Refused {
         status: String,
@@ -138,6 +140,7 @@ impl<P: Pending> Uplink<P> {
                 Step::Forget(period)
             }
             Msg::Replaced => Step::Replaced,
+            Msg::Error { message } if message.contains("removed this camera") => Step::Removed,
             Msg::Error { message } if message.contains("approve") => Step::Refused { status: "waiting for the owner to approve this camera (on the watch page)".into(), approving: true, wait_s: 5 },
             Msg::Error { message } => Step::Refused { status: format!("the agent refused: {message}"), approving: false, wait_s: 20 },
             _ => Step::Nothing,
@@ -215,5 +218,6 @@ mod tests {
         assert!(approving && wait_s == 5);
         let Step::Refused { approving, wait_s, status } = u.on_message(Msg::Error { message: "cameras must be on the home network".into() }, 0.0) else { panic!() };
         assert!(!approving && wait_s == 20 && status.contains("home network"));
+        assert!(matches!(u.on_message(Msg::Error { message: "the owner removed this camera".into() }, 0.0), Step::Removed));
     }
 }

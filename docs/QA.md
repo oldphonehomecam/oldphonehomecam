@@ -178,3 +178,62 @@ Not run this round: C9 (the agent's login limit; the server's passed), C12, F5, 
 | 7 | A camera can be marked Retired in its settings: it keeps its recordings, Health shows it as "retired" and no longer counts it while offline. | Offline camera: "1 thing to check"; after Retired: "all good". |
 | 8 | "video since" counts only video the store holds (a server that only lists the home's video shows none). | Unit test (held entries). |
 
+
+# Round 4: the Android app on a real phone, priority 1 (2026-12-14)
+
+The H cases of [QA-SPECS.md](QA-SPECS.md) marked Pri 1, on PHONE (a Pixel, Android 17, over USB
+with adb) joined to HOME as "Phone". Code at 7e017d0. Every phone setting a case changed was put
+back (rotation, permissions, battery, Doze, standby bucket, Wi-Fi). Removing "Phone" (H15) kept
+its videos; it was approved again after.
+
+## Findings, most severe first
+
+| # | Case | What happens | Severity | Fix direction |
+|---|---|---|---|---|
+| 1 | H25 | Another app (the Camera app) takes the camera: homecam records nothing for as long as it holds it (75 s, no picture), while its notification and screen keep saying "Camera on · Records a video when something moves." It comes back by itself after. | High: a silent blind camera | Watch CameraX's camera state (closed / in use by another app); say "Another app is using the camera. homecam comes back when it's free." in the notification and status; tell the agent so Health shows it |
+| 2 | H21 | Notifications refused twice: Start never starts the camera. The permission answer calls Start again, which asks again, which Android refuses at once: a loop restarting the preview (~7000 CameraX log lines in 10 s, 150% CPU, 7% normally). It also asks twice in a row after the first refusal. | High: the camera can't start, and the phone heats | Ask for notifications once (remember the refusal); start without them, with the "Notifications are off" notice |
+| 3 | H49 | The app is updated while on: the camera stays off, the notification goes, and the screen shows the plain off state (the reason lived in the killed process). Only the owner's "offline" tells. Play installs updates at night, when cameras run. | High | Keep why it stopped on disk; after an update post a notification "homecam stopped for an update. Tap to start it again." (Android refuses a camera started from the background) |
+| 4 | H42 | (Code) The phone looks for the home on the Wi-Fi only before it joined. A joined phone keeps the saved address; after the home computer's address changes it stays on "Can't reach the home computer". | High on a laptop or DHCP | While it can't reach the saved address, look on the Wi-Fi for the same home (site id in the announcement) and use the new address |
+| 5 | H50 | (Code) After the phone restarts nothing starts the camera, and nothing says it's off. Android 14+ refuses a camera service started at boot. | Medium, needs a decision | At boot, a notification "homecam is off. Tap to start the camera." |
+| 6 | H15 | The owner removes a recording phone: the phone reconnects at once and asks to join again ("Waiting for the owner to approve…"); the watch page shows "Phone wants to join" right after "Phone was removed". The phone is never told, and records into itself indefinitely. | Medium | The agent remembers removed camera ids (until the owner approves one again); the phone shows "The owner removed this camera from <home>." and stops |
+| 7 | H2 | During the 10 s search after Start, the screen still says "The camera is off. This phone isn't recording." | Low | Hide the off notice while starting |
+| 8 | H51 | The notification sits folded at the bottom of the shade, under chat apps; Stop shows only after Expand. | Low | Fine for Android; check the channel importance keeps it in the main section |
+| 9 | H40 | (Code) Past the 2 GiB cap the oldest video is dropped without a word; the screen shows only "Waiting to send N MB". | Low | Say when old video was dropped |
+
+## Results
+
+| Case | Result |
+|---|---|
+| H1, H8 Found on the Wi-Fi, approved | pass (earlier the same day): "Found Home on this Wi-Fi (192.168.1.194)." in seconds; online with a picture ~9 s after Approve |
+| H2 Agent down at Start | pass: records into itself after 10 s ("Can't reach the home computer…"); back 6 s after the agent; both pictures taken meanwhile arrived |
+| H5 Screen off, Doze | pass: unplugged, screen off, forced deep idle for 10 min: 10 of 10 pictures |
+| H15 Owner removes it | fail (finding 6); approved again: online, its 3 videos listed again |
+| H20 Camera taken away while on | pass (after 7e017d0): no crash loop; "The camera stopped by itself. Android stopped it…" |
+| H21 Notifications refused | fail (finding 2) |
+| H23 Movement | pass: the owner waving made a video with a picture; all 420 frames decode |
+| H24 Turning | pass: four turns with no movement opened no recording; standing picture 1080×1440. Turned upright 1.5 min into a 285 s video: the video stayed 1440×1080 (151 pieces, 4530 frames, no decode error); pictures upright from the first one after it ended; no recording opened when the turn reached the frames |
+| H25 Another app takes the camera | fail (finding 1) |
+| H36 Restricted bucket | pass: "Let it run in the background" put it on the battery allowlist (bucket exempted), so Android can't restrict it; pictures kept coming |
+| H39 Wi-Fi drops 2 min | pass: "Can't reach…" within 20 s; back 9 s after; the 3 pictures (2 taken offline) arrived |
+| H41 Agent restarts | pass: back in 11 s |
+| H46 Swiped from recents | pass: same process, notification stays, pictures continue |
+| H48 Killed | pass: `am kill` can't (foreground service); after `am crash` Android restarted it in 1.4 s and it reconnected |
+| H49 Updated while on | fail (finding 3) |
+| H51 Stop from the notification | pass: stopped in under 4 s; agent saw it go; "The camera is off." |
+| H56 Live view | pass: live in ~8 s at 1080×1440; "Someone is watching live." on the phone, gone within 5 s of leaving |
+| H40 Outbox fills | not run (hours offline); code: 2 GiB cap, oldest first, and the disk floor |
+| H42 Address changes, H50 Phone restarts | fail by code reading (findings 4, 5) |
+| H37 All night | not run: needs a night |
+
+## Fixed after round 4
+
+| # | Fix | Checked on the phone |
+|---|---|---|
+| 1 | The service watches the camera's state: closed for 3 s, the status and notification say "Camera paused · Another app is using the camera." with a notice; when it opens again the detector starts over after 1.5 s (as for a turn). | Camera app opened: "Camera paused · Another app is using the camera."; closed: "Camera on" again, pictures continue. (The phone faced a screen playing video, so whether a reopen still opens a recording wasn't measurable.) |
+| 2 | Notifications are asked once; refused, Start starts without them. | Refused: the camera started at once with "Notifications are off for homecam."; no prompt loop; "Allow notifications" opens Android's page for them. |
+| 3, 5 | Why it stopped is kept on disk ("on" with no camera running is Android having stopped it). After an update or a restart while on, a notification "Camera off · <name> / homecam was updated. Tap to start the camera again."; the tap starts it. | Updated while on, three times: the notification and "It stopped when homecam was updated."; one tap: recording and connected again. The restart notification shares the code; the phone was not rebooted. |
+| 4 | Joined and unable to reach the home for 20 s, the service looks on the Wi-Fi for the same home (site id in the announcement) and adds that address to the ones the camera tries (the core now takes new addresses while running). | Not shown: it needs the home computer's address to change. |
+| 6 | "the owner removed this camera" stops the camera (phone and browser) with its words; a person starting it again asks to join again. | Removed while recording: stopped, "The owner removed this camera from the home…"; Start: waits for approval; approved: online. |
+
+New, low: with the phone at an angle where the screen doesn't turn (flat, or leaning far back), the
+frames follow the screen, not the phone, so the picture can come out sideways.

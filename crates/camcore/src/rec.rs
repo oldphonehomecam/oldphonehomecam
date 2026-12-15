@@ -426,11 +426,11 @@ impl<O: Out> Rec<O> {
         self.record(&rec);
     }
 
-    /// The device turns its frames (they follow its screen): the turned picture is the room
-    /// standing still, not movement. The detector skips a look while the frames turn, then
-    /// starts over.
+    /// The picture changes all at once, not the room: the device turned its frames (they follow
+    /// its screen), or the camera opened again (its exposure settles). The detector skips 1.5 s
+    /// of looks, then starts over from the picture then.
     pub const fn turned(&mut self) {
-        self.turning = 2;
+        self.turning = 4;
     }
 
     /// Is it time to look at a frame (twice a second)? Lets a device skip making gray frames.

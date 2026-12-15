@@ -7,9 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import java.net.Inet4Address
 
-/** A home announcing itself on this Wi-Fi (the agent's mDNS `_homecam._tcp`): its name and
- *  page address. */
-data class Found(val name: String, val url: String)
+/** A home announcing itself on this Wi-Fi (the agent's mDNS `_homecam._tcp`): its name, page
+ *  address and site id. */
+data class Found(val name: String, val url: String, val site: String)
 
 /** Looks for homes on this Wi-Fi, so the address is typed only when none answers. Calls
  *  [onFound] on the main thread, once per home. */
@@ -49,7 +49,8 @@ class Discover(ctx: Context, private val onFound: (Found) -> Unit) {
                     val host = i.host as? Inet4Address ?: return
                     val name = i.attributes["name"]?.let { String(it) }?.ifBlank { null } ?: i.serviceName
                     val url = "http://${host.hostAddress}:${i.port}"
-                    main.post { if (seen.add(url)) onFound(Found(name, url)) }
+                    val site = i.attributes["site"]?.let { String(it) } ?: ""
+                    main.post { if (seen.add(url)) onFound(Found(name, url, site)) }
                 }
             })
         }

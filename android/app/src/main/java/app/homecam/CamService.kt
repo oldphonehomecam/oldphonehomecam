@@ -25,6 +25,7 @@ import android.util.Size
 import android.view.Display
 import android.view.Surface
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -82,6 +83,15 @@ class CamService : LifecycleService() {
     private var ticks = 0
     private var name = ""
     private var shownText = ""
+    /** the camera is open; seconds it hasn't been (another app took it) */
+    @Volatile private var cameraOpen = true
+    private var wasOpen = false
+    private var closedTicks = 0
+    /** seconds the home can't be reached, and the look for it on this Wi-Fi meanwhile */
+    private var awayTicks = 0
+    private var looking: Discover? = null
+    private var site = ""
+    private var agents = ""
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -93,8 +103,8 @@ class CamService : LifecycleService() {
         if (handle != 0L) return START_STICKY
         ended = null
         val prefs = getSharedPreferences("homecam", MODE_PRIVATE)
-        val agent = prefs.getString("agent", "") ?: ""
-        val site = prefs.getString("site", "") ?: ""
+        agents = prefs.getString("agent", "") ?: ""
+        site = prefs.getString("site", "") ?: ""
         name = prefs.getString("name", "") ?: ""
         try {
             startForeground(1, notification("Camera on", "Connecting to the home computer…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
@@ -106,13 +116,17 @@ class CamService : LifecycleService() {
             return START_NOT_STICKY
         }
         try {
-            handle = Native.start(filesDir.resolve("cam").path, agent, site, name)
+            handle = Native.start(filesDir.resolve("cam").path, agents, site, name)
         } catch (e: IllegalStateException) {
             ended = "could not start: ${e.message}"
             stopSelf()
             return START_NOT_STICKY
         }
         running = this
+        // kept on disk: a camera that is "on" with no service was stopped by Android (an update,
+        // a restart), and the screen and Restarted say so
+        prefs.edit().putBoolean("on", true).remove("ended").apply()
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(Restarted.ID)
         wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homecam:camera").apply { acquire() }
         @Suppress("DEPRECATION")
         wifi = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "homecam:upload").apply { acquire() }
@@ -127,13 +141,17 @@ class CamService : LifecycleService() {
     /** Once a second: status, power every 10 s, and a new pipeline when the size or rate changes. */
     private fun tick() {
         if (handle == 0L) return
-        status = Native.status(handle)
-        val s = JSONObject(status)
+        val s = JSONObject(Native.status(handle))
         if (s.optString("failed").isNotEmpty()) {
             ended = s.optString("failed")
             stopSelf()
             return
         }
+        // another app holds the camera: say so (a pipeline being rebuilt closes it for a moment)
+        closedTicks = if (cameraOpen) 0 else closedTicks + 1
+        if (closedTicks >= 3) s.put("blind", true)
+        status = s.toString()
+        lookForTheHome(s.optString("link").startsWith("not connected"))
         if (ticks % 10 == 0) power()
         turn()
         val e = s.getJSONArray("encode").let { Pair(it.getInt(0), it.getInt(1)) }
@@ -160,6 +178,24 @@ class CamService : LifecycleService() {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         val hot = pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
         Native.power(handle, pct, charging, hot)
+    }
+
+    /** The home can't be reached for 20 s: look for it on this Wi-Fi (its address may have
+     *  changed), and add where it is now to the addresses the camera tries. */
+    private fun lookForTheHome(away: Boolean) {
+        awayTicks = if (away) awayTicks + 1 else 0
+        if (awayTicks == 0) {
+            looking?.stop()
+            looking = null
+        } else if (awayTicks >= 20 && looking == null && site.isNotEmpty()) {
+            looking = Discover(this) { f ->
+                if (f.site == site && handle != 0L && f.url !in agents.split(' ')) {
+                    agents = (listOf(f.url) + agents.split(' ')).filter { it.isNotBlank() }.distinct().joinToString(" ")
+                    getSharedPreferences("homecam", MODE_PRIVATE).edit().putString("agent", agents).apply()
+                    Native.agents(handle, agents)
+                }
+            }.also { it.start() }
+        }
     }
 
     /** How the screen is turned now (a phone's natural side is ROTATION_0). */
@@ -217,7 +253,16 @@ class CamService : LifecycleService() {
         shown?.let { cases.add(it) }
         frames.execute { encoder?.stop(); encoder = null }
         prov.unbindAll()
-        prov.bindToLifecycle(this, lens, *cases.toTypedArray())
+        val camera = prov.bindToLifecycle(this, lens, *cases.toTypedArray())
+        camera.cameraInfo.cameraState.removeObservers(this)
+        camera.cameraInfo.cameraState.observe(this) {
+            val open = it.type == CameraState.Type.OPEN
+            // opened (first, again after another app let go, or a new pipeline): its picture
+            // settling is not movement
+            if (open && !wasOpen && handle != 0L) Native.turned(handle)
+            wasOpen = open
+            cameraOpen = open
+        }
     }
 
     private fun onFrame(img: ImageProxy) {
@@ -248,6 +293,8 @@ class CamService : LifecycleService() {
     override fun onDestroy() {
         running = null
         if (ended == null) ended = ""
+        looking?.stop()
+        getSharedPreferences("homecam", MODE_PRIVATE).edit().putBoolean("on", false).putString("ended", ended).apply()
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(turns)
         main.removeCallbacksAndMessages(null)
         provider?.unbindAll()
