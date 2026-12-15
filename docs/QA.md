@@ -223,7 +223,7 @@ its videos; it was approved again after.
 | H56 Live view | pass: live in ~8 s at 1080×1440; "Someone is watching live." on the phone, gone within 5 s of leaving |
 | H40 Outbox fills | not run (hours offline); code: 2 GiB cap, oldest first, and the disk floor |
 | H42 Address changes, H50 Phone restarts | fail by code reading (findings 4, 5) |
-| H37 All night | not run: needs a night |
+| H37 All night | pass, shortened to 1 h 10 min (2026-12-15, 18:34–19:44 UTC; the phone was needed back): one process throughout; 1,242 pieces with no gap over the 60 s still interval, even across five agent restarts (it recorded on and sent later); battery peaked at 40.9 °C while charging 77→100% and held at 40.7 °C full, thermal status moderate, below the app's "hot" (severe); app memory 123–131 MB, steady. Not seen: a whole night |
 
 ## Fixed after round 4
 
@@ -278,5 +278,5 @@ Found along the way:
 Not run: H3, H4, H9, H12 (a phone that never joined: clearing this one would drop its camera
 id, and there is no emulator image here), H10 (a firewall change), H7 and H14 (the owner password
 on the server), H26 and H38 (by hand), H32 (15 minutes of
-movement in view), H43 (it sends over mobile data). H37 (a long run) started at 13:32 UTC instead,
-plugged in.
+movement in view), H43 (it sends over mobile data). H37 (a long run) ran later the same day,
+shortened (see above).
