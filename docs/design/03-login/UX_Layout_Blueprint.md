@@ -38,11 +38,11 @@ Order in the DOM = reading order = tab order: A, B, C, D, E, F.
 
 ## 2. Sizes and spacing
 
-| Part | Phone (< 40rem) | Desktop |
+| Part | Phone (< 40rem wide, or < 30rem tall) | Desktop |
 |---|---|---|
 | Column | full content width (`main` padding `--sp-4`), no panel background | centered, `max-width: 24rem`, `--surface` panel, `--r-lg`, padding `--sp-5` |
-| Top of column | `--sp-5` under the top bar (or banner) | `--sp-7` |
-| Notice C | full column width, SYSTEM §6 notice, info tone (`--surface` on phone gets `--surface-2` so it shows on `--bg`; on desktop it sits above the panel, outside it) | same, above the panel, `margin-bottom: --sp-4` |
+| Top of column | `--sp-5` under the top bar (or banner); `--sp-3` when the screen is under 30rem tall (a phone on its side) | `--sp-7` |
+| Notice C | full column width, SYSTEM §6 notice, info tone (`--surface`, with its accent edge, shows on `--bg` in light and dark; on desktop it sits above the panel, outside it) | same, above the panel, `margin-bottom: --sp-4` |
 | h1 | `--fs-xl` 600, `margin: 0 0 --sp-1` | same |
 | Line | `--fs-md` `--text-muted` | same |
 | Host | `--fs-sm` `--text-muted`, `overflow-wrap: anywhere`, `margin-bottom: --sp-5` | same |
@@ -53,7 +53,10 @@ Order in the DOM = reading order = tab order: A, B, C, D, E, F.
 | Footer F | `margin-top: --sp-6`; two blocks `--sp-3` apart; "Forgot the password?" quiet, `min-height: --tap`, left aligned | inside the panel, under a 1 px `--border` rule with `--sp-5` above |
 
 The breakpoint `40rem` follows the text size (rem), so at 200% text a desktop browser gets the
-phone layout.
+phone layout. A screen under 30rem tall (a phone on its side) gets the phone layout too, whatever
+its width: the keyboard takes about half of it. The password and code fields
+have `scroll-margin-bottom` of `--tap` + `--sp-5`, so the browser's scroll to the focused field
+also brings the Log in button under it into view.
 
 ## 3. The code step (two-step login on)
 
@@ -84,12 +87,12 @@ After a right password when the server asks for the code, zone E becomes:
   `tabindex="-1"`, `aria-hidden="true"`, visually hidden (the `sr`-style clip, not
   `display:none`, which managers ignore).
 - Code input: `type=text`, `inputmode="numeric"`, `autocomplete="one-time-code"`,
-  `pattern="[0-9]*"`, `maxlength="6"`.
+  `pattern="[0-9]*"`, `maxlength="7"` (6 digits, and room for a space or dash in "123 456").
 - "Show" / "Hide": quiet button, `type="button"`, `aria-pressed`, `aria-controls` the input;
   text, no icon.
 
 ## 5. Dark mode, contrast
 
-The SYSTEM tokens only. The phone layout puts the form straight on `--bg`, and the notice C uses
-`--surface-2` there so it stands apart. All text pairs are in SYSTEM §1's computed table: muted on
+The SYSTEM tokens only. The phone layout puts the form straight on `--bg`, and the notice C keeps
+`--surface` there; its accent edge sets it apart. All text pairs are in SYSTEM §1's computed table: muted on
 bg 6.3 / 7.9, danger on bg (error) about 6, accent fill 6.3 / 8.3.

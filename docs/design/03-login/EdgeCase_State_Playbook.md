@@ -32,7 +32,7 @@ Wait, network and server errors are not about the field: no `aria-invalid`.
 | Wrong password, 3+ tries left | "⚠ That password didn't work. Check it and try again." | cleared, hidden, focused, invalid |
 | Wrong password, 2 left | "⚠ That password didn't work. 2 more wrong tries and you'll have to wait." | same |
 | Wrong password, 1 left | "⚠ That password didn't work. 1 more wrong try and you'll have to wait." | same |
-| Wrong password, 0 left (the next try waits) | "⚠ That password didn't work. The next try has to wait a moment." | same |
+| Wrong password, 0 left (each wrong try from now on waits) | "⚠ That password didn't work. From now on, each wrong try makes you wait a little longer." | same |
 | Empty or short code | "⚠ Type the 6-digit code." | kept, focused, invalid |
 | Wrong code | "⚠ That code didn't work. Codes change every 30 seconds; use the newest one." + the tries-left sentence when 2 or fewer are left | cleared, focused, invalid |
 | Wait | "⚠ Too many wrong tries. You can try again in 8 s." (counts down; from 60 s "in 2 min", rounded up) | kept, editable; button disabled |
@@ -53,9 +53,9 @@ Wait, network and server errors are not about the field: no `aria-invalid`.
 | Very long password (a manager's 64+ characters) | the field scrolls its text; nothing wraps |
 | Paste | allowed in both fields; a pasted code with spaces or a dash ("123 456") is cleaned to digits before checking |
 | Password manager fills the field | works like typing; with autofill and Enter, one submit |
-| 200% text | the 40rem breakpoint is in rem, so the phone layout applies; the "Show" button stays beside the field down to 18rem of field, then wraps under it |
+| 200% text | the 40rem breakpoint is in rem, so the phone layout applies; the "Show" button stays beside the field down to 12rem of field, then wraps under it |
 | 320 px wide | no sideways scroll; button full width |
-| Landscape phone, keyboard up | the column is top-aligned, so the field and button stay under the top bar; nothing is vertically centered |
+| Landscape phone, keyboard up | under 30rem tall the phone layout applies with `--sp-3` at the top; the column is top-aligned, nothing is vertically centered, and the scroll to the focused field keeps the button under it in view (Blueprint §2) |
 | Double submit (Enter twice, or a tap during busy) | ignored while busy (as today) |
 | Leaves the page while busy | the answer is dropped. A right password still set the cookie, so the next visit is logged in |
 | The code runs out during typing | the server accepts the code before and after (±30 s); a wrong code gets the message that says to use the newest |

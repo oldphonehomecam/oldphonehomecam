@@ -54,7 +54,7 @@ impl Refusal {
         let after = |left: Option<u32>| match left {
             Some(2) => "2 more wrong tries and you'll have to wait.",
             Some(1) => "1 more wrong try and you'll have to wait.",
-            Some(0) => "The next try has to wait a moment.",
+            Some(0) => "From now on, each wrong try makes you wait a little longer.",
             _ => "Check it and try again.",
         };
         match self {
@@ -414,5 +414,6 @@ mod tests {
         assert_eq!(Refusal::of("disconnected"), Refusal::Unreachable);
         assert_eq!(Refusal::of("HTTP 500"), Refusal::Failed);
         assert_eq!(Refusal::Wrong { code: false, left: Some(2) }.line(false), "⚠ That password didn't work. 2 more wrong tries and you'll have to wait.");
+        assert_eq!(Refusal::Wrong { code: false, left: Some(0) }.line(false), "⚠ That password didn't work. From now on, each wrong try makes you wait a little longer.");
     }
 }
