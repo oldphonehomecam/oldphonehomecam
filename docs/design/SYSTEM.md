@@ -264,3 +264,16 @@ the buttons, confirm kept. No timer; it closes when the person moves on to somet
   `autocomplete="username"` field when there is no name to type; "Caps Lock is on." as a hint.
 - Limits are said as they are: tries left before a wait, then a countdown ("You can try again in
   8 s.") with the button disabled and that line as its reason.
+
+## 18. A device that records
+
+Any page or app that turns a device into a camera (the camera page, later the Android app and the
+Linux camera's sign):
+
+- While it records, it says so in three places: a badge on its picture ("● On" / "● Recording",
+  `--live` dot), a status line in words, and the window or tab title ("● Camera on · homecam").
+  Off, the picture says "Not recording".
+- Stopping is one tap, in view without scrolling, with no confirm ("Stop camera",
+  danger-secondary); after it, a notice says the device isn't recording.
+- When it stops by itself, a danger notice says why, in words.
+- Waiting for the owner's approval is a state of its own, never shown as working.

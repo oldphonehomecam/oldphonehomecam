@@ -120,7 +120,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | G1 | Camera on the agent's HTTPS page | PAIR | finds the home, waits for approval, records periods with pre-roll, uploads |
 | G2 | Reload mid-period | PAIR | the period closes with all its chunks |
 | G3 | Camera track ends | PAIR | stops and says why within 16 s |
-| G4 | Second tab | PAIR | "this browser already runs a camera in another tab" |
+| G4 | Second tab | PAIR | "⚠ This browser already runs a camera in another tab. Use that tab, or close it and try again." |
 | G5 | Agent away | PAIR | records into the outbox; delivers when the agent is back |
 | G6 | Start twice, Stop | PAIR | one session; Stop resets the status |
 | G7 | Real phone browsers, Safari, Firefox | DEV | by hand |

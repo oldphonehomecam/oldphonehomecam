@@ -3,7 +3,8 @@
 What the web app's screens should be, kept as small as possible:
 
 - [SYSTEM.md](SYSTEM.md): the shared visual rules (colors, type, spacing, buttons, wording, and
-  the shared parts: player, hour bar, rows, confirm, sub-screens). Every screen follows it.
+  the shared parts: player, hour bar, rows, confirm, sub-screens, the recording sign). Every
+  screen follows it.
 - One spec per screen: its principles, layout, behaviour, states with their exact words, and
   accessibility. The code is the source for sizes and details; a spec holds only what is settled
   or hard to change.
@@ -13,7 +14,7 @@ What the web app's screens should be, kept as small as possible:
 | Home overview | `/watch`: the home, its health, owner jobs, the cameras | [01-home.md](01-home.md) |
 | Camera view | `/watch#camera=…`: live, the day's videos, settings | [02-camview.md](02-camview.md) |
 | Login | `/watch` from outside, logged out | [03-login.md](03-login.md) |
-| Camera page | `/camera`: this device as a camera | not yet |
+| Camera page | `/camera`: this device as a camera | [04-camera.md](04-camera.md) |
 | Start page | `/` on the home network | not yet |
 | Android app | the app's one screen | not yet |
 

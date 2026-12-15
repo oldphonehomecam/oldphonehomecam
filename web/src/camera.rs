@@ -29,48 +29,96 @@ use crate::net::{In, Link};
 use crate::outbox::{Entry, Outbox};
 use crate::util::{self, Interval, Res, mono, msg, sleep, wait, wait_any};
 
+/// Where the camera stands with the home computer.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub enum Conn {
+    /// not running
+    #[default]
+    Off,
+    /// looking for the home computer
+    Looking,
+    /// the home computer can't be reached: recording here, trying again
+    Away,
+    /// the owner hasn't approved this camera yet
+    Waiting,
+    /// the home computer said no: its words
+    Refused(String),
+    /// in, sending to this home (its name)
+    In(String),
+}
+
+/// Why the camera stopped by itself.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Why {
+    /// the camera went away (unplugged, taken by another app)
+    Gone,
+    /// no video for 15 s
+    NoVideo,
+    /// the same camera was started again elsewhere
+    Replaced,
+    /// the browser's video encoder failed: its words
+    Encoder(String),
+}
+
+/// Why this device's camera can't be opened.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum NoCamera {
+    /// the person or the browser said no
+    Blocked,
+    /// no camera at all
+    Missing,
+    /// another app holds it
+    Busy,
+    Other(String),
+}
+
 /// What the page shows.
 #[derive(Clone, Copy)]
 pub struct Status {
-    pub state: RwSignal<String>,
-    pub link: RwSignal<String>,
+    pub conn: RwSignal<Conn>,
+    /// the outbox can't be written: why
+    pub storage: RwSignal<Option<String>>,
     /// pieces waiting, bytes
     pub outbox: RwSignal<(usize, u64)>,
     pub recording: RwSignal<bool>,
     pub live: RwSignal<bool>,
     pub video: RwSignal<String>,
     pub periods: RwSignal<u32>,
-    /// the camera stopped by itself (its state says why): the page lets go of it
-    pub failed: RwSignal<bool>,
+    /// the camera stopped by itself: the page lets go of it
+    pub failed: RwSignal<Option<Why>>,
     pub power: RwSignal<Power>,
 }
 
 impl Status {
     pub fn new() -> Self {
         Self {
-            state: RwSignal::new(String::new()),
-            link: RwSignal::new(String::new()),
+            conn: RwSignal::new(Conn::Off),
+            storage: RwSignal::new(None),
             outbox: RwSignal::new((0, 0)),
             recording: RwSignal::new(false),
             live: RwSignal::new(false),
             video: RwSignal::new(String::new()),
             periods: RwSignal::new(0),
-            failed: RwSignal::new(false),
+            failed: RwSignal::new(None),
             power: RwSignal::new(Power::default()),
         }
     }
 
-    /// Back to "not running" (the state line is left to the caller).
+    /// Back to "not running".
     pub fn reset(&self) {
-        self.link.set(String::new());
+        self.conn.set(Conn::Off);
+        self.storage.set(None);
         self.recording.set(false);
         self.live.set(false);
         self.video.set(String::new());
         self.periods.set(0);
-        self.failed.set(false);
+        self.failed.set(None);
         self.power.set(Power::default());
     }
 }
+
+/// What [`start`] says when this browser already runs a camera in another tab.
+pub const OTHER_TAB: &str = "this browser already runs a camera in another tab";
 
 /// Where an open period is remembered, to finish it if the page dies.
 const OPEN_KEY: &str = "hc_open";
@@ -147,13 +195,12 @@ type Shared = Rc<RefCell<State>>;
 
 impl State {
     /// Stop by itself: the page shows `why` and lets go of the camera.
-    fn fail(&mut self, why: &str) {
+    fn fail(&mut self, why: Why) {
         if self.stopped {
             return;
         }
         self.stop();
-        self.status.state.set(why.into());
-        self.status.failed.set(true);
+        self.status.failed.set(Some(why));
     }
 
     /// Stop recording: a period still open ends where its chunks do.
@@ -402,15 +449,14 @@ fn start_encoder(me: &Shared) {
             m.borrow_mut().chunk(chunk.unchecked_into(), meta);
         });
         let m = me.clone();
-        let on_err = Closure::<dyn FnMut(JsValue)>::new(move |e: JsValue| m.borrow_mut().fail(&format!("stopped: the video encoder failed ({})", msg(e))));
+        let on_err = Closure::<dyn FnMut(JsValue)>::new(move |e: JsValue| m.borrow_mut().fail(Why::Encoder(msg(e))));
         let init = web_sys::VideoEncoderInit::new(on_err.as_ref().unchecked_ref(), on_out.as_ref().unchecked_ref());
-        let s = me.borrow().status;
         let enc = match VideoEncoder::new(&init) {
             Ok(e) => e,
-            Err(e) => return s.state.set(format!("no video encoder: {}", msg(e))),
+            Err(e) => return me.borrow_mut().fail(Why::Encoder(msg(e))),
         };
         if let Err(e) = enc.configure(&cfg) {
-            return s.state.set(format!("the encoder refused {w}×{h}: {}", msg(e)));
+            return me.borrow_mut().fail(Why::Encoder(format!("{w}×{h}: {}", msg(e))));
         }
         let mut st = me.borrow_mut();
         if st.stopped {
@@ -431,11 +477,11 @@ fn start_encoder(me: &Shared) {
 async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedReceiver<Job>, status: Status) {
     while let Some(j) = jobs.next().await {
         match j {
-            Job::Put(p, bytes) => {
-                if let Err(e) = outbox.put(&p, &bytes).await {
-                    status.state.set(format!("storage: {e}"));
-                }
-            }
+            Job::Put(p, bytes) => match outbox.put(&p, &bytes).await {
+                Err(e) => status.storage.set(Some(e)),
+                Ok(()) if status.storage.get_untracked().is_some() => status.storage.set(None),
+                Ok(()) => {}
+            },
             // may be sent already, and gone
             Job::Remove(e) => {
                 let _ = outbox.remove(&e).await;
@@ -458,13 +504,14 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
         if let Ok((ready, total)) = outbox.ready().await {
             status.outbox.set((ready.len(), total));
         }
-        if !approving {
-            status.link.set("looking for the home's agent…".into());
+        if !approving && status.conn.get_untracked() != Conn::Away {
+            status.conn.set(Conn::Looking);
         }
         let (link, mut inc) = match Link::home().await {
             Ok(l) => l,
             Err(e) => {
-                status.link.set(format!("not connected ({e}); recording into this device, retrying"));
+                web_sys::console::warn_1(&format!("camera: can't reach the home computer: {e}").into());
+                status.conn.set(Conn::Away);
                 sleep(10_000).await;
                 continue;
             }
@@ -482,7 +529,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                             let _ = link.send(&have);
                         }
                     }
-                    Err(e) => status.state.set(format!("storage: {e}")),
+                    Err(e) => status.storage.set(Some(e)),
                 }
             }
             let m = match select(Box::pin(inc.recv()), Box::pin(sleep(1000))).await {
@@ -500,13 +547,13 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                         let _ = link.send(&Msg::Proof { sig });
                     }
                     Err(e) => {
-                        status.link.set(format!("could not sign in to the agent: {e}"));
+                        status.conn.set(Conn::Refused(format!("this device couldn't prove it is this camera ({e})")));
                         break;
                     }
                 },
                 Step::Welcome { site_name, settings, codecs } => {
                     approving = false;
-                    status.link.set(format!("connected to {site_name}"));
+                    status.conn.set(Conn::In(site_name));
                     welcome(&me, &link, settings, codecs);
                 }
                 Step::Send(wanted) => send_wanted(&outbox, &link, &mut up, wanted).await,
@@ -522,12 +569,12 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
                     }
                 }
                 Step::Replaced => {
-                    me.borrow_mut().fail("stopped: this camera was started again somewhere else");
+                    me.borrow_mut().fail(Why::Replaced);
                     break;
                 }
                 Step::Refused { status: why, approving: a, wait_s } => {
                     approving = a;
-                    status.link.set(why);
+                    status.conn.set(if a { Conn::Waiting } else { Conn::Refused(why.trim_start_matches("the agent refused: ").to_string()) });
                     sleep(wait_s as i32 * 1000).await;
                     break;
                 }
@@ -539,7 +586,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey) {
         st.rec.set_live(false);
         status.live.set(false);
     }
-    status.link.set(String::new());
+    status.conn.set(Conn::Off);
 }
 
 /// Send what the agent wants: offered now, or a kept clip someone is watching.
@@ -673,9 +720,9 @@ pub fn facing() -> String {
 }
 
 /// Open this device's camera (`facing`: "environment" or "user") at the saved size and rate.
-pub async fn open(facing: &str) -> Res<web_sys::MediaStream> {
+pub async fn open(facing: &str) -> Result<web_sys::MediaStream, NoCamera> {
     let settings: CameraSettings = saved("hc_settings").unwrap_or_default();
-    let md = util::window().navigator().media_devices().map_err(msg)?;
+    let md = util::window().navigator().media_devices().map_err(|e| NoCamera::Other(msg(e)))?;
     let c = web_sys::MediaStreamConstraints::new();
     let v = js_sys::Object::new();
     let ideal = |x: f64| {
@@ -689,7 +736,16 @@ pub async fn open(facing: &str) -> Res<web_sys::MediaStream> {
     util::set(&v, "facingMode", ideal_str(facing));
     c.set_video(&v);
     c.set_audio(&JsValue::FALSE);
-    wait(md.get_user_media_with_constraints(&c).map_err(msg)?).await
+    let asked = md.get_user_media_with_constraints(&c).map_err(|e| NoCamera::Other(msg(e)))?;
+    match wasm_bindgen_futures::JsFuture::from(asked).await {
+        Ok(s) => s.dyn_into().map_err(|_| NoCamera::Other("the camera gave no video".into())),
+        Err(e) => Err(match util::get(&e, "name").as_string().as_deref() {
+            Some("NotAllowedError" | "SecurityError") => NoCamera::Blocked,
+            Some("NotFoundError" | "OverconstrainedError") => NoCamera::Missing,
+            Some("NotReadableError" | "AbortError") => NoCamera::Busy,
+            _ => NoCamera::Other(msg(e)),
+        }),
+    }
 }
 
 /// How many cameras this device has (names and count are known once one is open).
@@ -709,7 +765,7 @@ pub fn close(stream: &web_sys::MediaStream) {
 /// Start recording `stream` (from [`open`]) on `video`. The camera's id comes from this
 /// browser's camera key. The recording owns the stream: stopping it closes the stream.
 pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: web_sys::MediaStream, status: Status) -> Res<Running> {
-    let release = camera_lock().await?.ok_or("this browser already runs a camera in another tab")?;
+    let release = camera_lock().await?.ok_or(OTHER_TAB)?;
     // let go of the lock if anything below fails
     let mut guard = Release(Some(release.clone()));
     let key = key::device_key().await?;
@@ -769,7 +825,7 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
     });
     // a camera that goes away (unplugged, taken by another app) stops the page, loudly
     let m = me.clone();
-    let on_ended = Closure::<dyn FnMut()>::new(move || m.borrow_mut().fail("stopped: the camera was disconnected"));
+    let on_ended = Closure::<dyn FnMut()>::new(move || m.borrow_mut().fail(Why::Gone));
     track.set_onended(Some(on_ended.as_ref().unchecked_ref()));
     let m = me.clone();
     let watchdog = Interval::new(5_000, move || {
@@ -777,7 +833,7 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
         let hidden = util::window().document().is_some_and(|d| d.hidden());
         let mut st = m.borrow_mut();
         if (processor || !hidden) && mono() - st.last_frame > 15.0 {
-            st.fail("stopped: the camera sent no video for 15 s (is another app using it?)");
+            st.fail(Why::NoVideo);
         }
     });
     let w = wake.clone();
@@ -790,7 +846,6 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
         let _ = d.add_event_listener_with_callback("visibilitychange", on_visible.as_ref().unchecked_ref());
     }
     let sensors = Sensors::start(&me);
-    status.state.set("recording periods with movement".into());
     wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key));
     guard.0 = None;
     Ok(Running { _tick: tick, _watchdog: watchdog, _sensors: sensors, stream, me, wake, on_visible, _on_ended: on_ended, release })

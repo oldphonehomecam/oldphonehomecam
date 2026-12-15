@@ -210,7 +210,7 @@ pub(super) fn reason(e: &str) -> String {
 }
 
 /// Focus what `sel` finds on the page, without scrolling; false if nothing matched.
-pub(super) fn focus(sel: &str) -> bool {
+pub(crate) fn focus(sel: &str) -> bool {
     let found = util::window().document().and_then(|d| d.query_selector(sel).ok().flatten()).and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
     let Some(e) = found else { return false };
     let o = web_sys::FocusOptions::new();
@@ -260,7 +260,7 @@ fn hash() -> String {
 
 /// A page notice (SYSTEM §16): its tone ("ok", "info", "warn", "danger"), line 1, line 2, and
 /// a button.
-pub(super) fn notice(tone: &'static str, title: String, line: impl Into<String>, action: Option<(&'static str, Callback<()>)>) -> impl IntoView {
+pub(crate) fn notice(tone: &'static str, title: String, line: impl Into<String>, action: Option<(&'static str, Callback<()>)>) -> impl IntoView {
     let line = line.into();
     view! {
         <div class=format!("notice {tone}")>
@@ -274,7 +274,7 @@ pub(super) fn notice(tone: &'static str, title: String, line: impl Into<String>,
 }
 
 /// [`focus`], once the page has drawn its latest change.
-pub(super) fn focus_soon(sel: impl Into<String>) {
+pub(crate) fn focus_soon(sel: impl Into<String>) {
     let sel = sel.into();
     request_animation_frame(move || {
         focus(&sel);
