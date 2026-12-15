@@ -6,6 +6,8 @@
 # Run it again to update: it rebuilds and restarts what runs, and asks nothing.
 #   --no-service   set up without systemd: run `bin/homecamd agent` yourself
 # AGENT_HTTP / AGENT_HTTPS in the environment pick other ports (defaults 0.0.0.0:8766 / :8767).
+# NAMES_SERVER picks who gives the home's page its name and real certificate (default ours; set
+# it empty for none: browser cameras then accept a warning once).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/homecam"
@@ -108,6 +110,13 @@ if have ufw && systemctl is-active -q ufw 2>/dev/null; then
   fi
 fi
 
+# --- home names: a home set up before them gets them on update
+names=https://api.oldphonehomecam.com
+if ((update)) && [[ -f $ENV_FILE ]] && ! grep -q '^NAMES_SERVER=' "$ENV_FILE"; then
+  printf '%s\n' "# a name and a real certificate for the HTTPS page, so browsers don't warn (empty: none)" "NAMES_SERVER=$names" >>"$ENV_FILE"
+  echo "Browser cameras: the home's page now gets a real certificate (NAMES_SERVER in $ENV_FILE)."
+fi
+
 # --- 4. build
 step "Building (a few minutes the first time)"
 cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd
@@ -121,9 +130,11 @@ if ((!update)); then
     echo "# This home's settings, written by install.sh. bin/homecamd reads them."
     echo "STORE_DIR=\"$store\""
     echo "SITE=home"
-    echo "# the home's page on the Wi-Fi: plain HTTP to watch, HTTPS (self-signed) for cameras too"
+    echo "# the home's page on the Wi-Fi: plain HTTP to watch, HTTPS for cameras too"
     echo "AGENT_HTTP=$http"
     echo "AGENT_HTTPS=$https"
+    echo "# a name and a real certificate for that HTTPS page, so browsers don't warn (empty: none)"
+    echo "NAMES_SERVER=${NAMES_SERVER-$names}"
     echo "WEB_DIR=\"$ROOT/web/dist\""
     if [[ -n $cam_name ]]; then
       echo "# this computer's webcam (homecam-camera.service)"
