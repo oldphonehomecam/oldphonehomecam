@@ -46,6 +46,8 @@ pub(super) struct Agent {
     pub(super) has_server: bool,
     /// where it serves the app on the LAN: plain HTTP, HTTPS
     pub(super) serves: (Option<SocketAddr>, Option<SocketAddr>),
+    /// the home's name (`<id>.<zone>`) and its certificate, once it has one (`names.rs`)
+    pub(super) named: Mutex<Option<(String, Arc<crate::common::acme::Certs>)>>,
 }
 
 /// Who waits for a clip pulled from a camera.
@@ -163,18 +165,31 @@ impl Agent {
         }
     }
 
-    /// The addresses of its own pages (`0.0.0.0` stands for its LAN address).
+    /// The addresses of its own pages (`0.0.0.0` stands for its LAN address): by its name first,
+    /// when it has a certificate for it.
     pub(super) fn lan_urls(&self) -> Vec<String> {
         let (http, https) = self.serves;
-        http.map(|a| self.url("http", a)).into_iter().chain(https.map(|a| self.url("https", a))).collect()
+        self.named_url().into_iter().chain(http.map(|a| self.url("http", a))).chain(https.map(|a| self.url("https", a))).collect()
     }
 
-    /// Its HTTPS address, where a browser may use the camera.
+    /// Its HTTPS address, where a browser may use the camera: by its name (no warning) when it
+    /// has a certificate for it, else by its address (self-signed: browsers warn once).
     pub(super) fn secure_url(&self) -> Option<String> {
-        self.serves.1.map(|a| self.url("https", a))
+        self.named_url().or_else(|| self.serves.1.map(|a| self.url("https", a)))
     }
 
-    fn url(&self, scheme: &str, a: SocketAddr) -> String {
+    /// Its HTTPS address by the home's name, with a certificate for it.
+    pub(super) fn named_url(&self) -> Option<String> {
+        let port = self.serves.1?.port();
+        let named = self.named.lock().expect("name lock");
+        let (domain, certs) = named.as_ref()?;
+        if !certs.has_cert() {
+            return None;
+        }
+        Some(format!("https://{}:{port}", super::names::host(self.lan_ip(), domain)?))
+    }
+
+    pub(super) fn url(&self, scheme: &str, a: SocketAddr) -> String {
         let ip = if a.ip().is_unspecified() { self.lan_ip() } else { a.ip() };
         format!("{scheme}://{}", SocketAddr::new(ip, a.port()))
     }

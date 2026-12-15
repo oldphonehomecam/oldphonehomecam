@@ -82,7 +82,7 @@ Cameras:
 | **`homecamd-tray`** | Shows on the desktop bar that the webcam records, and stops it | A Linux desktop |
 | **`homecamd-agent`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux computer |
 | **`homecamd-recaps`** | Each day's picture and 10 s video, at low priority | Next to the agent, on its store |
-| **`homecamd-server`** | Outside watching, an off-site copy, the owner's login, joining a camera from away | Our machine only; not installable by others |
+| **`homecamd-server`** | Outside watching, an off-site copy, the owner's login, joining a camera from away; home names (DNS) so every home's page has a real certificate (free) | Our machine only; not installable by others |
 | **Web app** | Watching: cameras, videos, live view, recaps, health, settings; and the browser camera | Any browser; served by the agent and the server |
 
 Rules:
@@ -115,6 +115,7 @@ Rules:
 | Store | Keeps everything until free space falls to the larger of 10% of the disk and 20 GB, then deletes the oldest video first |
 | Coming back | A camera reconnects within about 10 s of its home returning |
 | Detection | Finds movement, not what moved; about 1.5 s late (the 10 s before cover it). A screen or a TV in view records like movement |
+| Home names | Let's Encrypt issues 50 certificates a week per registered domain: enough for few homes; many need the zone on the Public Suffix List |
 | Not supported | An iPhone, or any phone browser, recording with the screen off or in the background; a home without an always-on agent |
 
 ## Recording
@@ -174,7 +175,10 @@ no false alarms.
 - WebCodecs encoding, the detector in WebAssembly, the outbox in the browser's private storage
   (OPFS, persistent).
 - Browsers allow a camera only on a secure page, so the agent serves the app over HTTPS on port
-  8767 with a self-signed certificate. Each device accepts a warning once.
+  8767:
+  - by the home's name, with a real certificate (see Home names below): no warning;
+  - by its address, with a self-signed certificate: each device accepts a warning once. The
+    camera links use this only when the name doesn't answer (a router that blocks it).
 - It records while its page is open and the screen is on: one camera page per browser.
 - Its key is a P-256 key the browser can't export.
 
@@ -210,6 +214,20 @@ on its way home.
   the server.
 - If the home's address changes, the Android app looks for the same home (by its id) after 20 s
   away.
+
+**Home names.** A browser camera needs a secure page, and a secure page needs a certificate for a
+name. Our server gives every home one, free:
+- The agent asks it once for an id (kept in its folder, `name.json`). Its page's name is its
+  address with dashes, under that id: `192-168-1-194.<id>.home.<our domain>`.
+- Our server answers DNS for that zone and reads the address back from the name. It answers only
+  home-network addresses.
+- The agent gets a Let's Encrypt certificate for `*.<id>.home.<our domain>`, proving it with a TXT
+  our server answers, and renews it every 60 days. The certificate names no address, so the public
+  certificate logs show nothing about the home, and a new address needs no new certificate.
+- The certificate's key stays on the agent. The internet is needed only to get and renew it.
+- A router that blocks public names pointing to home addresses ("DNS rebinding protection") breaks
+  the name. The page checks that the name answers before it links to it, and links to the address
+  (self-signed) when it doesn't.
 
 **Home to our server.**
 - The agent keeps an outgoing WebSocket to the server; no router ports are opened.

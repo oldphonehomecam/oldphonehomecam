@@ -143,6 +143,18 @@ pub async fn fetch_text(url: &str, post_json: Option<&str>) -> Res<String> {
     Ok(text)
 }
 
+/// Does `url` answer within 3 s? (Any answer counts: a name that doesn't resolve, or a
+/// certificate the browser refuses, doesn't.)
+pub async fn reachable(url: &str) -> bool {
+    let init = web_sys::RequestInit::new();
+    set(&init, "mode", "no-cors");
+    let ask = Box::pin(wait_any(window().fetch_with_str_and_init(&format!("{}/api/status", url.trim_end_matches('/')), &init)));
+    match futures::future::select(ask, Box::pin(sleep(3000))).await {
+        futures::future::Either::Left((r, _)) => r.is_ok(),
+        futures::future::Either::Right(_) => false,
+    }
+}
+
 /// `fetch` returning the status and the body as text; errors only when no answer came.
 pub async fn fetch_status(url: &str, post_json: Option<&str>) -> Res<(u16, String)> {
     let init = web_sys::RequestInit::new();

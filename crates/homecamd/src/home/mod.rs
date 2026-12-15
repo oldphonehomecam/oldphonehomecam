@@ -5,11 +5,13 @@
 //! - `agent`: its state, and what the owner's actions do
 //! - `lan`: its page on the home network and the browser sessions
 //! - `link`: the link to the server
+//! - `names`: the home's name, for a real certificate on its HTTPS page
 //! - `session`: one browser session's messages, and the home-network check
 
 mod agent;
 mod lan;
 mod link;
+mod names;
 pub mod session;
 
 use std::net::{IpAddr, SocketAddr};
@@ -39,10 +41,14 @@ pub struct Config {
     /// serve the web app's viewer on the LAN over plain HTTP here (no camera mode: browsers
     /// allow cameras only on HTTPS pages)
     pub http: Option<SocketAddr>,
-    /// the same over HTTPS with a self-signed certificate: lets phones on the LAN be cameras
-    /// without a server (browsers allow cameras only on HTTPS pages)
+    /// the same over HTTPS: lets browsers on the LAN be cameras (they allow cameras only on
+    /// HTTPS pages); self-signed, plus the home name's real certificate with `names`
     pub https: Option<SocketAddr>,
     pub web: Option<PathBuf>,
+    /// the names server (ours, `https://host`) that gives the home a name for a real certificate
+    pub names: Option<String>,
+    /// the ACME directory for that certificate (Let's Encrypt), and an extra root for tests
+    pub acme: (String, Option<PathBuf>),
 }
 
 pub async fn run(cfg: Config) -> Result<(), Error> {
@@ -67,6 +73,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         started: now_ms(),
         has_server: cfg.server.is_some(),
         serves: (cfg.http, cfg.https),
+        named: Mutex::default(),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
     // the disk floor: cameras' uploads fill it too, not only a recorder here
@@ -87,10 +94,18 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await });
     }
     if let Some(addr) = cfg.https {
-        let certs = crate::common::acme::self_signed(&cfg.store, lan_ip)?;
+        let own = crate::common::acme::self_signed(&cfg.store, lan_ip)?;
+        let by_name = Arc::new(names::ByName { own, named: Arc::default(), suffix: std::sync::RwLock::default() });
         let listener = tokio::net::TcpListener::bind(addr).await?;
-        eprintln!("homecamd: web app for the LAN on https://{addr} (self-signed: browsers warn once)");
-        tokio::spawn(crate::common::acme::serve_tls(listener, crate::common::acme::server_config(certs), app));
+        match &cfg.names {
+            Some(server) => {
+                eprintln!("homecamd: web app for the LAN on https://{addr} (by the home's name: a real certificate)");
+                let ca = names::Ca { directory: cfg.acme.0.clone(), root: cfg.acme.1.clone() };
+                tokio::spawn(names::keep(agent.clone(), server.clone(), cfg.ca.clone(), ca, cfg.store.clone(), by_name.clone()));
+            }
+            None => eprintln!("homecamd: web app for the LAN on https://{addr} (self-signed: browsers warn once; NAMES_SERVER gives a real certificate)"),
+        }
+        tokio::spawn(crate::common::acme::serve_tls(listener, crate::common::acme::server_config(by_name), app));
     }
     // phones on the home Wi-Fi find it without typing an address
     let _announced = cfg.http.and_then(|addr| announce(&agent, lan_ip, addr.port(), cfg.https.map(|a| a.port())));

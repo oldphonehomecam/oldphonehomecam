@@ -22,15 +22,29 @@ use serde::Deserialize;
 pub struct Found {
     pub id: String,
     pub name: String,
-    /// the home computer's HTTPS address, where a browser may use the camera
+    /// the home computer's HTTPS address, where a browser may use the camera: by the home's
+    /// name (a real certificate) when it has one
     #[serde(default)]
     pub secure: Option<String>,
+    /// the same by its address (self-signed: browsers warn once), for when the name doesn't
+    /// resolve (a router that blocks public names pointing to home addresses)
+    #[serde(default)]
+    pub secure_ip: Option<String>,
 }
 
 /// The home whose agent serves this page (none on the server's page).
 pub async fn discover() -> util::Res<Vec<Found>> {
     let t = util::fetch_text("/api/discover", Some("{}")).await?;
-    serde_json::from_str(&t).map_err(|e| e.to_string())
+    let mut list: Vec<Found> = serde_json::from_str(&t).map_err(|e| e.to_string())?;
+    for f in &mut list {
+        if let (Some(name), Some(ip)) = (&f.secure, &f.secure_ip)
+            && name != ip
+            && !util::reachable(name).await
+        {
+            f.secure = Some(ip.clone());
+        }
+    }
+    Ok(list)
 }
 
 /// Which home a page is about.
@@ -45,7 +59,7 @@ struct Sites {
 }
 
 fn use_site() -> Sites {
-    let (site, set_site) = signal(util::param("site").map(|id| Found { name: id.clone(), id, secure: None }));
+    let (site, set_site) = signal(util::param("site").map(|id| Found { name: id.clone(), id, secure: None, secure_ip: None }));
     let (found, set_found) = signal(Vec::<Found>::new());
     let (searched, set_searched) = signal(false);
     spawn_local(async move {

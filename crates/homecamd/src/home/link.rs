@@ -38,7 +38,7 @@ pub(super) async fn keep_linked(agent: Arc<Agent>, server: String, token: String
     }
 }
 
-fn client_tls(ca: Option<&std::path::Path>) -> Result<rustls::ClientConfig, Error> {
+pub(super) fn client_tls(ca: Option<&std::path::Path>) -> Result<rustls::ClientConfig, Error> {
     use rustls::pki_types::pem::PemObject;
     let mut roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
     if let Some(ca) = ca {

@@ -1,9 +1,11 @@
-//! TLS: certificates for the server (from files, or from an ACME CA, Let's Encrypt, with the
-//! HTTP-01 challenge served on port 80, renewed after 60 days), the agent's self-signed one,
-//! and serving an app over TLS.
+//! TLS: certificates from files, or from an ACME CA (Let's Encrypt), renewed after 60 days: the
+//! server's with the HTTP-01 check served on port 80, an agent's home name with the DNS-01 check
+//! (a TXT its server answers); the agent's self-signed one; and serving an app over TLS.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -74,12 +76,15 @@ pub fn provider() -> Arc<rustls::crypto::CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }
 
-pub fn server_config(certs: Arc<Certs>) -> Arc<rustls::ServerConfig> {
+pub fn server_config(certs: Arc<dyn ResolvesServerCert>) -> Arc<rustls::ServerConfig> {
     let mut c =
         rustls::ServerConfig::builder_with_provider(provider()).with_safe_default_protocol_versions().expect("ring supports the default versions").with_no_client_auth().with_cert_resolver(certs);
     c.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Arc::new(c)
 }
+
+/// Sets (a value) or clears (none) the TXT `_acme-challenge.<name>` for the DNS-01 check.
+pub type SetTxt = Arc<dyn Fn(Option<String>) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send>> + Send + Sync>;
 
 pub struct Acme {
     pub domains: Vec<String>,
@@ -90,6 +95,8 @@ pub struct Acme {
     pub root: Option<PathBuf>,
     /// where the account, key and certificate are kept
     pub dir: PathBuf,
+    /// prove the names with DNS-01 through this, instead of HTTP-01 on port 80
+    pub dns: Option<SetTxt>,
 }
 
 impl Acme {
@@ -162,14 +169,23 @@ impl Acme {
             if a.status == AuthorizationStatus::Valid {
                 continue;
             }
-            let mut ch = a.challenge(ChallengeType::Http01).ok_or("the CA offers no HTTP-01 challenge")?;
-            certs.challenges.lock().expect("challenge lock").insert(ch.token.clone(), ch.key_authorization().as_str().to_string());
-            tokens.push(ch.token.clone());
-            ch.set_ready().await?;
+            if let Some(set) = &self.dns {
+                let mut ch = a.challenge(ChallengeType::Dns01).ok_or("the CA offers no DNS-01 challenge")?;
+                set(Some(ch.key_authorization().dns_value())).await?;
+                ch.set_ready().await?;
+            } else {
+                let mut ch = a.challenge(ChallengeType::Http01).ok_or("the CA offers no HTTP-01 challenge")?;
+                certs.challenges.lock().expect("challenge lock").insert(ch.token.clone(), ch.key_authorization().as_str().to_string());
+                tokens.push(ch.token.clone());
+                ch.set_ready().await?;
+            }
         }
         let status = order.poll_ready(&RetryPolicy::default()).await;
         for t in &tokens {
             certs.challenges.lock().expect("challenge lock").remove(t);
+        }
+        if let Some(set) = &self.dns {
+            let _ = set(None).await;
         }
         match status? {
             OrderStatus::Ready => {}

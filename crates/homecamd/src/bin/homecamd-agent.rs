@@ -18,7 +18,9 @@ const USAGE: &str = "usage:
       SERVER_URL (https://host) and
       AGENT_TOKEN (from `homecamd-server add-site`; without them, LAN only), SERVER_CA (optional
       extra CA, PEM), AGENT_HTTP (e.g. 0.0.0.0:8766: the viewer on the LAN over HTTP),
-      AGENT_HTTPS (e.g. 0.0.0.0:8767: the whole app, cameras too, self-signed) with WEB_DIR.
+      AGENT_HTTPS (e.g. 0.0.0.0:8767: the whole app, cameras too, self-signed) with WEB_DIR;
+      NAMES_SERVER (e.g. https://api.oldphonehomecam.com: a home name with a real certificate for that
+      page, so browsers don't warn; ACME_DIRECTORY and ACME_ROOT for a test CA).
       Day recaps are `homecamd-recaps`, next to it.";
 
 fn main() {
@@ -53,6 +55,8 @@ fn main() {
                 http: addr("AGENT_HTTP"),
                 https: addr("AGENT_HTTPS"),
                 web: opt_env("WEB_DIR").map(PathBuf::from),
+                names: opt_env("NAMES_SERVER"),
+                acme: (opt_env("ACME_DIRECTORY").unwrap_or_else(|| instant_acme::LetsEncrypt::Production.url().to_string()), opt_env("ACME_ROOT").map(PathBuf::from)),
             };
             if let Err(e) = runtime().block_on(home::run(cfg)) {
                 die(&e.to_string());

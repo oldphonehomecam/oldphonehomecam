@@ -33,7 +33,12 @@ pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
         // no_owner: no owner password yet (set on the home computer), so any camera here joins
         .route("/api/me", get(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!({ "owner": false, "lan": true, "no_owner": a.get("owner").is_none() })) }))
         .route("/api/status", get(|State(a): State<Arc<Agent>>| async move { axum::Json(status(&a.site_info())) }))
-        .route("/api/discover", post(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!([{ "id": a.site, "name": a.site_name(), "secure": a.secure_url() }])) }));
+        .route(
+            "/api/discover",
+            post(|State(a): State<Arc<Agent>>| async move {
+                axum::Json(serde_json::json!([{ "id": a.site, "name": a.site_name(), "secure": a.secure_url(), "secure_ip": a.serves.1.map(|s| a.url("https", s)) }]))
+            }),
+        );
     if let Some(dir) = web {
         app = app.fallback_service(tower_http::services::ServeDir::new(&dir).precompressed_br().precompressed_gzip().fallback(tower_http::services::ServeFile::new(dir.join("index.html"))));
     }
