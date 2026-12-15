@@ -69,6 +69,8 @@ pub enum NoCamera {
     Missing,
     /// another app holds it
     Busy,
+    /// the page isn't on HTTPS, so browsers don't offer the camera
+    Insecure,
     Other(String),
 }
 

@@ -6,6 +6,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::camera::{self, Conn, NoCamera, Status, Why};
+use crate::start::{secure_page, set_title};
 use crate::watch::{focus_soon, notice};
 use crate::{Found, Frame, util};
 
@@ -67,12 +68,6 @@ fn power_words(p: proto::Power) -> String {
     cap(&v.join(", "))
 }
 
-fn set_title(t: &str) {
-    if let Some(d) = util::window().document() {
-        d.set_title(t);
-    }
-}
-
 /// The page's state; copied into every closure.
 #[derive(Clone, Copy)]
 struct Cam {
@@ -109,6 +104,10 @@ impl Cam {
         self.preview.set(Preview::Opening);
         self.slow.set(false);
         set_timeout(move || self.slow.set(self.preview.get_untracked() == Preview::Opening), std::time::Duration::from_secs(1));
+        if !secure_page() {
+            self.preview.set(Preview::No(NoCamera::Insecure));
+            return;
+        }
         spawn_local(async move {
             if let Some(old) = self.stream.get_value() {
                 camera::close(&old);
@@ -207,13 +206,16 @@ impl Cam {
                 Preview::No(NoCamera::Missing) => ("No camera found", "This device has no camera this browser can use.".to_string()),
                 Preview::No(NoCamera::Busy) => ("The camera is busy", "Another app is using it. Close that app, then try again.".to_string()),
                 Preview::No(NoCamera::Other(e)) => ("Can't use the camera", format!("{e}.")),
+                Preview::No(NoCamera::Insecure) => ("This address can't use the camera", "Browsers allow the camera only on a secure address.".to_string()),
             };
-            let again = self.blocked();
+            let secure = (self.preview.get() == Preview::No(NoCamera::Insecure)).then(|| self.site.get().and_then(|f| crate::start::camera_href(&f))).flatten();
+            let again = self.blocked() && self.preview.get() != Preview::No(NoCamera::Insecure);
             Some(view! {
                 <div class="msg" id="cam-msg">
                     <span class="t">{t}</span>
                     {(!l.is_empty()).then(|| view! { <span>{l}</span> })}
                     {again.then(|| view! { <button class="onpic" on:click=move |_| self.show()>"Try again"</button> })}
+                    {secure.map(|h| view! { <a class="button onpic" href=h>"Open the secure address"</a> })}
                 </div>
             })
         };

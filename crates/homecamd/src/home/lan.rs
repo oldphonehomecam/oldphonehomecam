@@ -31,7 +31,7 @@ pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
     let mut app = Router::new()
         .route("/ws/view", get(view))
         .route("/api/me", get(|| async { axum::Json(serde_json::json!({ "owner": false, "lan": true })) }))
-        .route("/api/discover", post(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!([{ "id": a.site, "name": a.site_name() }])) }));
+        .route("/api/discover", post(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!([{ "id": a.site, "name": a.site_name(), "secure": a.secure_url() }])) }));
     if let Some(dir) = web {
         app = app.fallback_service(tower_http::services::ServeDir::new(&dir).precompressed_br().precompressed_gzip().fallback(tower_http::services::ServeFile::new(dir.join("index.html"))));
     }

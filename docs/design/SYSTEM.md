@@ -177,6 +177,7 @@ next sensible place, named in each screen's spec.
 | owner | admin |
 | offline / online | disconnected / connected (for cameras) |
 | home Wi-Fi | LAN, home network (in UI text) |
+| secure address | HTTPS, certificate |
 
 - Times: under a minute "just now"; then "5 min ago", "3 h ago"; older than 24 h, the day ("Sat
   12 Dec, 14:02"); clock times in 24 h ("14:02"), in the home's time zone. Sizes in GB, one

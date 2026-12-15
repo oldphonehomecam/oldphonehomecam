@@ -8,6 +8,7 @@ mod key;
 mod net;
 mod outbox;
 mod player;
+mod start;
 mod util;
 mod watch;
 
@@ -21,6 +22,9 @@ use serde::Deserialize;
 pub struct Found {
     pub id: String,
     pub name: String,
+    /// the home computer's HTTPS address, where a browser may use the camera
+    #[serde(default)]
+    pub secure: Option<String>,
 }
 
 /// The home whose agent serves this page (none on the server's page).
@@ -36,21 +40,17 @@ struct Sites {
     site: ReadSignal<Option<Found>>,
     /// the homes found on this network
     found: ReadSignal<Vec<Found>>,
-    /// a line about the search
-    note: ReadSignal<String>,
     /// the search is over
     searched: ReadSignal<bool>,
 }
 
 fn use_site() -> Sites {
-    let (site, set_site) = signal(util::param("site").map(|id| Found { name: id.clone(), id }));
+    let (site, set_site) = signal(util::param("site").map(|id| Found { name: id.clone(), id, secure: None }));
     let (found, set_found) = signal(Vec::<Found>::new());
-    let (note, set_note) = signal("looking for homes on this network…".to_string());
     let (searched, set_searched) = signal(false);
     spawn_local(async move {
         // none on the server's page: homes are reached at their agent's own address
         let list = discover().await.unwrap_or_default();
-        set_note.set(if list.is_empty() { "no home here: at home, open the home's agent address on this device (the owner finds it under Health)".into() } else { String::new() });
         if let Some(s) = site.get_untracked() {
             if let Some(f) = list.iter().find(|f| f.id == s.id) {
                 set_site.set(Some(f.clone()));
@@ -61,26 +61,7 @@ fn use_site() -> Sites {
         set_found.set(list);
         set_searched.set(true);
     });
-    Sites { site, found, note, searched }
-}
-
-#[component]
-fn Home() -> impl IntoView {
-    let Sites { found, note, .. } = use_site();
-    view! {
-        <h1>"homecam"</h1>
-        <p class="note">{note}</p>
-        <ul class="sites">
-            <For each=move || found.get() key=|f| f.id.clone() let:f>
-                <li>
-                    <span>"Home found on this network: " <b>{f.name.clone()}</b></span>
-                    <A href=format!("/watch?site={}", f.id)>"Watch its cameras"</A>
-                    <A href=format!("/camera?site={}", f.id)>"Use this device as a camera"</A>
-                </li>
-            </For>
-        </ul>
-        <p class="note"><A href="/watch">"Owner: watch from anywhere"</A></p>
-    }
+    Sites { site, found, searched }
 }
 
 /// How the top bar's owner control looks; the page that has one sets it.
@@ -206,7 +187,7 @@ fn main() {
                 <TopBar frame=frame />
                 <main>
                     <Routes fallback=|| "not found">
-                        <Route path=path!("/") view=Home/>
+                        <Route path=path!("/") view=start::Start/>
                         <Route path=path!("/camera") view=campage::CameraPage/>
                         <Route path=path!("/watch") view=watch::Watch/>
                     </Routes>

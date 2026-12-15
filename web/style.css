@@ -287,7 +287,7 @@ dl.facts dd { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
 .stage .msg button { margin-top: var(--sp-1); }
 .stage .msg.ends { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); padding: var(--sp-3); }
 .stage .msg.ends button { margin: 0; }
-button.onpic { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .7); }
+button.onpic, a.button.onpic { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .7); }
 button.fs { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; padding: 0; background: var(--scrim); color: #fff; border: 0; }
 .nowbar { min-height: 52px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) 0; background: var(--bg); }
 .nowbar button { flex: none; }
@@ -399,6 +399,21 @@ button.more { width: 100%; margin-top: var(--sp-1); }
 /* other screens (redesigned later): the camera page, the start page */
 .sites { list-style: none; padding: 0; }
 .sites li { display: flex; gap: 1rem; align-items: baseline; padding: .6rem 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+
+/* the start page (docs/design/05-start.md): the home, then its two jobs as cards */
+.start-page { max-width: 32rem; margin: 0 auto; }
+.start-page h1 { margin-bottom: var(--sp-1); overflow-wrap: anywhere; }
+.start-page .lead { color: var(--text-muted); margin: 0 0 var(--sp-4); }
+.start-page a.button.wide { width: 100%; }
+.start-page .empty { margin-top: var(--sp-5); }
+.jobs { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--sp-3); }
+.job { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--card); color: var(--text); text-decoration: none; }
+.job .t { font-size: var(--fs-lg); font-weight: 600; }
+a.job .t { color: var(--accent); }
+a.job .t::after { content: " ›" / ""; }
+.job .hint { font-size: var(--fs-sm); }
+.job.off { background: var(--surface); border-color: transparent; color: var(--text-muted); }
+@media (hover: hover) { a.job:hover { border-color: var(--border-strong); background: var(--surface); } }
 
 /* the camera page (docs/design/04-camera.md): one column, the status under the picture */
 .cam-page { max-width: 32rem; margin: 0 auto; }

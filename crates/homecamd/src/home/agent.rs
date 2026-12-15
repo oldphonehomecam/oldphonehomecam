@@ -165,12 +165,18 @@ impl Agent {
 
     /// The addresses of its own pages (`0.0.0.0` stands for its LAN address).
     pub(super) fn lan_urls(&self) -> Vec<String> {
-        let url = |scheme: &str, a: SocketAddr| {
-            let ip = if a.ip().is_unspecified() { self.lan_ip() } else { a.ip() };
-            format!("{scheme}://{}", SocketAddr::new(ip, a.port()))
-        };
         let (http, https) = self.serves;
-        http.map(|a| url("http", a)).into_iter().chain(https.map(|a| url("https", a))).collect()
+        http.map(|a| self.url("http", a)).into_iter().chain(https.map(|a| self.url("https", a))).collect()
+    }
+
+    /// Its HTTPS address, where a browser may use the camera.
+    pub(super) fn secure_url(&self) -> Option<String> {
+        self.serves.1.map(|a| self.url("https", a))
+    }
+
+    fn url(&self, scheme: &str, a: SocketAddr) -> String {
+        let ip = if a.ip().is_unspecified() { self.lan_ip() } else { a.ip() };
+        format!("{scheme}://{}", SocketAddr::new(ip, a.port()))
     }
 
     pub(super) fn site_name(&self) -> String {
