@@ -1,10 +1,9 @@
 # homecam visual system
 
-Set by the Home overview (01-home, 2026-12-13); §12-§16 added by the Camera view (02-camview), §17 by the Login (03-login).
-Every screen follows it. If a screen needs
-something new, add it here and keep it short. All values are CSS variables on `:root` in
-`web/style.css`, with dark values in `@media (prefers-color-scheme: dark)`. No web fonts, no icon
-fonts, no libraries: system fonts, Unicode, small inline SVG.
+Every screen follows it. If a screen needs something new, add it here and keep it short. All
+values are CSS variables on `:root` in `web/style.css`, with dark values in
+`@media (prefers-color-scheme: dark)`. No web fonts, no icon fonts, no libraries: system fonts,
+Unicode, small inline SVG.
 
 ## 1. Color tokens
 
@@ -27,7 +26,7 @@ fonts, no libraries: system fonts, Unicode, small inline SVG.
 | `--off` | `#7d8794` | `#8a939f` | offline / unknown dot |
 | `--focus` | `#1d5fb4` | `#7cb0ff` | focus ring |
 | `--scrim` | `rgba(0,0,0,.65)` | same | badge on a picture (white text) |
-| `--live` | `#e5332a` | same | the dot of "● Live", on the scrim or next to text (02-camview) |
+| `--live` | `#e5332a` | same | the dot of "● Live", on the scrim or next to text |
 
 Contrast, computed (WCAG): text on bg 16.6 / 15.2; muted on bg 6.3 / 7.9, on surface 5.8 / 7.1,
 on surface-2 5.3 / 6.1; accent on bg 6.3 / 8.4; on-accent on accent 6.3 / 8.3; ok on ok-bg
@@ -136,7 +135,7 @@ next sensible place, named in each screen's spec.
 ## 9. Page frame
 
 - **Top bar** (every screen): height 52 px, bg `--bg`, 1 px bottom `--border`. Left: "homecam"
-  (`--fs-lg` 600, link to `/`). Right: the owner control (see 01-home), nothing else.
+  (`--fs-lg` 600, link to `/`). Right: the owner control ([01-home.md](01-home.md)), nothing else.
 - **Banner slot**: directly under the top bar, full width, for connection problems only. A
   banner is a strip with the state's `-bg`, a dot, one line of `--fs-md` text and an optional
   second line in `--fs-sm`; `role="status"` (`role="alert"` for danger). Content does not jump:
@@ -165,7 +164,7 @@ next sensible place, named in each screen's spec.
 - Plain words a family member knows. Sentence case. No "please", no exclamation marks, no
   jargon, no internal names.
 - Say what happened, then what to do: "The home computer isn't answering. Check that it's on."
-- Fixed words for things (also see `01-home/Information_Architecture_Taxonomy.md`):
+- Fixed words for things:
 
 | Use | Not |
 |---|---|
@@ -188,7 +187,7 @@ next sensible place, named in each screen's spec.
 
 ## 12. Player (stage)
 
-Set by the camera view (02-camview). One player per screen, for live and past video.
+One player per screen, for live and past video.
 
 - Box: `aspect-ratio: 16/9`, bg `#000` in both modes, radius `--r-md`, overflow hidden. It keeps
   its size before, during and after video (no jump). Video and pictures inside use
@@ -256,12 +255,10 @@ the buttons, confirm kept. No timer; it closes when the person moves on to somet
 
 ## 17. Login page
 
-Set by the login (03-login).
-
 - A page that only asks for a secret has its own h1 ("Log in") and title ("Log in · homecam"), and
   focus starts in its field.
 - One column, top-aligned (never vertically centered, so a phone keyboard doesn't move it).
-  - Phone: on `--bg`, no panel.
+  - Phone (under 40rem wide, or under 30rem tall: a phone on its side): on `--bg`, no panel.
   - From 40rem: a centered `--surface` panel, `max-width: 24rem`.
 - Password fields: a quiet "Show" / "Hide" button beside the field (`aria-pressed`); a hidden
   `autocomplete="username"` field when there is no name to type; "Caps Lock is on." as a hint.

@@ -1,4 +1,4 @@
-//! A camera's view (docs/design/02-camview): the stage (live video, or a video of the day) with
+//! A camera's view (docs/design/02-camview.md): the stage (live video, or a video of the day) with
 //! the line under it, the day and its hours, and the day's videos by hour, with what can be done
 //! to the one playing. Its settings are a screen of their own (settings.rs).
 

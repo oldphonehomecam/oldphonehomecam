@@ -1,5 +1,6 @@
 //! The owner's log in: the page that stands in for `/watch` from outside when this browser has no
-//! login (docs/design/03-login), and the panel the top bar opens on the home Wi-Fi (01-home §7).
+//! login (docs/design/03-login.md), and the panel the top bar opens on the home Wi-Fi
+//! (docs/design/01-home.md, "Owner log in").
 //! Both check the password the same way and say the same things when it doesn't work.
 
 use super::{Ctx, focus, focus_soon, lan_session_key, notice};
@@ -313,7 +314,7 @@ fn password_field(f: &Form, about: &'static str) -> impl IntoView + use<> {
     }
 }
 
-/// The panel the top bar's "Owner log in" opens on the home Wi-Fi (01-home Blueprint §3).
+/// The panel the top bar's "Owner log in" opens on the home Wi-Fi (docs/design/01-home.md).
 #[component]
 pub(super) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl IntoView {
     let f = Form::new(expect_context::<Ctx>(), true);

@@ -1,28 +1,31 @@
-# Design round 1 (2026-12-13)
+# Design
 
-Each screen of the app went through the same loop, one screen at a time:
+What the web app's screens should be, kept as small as possible:
 
-1. **What it is today**: `ux-spec.md`, a descriptive spec reverse-engineered from the code, the
-   use cases (docs/QA-SPECS.md, docs/ARCHITECTURE.md) and screenshots (the ux-reverse-engineering
-   skill). It describes; it doesn't judge.
-2. **What it should be**: a cognitive UX redesign from that spec, the screenshots and a stated goal
-   (the designer-cognitive skill, its grilling rounds answered with their recommended options).
-   Four files: `UX_Layout_Blueprint.md`, `Interaction_Flow_Spec.md`,
-   `EdgeCase_State_Playbook.md`, `Information_Architecture_Taxonomy.md`, plus `decisions.md`
-   (each round's questions and the answer taken).
-3. **Build it**: one agent applies the specs to the code.
-4. **Critique**: a designer, with the specs and screenshots of the new build only, writes
-   `critique-N.md`.
+- [SYSTEM.md](SYSTEM.md): the shared visual rules (colors, type, spacing, buttons, wording, and
+  the shared parts: player, hour bar, rows, confirm, sub-screens). Every screen follows it.
+- One spec per screen: its principles, layout, behaviour, states with their exact words, and
+  accessibility. The code is the source for sizes and details; a spec holds only what is settled
+  or hard to change.
+
+| Screen | Where | Spec |
+|---|---|---|
+| Home overview | `/watch`: the home, its health, owner jobs, the cameras | [01-home.md](01-home.md) |
+| Camera view | `/watch#camera=…`: live, the day's videos, settings | [02-camview.md](02-camview.md) |
+| Login | `/watch` from outside, logged out | [03-login.md](03-login.md) |
+| Camera page | `/camera`: this device as a camera | not yet |
+| Start page | `/` on the home network | not yet |
+| Android app | the app's one screen | not yet |
+
+## How a screen is designed
+
+1. **As it is**: a descriptive spec of today's screen, from the code and screenshots.
+2. **As it should be**: a redesign from that spec and a stated goal, with its questions and the
+   answers taken.
+3. **Build it.**
+4. **Critique**: a designer checks the running build against the redesign.
 5. Relevant issues go back to step 3; otherwise the screen is done.
 
-Shared visual rules (colors, type, spacing, buttons, wording) live in [SYSTEM.md](SYSTEM.md):
-the first screen set them, and later screens follow and extend them.
-
-| Screen | Where | Folder |
-|---|---|---|
-| Home overview | `/watch`: the home, its health, owner jobs, the cameras | [01-home](01-home/) |
-| Camera view | `/watch#camera`: live, the day's periods, recap, settings | [02-camview](02-camview/) |
-| Login | `/watch` from outside, logged out | [03-login](03-login/) |
-| Camera page | `/camera`: this device as a camera | [04-camera](04-camera/) |
-| Start page | `/` on the home network | [05-start](05-start/) |
-| Android app | the app's one screen | [06-android](06-android/) |
+Steps 1-4 can use as many files as they need (specs, decisions, critiques, screenshots). They live
+in `docs/design/work/`, which git ignores. Only the result reaches main: the screen's one spec,
+and any new shared rule in SYSTEM.md, both kept consistent with the build.

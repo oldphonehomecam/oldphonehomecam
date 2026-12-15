@@ -131,7 +131,7 @@ label.check { display: flex; align-items: center; gap: var(--sp-2); min-height: 
 #owner-caps:empty { display: none; }
 #owner-wait.over { color: var(--text-muted); }
 
-/* the login page (03-login) */
+/* the login page (docs/design/03-login.md) */
 .login-page { max-width: 24rem; margin: var(--sp-5) auto 0; }
 .login-page > .notice { margin: 0 0 var(--sp-4); }
 .login-page h1 { font-size: var(--fs-xl); margin: 0 0 var(--sp-1); }
@@ -255,7 +255,7 @@ dl.facts dd { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
 .done { font-size: var(--fs-sm); font-weight: 600; color: var(--ok); }
 .actions .field-error { flex-basis: 100%; margin: 0; }
 
-/* camera view (docs/design/02-camview) */
+/* camera view (docs/design/02-camview.md) */
 .camview { padding-top: var(--sp-3); }
 .cv-head { margin-bottom: var(--sp-3); }
 .cv-head .r1 { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2); }

@@ -1,2 +1,4 @@
 __pycache__/
 target/
+# design rounds: working files (critiques, screenshots, drafts); main keeps only docs/design/*.md
+docs/design/work/
