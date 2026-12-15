@@ -85,6 +85,29 @@ if ((!update)); then
   unset pw2
 fi
 
+# --- the firewall: where ufw is on (Omarchy turns it on), other devices can't reach the home's
+# page until its ports are open to this network
+lan_net() { ip -4 route show scope link proto kernel dev "$(ip -4 route show default | awk '{print $5; exit}')" 2>/dev/null | awk '{print $1; exit}'; }
+if have ufw && systemctl is-active -q ufw 2>/dev/null; then
+  net=$(lan_net)
+  if ((update)); then
+    set -a; if [[ -f $ENV_FILE ]]; then source "$ENV_FILE"; else source "$ROOT/homecam.env"; fi; set +a
+    http="${AGENT_HTTP:-0.0.0.0:8766}" https="${AGENT_HTTPS:-0.0.0.0:8767}"
+  fi
+  rule="sudo ufw allow from ${net:-<this network>} to any port ${http##*:},${https##*:} proto tcp comment homecam"
+  if ((!update)) && [[ -n $net ]]; then
+    step "The firewall"
+    echo "This computer's firewall (ufw) keeps phones and other computers away from the home's page."
+    if [[ $(ask "Open ports ${http##*:} and ${https##*:} to this network only ($net)? It asks for your password (y/n)" "y") == [yY]* ]]; then
+      $rule && sudo ufw allow from "$net" to any port 5353 proto udp comment homecam-discovery && echo "Opened."
+    else
+      echo "Phones won't reach this home until you run: $rule"
+    fi
+  else
+    echo "Note: the firewall (ufw) is on. If phones can't reach this home: $rule"
+  fi
+fi
+
 # --- 4. build
 step "Building (a few minutes the first time)"
 cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd

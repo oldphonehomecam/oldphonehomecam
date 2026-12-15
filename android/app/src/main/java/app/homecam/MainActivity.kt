@@ -68,6 +68,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var agentBox: View
     private lateinit var changeHome: Button
     private var editHome = false
+    /** a home this Wi-Fi announced, and whether the first look (8 s) is over */
+    @Volatile private var found: Found? = null
+    private var looked = false
+    private lateinit var discover: Discover
+    private lateinit var foundLine: TextView
     private lateinit var agent: EditText
     private lateinit var name: EditText
     private lateinit var nameErr: TextView
@@ -101,6 +106,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         ui = Ui(this)
+        discover = Discover(this) { f -> if (found == null) { found = f; refresh() } }
         scroll = ScrollView(this).apply { isFillViewport = true; addView(column()) }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -171,6 +177,7 @@ class MainActivity : AppCompatActivity() {
         agentBox = box
         agent = a.apply { setText(prefs.getString("agent", "")?.split(' ')?.firstOrNull() ?: "") }
         changeHome = ui.button("Change the home address", Ui.Kind.Quiet) { editHome = true; refresh(); agent.requestFocus() }
+        foundLine = ui.text("")
         val (nameBox, n) = ui.field("Camera name", "Where it is, like Front door. The family sees this name.")
         name = n.apply { setText(prefs.getString("name", "")) }
         nameErr = ui.error()
@@ -202,6 +209,7 @@ class MainActivity : AppCompatActivity() {
         })
         return ui.column().apply {
             addView(offNotice, ui.gap(bottom = 4))
+            addView(foundLine, ui.gap(top = 4))
             addView(agentBox, ui.gap(top = 4))
             addView(nameBox, ui.gap(top = 12))
             addView(nameErr, ui.gap(top = 4))
@@ -252,10 +260,16 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         previewOn = false
         CamService.running?.showOn(preview.surfaceProvider)
+        // not joined yet: look for the home on this Wi-Fi rather than ask its address
+        if (prefs.getString("site", "").isNullOrEmpty()) {
+            discover.start()
+            main.postDelayed({ looked = true; refresh() }, 8_000)
+        }
         loop()
     }
 
     override fun onStop() {
+        discover.stop()
         CamService.running?.showOn(null)
         main.removeCallbacksAndMessages(null)
         super.onStop()
@@ -342,8 +356,18 @@ class MainActivity : AppCompatActivity() {
         stillLooking.visibility = if (searching) View.VISIBLE else View.GONE
         // a phone that joined a home keeps its address: the field is one tap away
         val joined = !prefs.getString("site", "").isNullOrEmpty() && !editHome && serverPanel.visibility != View.VISIBLE
-        agentBox.visibility = if (joined) View.GONE else View.VISIBLE
-        changeHome.visibility = if (joined) View.VISIBLE else View.GONE
+        // a new phone: the home this Wi-Fi announced; the address field only when none did
+        val f = found
+        val typing = !joined && (editHome || serverPanel.visibility == View.VISIBLE || (f == null && looked))
+        foundLine.text = when {
+            f != null -> "Found ${f.name} on this Wi-Fi (${f.url.removePrefix("http://").substringBefore(':')})."
+            looked -> "Couldn't find a home on this Wi-Fi. Type the home computer's address."
+            else -> "Looking for your home on this Wi-Fi…"
+        }
+        foundLine.visibility = if (joined || editHome) View.GONE else View.VISIBLE
+        agentBox.visibility = if (typing) View.VISIBLE else View.GONE
+        changeHome.text = if (joined) "Change the home address" else "Enter the address yourself"
+        changeHome.visibility = if (typing) View.GONE else View.VISIBLE
         if (!previewOn) showPreview()
         badge.visibility = if (previewOn && msg.visibility == View.GONE) View.VISIBLE else View.GONE
         badge.text = "Not recording"
@@ -461,26 +485,29 @@ class MainActivity : AppCompatActivity() {
             requestPermissions(need.toTypedArray(), 1)
             return
         }
-        val a = typedAgent()
+        // the typed address when the field shows, else the home this Wi-Fi announced
+        val a = (if (agentBox.visibility == View.VISIBLE) typedAgent() else "").ifEmpty { found?.url ?: typedAgent() }
         start.isEnabled = false
         start.text = "Looking for your home…"
         thread {
-            // 10 s for the home computer
+            // 10 s for the home computer (or for this Wi-Fi to announce one, when none is typed)
             val until = System.currentTimeMillis() + 10_000
-            var home = find(a)
-            while (home == null && a.isNotEmpty() && System.currentTimeMillis() < until) {
-                Thread.sleep(2_000)
-                home = find(a)
+            var addr = a
+            var home = find(addr)
+            while (home == null && System.currentTimeMillis() < until) {
+                Thread.sleep(if (addr.isEmpty()) 500 else 2_000)
+                if (addr.isEmpty()) addr = found?.url ?: ""
+                home = find(addr)
             }
             runOnUiThread {
                 start.isEnabled = true
                 start.text = "Start camera"
                 val saved = prefs.getString("site", "") ?: ""
                 when {
-                    home != null -> go(a, home.getString("id"), home.getString("name"))
+                    home != null -> go(addr, home.getString("id"), home.getString("name"))
                     // joined before: record now, send once the home is found
-                    saved.isNotEmpty() -> go(addresses(listOf(a, prefs.getString("agent", "") ?: "")), saved, prefs.getString("home", "") ?: "")
-                    else -> offerServer(a)
+                    saved.isNotEmpty() -> go(addresses(listOf(addr, prefs.getString("agent", "") ?: "")), saved, prefs.getString("home", "") ?: "")
+                    else -> offerServer(addr)
                 }
             }
         }

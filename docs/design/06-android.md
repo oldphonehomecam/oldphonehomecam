@@ -12,7 +12,8 @@ in `android/.../Ui.kt`; the words are in `Words.kt`.
   silent) with "Stop camera". With the screen off, the notification is the sign.
 - **Stop is always on screen**: right under the status line, before any notice.
 - **The main action fits a phone on its side**: "Start camera" in view without scrolling on first
-  run and after a stop; a phone that joined keeps its address behind "Change the home address".
+  run and after a stop; a phone that joined keeps its address behind "Change the home address"; a new phone finds the
+  home on its Wi-Fi, and the address is typed only when it doesn't.
 - **The picture shows before Start**, so the phone can be aimed.
 
 ## Layout
@@ -24,8 +25,11 @@ scroll column clear of the system bars:
 
 - **Off**: h1 "Use this phone as a camera"; "For <home>" once known; the off notice (info "The
   camera is off." / "This phone isn't recording.", or danger "The camera stopped by itself." / why +
-  "Start it again below."); "Home address" (hint "Like 192.168.1.10:8766. The owner finds it under
-  Open at home.") until joined; "Camera name" (hint "Where it is, like Front door. The family sees
+  "Start it again below."); until joined, the home this Wi-Fi announces (the agent's mDNS
+  `_homecam._tcp`): "Looking for your home on this Wi-Fi…", then "Found <home> on this Wi-Fi
+  (<ip>)." and Start uses it, with quiet "Enter the address yourself"; "Home address" (hint "Like
+  192.168.1.10:8766. The owner finds it under Open at home.") only when asked for or when none
+  answered in 8 s ("Couldn't find a home on this Wi-Fi. Type the home computer's address."); "Camera name" (hint "Where it is, like Front door. The family sees
   this name."); "Start camera" (primary); "Change the home address" (quiet, once joined); the
   server panel when needed; the battery notice (info "Android may stop the camera to save
   battery." with "Let it run in the background") until allowed; tips: "Place it sideways and plug

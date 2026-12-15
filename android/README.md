@@ -7,8 +7,9 @@ docs/design/06-android.md. It records exactly like the browser camera: the Rust 
 the app; Kotlin handles the camera (CameraX), the hardware H.264 encoder (MediaCodec), battery
 and heat, and the screen.
 
-On the phone: type the home's address (the agent on the home Wi-Fi, e.g.
-`http://192.168.1.10:8766`) and the camera's name, then Start. The owner approves it on the
+On the phone: it finds the home on its Wi-Fi by itself (the agent announces `_homecam._tcp` over
+mDNS; Android's `NsdManager` looks), so only the camera's name is typed, then Start. When no home
+answers, type the home's address (the agent on the home Wi-Fi, e.g. `http://192.168.1.10:8766`). The owner approves it on the
 watch page, as with browser cameras.
 
 If the agent doesn't answer within 10 s (the phone is away, or the address is unknown), a phone

@@ -92,10 +92,40 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         eprintln!("homecamd: web app for the LAN on https://{addr} (self-signed: browsers warn once)");
         tokio::spawn(crate::common::acme::serve_tls(listener, crate::common::acme::server_config(certs), app));
     }
+    // phones on the home Wi-Fi find it without typing an address
+    let _announced = cfg.http.and_then(|addr| announce(&agent, lan_ip, addr.port(), cfg.https.map(|a| a.port())));
     let Some((server, token)) = cfg.server else {
         eprintln!("homecamd: no SERVER_URL: serving the LAN only");
         std::future::pending::<()>().await;
         return Ok(());
     };
     link::keep_linked(agent, server, token, cfg.ca).await
+}
+
+/// Say on the home network that this home is here (mDNS, `_homecam._tcp`): its name, and its
+/// page's ports. Lives as long as what it returns.
+fn announce(agent: &Agent, ip: IpAddr, http: u16, https: Option<u16>) -> Option<mdns_sd::ServiceDaemon> {
+    if ip.is_loopback() {
+        return None;
+    }
+    let name = agent.site_name();
+    let mut txt = std::collections::HashMap::from([("site".to_string(), agent.site.clone()), ("name".to_string(), name.clone())]);
+    if let Some(p) = https {
+        txt.insert("https".into(), p.to_string());
+    }
+    let host = format!("homecam-{}.local.", agent.site);
+    let shown = mdns_sd::ServiceDaemon::new().and_then(|d| {
+        d.register(mdns_sd::ServiceInfo::new("_homecam._tcp.local.", &name, &host, ip, http, txt)?)?;
+        Ok(d)
+    });
+    match shown {
+        Ok(d) => {
+            eprintln!("homecamd: announced on the home network as {name:?} (mDNS _homecam._tcp)");
+            Some(d)
+        }
+        Err(e) => {
+            eprintln!("homecamd: can't announce on the home network (phones need its address typed): {e}");
+            None
+        }
+    }
 }
