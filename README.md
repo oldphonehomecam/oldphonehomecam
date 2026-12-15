@@ -23,7 +23,7 @@ Where this is going: the design in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 
 
 `bin/homecamd <role>` reads `homecam.env` and runs `target/release/homecamd-<role>` (build with `cargo build --release -p homecamd`, and `web/build.sh` for the app). Logs: `journalctl --user -u homecam-camera -u homecam-agent -f`. The camera costs about 10% of a core and 280 MB (mostly ffmpeg). History from before the switch is the camera "Kitchen (before Dec 12)" (id `kitchen`); the new one is "Kitchen".
 
-**Stop recording on this laptop:** `systemctl --user stop homecam-camera` (the agent and its videos stay). It starts again at the next login unless you also run `systemctl --user disable homecam-camera`. To record again: `systemctl --user start homecam-camera` (`enable` to start at login). Nothing on the machine shows that it is recording (ROADMAP, holes to close, 8).
+**Stop recording on this laptop:** `systemctl --user stop homecam-camera` (the agent and its videos stay). It starts again at the next login unless you also run `systemctl --user disable homecam-camera`. To record again: `systemctl --user start homecam-camera` (`enable` to start at login). The bar shows it (`homecam-tray.service`): a red dot while the webcam records, a grey ring while only the agent runs; its menu stops and starts the webcam, and a notification with "Stop camera" comes when it starts. Also `bin/homecamd camera stop|start|status`.
 
 ### The old stack (until 2027-01-11)
 

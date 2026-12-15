@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Set up this machine as a home: check the tools, ask the home's name, where to keep the video,
 # whether to use this machine's webcam, and the owner password; build the programs and the web
-# app; run the agent (and the webcam) as systemd user services; say which address to open.
+# app; run the agent (and the webcam) as systemd user services, with a sign on the desktop's bar
+# (homecam-tray: red while the webcam records); say which address to open.
 # Run it again to update: it rebuilds and restarts what runs, and asks nothing.
 #   --no-service   set up without systemd: run `bin/homecamd agent` yourself
 # AGENT_HTTP / AGENT_HTTPS in the environment pick other ports (defaults 0.0.0.0:8766 / :8767).
@@ -115,22 +116,41 @@ if ((!update)); then
 fi
 
 # --- 6. run
+add_units() { # write the units with this checkout's path, then enable and start them
+  mkdir -p "$UNIT_DIR"
+  for u in "$@"; do
+    rm -f "$UNIT_DIR/$u" # never write through a link into the checkout
+    sed "s#%h/projects/homecam#$ROOT#g" "$ROOT/systemd/$u" >"$UNIT_DIR/$u"
+  done
+  systemctl --user daemon-reload
+  systemctl --user enable --now "$@"
+}
+# the sign on the bar, where there is a desktop (and pinned on Omarchy's bar, which hides others)
+desktop=0
+[[ -n ${WAYLAND_DISPLAY:-}${DISPLAY:-} ]] && desktop=1
+pin_on_bar() {
+  local f="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json"
+  have omarchy && have jq && [[ -f $f ]] || return 0
+  jq -e '.bar.layout.right[]? | select(.id == "omarchy.tray") | .pinned | index("homecam")' "$f" >/dev/null && return 0
+  local t
+  t=$(mktemp) && jq '(.bar.layout.right[]? | select(.id == "omarchy.tray") | .pinned) |= ((. // []) + ["homecam"])' "$f" >"$t" && mv "$t" "$f" && echo "Pinned homecam on the bar."
+}
 if ((service)); then
   step "Starting"
   if ((update)); then
-    for u in homecam-agent homecam-camera homecam-recaps; do
+    systemctl --user daemon-reload # the units may have changed with this checkout
+    for u in homecam-agent homecam-camera homecam-recaps homecam-tray; do
       if systemctl --user is-active -q "$u"; then systemctl --user restart "$u" && echo "Restarted $u."; fi
     done
+    if ((desktop)) && [[ ! -e $UNIT_DIR/homecam-tray.service ]]; then
+      add_units homecam-tray.service && pin_on_bar && echo "Added the sign on the bar (homecam-tray)."
+    fi
   else
     units=(homecam-agent.service homecam-recaps.service)
     [[ -n $cam_name ]] && units+=(homecam-camera.service)
-    mkdir -p "$UNIT_DIR"
-    for u in "${units[@]}"; do
-      rm -f "$UNIT_DIR/$u" # never write through a link into the checkout
-      sed "s#%h/projects/homecam#$ROOT#g" "$ROOT/systemd/$u" >"$UNIT_DIR/$u"
-    done
-    systemctl --user daemon-reload
-    systemctl --user enable --now "${units[@]}"
+    ((desktop)) && units+=(homecam-tray.service)
+    add_units "${units[@]}"
+    ((desktop)) && pin_on_bar
     if ! loginctl show-user "$USER" -p Linger 2>/dev/null | grep -q yes; then
       echo "Keeping homecam running when you log out (loginctl enable-linger)."
       loginctl enable-linger "$USER"
@@ -160,6 +180,9 @@ cat <<END
   "Advanced", then "Proceed", and allow the camera.
 - To watch, and to approve each new camera: "Watch", then "Owner log in".
 END
+if ((service && desktop)); then
+  echo "- The bar shows homecam: a grey ring while it runs, a red dot while this computer's webcam records."
+fi
 if [[ -n $cam_name ]]; then
   echo "- This computer's webcam records as \"$cam_name\". To stop it: systemctl --user stop homecam-camera"
 fi

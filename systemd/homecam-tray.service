@@ -1,0 +1,13 @@
+[Unit]
+Description=homecam: the sign on this computer's bar (homecamd-tray)
+# red while this computer's webcam records, with Stop one click away (docs/design/SYSTEM.md §18)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/projects/homecam/bin/homecamd tray
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target

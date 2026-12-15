@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Runs one homecam program with this machine's settings (~/.config/homecam/homecam.env from
 # install.sh, else this checkout's homecam.env):
-#   bin/homecamd agent|camera|recaps [args]
+#   bin/homecamd agent|camera|recaps|tray [args]
+#   bin/homecamd camera stop|start|status   this computer's webcam (homecam-camera.service)
 # The agent's link to a server (SERVER_URL, AGENT_TOKEN, from `homecamd-server add-site`) is kept
 # out of the repository, in ~/.config/homecam/agent.env (chmod 600).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-role="${1:?usage: homecamd agent|camera|recaps [args]}"
+role="${1:?usage: homecamd agent|camera|recaps|tray [args]}"
 shift
+if [[ $role == camera && ${1:-} =~ ^(stop|start|status)$ ]]; then
+  exec systemctl --user "$1" homecam-camera.service
+fi
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/homecam"
 # this machine's settings: the ones install.sh wrote, else this checkout's (the kitchen's)
 ENV_FILE="${HOMECAM_ENV:-$CONF/homecam.env}"

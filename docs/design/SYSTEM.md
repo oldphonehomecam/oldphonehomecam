@@ -278,3 +278,8 @@ Linux camera's sign):
   danger-secondary); after it, a notice says the device isn't recording.
 - When it stops by itself, a danger notice says why, in words.
 - Waiting for the owner's approval is a state of its own, never shown as working.
+- A device with no window of its own (the Linux camera) shows it on the desktop's bar instead
+  (`homecamd-tray`): a red dot while it records, a grey ring while homecam only runs there, an
+  amber ring when the home doesn't answer; the menu's first line says which ("● Kitchen camera is
+  on"), then "Stop camera" / "Start camera", the home's line and "Open the home's page". A
+  notification says when it starts, with "Stop camera", and closes when it stops.

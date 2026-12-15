@@ -32,11 +32,23 @@ pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
         .route("/ws/view", get(view))
         // no_owner: no owner password yet (set on the home computer), so any camera here joins
         .route("/api/me", get(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!({ "owner": false, "lan": true, "no_owner": a.get("owner").is_none() })) }))
+        .route("/api/status", get(|State(a): State<Arc<Agent>>| async move { axum::Json(status(&a.site_info())) }))
         .route("/api/discover", post(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!([{ "id": a.site, "name": a.site_name(), "secure": a.secure_url() }])) }));
     if let Some(dir) = web {
         app = app.fallback_service(tower_http::services::ServeDir::new(&dir).precompressed_br().precompressed_gzip().fallback(tower_http::services::ServeFile::new(dir.join("index.html"))));
     }
     app.with_state(agent)
+}
+
+/// The home in a few numbers, for the sign on the home computer's bar (`homecamd-tray`).
+fn status(s: &proto::SiteInfo) -> serde_json::Value {
+    let live = s.cameras.iter().filter(|c| !c.pending && !c.settings.retired);
+    serde_json::json!({
+        "name": s.name,
+        "cameras": live.clone().count(),
+        "online": live.filter(|c| c.online).count(),
+        "waiting": s.cameras.iter().filter(|c| c.pending).count(),
+    })
 }
 
 async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, ws: WebSocketUpgrade) -> axum::response::Response {
