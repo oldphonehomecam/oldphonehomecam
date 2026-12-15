@@ -46,18 +46,22 @@ The address (`/watch#camera=…&day=…&settings`) is never rewritten by the log
 
 `POST /api/login {password, code?}`:
 
-| Case | Status | Body (JSON) |
+| Case | Status | Body (text) |
 |---|---|---|
-| right, no two-step (or right code) | 200 | `{"ok": true}` + the cookie (as today: 30 days, HttpOnly, SameSite=Strict, Secure on HTTPS) |
-| right password, two-step on, no code | 401 | `{"error": "code needed"}`; this does **not** count as a wrong try |
-| wrong password | 401 | `{"error": "wrong password", "left": n}`, where `left` = tries before waits start (5 − wrong tries, at least 0) |
-| right password, wrong code | 401 | `{"error": "wrong code", "left": n}`; counts as a wrong try |
-| waiting | 429 | `{"error": "wait", "seconds": s}` |
+| right, no two-step (or right code) | 200 | `ok` + the cookie (as today: 30 days, HttpOnly, SameSite=Strict, Secure on HTTPS) |
+| right password, two-step on, no code | 401 | `code needed`; this does **not** count as a wrong try |
+| wrong password | 401 | `wrong password: n tries left`, where n = tries before waits start (5 − wrong tries, at least 0) |
+| right password, wrong code | 401 | `wrong code: n tries left`; counts as a wrong try |
+| waiting | 429 | `too many wrong tries: wait s s` |
+
+Plain text, not JSON (changed at build): the Android app shows the server's body as it is when a
+login fails, so the words stay readable there. A code typed with a space or a dash is accepted.
 
 - The slow refusal (800 ms) and the doubling wait stay as they are.
-- The home computer's owner login (home Wi-Fi panel, 01-home) answers the same `wrong password` +
-  `left` and `wait` + `seconds` in its reply (Q15).
-- The page keeps working with the old text answers: a body that isn't this JSON is "failed".
+- The home computer's owner login (home Wi-Fi panel, 01-home) answers with the same words in its
+  reply (Q15).
+- The page still reads an older server's "wrong password or code" (no tries left); any other
+  answer is "failed".
 
 ## 4. Step 2: the code **[change, F-001, F-004, Q5]**
 

@@ -12,6 +12,7 @@ use wasm_bindgen::{JsCast, JsValue};
 
 mod cam;
 mod health;
+mod login;
 mod settings;
 mod time;
 mod view;
@@ -23,6 +24,7 @@ use crate::{Banner, Frame, OwnerCtl, Tone};
 
 use self::cam::CamTile;
 use self::health::StatusCard;
+use self::login::{LoginPage, OwnerPanel};
 use self::settings::{CamDraft, VideoKept};
 use self::view::{CamView, Nav};
 
@@ -315,7 +317,7 @@ pub fn Watch() -> impl IntoView {
     let need_login = RwSignal::new(false);
     // the first connection is taking a while
     let slow = RwSignal::new(false);
-    let conn = Connection { ctx, need_login, generation: StoredValue::new(0), lan_page: StoredValue::new(None), open_panel: StoredValue::new(None) };
+    let conn = Connection { ctx, need_login, generation: StoredValue::new(0), lan_page: StoredValue::new(None), open_panel: StoredValue::new(None), why: RwSignal::new(None) };
     conn.start();
     spawn_local(async move {
         util::sleep(1000).await;
@@ -335,7 +337,7 @@ pub fn Watch() -> impl IntoView {
         }
     });
     let screen = Screen::new(ctx, need_login);
-    home_title(ctx, screen.open);
+    home_title(ctx, screen.open, need_login);
     let open = Callback::new(move |pick: Pick| screen.open(pick));
     let show = Callback::new(move |(home, w): (HomeCtx, Wanted)| screen.show(home, w));
     let nav = screen.nav();
@@ -351,6 +353,7 @@ pub fn Watch() -> impl IntoView {
         frame.say("Logged in as the owner.", false);
         focus_soon(if screen.open.with_untracked(Option::is_some) { "#cam-title" } else { "#page-title" });
     });
+    let in_from_outside = greet_after_login(ctx, &conn);
     let close_panel = Callback::new(move |()| {
         panel.set(false);
         focus_soon("#owner-btn");
@@ -362,11 +365,11 @@ pub fn Watch() -> impl IntoView {
     view! {
         // the owner's log-in panel, above whichever screen shows
         <Show when=move || panel.get() && !ctx.owner.get()>
-            <Login lan=true on_done=logged_in on_cancel=close_panel />
+            <OwnerPanel on_done=logged_in on_cancel=close_panel />
         </Show>
         <div class="overview" style:display=move || if screen.open.with(Option::is_some) { "none" } else { "" }>
             <Show when=move || need_login.get()>
-                <Login lan=false on_done=Callback::new(move |()| conn.start()) />
+                <LoginPage why=conn.why.into() on_done=in_from_outside />
             </Show>
             <Show when=move || !need_login.get() && !ctx.loaded.get()>
                 <Skeleton connecting=Signal::derive(move || slow.get() && frame.banner.with(Option::is_none)) />
@@ -387,6 +390,33 @@ pub fn Watch() -> impl IntoView {
         </div>
         {move || screen.open.get().map(|(home, id, day)| view! { <CamView home=home id=id day=day nav=nav /> })}
     }
+}
+
+/// What a login from outside does: connect, and once the page is there, say so and put focus on
+/// its title.
+fn greet_after_login(ctx: Ctx, conn: &Connection) -> Callback<()> {
+    let conn = *conn;
+    let greet = StoredValue::new(false);
+    Effect::new(move |_| {
+        if ctx.loaded.get() && greet.get_value() {
+            greet.set_value(false);
+            ctx.frame.say("Logged in.", false);
+            spawn_local(async move {
+                // the camera the address names opens a moment after the homes
+                for _ in 0..30 {
+                    if focus(if address().is_some() { "#cam-title" } else { "#page-title" }) {
+                        return;
+                    }
+                    util::sleep(100).await;
+                }
+            });
+        }
+    });
+    Callback::new(move |()| {
+        conn.why.set(None);
+        greet.set_value(true);
+        conn.start();
+    })
 }
 
 /// The top bar's owner control: "Owner log in" opens the log-in panel (its state is returned),
@@ -425,6 +455,9 @@ fn owner_control(ctx: Ctx, conn: &Connection) -> RwSignal<bool> {
             match util::fetch_text("/api/logout", Some("{}")).await {
                 Ok(_) => {
                     conn.stop();
+                    // logging out is leaving: the next login starts at the homes
+                    replace_url("/watch");
+                    conn.why.set(Some("You logged out."));
                     ctx.owner.set(false);
                     ctx.loaded.set(false);
                     ctx.sites.set(vec![]);
@@ -481,9 +514,10 @@ fn address() -> Option<Wanted> {
 
 /// The tab's title: the home's name, while no camera is open (the camera view sets its own, and
 /// the camera list's refresh must not undo it).
-fn home_title(ctx: Ctx, open: RwSignal<Option<(HomeCtx, String, Option<String>)>>) {
+fn home_title(ctx: Ctx, open: RwSignal<Option<(HomeCtx, String, Option<String>)>>, need_login: RwSignal<bool>) {
     Effect::new(move |_| {
-        if open.with(Option::is_some) {
+        // the camera screens and the login page name themselves
+        if open.with(Option::is_some) || need_login.get() {
             return;
         }
         let t = ctx.sites.with(|s| match s.as_slice() {
@@ -553,13 +587,14 @@ impl Screen {
                 s.notice.set(Some(("info", "That camera isn't in this home any more.".into(), String::new())));
             }
         });
-        // logged out from outside: the login replaces every screen
+        // logged out from outside: the login replaces every screen, and after it the address
+        // (kept) opens the same camera, day and settings again
         Effect::new(move |_| {
             if need_login.get() && s.open.with_untracked(Option::is_some) {
                 s.open.set(None);
                 s.settings.set(false);
                 s.pushed.set_value((false, false));
-                replace_url("/watch");
+                s.wanted.set(address());
             }
         });
         // the owner's login gone: the settings screen closes
@@ -791,6 +826,8 @@ struct Connection {
     /// whether the agent serves this page, once known
     lan_page: StoredValue<Option<bool>>,
     open_panel: StoredValue<Option<Callback<()>>>,
+    /// the notice over the login page: why it shows (none on a first visit)
+    why: RwSignal<Option<&'static str>>,
 }
 
 impl Connection {
@@ -882,6 +919,14 @@ impl Connection {
                 }
                 Err((_, e)) if e == "login" && !had_lan => {
                     self.banner(None);
+                    if lost {
+                        let why = "Your login has ended. Log in again to keep watching.";
+                        self.why.set(Some(why));
+                        ctx.frame.say(why, false);
+                    }
+                    // what showed is closed until the login (the address keeps the place)
+                    ctx.loaded.set(false);
+                    ctx.sites.set(vec![]);
                     self.need_login.set(true);
                     return;
                 }
@@ -923,112 +968,7 @@ async fn is_owner(c: &Client) -> (bool, bool) {
     (ok, !ok)
 }
 
-/// The owner's password: on the home Wi-Fi a panel opened from the top bar (`lan`), from
-/// outside the page itself (with the code, if two-step login is on).
-#[component]
-fn Login(lan: bool, on_done: Callback<()>, #[prop(optional)] on_cancel: Option<Callback<()>>) -> impl IntoView {
-    let ctx = expect_context::<Ctx>();
-    let (pw, set_pw) = signal(String::new());
-    let (code, set_code) = signal(String::new());
-    let (err, set_err) = signal(String::new());
-    let busy = RwSignal::new(false);
-    let input = NodeRef::<leptos::html::Input>::new();
-    if lan {
-        // opened from the top bar: straight to the password
-        request_animation_frame(move || {
-            if let Some(i) = input.get_untracked() {
-                let _ = i.focus();
-            }
-        });
-    }
-    let submit = move |ev: leptos::ev::SubmitEvent| {
-        ev.prevent_default();
-        if busy.get_untracked() {
-            return;
-        }
-        busy.set(true);
-        spawn_local(async move {
-            let r = if lan {
-                match ctx.client.get_untracked() {
-                    Some(c) => c.act_for(Action::Login { password: pw.get_untracked() }).await.map(|token| {
-                        if let Some(t) = token.as_str() {
-                            util::local_set(&lan_session_key(&c), t);
-                        }
-                    }),
-                    None => Err("disconnected".into()),
-                }
-            } else {
-                let body = serde_json::json!({ "password": pw.get_untracked(), "code": code.get_untracked() }).to_string();
-                util::fetch_text("/api/login", Some(&body)).await.map(|_| ())
-            };
-            busy.try_set(false);
-            match r {
-                Ok(()) => {
-                    set_err.set(String::new());
-                    set_pw.set(String::new());
-                    on_done.run(());
-                }
-                Err(e) => {
-                    let wrong = e.starts_with("wrong password");
-                    set_err.set(if let Some(wait) = e.strip_prefix("too many wrong tries: wait ") {
-                        format!("⚠ Too many wrong tries. Wait {wait}, then try again.")
-                    } else if !wrong {
-                        format!("⚠ Couldn't log in: {}. Try again.", reason(&e))
-                    } else if lan {
-                        "⚠ That password didn't work. After 5 wrong tries, wait a few minutes before trying again.".into()
-                    } else {
-                        "⚠ That password or code didn't work. After 5 wrong tries, wait a few minutes before trying again.".into()
-                    });
-                    if wrong {
-                        set_pw.set(String::new());
-                        if let Some(i) = input.get_untracked() {
-                            let _ = i.focus();
-                        }
-                    }
-                }
-            }
-        });
-    };
-    let cancel = move || {
-        set_pw.set(String::new());
-        set_err.set(String::new());
-        if let Some(f) = on_cancel {
-            f.run(());
-        }
-    };
-    let keys = move |e: leptos::ev::KeyboardEvent| {
-        if e.key() == "Escape" && on_cancel.is_some() {
-            cancel();
-        }
-    };
-    let invalid = move || if err.with(String::is_empty) { "false" } else { "true" };
-    view! {
-        <form class="panel login" on:submit=submit on:keydown=keys novalidate>
-            <h2>"Owner log in"</h2>
-            <p class="hint">{if lan { "The owner can approve new cameras and choose where video is kept." } else { "Log in to watch your home from anywhere." }}</p>
-            <div class="field">
-                <label for="owner-pw">"Owner password"</label>
-                <input id="owner-pw" node_ref=input type="password" autocomplete="current-password" aria-invalid=invalid aria-describedby="owner-err"
-                    prop:value=pw on:input=move |e| set_pw.set(event_target_value(&e)) />
-            </div>
-            {(!lan).then(|| view! {
-                <div class="field">
-                    <label for="owner-code">"Code"</label>
-                    <input id="owner-code" inputmode="numeric" autocomplete="one-time-code" aria-describedby="owner-code-hint"
-                        prop:value=code on:input=move |e| set_code.set(event_target_value(&e)) />
-                    <p class="hint" id="owner-code-hint">"Only if two-step login is on."</p>
-                </div>
-            })}
-            <p class="field-error" id="owner-err" role="alert">{err}</p>
-            <div class="actions">
-                <button type="submit" disabled=busy aria-busy=move || if busy.get() { "true" } else { "false" }>{move || if busy.get() { "Logging in…" } else { "Log in" }}</button>
-                {on_cancel.map(|_| view! { <button type="button" class="quiet" on:click=move |_| cancel()>"Cancel"</button> })}
-            </div>
-        </form>
-    }
-}
-
 /// Where this browser keeps its owner session with a home's agent.
-fn lan_session_key(c: &Client) -> String {
+pub(super) fn lan_session_key(c: &Client) -> String {
     format!("hc_owner:{}", c.site())
 }

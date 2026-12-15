@@ -144,6 +144,11 @@ impl Limiter {
         }
     }
 
+    /// Wrong tries this address has before waits start.
+    pub fn left(&self, ip: std::net::IpAddr) -> u32 {
+        5u32.saturating_sub(self.tries.lock().expect("limiter lock").get(&ip).map_or(0, |t| t.0))
+    }
+
     pub fn record(&self, ip: std::net::IpAddr, ok: bool) {
         let mut t = self.tries.lock().expect("limiter lock");
         if ok {
@@ -155,6 +160,25 @@ impl Limiter {
         if t.len() > 10_000 {
             t.retain(|_, (_, last)| last.elapsed().as_secs() < 3600);
         }
+    }
+}
+
+#[cfg(test)]
+mod limiter_tests {
+    use super::Limiter;
+
+    #[test]
+    fn tries_left_then_wait() {
+        let l = Limiter::default();
+        let ip = std::net::IpAddr::from([10, 0, 0, 1]);
+        assert_eq!((l.left(ip), l.wait_s(ip)), (5, 0));
+        for left in (0..5).rev() {
+            l.record(ip, false);
+            assert_eq!(l.left(ip), left);
+        }
+        assert_eq!(l.wait_s(ip), 1, "the first wait after 5 wrong tries");
+        l.record(ip, true);
+        assert_eq!((l.left(ip), l.wait_s(ip)), (5, 0), "a right login clears the count");
     }
 }
 

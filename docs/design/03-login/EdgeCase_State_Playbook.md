@@ -64,7 +64,7 @@ Wait, network and server errors are not about the field: no `aria-invalid`.
 | Login ends while a camera is playing | the camera view closes under the login (playback stops). The address is kept; after login it opens again at the same day (not the same video) |
 | Unsaved settings when the login ends | the draft is kept in this tab (as 02-camview keeps drafts); after login, Settings shows it with "Not saved" |
 | The server answers 200 but the connection then fails | the usual connection banner (01-home Playbook §1); the login doesn't come back unless the server says "not logged in" |
-| Old server (text answers, no JSON) | "wrong password or code" → the wrong-password message without tries left; "too many wrong tries: wait N s" → the wait message; anything else → "server had a problem" |
+| Older server (no tries left, no code step) | "wrong password or code" → the wrong-password message without tries left; "too many wrong tries: wait N s" → the wait message; anything else → "server had a problem" |
 | No JavaScript or no WASM | out of scope (the whole app needs it) |
 
 ## 4. Reduced motion, dark mode, print

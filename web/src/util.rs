@@ -136,6 +136,15 @@ impl Drop for Interval {
 
 /// `fetch` returning the body as text; errors on HTTP failures.
 pub async fn fetch_text(url: &str, post_json: Option<&str>) -> Res<String> {
+    let (status, text) = fetch_status(url, post_json).await?;
+    if !(200..300).contains(&status) {
+        return Err(if text.is_empty() { format!("HTTP {status}") } else { text });
+    }
+    Ok(text)
+}
+
+/// `fetch` returning the status and the body as text; errors only when no answer came.
+pub async fn fetch_status(url: &str, post_json: Option<&str>) -> Res<(u16, String)> {
     let init = web_sys::RequestInit::new();
     if let Some(body) = post_json {
         init.set_method("POST");
@@ -146,10 +155,7 @@ pub async fn fetch_text(url: &str, post_json: Option<&str>) -> Res<String> {
     }
     let r: web_sys::Response = wait(window().fetch_with_str_and_init(url, &init)).await?;
     let text = wait_any(r.text().map_err(msg)?).await?.as_string().unwrap_or_default();
-    if !r.ok() {
-        return Err(if text.is_empty() { format!("HTTP {}", r.status()) } else { text });
-    }
-    Ok(text)
+    Ok((r.status(), text))
 }
 
 /// Save a blob (object URL) as a file: the browser's download.

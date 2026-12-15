@@ -123,6 +123,35 @@ label.check { display: flex; align-items: center; gap: var(--sp-2); min-height: 
 .empty p { margin-bottom: var(--sp-3); }
 .empty p:last-child { margin-bottom: 0; }
 .panel.login { max-width: 28rem; margin-top: var(--sp-4); }
+/* the password field: Show / Hide beside it (SYSTEM §17), under it when the field would be narrow */
+.pwrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.pwrow input { flex: 1 1 12rem; width: auto; min-width: 0; }
+.pwrow .show { flex: none; min-width: var(--tap); }
+#owner-caps { margin: var(--sp-1) 0 0; }
+#owner-caps:empty { display: none; }
+#owner-wait.over { color: var(--text-muted); }
+
+/* the login page (03-login) */
+.login-page { max-width: 24rem; margin: var(--sp-5) auto 0; }
+.login-page > .notice { margin: 0 0 var(--sp-4); }
+.login-page h1 { font-size: var(--fs-xl); margin: 0 0 var(--sp-1); }
+.login-page .lead { color: var(--text-muted); margin: 0; }
+.login-page form .lead { color: var(--text); margin: 0 0 var(--sp-2); }
+.login-page .host { font-size: var(--fs-sm); color: var(--text-muted); overflow-wrap: anywhere; margin: 0 0 var(--sp-4); }
+.login-page .field:first-of-type { margin-top: 0; }
+.login-page #owner-go { width: 100%; margin-top: var(--sp-4); }
+.login-page form > .quiet { margin-top: var(--sp-2); }
+.login-page .session { margin: var(--sp-2) 0 0; }
+.login-page input.code { width: 9rem; font-size: var(--fs-lg); font-variant-numeric: tabular-nums; letter-spacing: .1em; }
+.login-foot { margin-top: var(--sp-6); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
+.login-foot .hint { margin: 0; }
+/* quiet buttons in the column line up with its text */
+.login-page .quiet { padding-left: 0; padding-right: 0; }
+@media (min-width: 40rem) {
+  .login-page { margin-top: var(--sp-7); }
+  .login-box { background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-5); }
+  .login-foot { margin-top: var(--sp-5); padding-top: var(--sp-5); border-top: 1px solid var(--border); }
+}
 
 /* skeleton */
 .sk { background: var(--surface-2); animation: pulse 1.2s ease-in-out infinite alternate; }

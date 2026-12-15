@@ -272,8 +272,8 @@ impl Conn {
         let r = match action {
             Action::Login { password } => match self.login(&password).await {
                 // a session the browser keeps, like the server's cookie
-                Some(token) => return self.say(Msg::reply(id, Ok(serde_json::Value::String(token)))).await,
-                None => Err("wrong password".to_string()),
+                Ok(token) => return self.say(Msg::reply(id, Ok(serde_json::Value::String(token)))).await,
+                Err(e) => Err(e),
             },
             Action::Resume { token } => {
                 let key = format!("{LAN_SESSION}{}", auth::token_hash(&token));
@@ -292,24 +292,25 @@ impl Conn {
     }
 
     /// Check the owner password (slowly when wrong, and limited per address); the new session's
-    /// token when right.
-    async fn login(&mut self, password: &str) -> Option<String> {
+    /// token when right, else why not, in the server's words.
+    async fn login(&mut self, password: &str) -> Result<String, String> {
         let agent = &self.agent;
         let ip = self.peer.ip();
         let wait = agent.limiter.wait_s(ip);
-        let ok = wait == 0 && agent.get("owner").is_some_and(|v| auth::verify_password(&v, password));
-        if wait == 0 {
-            agent.limiter.record(ip, ok);
+        if wait > 0 {
+            return Err(format!("too many wrong tries: wait {wait} s"));
         }
+        let ok = agent.get("owner").is_some_and(|v| auth::verify_password(&v, password));
+        agent.limiter.record(ip, ok);
         if !ok {
             tokio::time::sleep(Duration::from_millis(800)).await;
-            return None;
+            return Err(format!("wrong password: {} tries left", agent.limiter.left(ip)));
         }
         self.owner = true;
         let token = auth::token();
         let expires = unix() + 30 * 86400;
         let _ = agent.store.lock().expect("store lock").set(&format!("{LAN_SESSION}{}", auth::token_hash(&token)), &expires.to_string());
-        Some(token)
+        Ok(token)
     }
 
     /// A binary frame from a camera: live video, a pulled clip's, or a piece for the store.
