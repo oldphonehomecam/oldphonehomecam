@@ -15,6 +15,13 @@ pub fn camera_href(f: &Found) -> Option<String> {
     if secure_page() { Some(format!("/camera?site={}", f.id)) } else { f.secure.as_ref().map(|s| format!("{s}/camera?site={}", f.id)) }
 }
 
+/// The camera link is the home computer's bare address (self-signed: the browser warns once), not
+/// its name (a real certificate).
+fn by_address(f: &Found) -> bool {
+    let host = f.secure.as_deref().and_then(|u| u.strip_prefix("https://")).and_then(|r| r.split(':').next()).unwrap_or("");
+    host.parse::<std::net::Ipv4Addr>().is_ok()
+}
+
 pub fn set_title(t: &str) {
     if let Some(d) = util::window().document() {
         d.set_title(t);
@@ -44,7 +51,7 @@ fn at_home(f: &Found) -> impl IntoView {
             <a class="job" href=href>
                 <span class="t">"Use this device as a camera"</span>
                 <span>"Record what this phone or computer sees, for the home."</span>
-                {(!secure_page()).then(|| view! { <span class="hint">"Opens the home computer's secure address. The browser warns about it once."</span> })}
+                {(!secure_page() && by_address(f)).then(|| view! { <span class="hint">"Opens the home computer's secure address. The browser warns about it once."</span> })}
             </a>
         }
         .into_any(),

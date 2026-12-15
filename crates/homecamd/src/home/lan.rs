@@ -40,7 +40,7 @@ pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
             }),
         );
     if let Some(dir) = web {
-        app = app.fallback_service(tower_http::services::ServeDir::new(&dir).precompressed_br().precompressed_gzip().fallback(tower_http::services::ServeFile::new(dir.join("index.html"))));
+        app = app.fallback_service(crate::common::web_app(&dir));
     }
     app.with_state(agent)
 }
