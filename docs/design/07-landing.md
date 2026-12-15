@@ -15,7 +15,7 @@ designed when the page is built. Decided 2026-12-15.
 | **Order** | Free first: the main button copies the setup prompt. The cloud plan has its own section further down |
 | **Cloud plan** | $5 a month per home, first month free. Either I run the home for you (no computer needed) or I keep a copy of yours. Watch from anywhere. The last 30 days of video are kept |
 | **Paying** | A Stripe Payment Link; the account is made by hand after payment. Cancel, card and receipts through the Stripe customer portal |
-| **Support** | GitHub issues. Billing through the Stripe portal. Privacy requests: see [docs/legal/privacy.md](../legal/privacy.md) |
+| **Support** | GitHub issues. Billing through the Stripe portal. One private contact, [CONTACT EMAIL], only for privacy, account, refund and legal matters ([docs/legal/](../legal/)) |
 | **Limits** | Not a section of their own: they are answered in the questions |
 | **Story** | Right under the hero. The app it replaced is not named there |
 | **Comparison** | A short table with Ring and Alfred, facts only |
@@ -191,24 +191,29 @@ from screens.
 Linux, for now. Windows and Mac come later. Or skip it with the cloud.
 
 **What does your server know about my home?**
-Without the cloud: a random name for your home and its address on your Wi-Fi, so it gets a
-secure address, and a short code each time that address's certificate renews. Never video, never
-pictures. With the cloud: what [the privacy policy](../legal/privacy.md) lists.
+Without the cloud: a random name for your home, so it gets a secure address, and a short code
+each time that address's certificate renews. When a phone looks the name up, my server answers
+with your home's address on your Wi-Fi, which is part of the name itself; it doesn't keep it.
+Never video, never pictures. With the cloud: what [the privacy policy](../legal/privacy.md) lists.
 
 **Is it really free?**
-The home computer, the apps and the camera page are open source (AGPL-3.0) and stay free. I earn
+The home computer, the Android app and the web app (watching and the camera page) are open
+source (AGPL-3.0) and stay free. I earn
 from the cloud.
 
 **Where's the Android app?**
 A direct download from this page. It's not in the Play Store yet.
 
 **I need help.**
-Open an issue on GitHub. For billing, use the billing portal linked in your receipt.
+Open an issue on GitHub. For billing, use the billing portal linked in your receipt. For privacy,
+account or refund problems that can't be public, write to [CONTACT EMAIL].
 
 ### 10. Footer
 
 Old Phone Home Cam · Read the code (AGPL-3.0) · Get the Android app · Help (GitHub issues) ·
-Billing · Privacy · Terms
+Billing · Privacy · Terms · Contact ([CONTACT EMAIL]: privacy, account, refund and legal matters only)
+
+*Not on the page: the contact must stay visible, because the payment processor requires one.*
 
 ## Pictures to make
 
