@@ -361,7 +361,8 @@ class MainActivity : AppCompatActivity() {
     /** Off: the picture for aiming, bound to this screen. The service takes the camera on Start. */
     private fun showPreview() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            if (prefs.getBoolean("asked_camera", false) && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+            // refused, and Android no longer asks: only its settings can allow it
+            if (prefs.getBoolean("denied_camera", false) && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
                 stageMessage("homecam can't use the camera", "Allow the camera for homecam in Android's settings.", "Open settings") {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }
@@ -418,13 +419,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun askCamera() {
-        prefs.edit().putBoolean("asked_camera", true).apply()
         requestPermissions(arrayOf(Manifest.permission.CAMERA), 2)
     }
 
     private fun allowNotifications() {
-        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("asked_notify", false)) {
-            prefs.edit().putBoolean("asked_notify", true).apply()
+        if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("denied_notify", false)) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
         } else {
             startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
@@ -459,7 +458,6 @@ class MainActivity : AppCompatActivity() {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (need.isNotEmpty()) {
-            prefs.edit().putBoolean("asked_camera", true).putBoolean("asked_notify", true).apply()
             requestPermissions(need.toTypedArray(), 1)
             return
         }
@@ -593,6 +591,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
+        // a refusal counts once answered, not when asked (a dismissed question asks again)
+        perms.forEachIndexed { i, p ->
+            if (results.getOrNull(i) == PackageManager.PERMISSION_DENIED) {
+                when (p) {
+                    Manifest.permission.CAMERA -> prefs.edit().putBoolean("denied_camera", true).apply()
+                    "android.permission.POST_NOTIFICATIONS" -> prefs.edit().putBoolean("denied_notify", true).apply()
+                }
+            }
+        }
         previewOn = false
         val camera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (code == 1 && camera) begin() else refresh()
