@@ -24,15 +24,15 @@ in `/api/discover` (`secure`); the server tells no home.
     "Opens the home computer's secure address. The browser warns about it once."; with no secure
     address, a `--surface` panel instead of a link: "Not available on this home yet: cameras need
     the home computer's secure address. The owner can turn it on."
-- **Outside**: h1 "homecam"; lead "Home security cameras. The videos stay at home."; "Watch your
+- **Outside**: h1 "Old Phone Home Cam"; lead "Home security cameras. The videos stay at home."; "Watch your
   home" (primary, full width, → `/watch`, which asks to log in); an empty-state panel "At home?" /
-  "On the home Wi-Fi, open homecam at the home computer's address to watch without logging in, or
+  "On the home Wi-Fi, open Old Phone Home Cam at the home computer's address to watch without logging in, or
   to use this device as a camera. The owner sees that address in the home's details, under Open
   at home."
-- **While asking**: h1 "homecam", lead "Looking for your home…".
+- **While asking**: h1 "Old Phone Home Cam", lead "Looking for your home…".
 
 ## Accessibility
 
-- Title "<home> · homecam" at home, "homecam" otherwise.
+- Title "<home> · Old Phone Home Cam" at home, "Old Phone Home Cam" otherwise.
 - Each card is one link; its accessible name is its words. Tab order: homecam, the cards in order.
 - The focus ring (SYSTEM §8) goes around the whole card.

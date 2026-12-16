@@ -23,7 +23,7 @@ One column, top to bottom:
 
 | Zone | Who |
 |---|---|
-| Top bar: "homecam"; right side by role (below) | everyone |
+| Top bar: "Old Phone Home Cam"; right side by role (below) | everyone |
 | Banner slot (connection problems only) | everyone, when not connected |
 | Owner log-in panel (opened from the top bar) | home Wi-Fi viewer |
 | h1: the home's name (wraps, never cut) | everyone |
@@ -37,8 +37,8 @@ Top bar right: outside logged out: nothing (the login is the page); home Wi-Fi v
 "Owner log in"; owner: "Owner" (muted) + quiet "Log out".
 
 Several homes: one h1 "Your homes", then per home an h2 with its name and its own status card,
-notice, grid and settings, sorted by name. `document.title` = "<home name> · homecam" ("Your homes
-· homecam"; "homecam" before the name is known).
+notice, grid and settings, sorted by name. `document.title` = "<home name> · Old Phone Home Cam" ("Your homes
+· Old Phone Home Cam"; "Old Phone Home Cam" before the name is known).
 
 Grid: phone `repeat(auto-fit, minmax(10.5rem, 1fr))`; from 40rem `repeat(auto-fill, minmax(16rem,
 1fr))`. No paging or filter: a home has a handful of cameras.
@@ -150,7 +150,7 @@ the login's words ([03-login.md](03-login.md)). Right: the panel closes, owner t
 and returns focus to "Owner log in". A home with no owner password yet (the agent's `/api/me` says
 `no_owner`) gets no form: h2 "No owner yet", "Until this home has an owner password, any device on
 this Wi-Fi can add a camera, and nobody can change settings.", where to set it (the home computer,
-`bin/homecamd agent password`), and "Close" (focused).
+`./install.sh password` in the folder it was installed from), and "Close" (focused).
 
 **Log out.** Home Wi-Fi: forget the key; owner things go; "Logged out." said; focus to "Owner log
 in"; no confirm. Outside: the server ends the login, then the login page. If that fails: "⚠ Couldn't
@@ -167,7 +167,7 @@ the list is re-read at once.
 |---|---|---|
 | Starting | none ("Connecting…" after 1 s, under the skeleton) | skeleton |
 | First connect fails, home Wi-Fi | danger: "The home computer isn't answering. Trying again…" / "Check that it's on and connected to the Wi-Fi. This page updates by itself." | skeleton |
-| First connect fails, outside | warn: "Can't reach homecam right now. Trying again…" / "Check your internet. This page updates by itself." | skeleton |
+| First connect fails, outside | warn: "Can't reach the server right now. Trying again…" / "Check your internet. This page updates by itself." | skeleton |
 | Lost | warn: "Connection lost. Reconnecting…" | stale |
 | Lost, retry fails | home Wi-Fi danger: "The home computer isn't answering. Trying again…" / "Check that it's on. This page updates by itself when it's back."; outside: as the first failure | stale |
 | Back | ok: "Connected again." for 3 s | fresh |
@@ -178,8 +178,8 @@ the connection was lost."; owner buttons disabled with their reason; cards still
 
 ## Empty cases
 
-- No home on the account: under "Your homes", a panel "No home linked yet" / "Install the homecam
-  program on a computer at home and link it to this server. Its cameras will show here."
+- No home on the account: under "Your homes", a panel "No home linked yet" / "Install Old Phone Home Cam on
+  a computer at home and link it to this server. Its cameras will show here."
 - A home with no cameras: the status card, then a panel "No cameras yet" / "Turn an old phone or
   laptop into a camera: open this app on it, at home, and choose “Use this device as a camera”." +
   secondary "Use this device as a camera" (→ `/camera`). Once there is a camera, a line under the
@@ -196,7 +196,7 @@ sent, first letter lower-case. Counts in numerals, singular for 1. Future times 
 
 ## Accessibility
 
-- Tab order: homecam, owner control, (log-in panel), status card, (its details), Review, cards in
+- Tab order: Old Phone Home Cam, owner control, (log-in panel), status card, (its details), Review, cards in
   grid order (in a waiting card: Approve, Remove), Video kept, its fields, Save, Cancel.
 - Escape closes the innermost: the Remove confirm, then the owner log-in panel. Folds close with
   their own button.

@@ -36,7 +36,7 @@ One column, `max-width: 32rem`, centered:
 - **Phone on its side** (under 30rem tall, from 40rem wide): the picture on the left, everything
   else on the right, so the status and Stop are on screen without scrolling.
 - **No home here** (the server's page, or nothing found): only the h1 and the panel "This page
-  can't find your home" / "Open homecam on this device while it's on the home Wi-Fi, at the home
+  can't find your home" / "Open Old Phone Home Cam on this device while it's on the home Wi-Fi, at the home
   computer's address. The owner sees that address in the home's details, under Open at home."
   While searching: "Looking for your home…".
 
@@ -85,9 +85,9 @@ Picture ("1280 × 720"), Power ("Battery 80%, charging").
 
 ## Accessibility
 
-- Titles: "Camera · homecam" off, "● Camera on · homecam" on.
+- Titles: "Camera · Old Phone Home Cam" off, "● Camera on · Old Phone Home Cam" on.
 - Start: "Camera on." said politely, focus on the h1. Stop: "Camera off.", focus on "Start camera".
   Stopped by itself: the notice's words said assertively, focus on "Start camera".
 - The status line is `role="status"`; errors are `role="alert"` and tied to the field.
 - A disabled Start is described by the message on the picture.
-- Tab order off: homecam, Camera name, Start camera (and the picture's buttons when shown).
+- Tab order off: Old Phone Home Cam, Camera name, Start camera (and the picture's buttons when shown).

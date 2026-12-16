@@ -462,7 +462,7 @@ pub fn CameraPage() -> impl IntoView {
             camera::close(&s);
         }
     });
-    Effect::new(move |_| set_title(if c.on.get() { "● Camera on · homecam" } else { "Camera · homecam" }));
+    Effect::new(move |_| set_title(if c.on.get() { "● Camera on · Old Phone Home Cam" } else { "Camera · Old Phone Home Cam" }));
     // stopped by itself: say why
     Effect::new(move |_| {
         if let Some(why) = c.status.failed.get() {
@@ -484,7 +484,7 @@ pub fn CameraPage() -> impl IntoView {
                 (None, true) => view! {
                     <div class="empty">
                         <h2>"This page can't find your home"</h2>
-                        <p>"Open homecam on this device while it's on the home Wi-Fi, at the home computer's address. The owner sees that address in the home's details, under Open at home."</p>
+                        <p>"Open Old Phone Home Cam on this device while it's on the home Wi-Fi, at the home computer's address. The owner sees that address in the home's details, under Open at home."</p>
                     </div>
                 }.into_any(),
             }}

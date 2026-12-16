@@ -100,7 +100,7 @@ browser, or Save video and open it in a video player. · **Couldn't play this vi
 ## Behaviour
 
 **Open.** Push `#camera=<id>`; show at once the name and status from the overview's list, the
-latest picture, skeletons for the hour bar and list; focus the h1; title "<name> · homecam". Load
+latest picture, skeletons for the hour bar and list; focus the h1; title "<name> · Old Phone Home Cam". Load
 the day's periods and (finished days) its summary. Auto-start live only when the camera is online,
 the page is connected and visible, the home is not offline, and the browser doesn't ask to save
 data. From the address (reload, link): the same, after connecting; an unknown id shows the

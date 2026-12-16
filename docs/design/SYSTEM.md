@@ -134,14 +134,14 @@ next sensible place, named in each screen's spec.
 
 ## 9. Page frame
 
-- **Top bar** (every screen): height 52 px, bg `--bg`, 1 px bottom `--border`. Left: "homecam"
+- **Top bar** (every screen): height 52 px, bg `--bg`, 1 px bottom `--border`. Left: "Old Phone Home Cam"
   (`--fs-lg` 600, link to `/`). Right: the owner control ([01-home.md](01-home.md)), nothing else.
 - **Banner slot**: directly under the top bar, full width, for connection problems only. A
   banner is a strip with the state's `-bg`, a dot, one line of `--fs-md` text and an optional
   second line in `--fs-sm`; `role="status"` (`role="alert"` for danger). Content does not jump:
   the banner pushes content down once; it doesn't slide.
 - **Page title**: h1 in `--fs-xl` 600, `--sp-5` above, `--sp-3` below. `document.title` is
-  "<page title> · homecam".
+  "<page title> · Old Phone Home Cam".
 
 ## 10. Empty, error, loading
 
@@ -246,7 +246,7 @@ the buttons, confirm kept. No timer; it closes when the person moves on to somet
 ## 16. Sub-screens and page notices
 
 - **Sub-screen** (a screen opened from another, like camera settings): its own history entry; a
-  quiet back button "‹ <parent name>" (`--tap`) above the h1; `document.title` "<h1> · homecam";
+  quiet back button "‹ <parent name>" (`--tap`) above the h1; `document.title` "<h1> · Old Phone Home Cam";
   focus on the h1 on open, back on the button that opened it on return.
 - **Page notice** (something the person should know on arrival, e.g. after an action took them
   here): a notice panel (SYSTEM §6, 4 px left edge in its tone) at the top of the content, line 1
@@ -256,7 +256,7 @@ the buttons, confirm kept. No timer; it closes when the person moves on to somet
 
 ## 17. Login page
 
-- A page that only asks for a secret has its own h1 ("Log in") and title ("Log in · homecam"), and
+- A page that only asks for a secret has its own h1 ("Log in") and title ("Log in · Old Phone Home Cam"), and
   focus starts in its field.
 - One column, top-aligned (never vertically centered, so a phone keyboard doesn't move it).
   - Phone (under 40rem wide, or under 30rem tall: a phone on its side): on `--bg`, no panel.
@@ -272,7 +272,7 @@ Any page or app that turns a device into a camera (the camera page, later the An
 Linux camera's sign):
 
 - While it records, it says so in three places: a badge on its picture ("● On" / "● Recording",
-  `--live` dot), a status line in words, and the window or tab title ("● Camera on · homecam").
+  `--live` dot), a status line in words, and the window or tab title ("● Camera on · Old Phone Home Cam").
   Off, the picture says "Not recording".
 - Stopping is one tap, in view without scrolling, with no confirm ("Stop camera",
   danger-secondary); after it, a notice says the device isn't recording.

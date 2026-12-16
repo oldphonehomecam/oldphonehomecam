@@ -32,12 +32,12 @@ pub fn set_title(t: &str) {
 pub fn Start() -> impl IntoView {
     let Sites { found, searched, .. } = use_site();
     let home = move || found.get().into_iter().next();
-    Effect::new(move |_| set_title(&home().map_or_else(|| "homecam".into(), |f| format!("{} · homecam", f.name))));
+    Effect::new(move |_| set_title(&home().map_or_else(|| "Old Phone Home Cam".into(), |f| format!("{} · Old Phone Home Cam", f.name))));
     view! {
         <div class="start-page">
             {move || match (home(), searched.get()) {
                 (Some(f), _) => at_home(&f).into_any(),
-                (None, false) => view! { <h1>"homecam"</h1><p class="lead">"Looking for your home…"</p> }.into_any(),
+                (None, false) => view! { <h1>"Old Phone Home Cam"</h1><p class="lead">"Looking for your home…"</p> }.into_any(),
                 (None, true) => outside().into_any(),
             }}
         </div>
@@ -81,12 +81,12 @@ fn at_home(f: &Found) -> impl IntoView {
 /// Anywhere else (the server's page): the way in, and how the home is reached at home.
 fn outside() -> impl IntoView {
     view! {
-        <h1>"homecam"</h1>
+        <h1>"Old Phone Home Cam"</h1>
         <p class="lead">"Home security cameras. The videos stay at home."</p>
         <a class="button wide" href="/watch">"Watch your home"</a>
         <div class="empty">
             <h2>"At home?"</h2>
-            <p>"On the home Wi-Fi, open homecam at the home computer's address to watch without logging in, or to use this device as a camera. The owner sees that address in the home's details, under Open at home."</p>
+            <p>"On the home Wi-Fi, open Old Phone Home Cam at the home computer's address to watch without logging in, or to use this device as a camera. The owner sees that address in the home's details, under Open at home."</p>
         </div>
     }
 }

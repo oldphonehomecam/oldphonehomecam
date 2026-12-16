@@ -337,7 +337,7 @@ pub(super) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl
             <div class="panel login" on:keydown=keys>
                 <h2>"No owner yet"</h2>
                 <p>"Until this home has an owner password, any device on this Wi-Fi can add a camera, and nobody can change settings."</p>
-                <p class="hint">"Set it on the home computer, in the homecam folder: "<code>"bin/homecamd agent password"</code>". Then reload this page and log in."</p>
+                <p class="hint">"Set it on the home computer, in the folder it was installed from: "<code>"./install.sh password"</code>". Then reload this page and log in."</p>
                 <div class="actions">
                     <button type="button" class="quiet" on:click=move |_| on_cancel.run(())>"Close"</button>
                 </div>
@@ -372,7 +372,7 @@ pub(super) fn LoginPage(why: Signal<Option<&'static str>>, on_done: Callback<()>
     let forgot = RwSignal::new(false);
     let host = util::window().location().host().unwrap_or_default();
     if let Some(d) = util::window().document() {
-        d.set_title("Log in · homecam");
+        d.set_title("Log in · Old Phone Home Cam");
     }
     request_animation_frame(|| {
         focus("#owner-pw");
@@ -417,7 +417,7 @@ pub(super) fn LoginPage(why: Signal<Option<&'static str>>, on_done: Callback<()>
                     <button type="button" class="quiet" aria-expanded=move || if forgot.get() { "true" } else { "false" }
                         on:click=move |_| forgot.update(|o| *o = !*o)>"Forgot the password?"</button>
                     <Show when=move || forgot.get()>
-                        <p class="hint">"Whoever set up homecam can set a new owner password on the server."</p>
+                        <p class="hint">"Whoever set up Old Phone Home Cam can set a new owner password on the server."</p>
                     </Show>
                 </div>
             </div>

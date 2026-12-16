@@ -1132,7 +1132,7 @@ fn follow_page(v: V, nav: Nav) {
     let timer = StoredValue::new_local(Some(timer));
     // the tab's title
     Effect::new(move |_| {
-        let t = if nav.settings.get() { format!("{} settings · homecam", v.name.get()) } else { format!("{} · homecam", v.name.get()) };
+        let t = if nav.settings.get() { format!("{} settings · Old Phone Home Cam", v.name.get()) } else { format!("{} · Old Phone Home Cam", v.name.get()) };
         doc().set_title(&t);
     });
     // the page hidden (phone locked, another tab): live stops, and comes back with it

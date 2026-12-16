@@ -30,7 +30,7 @@ Order in the DOM = reading order = tab order:
    error; "Log in" (primary, full width); "You stay logged in on this device for 30 days."
    (`--fs-sm` muted).
 6. Footer: "At home on the home Wi-Fi? You can watch there without logging in." and a quiet
-   "Forgot the password?" that opens one line: "Whoever set up homecam can set a new owner password
+   "Forgot the password?" that opens one line: "Whoever set up Old Phone Home Cam can set a new owner password
    on the server."
 
 - **Phone** (under 40rem wide, or under 30rem tall): straight on `--bg`, no panel; `--sp-5` under
@@ -54,7 +54,7 @@ digits and a space or dash). "Show": `type="button"`, `aria-pressed`, text, no i
 
 **Arrive.** The page asks the server whether this browser is logged in: skeleton, "Connecting…"
 after 1 s. Can't reach: the banner, and it keeps asking. Not logged in: the login replaces `main`,
-the title is "Log in · homecam", focus goes to the password field, whose description reads the
+the title is "Log in · Old Phone Home Cam", focus goes to the password field, whose description reads the
 line, the host, the hint and the error.
 
 **Password.** Nothing is checked while typing; errors change only on submit. "Show" toggles the
@@ -101,7 +101,7 @@ unsaved settings come back with "Not saved". **Fresh visit**: no notice.
 
 | Case | Text |
 |---|---|
-| Can't reach (banner, warn) | "Can't reach homecam right now. Trying again…" / "Check your internet. This page updates by itself." |
+| Can't reach (banner, warn) | "Can't reach the server right now. Trying again…" / "Check your internet. This page updates by itself." |
 | Empty password | "⚠ Type the owner password." |
 | Wrong, 3+ tries left | "⚠ That password didn't work. Check it and try again." |
 | Wrong, 2 left / 1 left | "⚠ That password didn't work. 2 more wrong tries and you'll have to wait." / "…1 more wrong try and you'll have to wait." |
@@ -122,7 +122,7 @@ device" (not session, cookie).
 
 ## Accessibility
 
-- Tab order: step 1: homecam, password, Show, Log in, Forgot the password?; step 2: homecam,
+- Tab order: step 1: Old Phone Home Cam, password, Show, Log in, Forgot the password?; step 2: Old Phone Home Cam,
   code, Log in, Use another password, Forgot the password?. Enter submits from any field; Escape
   does nothing here.
 - Errors: `role="alert"`, tied with `aria-describedby`; the field gets `aria-invalid` and a 2 px

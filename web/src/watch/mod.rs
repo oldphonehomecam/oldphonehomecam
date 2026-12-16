@@ -333,7 +333,7 @@ pub fn Watch() -> impl IntoView {
         ticker.set_value(None);
         conn.stop();
         if let Some(d) = util::window().document() {
-            d.set_title("homecam");
+            d.set_title("Old Phone Home Cam");
         }
     });
     let screen = Screen::new(ctx, need_login);
@@ -381,7 +381,7 @@ pub fn Watch() -> impl IntoView {
             <Show when=move || ctx.loaded.get() && ctx.sites.with(Vec::is_empty)>
                 <div class="empty">
                     <h2>"No home linked yet"</h2>
-                    <p>"Install the homecam program on a computer at home and link it to this server. Its cameras will show here."</p>
+                    <p>"Install Old Phone Home Cam on a computer at home and link it to this server. Its cameras will show here."</p>
                 </div>
             </Show>
             <For each=move || ctx.sites.get() key=|s| s.id.clone() let:site>
@@ -521,9 +521,9 @@ fn home_title(ctx: Ctx, open: RwSignal<Option<(HomeCtx, String, Option<String>)>
             return;
         }
         let t = ctx.sites.with(|s| match s.as_slice() {
-            [one] => format!("{} · homecam", one.name),
-            [] => "homecam".into(),
-            _ => "Your homes · homecam".into(),
+            [one] => format!("{} · Old Phone Home Cam", one.name),
+            [] => "Old Phone Home Cam".into(),
+            _ => "Your homes · Old Phone Home Cam".into(),
         });
         if let Some(d) = util::window().document() {
             d.set_title(&t);
@@ -948,7 +948,7 @@ impl Connection {
                         Banner::new(Tone::Danger, "The home computer isn't answering. Trying again…", more)
                     } else {
                         leptos::logging::log!("connect: {e}");
-                        Banner::new(Tone::Warn, "Can't reach homecam right now. Trying again…", "Check your internet. This page updates by itself.")
+                        Banner::new(Tone::Warn, "Can't reach the server right now. Trying again…", "Check your internet. This page updates by itself.")
                     }));
                     util::sleep(backoff).await;
                     backoff = (backoff * 2).min(if lan { 10_000 } else { 30_000 });

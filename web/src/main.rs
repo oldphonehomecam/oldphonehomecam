@@ -146,7 +146,7 @@ fn TopBar(frame: Frame) -> impl IntoView {
     };
     view! {
         <header class="topbar"><div class="row">
-            <A href="/">"homecam"</A>
+            <A href="/">"Old Phone Home Cam"</A>
             <div class="owner-ctl">{move || match frame.owner.get() {
                 OwnerCtl::None => None,
                 OwnerCtl::LogIn { open } => Some(view! {
