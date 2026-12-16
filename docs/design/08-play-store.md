@@ -1,7 +1,7 @@
 # Play Store page
 
 What the Android app's Google Play page says, and the answers for the Play Console forms Google
-reviews before publishing. Decided 2026-12-15; nothing is uploaded yet. The checked claims come
+reviews before publishing. Decided 2026-12-15; entered in the Console 2026-12-16. The checked claims come
 from the landing page spec ([07-landing.md](07-landing.md)); change a fact there, change it here.
 
 ## Decisions
@@ -60,7 +60,7 @@ WHAT IT DOESN'T DO YET
 • The home computer runs on Linux for now.
 
 FREE AND OPEN SOURCE
-No ads, and no account to watch at home. The code is open source under the AGPL-3.0: [REPO URL]
+No ads, and no account to watch at home. The code is open source under the AGPL-3.0: https://github.com/oldphonehomecam/oldphonehomecam
 
 Record only where you're allowed to, and let the people in view know.
 ```
@@ -109,7 +109,7 @@ O QUE ELE AINDA NÃO FAZ
 • O app está em inglês.
 
 GRATUITO E DE CÓDIGO ABERTO
-Sem anúncios e sem conta para assistir em casa. O código é aberto, sob a licença AGPL-3.0: [REPO URL]
+Sem anúncios e sem conta para assistir em casa. O código é aberto, sob a licença AGPL-3.0: https://github.com/oldphonehomecam/oldphonehomecam
 
 Grave só onde for permitido e avise as pessoas que aparecem na imagem.
 ```
@@ -118,7 +118,7 @@ Grave só onde for permitido e avise as pessoas que aparecem na imagem.
 
 - **Category:** House & Home. **Tags:** security camera, home camera, webcam. Not "baby
   monitor": it has no sound or alerts, so it isn't built for that.
-- **Contact:** the organization's email (Play shows it publicly; [PLAY CONTACT EMAIL]); website
+- **Contact:** contact@oldphonehomecam.com (Play shows it publicly; also the content rating's contact); website
   https://oldphonehomecam.com; privacy policy https://oldphonehomecam.com/privacy (from
   [legal/privacy.md](../legal/privacy.md), naming the organization).
 - **Price:** free; contains ads: no; in-app purchases: no.
@@ -135,20 +135,23 @@ Grave só onde for permitido e avise as pessoas que aparecem na imagem.
 2. **It keeps what moves:** recording, the "● Recording" badge.
 3. **Never hidden:** the notification with "Stop camera".
 4. **Screen off, still recording:** the phone dark, notification shade open.
-5. **Watch at home:** the watch page on another phone, three cameras.
-6. **A recap of the day:** a day's recap playing.
+5. **Every camera on one page:** the watch page on another phone, three cameras.
+6. **A day in 10 seconds:** a camera's page with the day summary playing.
 
 Optional: 7-inch and 10-inch tablet screenshots (the app turns to any side). A promo video on
 YouTube can be the review video below.
 
 ## Console forms (drafted answers)
 
-**App access:** some functions need a home. Reviewer steps:
+**App access** ("Sign in details"; at most 500 characters there):
 1. Open the app and allow the camera and notifications.
-2. No home answers on the reviewer's Wi-Fi, so the app offers to join through the server: server
-   [DEMO SERVER URL], owner password [REVIEWER PASSWORD], then "Join through the server".
-3. Name the camera and tap "Start camera". The demo home approves it by itself.
-4. The notification shows; tap "Stop camera" to stop.
+2. Name the camera and tap "Start camera".
+3. No home answers on the reviewer's Wi-Fi, so "Can't find your home on this Wi-Fi" opens: server
+   address demo.oldphonehomecam.com, owner password: the reviewer password (in the Console, never
+   in the repo), then "Join through the server". The server approves the camera.
+4. It records: the "Camera on" notification has "Stop camera", and it keeps recording with the
+   screen off.
+5. The video: demo.oldphonehomecam.com/watch, "Owner log in", the same password.
 
 **Ads:** no.
 
@@ -163,17 +166,17 @@ terms.
 
 | Question | Answer, from the code |
 |---|---|
-| Data types | Photos and videos (the camera's video and pictures). Device or other IDs: the camera's own key, made by the app |
-| Where they go | Only to the home computer the owner runs. With "join through the server", the owner password and the camera's key go to our server to approve the phone; the video still goes only to the home |
+| Data types | Device or other IDs: the camera's id (from its own key), sent to our server only when the phone joins through it. Optional. The video and pictures are not "collected": Play counts data sent to the developer or a third party, and they go only to the home computer the user runs |
+| Where they go | With "join through the server", the owner password and the camera's id go to our server (HTTPS only) to approve the phone. The video goes only to the home computer, through the home's public address when it has one |
 | Shared with third parties | No |
 | Purpose | App functionality |
-| Optional or required | Required for the app to work |
-| Encrypted in transit | Yes, with a note if the form allows: the app sends over the home's secure name (HTTPS, a real certificate) and falls back to plain http only inside the home's own Wi-Fi when that name can't be reached (a router that blocks it, or no home name). Nothing leaves the home network unencrypted |
-| Users can ask for deletion | Yes: video is deleted on the home computer by its owner; the server's data through [CONTACT EMAIL] |
+| Optional or required | Optional: only when the phone joins through the server |
+| Encrypted in transit | Yes: what reaches our server goes over HTTPS only (the app refuses another server address). To the home computer, the app prefers the home's secure name and falls back to plain http only on the home's own Wi-Fi, as the privacy policy says |
+| Users can ask for deletion | Yes: video is deleted on the home computer by its owner; the server's data through contact@oldphonehomecam.com; the deletion link is the privacy page |
 | Analytics, crash reports, ads | None. Dependencies are CameraX, AndroidX lifecycle, core and appcompat only (`android/app/build.gradle.kts`) |
 
-Check before filling it in: whether data sent only to a server the user runs counts as
-"collected" in Play's Data safety help.
+No account creation; no login with accounts made outside the app (the owner password belongs to the
+person's own home).
 
 **Foreground service, camera:**
 - *What it does:* the app is a home security camera. The camera service records while the
@@ -209,8 +212,10 @@ restricts it): the app opens Android's battery list instead. No microphone, no l
       8767) when the home has a home name, so Data safety can say yes.
 - [ ] **No cloud in the app:** the server panel talks of joining through the server, never of a
       plan or a price. Keep it that way.
-- [ ] **The demo home:** a home on our server that approves cameras by itself, and the reviewer
-      password.
-- [ ] **The privacy policy online** at oldphonehomecam.com/privacy, with the organization's
+- [x] **The demo home:** its own server, demo.oldphonehomecam.com, whose one owner password is the
+      reviewer password, and a demo home linked to it at demo-home.oldphonehomecam.com, which the
+      camera reaches from anywhere once the server approved it. Nothing of the real homes is
+      there.
+- [x] **The privacy policy online** at oldphonehomecam.com/privacy, with the organization's
       name filled in.
-- [ ] **The public repo** for [REPO URL].
+- [x] **The public repo:** https://github.com/oldphonehomecam/oldphonehomecam.
