@@ -37,12 +37,13 @@ fn direct<'a>(env: &JNIEnv<'_>, b: &JByteBuffer<'_>) -> &'a [u8] {
     }
 }
 
-/// `{"id": ..., "name": ...}` of the home the agent at `agent` serves.
+/// `{"id", "name", "secure"}` of the home the agent at `agent` serves (`secure`: its address by
+/// name over HTTPS, or null).
 #[no_mangle]
 pub extern "system" fn Java_app_homecam_Native_discover(mut env: JNIEnv<'_>, _: JClass<'_>, agent: JString<'_>) -> jstring {
     let agent = text(&mut env, &agent);
     match crate::discover(&agent) {
-        Ok((id, name)) => out(&env, &serde_json::json!({ "id": id, "name": name }).to_string()),
+        Ok(f) => out(&env, &serde_json::json!({ "id": f.site, "name": f.name, "secure": f.secure }).to_string()),
         Err(e) => {
             throw(&mut env, &e);
             std::ptr::null_mut()

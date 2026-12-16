@@ -22,7 +22,7 @@ mod native;
 mod outbox;
 
 #[cfg(feature = "native")]
-pub use link::discover;
+pub use link::{discover, Found};
 #[cfg(feature = "native")]
 pub(crate) use native::Shared;
 #[cfg(feature = "native")]

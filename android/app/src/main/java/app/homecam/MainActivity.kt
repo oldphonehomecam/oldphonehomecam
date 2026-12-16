@@ -227,7 +227,7 @@ class MainActivity : AppCompatActivity() {
         offNotice = FrameLayout(this)
         val (box, a) = ui.field("Home address", "Like 192.168.1.10:8766. The owner finds it under Open at home.", uri = true)
         agentBox = box
-        agent = a.apply { setText(prefs.getString("agent", "")?.split(' ')?.firstOrNull() ?: "") }
+        agent = a.apply { setText(prefs.getString("agent", "")?.split(' ')?.firstOrNull { !it.startsWith("https://") } ?: "") }
         changeHome = ui.button("Change the home address", Ui.Kind.Quiet) { editHome = true; refresh(); agent.requestFocus() }
         foundLine = ui.text("")
         val (nameBox, n) = ui.field("Camera name", "Where it is, like Front door. The family sees this name.")
@@ -248,7 +248,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
             visibility = View.GONE
             addView(ui.h2("Can't find your home on this Wi-Fi"))
-            addView(ui.text("Check the address. Or join through the homecam server: the owner logs in there, and the video still goes only to the home."), ui.gap(top = 4))
+            addView(ui.text("Check the address. Or join through our server: the owner logs in there, and the video still goes only to the home."), ui.gap(top = 4))
             addView(serverBox, ui.gap(top = 12))
             addView(passBox, ui.gap(top = 12))
             addView(codeBox, ui.gap(top = 12))
@@ -256,8 +256,8 @@ class MainActivity : AppCompatActivity() {
             addView(serverErr, ui.gap(top = 8))
             addView(stillLooking, ui.gap(top = 8))
         }
-        battery = ui.notice(Ui.Tone.Info, "Android may stop the camera to save battery.", "Let homecam run in the background so it keeps recording.", ui.button("Let it run in the background") {
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        battery = ui.notice(Ui.Tone.Info, "Android may stop the camera to save battery.", "In the list, choose Old Phone Home Cam, then Don't optimize (or Unrestricted), so it keeps recording.", ui.button("Open the battery list") {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         })
         return ui.column().apply {
             addView(offNotice, ui.gap(bottom = 4))
@@ -377,7 +377,7 @@ class MainActivity : AppCompatActivity() {
             notices.removeAllViews()
             for (n in shown.notices) notices.addView(ui.notice(n.tone, n.title, n.line), ui.gap(top = 12))
             if (noNotify) {
-                notices.addView(ui.notice(Ui.Tone.Warn, "Notifications are off for homecam.", "With the screen off, the notification is the only sign that it records.", ui.button("Allow notifications") { allowNotifications() }), ui.gap(top = 12))
+                notices.addView(ui.notice(Ui.Tone.Warn, "Notifications are off for Old Phone Home Cam.", "With the screen off, the notification is the only sign that it records.", ui.button("Allow notifications") { allowNotifications() }), ui.gap(top = 12))
             }
         }
         foldHint.text = if (detailsOpen) "Hide ▴" else "Show ▾"
@@ -447,11 +447,11 @@ class MainActivity : AppCompatActivity() {
         if (!allowed) {
             // refused, and Android no longer asks: only its settings can allow it
             if (prefs.getBoolean("denied_camera", false) && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-                stageMessage("homecam can't use the camera", "In Android's settings, open Permissions, then Camera, and choose Allow only while using the app.", "Open settings") {
+                stageMessage("Old Phone Home Cam can't use the camera", "In Android's settings, open Permissions, then Camera, and choose Allow only while using the app.", "Open settings") {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }
             } else {
-                stageMessage("homecam needs the camera", "When Android asks, choose While using the app. Only this time makes it ask again every time.", "Allow the camera") { askCamera() }
+                stageMessage("Old Phone Home Cam needs the camera", "When Android asks, choose While using the app. Only this time makes it ask again every time.", "Allow the camera") { askCamera() }
             }
             return
         }
@@ -465,7 +465,7 @@ class MainActivity : AppCompatActivity() {
                 val front = prov.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
                 lenses = listOf(back, front).count { it }
                 if (lenses == 0) {
-                    stageMessage("No camera found", "This phone has no camera homecam can use.", null) {}
+                    stageMessage("No camera found", "This phone has no camera the app can use.", null) {}
                     return@addListener
                 }
                 val useFront = prefs.getBoolean("front", false) && front || !back
@@ -565,7 +565,7 @@ class MainActivity : AppCompatActivity() {
                 start.text = "Start camera"
                 val saved = prefs.getString("site", "") ?: ""
                 when {
-                    home != null -> go(addr, home.getString("id"), home.getString("name"))
+                    home != null -> go(secureFirst(home, addr), home.getString("id"), home.getString("name"))
                     // joined before: record now, send once the home is found
                     saved.isNotEmpty() -> go(addresses(listOf(addr, prefs.getString("agent", "") ?: "")), saved, prefs.getString("home", "") ?: "")
                     else -> offerServer(addr)
@@ -576,6 +576,13 @@ class MainActivity : AppCompatActivity() {
 
     /** Agent addresses as the camera takes them: space-separated, each once. */
     private fun addresses(list: List<String>): String = list.flatMap { it.split(' ') }.filter { it.isNotBlank() }.distinct().joinToString(" ")
+
+    /** An HTTPS address by name (a real certificate), not by IP address (self-signed). */
+    private fun named(a: String): Boolean = a.startsWith("https://") && a.removePrefix("https://").substringBefore(':').any { it.isLetter() }
+
+    /** The camera tries the home's secure name first (sent encrypted), then [a] (plain, the
+     *  home's Wi-Fi), e.g. when the router refuses names that point inside the home. */
+    private fun secureFirst(home: JSONObject, a: String): String = addresses(listOfNotNull(home.optString("secure").takeIf { named(it) }, a))
 
     /** The home the home computer at [a] serves, or null. */
     private fun find(a: String): JSONObject? {
@@ -611,7 +618,7 @@ class MainActivity : AppCompatActivity() {
             while (searching && CamService.running == null) {
                 Thread.sleep(5_000)
                 val home = find(a) ?: continue
-                runOnUiThread { if (searching && CamService.running == null) go(a, home.getString("id"), home.getString("name")) }
+                runOnUiThread { if (searching && CamService.running == null) go(secureFirst(home, a), home.getString("id"), home.getString("name")) }
                 break
             }
         }
@@ -669,8 +676,9 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 joinDone()
                 r.onSuccess {
-                    // the home computer's plain addresses on the home Wi-Fi (the camera does not speak HTTPS)
-                    val agents = addresses(home.lan.filter { it.startsWith("http://") } + typedAgent())
+                    // the home computer's addresses on the home Wi-Fi: its secure name first, then plain
+                    // (by address over HTTPS it is self-signed, which the camera refuses)
+                    val agents = addresses(home.lan.filter { it.startsWith("http://") || named(it) } + typedAgent())
                     go(agents, home.id, home.name)
                 }.onFailure { showError(serverErr, "⚠ " + Words.sentence(it.message ?: "it didn't work")) }
             }

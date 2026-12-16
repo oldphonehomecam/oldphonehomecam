@@ -1,22 +1,42 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
+
+// The Play upload key, outside the repo (~/.config/oldphonehomecam/upload-key.properties: storeFile,
+// storePassword, keyAlias, keyPassword). Without it, release builds are signed with the debug key
+// (for installing by hand).
+val uploadKey = File(System.getProperty("user.home"), ".config/oldphonehomecam/upload-key.properties")
+    .takeIf { it.isFile }
+    ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
 
 android {
     namespace = "app.homecam"
     compileSdk = 36
     defaultConfig {
-        applicationId = "app.homecam"
+        applicationId = "com.oldphonehomecam.app"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
+        // the CPU types the Rust core is built for (build-rust.sh); none other gets the app
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+    signingConfigs {
+        if (uploadKey != null) {
+            create("upload") {
+                storeFile = file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         release {
             isMinifyEnabled = false
-            // sideloaded, not published: the debug key signs it
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

@@ -8,7 +8,8 @@ object Native {
         System.loadLibrary("camcore")
     }
 
-    /** `{"id", "name"}` of the home the agent at [agent] (`http://host:port`) serves. */
+    /** `{"id", "name", "secure"}` of the home the agent at [agent] (`http://host:port`) serves;
+     *  `secure` is its HTTPS address by name (a real certificate), or null. */
     @JvmStatic external fun discover(agent: String): String
 
     @JvmStatic external fun cameraId(dir: String): String

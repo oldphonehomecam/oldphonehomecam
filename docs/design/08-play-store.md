@@ -168,7 +168,7 @@ terms.
 | Shared with third parties | No |
 | Purpose | App functionality |
 | Optional or required | Required for the app to work |
-| Encrypted in transit | Today: no, because the app sends to the home over plain http on the Wi-Fi. After the pre-launch fix below: yes |
+| Encrypted in transit | Yes, with a note if the form allows: the app sends over the home's secure name (HTTPS, a real certificate) and falls back to plain http only inside the home's own Wi-Fi when that name can't be reached (a router that blocks it, or no home name). Nothing leaves the home network unencrypted |
 | Users can ask for deletion | Yes: video is deleted on the home computer by its owner; the server's data through [CONTACT EMAIL] |
 | Analytics, crash reports, ads | None. Dependencies are CameraX, AndroidX lifecycle, core and appcompat only (`android/app/build.gradle.kts`) |
 
@@ -186,24 +186,26 @@ Check before filling it in: whether data sent only to a server the user runs cou
   on the watch page, Stop.
 
 **Permissions** (from `AndroidManifest.xml`): camera, internet, foreground service (camera),
-notifications, wake lock, Wi-Fi state, start at boot, and battery optimization (see below). No
-microphone, no location, no storage.
+notifications, wake lock, Wi-Fi state, start at boot. No battery-optimization permission (Play
+restricts it): the app opens Android's battery list instead. No microphone, no location, no storage.
 
 ## Release
 
-- An Android App Bundle (AAB), Play App Signing, our own upload key (kept off the repo).
+- App id **`com.oldphonehomecam.app`** (permanent once uploaded; the code's package stays `app.homecam`).
+- An Android App Bundle (AAB, `./gradlew bundleRelease`) for arm64-v8a, armeabi-v7a and x86_64,
+  Play App Signing, our own upload key (kept off the repo; see android/README.md).
 - versionCode from 1; versionName from 0.1; target SDK 36, min SDK 29 (already set).
 - Internal testing track first (us, the reviewer video), then production.
 
 ## Before submitting
 
-- [ ] **The app's label:** `homecam` → "Old Phone Home Cam" in `AndroidManifest.xml`, and in
+- [x] **The app's label:** `homecam` → "Old Phone Home Cam" in `AndroidManifest.xml`, and in
       every sentence that names the app (`Words.kt`, `MainActivity.kt`: "homecam starts again by
       itself", "Let homecam run in the background", "the homecam server", etc.).
-- [ ] **Battery permission:** `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` is restricted on Play. Drop
+- [x] **Battery permission:** `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` is restricted on Play. Drop
       it, and open Android's battery list with `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`
       (no permission needed), with words that tell the user what to pick.
-- [ ] **Encrypted in transit:** the app sends over the home's secure address (HTTPS, served on
+- [x] **Encrypted in transit:** the app sends over the home's secure address (HTTPS, served on
       8767) when the home has a home name, so Data safety can say yes.
 - [ ] **No cloud in the app:** the server panel talks of joining through the server, never of a
       plan or a price. Keep it that way.

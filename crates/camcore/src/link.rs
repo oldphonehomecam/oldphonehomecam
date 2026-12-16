@@ -17,31 +17,130 @@ use crate::native::LiveTx;
 use crate::uplink::{Step, Uplink};
 use crate::Shared;
 
-/// `http://host:port` (or `host:port`) to (host:port, ws URL of `path`).
-fn endpoint(agent: &str, path: &str) -> Result<(String, String), String> {
-    let hp = agent.trim().trim_start_matches("http://").trim_start_matches("ws://").trim_end_matches('/');
-    if hp.is_empty() || hp.contains('/') || agent.starts_with("https") {
+/// An address of the home's agent: `http://host:port` (or `host:port`), or its secure name
+/// `https://<name>:port` (a real certificate: the camera checks it like a browser would).
+struct Endpoint {
+    /// host:port to connect to
+    hp: String,
+    /// the name the certificate must carry, for `https`
+    tls: Option<String>,
+}
+
+impl Endpoint {
+    fn url(&self, path: &str) -> String {
+        format!("{}://{}{path}", if self.tls.is_some() { "wss" } else { "ws" }, self.hp)
+    }
+}
+
+fn endpoint(agent: &str) -> Result<Endpoint, String> {
+    let a = agent.trim().trim_end_matches('/');
+    let (secure, hp) = match a.strip_prefix("https://") {
+        Some(rest) => (true, rest),
+        None => (false, a.trim_start_matches("http://").trim_start_matches("ws://")),
+    };
+    if hp.is_empty() || hp.contains('/') || hp.contains("://") {
         return Err("the home's address looks like http://192.168.1.10:8766".into());
     }
-    let hp = if hp.contains(':') { hp.to_string() } else { format!("{hp}:80") };
-    Ok((hp.clone(), format!("ws://{hp}{path}")))
+    let hp = if hp.contains(':') { hp.to_string() } else { format!("{hp}:{}", if secure { 443 } else { 80 }) };
+    let tls = secure.then(|| hp.rsplit_once(':').map_or(hp.as_str(), |(h, _)| h).to_string());
+    Ok(Endpoint { hp, tls })
 }
 
-fn tcp(hp: &str) -> Result<TcpStream, String> {
-    let addr = hp.to_socket_addrs().map_err(|e| format!("{hp}: {e}"))?.next().ok_or_else(|| format!("{hp}: no address"))?;
-    let s = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).map_err(|e| format!("{hp}: {e}"))?;
+/// A connection to the agent: plain on the home's network, or TLS to its secure name.
+pub(crate) enum Stream {
+    Plain(TcpStream),
+    Tls(Box<rustls::StreamOwned<rustls::ClientConnection, TcpStream>>),
+}
+
+impl Stream {
+    fn tcp(&self) -> &TcpStream {
+        match self {
+            Self::Plain(s) => s,
+            Self::Tls(s) => &s.sock,
+        }
+    }
+}
+
+impl Read for Stream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(s) => s.read(buf),
+            Self::Tls(s) => s.read(buf),
+        }
+    }
+}
+
+impl Write for Stream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(s) => s.write(buf),
+            Self::Tls(s) => s.write(buf),
+        }
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Plain(s) => s.flush(),
+            Self::Tls(s) => s.flush(),
+        }
+    }
+}
+
+/// The TLS settings, made once: the public roots (Let's Encrypt signs the homes' names). ring,
+/// like the home computer (aws-lc-rs would add post-quantum key exchange but a C build).
+#[allow(deprecated)]
+fn tls_config() -> Arc<rustls::ClientConfig> {
+    static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+            let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+                .with_safe_default_protocol_versions()
+                .expect("ring supports the default TLS versions")
+                .with_root_certificates(roots)
+                .with_no_client_auth();
+            Arc::new(config)
+        })
+        .clone()
+}
+
+fn connect(e: &Endpoint) -> Result<Stream, String> {
+    let hp = &e.hp;
+    let addr = hp.to_socket_addrs().map_err(|err| format!("{hp}: {err}"))?.next().ok_or_else(|| format!("{hp}: no address"))?;
+    let s = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).map_err(|err| format!("{hp}: {err}"))?;
     s.set_read_timeout(Some(Duration::from_secs(10))).ok();
     s.set_write_timeout(Some(Duration::from_secs(20))).ok();
-    Ok(s)
+    let Some(name) = &e.tls else { return Ok(Stream::Plain(s)) };
+    let server = rustls::pki_types::ServerName::try_from(name.clone()).map_err(|err| format!("{name}: {err}"))?;
+    let conn = rustls::ClientConnection::new(tls_config(), server).map_err(|err| format!("{name}: {err}"))?;
+    let mut tls = rustls::StreamOwned::new(conn, s);
+    // the handshake now, so a wrong certificate fails here, clearly
+    while tls.conn.is_handshaking() {
+        tls.conn.complete_io(&mut tls.sock).map_err(|err| format!("{name}: {err}"))?;
+    }
+    Ok(Stream::Tls(Box::new(tls)))
 }
 
-/// The home an agent serves: (site id, name).
-pub fn discover(agent: &str) -> Result<(String, String), String> {
-    let (hp, _) = endpoint(agent, "")?;
-    let mut s = tcp(&hp)?;
+/// The home an agent serves.
+pub struct Found {
+    pub site: String,
+    pub name: String,
+    /// its secure address by name (`https://<name>:port`, a real certificate), when it has one
+    pub secure: Option<String>,
+}
+
+/// The home an agent serves.
+pub fn discover(agent: &str) -> Result<Found, String> {
+    let e = endpoint(agent)?;
+    let mut s = connect(&e)?;
+    let hp = &e.hp;
     write!(s, "POST /api/discover HTTP/1.1\r\nHost: {hp}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}").map_err(|e| e.to_string())?;
     let mut resp = vec![];
-    s.read_to_end(&mut resp).map_err(|e| e.to_string())?;
+    // a TLS server may close without close_notify; what was read is the answer
+    if let Err(err) = s.read_to_end(&mut resp) {
+        if resp.is_empty() || err.kind() != ErrorKind::UnexpectedEof {
+            return Err(err.to_string());
+        }
+    }
     let resp = String::from_utf8_lossy(&resp);
     let (head, body) = resp.split_once("\r\n\r\n").ok_or("no answer from the agent")?;
     if !head.starts_with("HTTP/1.1 200") {
@@ -49,13 +148,15 @@ pub fn discover(agent: &str) -> Result<(String, String), String> {
     }
     let list: serde_json::Value = serde_json::from_str(body.trim()).map_err(|_| "this address is not a homecam agent")?;
     let first = &list[0];
+    // by name only: by address it is self-signed, which the camera refuses
+    let secure = first["secure"].as_str().filter(|u| endpoint(u).is_ok_and(|e| e.tls.as_deref().is_some_and(|h| h.parse::<std::net::IpAddr>().is_err())));
     match (first["id"].as_str(), first["name"].as_str()) {
-        (Some(id), Some(name)) => Ok((id.into(), name.into())),
+        (Some(id), Some(name)) => Ok(Found { site: id.into(), name: name.into(), secure: secure.map(Into::into) }),
         _ => Err("this address is not a homecam agent".into()),
     }
 }
 
-fn send(ws: &mut WebSocket<TcpStream>, m: &Msg) -> Result<(), String> {
+fn send(ws: &mut WebSocket<Stream>, m: &Msg) -> Result<(), String> {
     ws.send(Message::Text(m.to_json().into())).map_err(|e| e.to_string())
 }
 
@@ -68,7 +169,7 @@ pub fn run(sh: &Arc<Shared>) {
     let mut i = 0;
     while !stopped() {
         let agent = sh.agent.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        let addrs: Vec<&str> = agent.split_whitespace().filter(|a| endpoint(a, "").is_ok()).collect();
+        let addrs: Vec<&str> = agent.split_whitespace().filter(|a| endpoint(a).is_ok()).collect();
         let wait = match addrs.get(i % addrs.len().max(1)) {
             None => {
                 sh.set_link("no address for the home's agent");
@@ -100,10 +201,10 @@ pub fn run(sh: &Arc<Shared>) {
 
 /// One connection: Ok(seconds to wait before the next).
 fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
-    let (hp, url) = endpoint(agent, "/ws/view")?;
-    let stream = tcp(&hp)?;
-    let (mut ws, _) = tungstenite::client(url.as_str(), stream).map_err(|e| e.to_string())?;
-    ws.get_ref().set_read_timeout(Some(Duration::from_millis(100))).ok();
+    let e = endpoint(agent)?;
+    let stream = connect(&e)?;
+    let (mut ws, _) = tungstenite::client(e.url("/ws/view").as_str(), stream).map_err(|e| e.to_string())?;
+    ws.get_ref().tcp().set_read_timeout(Some(Duration::from_millis(100))).ok();
     let (camera, site) = {
         let r = sh.rec();
         (r.camera.clone(), r.site.clone())
@@ -188,7 +289,7 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
 }
 
 /// Send what the agent wants: offered now, or a kept clip someone is watching.
-fn send_wanted(sh: &Shared, ws: &mut WebSocket<TcpStream>, up: &mut Uplink<Piece>, wanted: Vec<(String, Option<Piece>)>) -> Result<(), String> {
+fn send_wanted(sh: &Shared, ws: &mut WebSocket<Stream>, up: &mut Uplink<Piece>, wanted: Vec<(String, Option<Piece>)>) -> Result<(), String> {
     for (h, offered) in wanted {
         let bytes = match offered {
             Some(p) => sh.outbox.read(&p).ok(),
@@ -226,8 +327,23 @@ mod tests {
 
     #[test]
     fn addresses() {
-        assert_eq!(endpoint("http://10.0.2.2:3095/", "/ws/view").unwrap().1, "ws://10.0.2.2:3095/ws/view");
-        assert_eq!(endpoint("192.168.1.4", "").unwrap().0, "192.168.1.4:80");
-        assert!(endpoint("https://x", "").is_err());
+        assert_eq!(endpoint("http://10.0.2.2:3095/").unwrap().url("/ws/view"), "ws://10.0.2.2:3095/ws/view");
+        assert_eq!(endpoint("192.168.1.4").unwrap().hp, "192.168.1.4:80");
+        let named = endpoint("https://192-168-1-4.k7f3ab9q.home.example.com:8767").unwrap();
+        assert_eq!(named.url("/ws/view"), "wss://192-168-1-4.k7f3ab9q.home.example.com:8767/ws/view");
+        assert_eq!(named.tls.as_deref(), Some("192-168-1-4.k7f3ab9q.home.example.com"));
+        assert_eq!(endpoint("https://x.example.com").unwrap().hp, "x.example.com:443");
+        assert!(endpoint("https://x/y").is_err());
+        assert!(endpoint("").is_err());
+    }
+
+    /// Against a real home's secure name: `HOME_SECURE=https://… cargo test -p camcore -- --ignored`
+    #[test]
+    #[ignore = "needs a home with a secure name"]
+    fn discovers_over_tls() {
+        let url = std::env::var("HOME_SECURE").expect("HOME_SECURE");
+        let found = discover(&url).unwrap();
+        assert!(!found.site.is_empty() && !found.name.is_empty());
+        assert_eq!(found.secure.as_deref(), Some(url.as_str()));
     }
 }

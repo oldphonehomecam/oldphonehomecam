@@ -37,9 +37,9 @@ object Words {
             }
         }
         val notices: List<Notice> = buildList {
-            if (blind) add(Notice(Ui.Tone.Warn, "Another app is using the camera.", "Nothing is recorded until it lets go. homecam starts again by itself."))
+            if (blind) add(Notice(Ui.Tone.Warn, "Another app is using the camera.", "Nothing is recorded until it lets go. It starts again by itself."))
             when (conn) {
-                Conn.Waiting -> add(Notice(Ui.Tone.Warn, "Waiting for the owner to approve $name.", "The owner approves it on the home's page in homecam. Until then it records here and sends the videos later."))
+                Conn.Waiting -> add(Notice(Ui.Tone.Warn, "Waiting for the owner to approve $name.", "The owner approves it on the home's page. Until then it records here and sends the videos later."))
                 Conn.Away -> add(Notice(Ui.Tone.Warn, "Can't reach the home computer.", "It keeps recording here and sends the videos when it's back."))
                 is Conn.Refused -> add(Notice(Ui.Tone.Danger, "The home computer refused this camera.", sentence(conn.why)))
                 else -> {}
@@ -96,7 +96,7 @@ object Words {
     /** Why the camera stopped by itself, from the core's reason. */
     fun stopped(failed: String): String = when {
         failed.contains("started again somewhere else") -> "This camera was started again somewhere else."
-        failed == "update" -> "It stopped when homecam was updated."
+        failed == "update" -> "It stopped when the app was updated."
         failed == "restart" -> "It stopped when the phone restarted."
         failed == "killed" -> "Android stopped it."
         failed.contains("removed this camera") -> "The owner removed this camera from the home. Started again, it waits for the owner to approve it."

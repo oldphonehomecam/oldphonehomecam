@@ -138,7 +138,7 @@ or a silent failure if it breaks; run those first.
 |---|---|---|---|---|
 | H1 | Install and start with the agent found | 1 | `adb install -r`; open | connects; the owner approves; video arrives |
 | H2 | Agent not found, phone joined before | 1 | agent stopped; Start | starts after 10 s, records into itself, sends once the agent is back |
-| H3 | Agent not found, new phone | 2 | `pm clear app.homecam`; agent stopped | offers the server; login, pick the home, joined; keeps looking for the home |
+| H3 | Agent not found, new phone | 2 | `pm clear com.oldphonehomecam.app`; agent stopped | offers the server; login, pick the home, joined; keeps looking for the home |
 | H4 | Join while the agent is down | 2 | as H3 | the approval lands when the agent links; video arrives after |
 | H8 | Found on this Wi-Fi | 1 | `pm clear`; open on the home Wi-Fi | "Looking for your home on this Wi-Fi…", then "Found <home> on this Wi-Fi (<ip>)." in a few seconds; only the name is typed |
 | H9 | Nothing announces | 2 | agent stopped, or mDNS blocked | after 8 s "Couldn't find a home on this Wi-Fi. Type the home computer's address." and the field shows |
@@ -149,7 +149,7 @@ or a silent failure if it breaks; run those first.
 | H14 | Server path errors | 2 | wrong password, 2FA on and off, wrong code, server down, no homes, two homes | each says what to do; "Which home?" lists both; the password field is cleared after |
 | H15 | Owner refuses or removes the camera | 1 | Remove on the watch page while it waits, and while it records | the phone says the home refused it, stops sending, keeps nothing secret; Start again asks for approval again |
 | H16 | Change the home address | 3 | joined; "Change the home address"; another address | the new address is used; the old home sees the camera offline |
-| H17 | App data cleared | 3 | `pm clear app.homecam` | a new camera id: the watch page shows a new camera waiting; the old card stays offline (Remove or Retired) |
+| H17 | App data cleared | 3 | `pm clear com.oldphonehomecam.app` | a new camera id: the watch page shows a new camera waiting; the old card stays offline (Remove or Retired) |
 
 ### H-b. Permissions
 
@@ -157,7 +157,7 @@ or a silent failure if it breaks; run those first.
 |---|---|---|---|---|
 | H18 | Camera: Only this time | 2 | choose it; leave the app; come back | the app asks again (the hint said so); a running camera keeps recording until stopped |
 | H19 | Camera refused, then refused for good | 2 | Don't allow twice | "homecam can't use the camera" with Open settings, which opens the app's page |
-| H20 | Camera taken away while it records | 1 | `pm revoke app.homecam android.permission.CAMERA` | no crash loop; on open: "The camera stopped by itself. Android stopped it…"; the owner sees it offline |
+| H20 | Camera taken away while it records | 1 | `pm revoke com.oldphonehomecam.app android.permission.CAMERA` | no crash loop; on open: "The camera stopped by itself. Android stopped it…"; the owner sees it offline |
 | H21 | Notifications refused (Android 13+) | 1 | refuse at Start | the notice "Notifications are off for homecam." with Allow notifications; it still records |
 | H22 | Battery: Let it run in the background | 2 | tap it; allow and refuse | the notice goes once allowed; stays (no nagging loop) when refused |
 
@@ -185,7 +185,7 @@ or a silent failure if it breaks; run those first.
 | H33 | Low battery | 2 | `dumpsys battery set level 15` | "The battery is low (15%)." |
 | H34 | Hot | 2 | `cmd thermalservice override-status 3` | "This phone is hot." and lower quality; back when cooled |
 | H35 | Battery Saver on | 2 | Settings, Battery Saver | keeps recording (or says why not) |
-| H36 | App standby: restricted | 1 | `am set-standby-bucket app.homecam restricted` | keeps recording, or the screen says Android limits it, with the fix |
+| H36 | App standby: restricted | 1 | `am set-standby-bucket com.oldphonehomecam.app restricted` | keeps recording, or the screen says Android limits it, with the fix |
 | H37 | All night on the charger | 1 | 8 h plugged in, screen off | no gaps in stills; no crash; the phone stays below hot |
 | H38 | Battery runs out, phone off | 2 | by hand | the owner sees it offline; the videos it held go once it's back on and started |
 
@@ -207,7 +207,7 @@ or a silent failure if it breaks; run those first.
 |---|---|---|---|---|
 | H46 | Swiped away from recents | 1 | swipe the app away while on | keeps recording; the notification stays |
 | H47 | Force stop | 2 | App info, Force stop | stops; the owner sees it offline; the next open shows it off, not a ghost "on" |
-| H48 | Killed for memory | 1 | `am kill app.homecam` with the screen on another app | comes back or stops cleanly with a reason; never a crash loop; the open video isn't lost |
+| H48 | Killed for memory | 1 | `am kill com.oldphonehomecam.app` with the screen on another app | comes back or stops cleanly with a reason; never a crash loop; the open video isn't lost |
 | H49 | App updated while on | 1 | `adb install -r` while recording | after the update the screen says it's off and why; the open video isn't lost |
 | H50 | Phone restarts | 1 | reboot | decide: starts by itself, or the owner and the phone show it off; today nothing starts |
 | H51 | Stop from the notification | 1 | Stop camera in the shade | stops at once; the screen shows "The camera is off." |

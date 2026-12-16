@@ -199,7 +199,7 @@ fn encode_of(s: &serde_json::Value) -> Option<(u32, u32)> {
 /// Record until `stop` is set: the period open then ends where its chunks do.
 pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     std::fs::create_dir_all(&c.dir).map_err(|e| format!("{}: {e}", c.dir.display()))?;
-    let (site, home) = camcore::discover(&c.agent)?;
+    let camcore::Found { site, name: home, .. } = camcore::discover(&c.agent)?;
     eprintln!("homecamd-camera: {} for {home} ({site}); camera {}", c.name, camcore::camera_id(&c.dir)?);
     let cam = Arc::new(Camera::start(&c.dir, &c.agent, &site, &c.name)?);
     let enc = encoder(&c.ffmpeg);

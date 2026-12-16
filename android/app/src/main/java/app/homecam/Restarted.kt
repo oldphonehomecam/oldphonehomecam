@@ -44,7 +44,7 @@ class Restarted : BroadcastReceiver() {
         val name = prefs.getString("name", "") ?: ""
         nm.notify(ID, NotificationCompat.Builder(ctx, "stopped")
             .setContentTitle(if (name.isEmpty()) "Camera off" else "Camera off · $name")
-            .setContentText((if (update) "homecam was updated." else "The phone restarted.") + " Tap to start the camera again.")
+            .setContentText((if (update) "The app was updated." else "The phone restarted.") + " Tap to start the camera again.")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentIntent(start)
             .setAutoCancel(true)

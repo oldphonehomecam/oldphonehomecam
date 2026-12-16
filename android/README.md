@@ -1,4 +1,4 @@
-# homecam for Android
+# Old Phone Home Cam for Android
 
 A phone as a homecam camera that keeps recording with the screen off (a foreground service whose
 notification says "Camera on" or "Recording a video" and has "Stop camera"). The screen is
@@ -14,25 +14,30 @@ watch page, as with browser cameras.
 
 If the agent doesn't answer within 10 s (the phone is away, or the address is unknown), a phone
 that joined before starts anyway: it records into itself and sends once it finds the home. A new
-phone is offered the homecam server: the owner logs in there on the phone, picks the home, and the
+phone is offered our server: the owner logs in there on the phone, picks the home, and the
 server approves the camera on the home's agent (now, or when the agent links next) and gives the
 phone the agent's addresses on the home network. The video never goes through the server. The
 phone keeps looking for the home meanwhile. The server's address must be HTTPS (plain HTTP only
 to the emulator's host, for testing). Place the phone sideways (landscape), plugged in; on
-battery or when hot it records at 720p, 10 fps. "Let it run in the background" turns off the
-phone's battery limits for the app.
+battery or when hot it records at 720p, 10 fps. "Open the battery list" opens Android's list of
+apps whose battery is limited, where the person picks the app (Google Play restricts asking
+directly).
 
 ## Build
 
 Tools (no sudo) in `~/Android`: `jdk` (Temurin 21), `sdk` (platform 36, build-tools 36, NDK
 30, emulator, platform-tools), `gradle`; the rustup stable toolchain with the
-`x86_64-linux-android` and `aarch64-linux-android` targets.
+`x86_64-linux-android`, `aarch64-linux-android` and `armv7-linux-androideabi` targets.
 
     export JAVA_HOME=~/Android/jdk ANDROID_HOME=~/Android/sdk
-    ./build-rust.sh              # the Rust core for the emulator and phones (or: x86_64, arm64-v8a)
+    ./build-rust.sh              # the Rust core for the emulator and phones (or: x86_64, arm64-v8a, armeabi-v7a)
     ./gradlew assembleRelease    # app/build/outputs/apk/release/app-release.apk (sideloaded)
+    ./gradlew bundleRelease      # app/build/outputs/bundle/release/app-release.aab (Google Play)
 
-The release APK is signed with the debug key: it is for installing by hand, not for a store.
+Release builds are signed with the Play upload key when `~/.config/oldphonehomecam/upload-key.properties`
+names it (storeFile, storePassword, keyAlias, keyPassword; never in the repo), else with the debug
+key, for installing by hand. Google Play re-signs what it ships with the app's own key (Play App
+Signing). The app's id on Play is `com.oldphonehomecam.app`; the code's package stays `app.homecam`.
 
 ## Test on the emulator
 

@@ -11,7 +11,7 @@ fn main() {
         std::process::exit(2);
     };
     let (w, h, fps): (u32, u32, i64) = (w.parse().unwrap(), h.parse().unwrap(), fps.parse().unwrap());
-    let (site, name) = camcore::discover(agent).expect("discover");
+    let camcore::Found { site, name, .. } = camcore::discover(agent).expect("discover");
     println!("home {name} ({site}); camera {}", camcore::camera_id(dir.as_ref()).unwrap());
     let cam = camcore::Camera::start(dir.as_ref(), agent, &site, "Feed test").expect("start");
     let video = std::fs::read(h264).unwrap();
