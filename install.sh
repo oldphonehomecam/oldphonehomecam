@@ -155,7 +155,7 @@ lan_net() { ip -4 route show scope link proto kernel dev "$(ip -4 route show def
 if have ufw && systemctl is-active -q ufw 2>/dev/null; then
   net=$(lan_net)
   if ((update)); then
-    set -a; if [[ -f $ENV_FILE ]]; then source "$ENV_FILE"; else source "$ROOT/homecam.env"; fi; set +a
+    set -a; [[ -f $ENV_FILE ]] && source "$ENV_FILE"; set +a
     http="${AGENT_HTTP:-0.0.0.0:8766}" https="${AGENT_HTTPS:-0.0.0.0:8767}"
   fi
   rule="sudo ufw allow from ${net:-<this network>} to any port ${http##*:},${https##*:} proto tcp comment homecam"
@@ -261,7 +261,7 @@ fi
 
 # --- 7. what to open
 set -a
-if [[ -f $ENV_FILE ]]; then source "$ENV_FILE"; else source "$ROOT/homecam.env"; fi
+[[ -f $ENV_FILE ]] && source "$ENV_FILE"
 set +a
 ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 addr="http://${ip:-$(hostname)}:${AGENT_HTTP##*:}/"

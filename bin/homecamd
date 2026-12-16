@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs one homecam program with this machine's settings (~/.config/homecam/homecam.env from
-# install.sh, else this checkout's homecam.env):
+# Runs one homecam program with this machine's settings (~/.config/homecam/homecam.env, written
+# by install.sh):
 #   bin/homecamd agent|camera|recaps|tray [args]
 #   bin/homecamd camera stop|start|status   this computer's webcam (homecam-camera.service)
 # The agent's link to a server (SERVER_URL, AGENT_TOKEN, from `homecamd-server add-site`) is kept
@@ -13,9 +13,9 @@ if [[ $role == camera && ${1:-} =~ ^(stop|start|status)$ ]]; then
   exec systemctl --user "$1" homecam-camera.service
 fi
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/homecam"
-# this machine's settings: the ones install.sh wrote, else this checkout's (the kitchen's)
+# this machine's settings, as install.sh wrote them
 ENV_FILE="${HOMECAM_ENV:-$CONF/homecam.env}"
-[[ -f $ENV_FILE ]] || ENV_FILE="$ROOT/homecam.env"
+[[ -f $ENV_FILE ]] || { echo "No settings in $ENV_FILE: set this home up with $ROOT/install.sh" >&2; exit 1; }
 set -a
 source "$ENV_FILE"
 AGENT_ENV="${HOMECAM_AGENT_ENV:-$CONF/agent.env}"

@@ -4,7 +4,6 @@
 //! and `common`. See docs/ARCHITECTURE.md, The parts.
 
 pub mod camera;
-pub mod cloud;
 pub mod common;
 pub mod home;
 pub mod recaps;

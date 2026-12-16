@@ -2,9 +2,9 @@
 
 homecam turns devices with a camera into home cameras that keep only what moves. The home keeps
 the video, and anyone at home watches it. This file is the base everything is built on: what
-homecam is, its principles, its parts and their limits, and how they work. What comes next is in
-[ROADMAP.md](ROADMAP.md) (the backlog, and the history of the decisions); each screen's design is
-in [design/](design/README.md); the server's setup is in [SERVER.md](SERVER.md).
+homecam is, its principles, its parts and their limits, and how they work. Each screen's design
+is in [design/](design/README.md). Our server (the paid service) is described here as a part; its
+code and its setup are not in this repository.
 
 The proof of concept (Dec 2026) is the evidence behind it:
 - a kitchen recording on this design since Dec 12;

@@ -1,6 +1,6 @@
 [workspace]
 exclude = ["spikes", "web"]
-members = ["crates/camcore", "crates/detect", "crates/homecamd", "crates/media", "crates/proto", "crates/store", "eval"]
+members = ["crates/camcore", "crates/detect", "crates/homecam-server", "crates/homecamd", "crates/media", "crates/proto", "crates/store", "eval"]
 resolver = "2"
 
 # Strict lints (2026-12-12): clippy's pedantic and nursery groups, minus the few that fight this
@@ -45,7 +45,7 @@ redundant_pub_crate = "allow"
 [workspace.package]
 edition = "2021"
 version = "0.1.0"
-license = "MIT"
+license = "AGPL-3.0-only"
 
 [profile.release]
 opt-level = 3

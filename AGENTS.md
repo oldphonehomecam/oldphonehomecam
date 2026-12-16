@@ -155,9 +155,8 @@ Then tell the person what to do next:
 
 ## Working on the code
 
-- The base is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): principles, parts, limits. The
-  backlog and the decisions are in [docs/ROADMAP.md](docs/ROADMAP.md); each screen's spec is in
-  [docs/design/](docs/design/README.md).
+- The base is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): principles, parts, limits. Each
+  screen's spec is in [docs/design/](docs/design/README.md).
 - Rust workspace (`crates/`), the web app in Leptos (`web/`, built by `web/build.sh`), the
   Android app in Kotlin (`android/`).
 - Before a commit: `./check.sh` (format, strict clippy, tests) must say "all good".

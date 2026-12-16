@@ -102,7 +102,7 @@ The first run of [QA-SPECS.md](QA-SPECS.md), after the kitchen linked to `https:
 | 10 | E6 | (Code reading) Video first listed as kept at home is not copied when the owner later ticks Server: the server already has the entry. Same for video kept on a camera. | Low | On a keep change, let the server ask for the bytes of listed entries |
 | 11 | H2 | The Android status shows the error of the last address tried only (e.g. the typed wrong address), not that it tries several. | Low | "not connected to the home (tried 2 addresses)" |
 | 12 | A3 | The app is 332 KB with brotli (the README said about 250 KB). | Low | README updated |
-| 13 | E4 | The home router (192.168.1.1) cached the old `*.example.com` answer for hours, so the kitchen couldn't link. Worked around with a hosts file for the agent only (drop-in, to remove once the cache expires). A home whose router caches like this waits hours after a DNS change. | Ops | Nothing in the product; keep the server's address stable |
+| 13 | E4 | The home router (192.168.1.1) cached the old answer for the server's name for hours, so the kitchen couldn't link. Worked around with a hosts file for the agent only (drop-in, to remove once the cache expires). A home whose router caches like this waits hours after a DNS change. | Ops | Nothing in the product; keep the server's address stable |
 
 ## Results
 
