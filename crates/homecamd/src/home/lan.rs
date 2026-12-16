@@ -24,7 +24,7 @@ use tokio::task::JoinHandle;
 use super::agent::{Agent, Waiter, LAN_SESSION};
 use super::session::{self, In, Out, Session};
 use crate::common::sync::{self, Inbox};
-use crate::common::{auth, now_ms, unix};
+use crate::common::{auth, marks, now_ms, unix};
 
 /// The web app as the agent serves it, and `/ws/view` bridged into a session (viewers, and
 /// cameras when served over HTTPS).
@@ -195,9 +195,6 @@ impl Conn {
             return self.refuse("a device id (letters, digits, '-') is required").await;
         }
         if role == Role::Camera {
-            if !self.lan {
-                return self.refuse("cameras must be on the home network").await;
-            }
             // a camera is its key: prove it holds it
             let Some(key) = key.filter(|k| auth::camera_id(k) == id) else {
                 return self.refuse("this camera page is out of date: reload it").await;
@@ -226,6 +223,11 @@ impl Conn {
         if !agent.may_ask(&id, asks_again) {
             eprintln!("homecamd: camera {id} from {} was removed by the owner: refused", self.peer);
             return self.refuse("the owner removed this camera").await;
+        }
+        // from outside the home network (a home behind a proxy, `PUBLIC_URL`), only a camera the
+        // owner approved already, here or by joining through the server: no waiting list
+        if !self.lan && !marks::approved(&agent.store.lock().expect("store lock"), &id) {
+            return self.refuse("cameras must be on the home network").await;
         }
         let (name, settings, approved, new) = agent.camera_joins(&id, &label);
         if !approved {

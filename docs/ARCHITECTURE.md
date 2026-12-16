@@ -279,7 +279,8 @@ forwards its recording stream, frame by frame, as fragmented MP4:
 | Outside | The owner, logged in on our server (password, optional 2FA code) | Everything, through the server |
 
 - **What counts as the home Wi-Fi:** the agent accepts a no-login session only when the connection
-  comes from its own network.
+  comes from its own network. Behind a reverse proxy (`PUBLIC_URL`), the proxy's
+  `X-Forwarded-For` names who connects.
 - **The owner's password:**
   - Set on the agent at install.
   - With a server, the server's password, synced to the agent as a hash, so owner actions also
@@ -287,6 +288,8 @@ forwards its recording stream, frame by frame, as fragmented MP4:
   - Login guessing is limited per address.
 - **Cameras:** a camera makes its key on first use, and its id comes from it.
   - Every new camera waits for the owner's approval.
+  - From outside the home network, only a camera approved already (by the owner, or joined
+    through the server) gets in, through the home's public address; there is no waiting list.
   - Removing a camera, even one still waiting, stops it with "The owner removed this camera from
     the home." It stays out: its reconnects are refused. Started again by a person, it asks again.
 - **Grouping:** a home is one agent and its cameras, one list by name. No rooms or tags.
