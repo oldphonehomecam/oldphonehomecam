@@ -11,7 +11,7 @@ feature lands or a bug is found (the bug's case stays, as a regression check).
 |---|---|---|
 | **AUTO** | The code's own checks | `./check.sh` (fmt, strict clippy on the workspace, the web app and Android's camcore, all tests); `eval/run.sh` (detection on real kitchen footage) |
 | **PAIR** | A throwaway test server (`127.0.0.1:3095`) and agent (`:3096` http, `:3097` https) from `target/release`, stores in `~/.cache/homecam-e2e-*`, headless Chrome with a fake camera playing kitchen footage | the QA harness scripts (outside the repo); both stopped by PID after |
-| **HOME** | The kitchen, our real home: `homecam-agent` (`:8766`), `homecam-camera`, `homecam-recaps`, `homecam-viewer` (`:8765`, old recordings), `homecam-prune.timer` | `http://home-computer:8766/watch`; `journalctl --user -u homecam-*` |
+| **HOME** | The kitchen, our real home: `homecam-agent` (`:8766`), `homecam-camera`, `homecam-recaps`, `homecam-prune.timer` | `http://home-computer:8766/watch`; `journalctl --user -u homecam-*` |
 | **SRV** | Our server: `https://api.oldphonehomecam.com` (VPS, Caddy in front, `homecam-server` unit), linked to the kitchen | a browser outside the home network (or headless Chrome mapping the name to the VPS) |
 | **EMU** | The Android app on the emulator (`emulator-5560`) | `adb`; the emulator reaches this machine as `10.0.2.2` |
 | **PHONE** | The owner's phone with the app (a Pixel, Android 17), joined to HOME as "Phone" | `adb` over USB; settings a test changes are put back |
@@ -33,7 +33,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | A2 | `eval/run.sh` | AUTO | At or above the baseline: 27/29 kitchen visits, 0 false alarms, the light-change clips quiet |
 | A3 | `web/build.sh` | AUTO | `web/dist` built; the app is about 330 KB compressed |
 | A4 | The Android APK builds (`build-rust.sh`, `gradlew assembleRelease`) | AUTO | `app-release.apk` built |
-| A5 | `bin/deploy-server` builds for the VPS (glibc 2.39) | AUTO | the binary runs there (`--help` or the unit starts) |
+| A5 | The server builds for the VPS (glibc 2.39) | AUTO | the binary runs there (`--help` or the unit starts) |
 
 ## B. Linux camera (`homecamd-camera`, the kitchen)
 
@@ -93,7 +93,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | E14 | Owner actions from outside | PAIR | rename a camera, change Video kept, approve: they reach the agent; refused without login |
 | E15 | Joining a camera through the server | PAIR, EMU | `/api/homes` lists the home with its LAN addresses; `/api/join` approves the camera on the agent now, or when the agent links |
 | E16 | Other sites on the VPS | SRV | Caddy's other sites answer as before (the homecam block is the only change) |
-| E17 | Deploy | SRV | `bin/deploy-server` builds, copies, restarts, and `/api/me` answers |
+| E17 | Deploy | SRV | the server deploy builds, copies, restarts, and `/api/me` answers |
 
 ## F. Viewer (the web app's watch mode)
 

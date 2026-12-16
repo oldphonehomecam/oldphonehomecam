@@ -740,22 +740,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "homecam-server"
-version = "0.1.0"
-dependencies = [
- "axum",
- "bytes",
- "futures-util",
- "homecamd",
- "instant-acme",
- "proto",
- "serde",
- "serde_json",
- "store",
- "tokio",
-]
-
-[[package]]
 name = "homecamd"
 version = "0.1.0"
 dependencies = [
