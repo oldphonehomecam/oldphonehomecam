@@ -46,6 +46,8 @@ pub(super) struct Agent {
     pub(super) has_server: bool,
     /// where it serves the app on the LAN: plain HTTP, HTTPS
     pub(super) serves: (Option<SocketAddr>, Option<SocketAddr>),
+    /// its address outside the home network (`Config::public`)
+    pub(super) public: Option<String>,
     /// the home's name (`<id>.<zone>`) and its certificate, once it has one (`names.rs`)
     pub(super) named: Mutex<Option<(String, Arc<crate::common::acme::Certs>)>>,
 }
@@ -169,7 +171,8 @@ impl Agent {
     /// when it has a certificate for it.
     pub(super) fn lan_urls(&self) -> Vec<String> {
         let (http, https) = self.serves;
-        self.named_url().into_iter().chain(http.map(|a| self.url("http", a))).chain(https.map(|a| self.url("https", a))).collect()
+        let lan = self.named_url().into_iter().chain(http.map(|a| self.url("http", a))).chain(https.map(|a| self.url("https", a)));
+        self.public.clone().into_iter().chain(lan).collect()
     }
 
     /// Its HTTPS address, where a browser may use the camera: by its name (no warning) when it

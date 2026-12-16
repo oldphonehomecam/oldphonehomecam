@@ -49,6 +49,9 @@ pub struct Config {
     pub web: Option<PathBuf>,
     /// the names server (ours, `https://host`) that gives the home a name for a real certificate
     pub names: Option<String>,
+    /// an address of this home outside its network, `https://host[:port]` with a real certificate
+    /// (a reverse proxy in front of it): cameras that joined through the server try it first
+    pub public: Option<String>,
     /// the ACME directory for that certificate (Let's Encrypt), and an extra root for tests
     pub acme: (String, Option<PathBuf>),
 }
@@ -75,6 +78,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         started: now_ms(),
         has_server: cfg.server.is_some(),
         serves: (cfg.http, cfg.https),
+        public: cfg.public.clone(),
         named: Mutex::default(),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
