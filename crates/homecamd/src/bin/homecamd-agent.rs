@@ -22,7 +22,8 @@ const USAGE: &str = "usage:
       NAMES_SERVER (e.g. https://api.oldphonehomecam.com: a home name with a real certificate for that
       page, so browsers don't warn; ACME_DIRECTORY and ACME_ROOT for a test CA); PUBLIC_URL
       (optional, https://host behind a reverse proxy with a real certificate: cameras that
-      joined through the server try it first, e.g. a home on a server rather than at home).
+      joined through the server try it first, e.g. a home on a server rather than at home; the
+      proxy must set X-Forwarded-For, which then says who connects).
       Day recaps are `homecamd-recaps`, next to it.";
 
 fn main() {

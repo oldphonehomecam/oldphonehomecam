@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use axum::extract::ws::{Message as WsMsg, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
+use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use axum::Router;
 use bytes::Bytes;
@@ -59,7 +60,8 @@ fn status(s: &proto::SiteInfo) -> serde_json::Value {
     })
 }
 
-async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, ws: WebSocketUpgrade) -> axum::response::Response {
+async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> axum::response::Response {
+    let peer = browser(agent.public.is_some(), peer, &headers);
     ws.on_upgrade(move |sock| async move {
         let (mut sink, mut stream) = sock.split();
         let (in_tx, rx) = mpsc::channel(256);
@@ -92,6 +94,18 @@ async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<So
         let _ = session.await;
         writer.abort();
     })
+}
+
+/// The browser's address. A home with a public address (`PUBLIC_URL`) sits behind a reverse
+/// proxy, which connects from this computer and names the browser in `X-Forwarded-For`: without
+/// this, everyone coming through it would count as on the home network.
+fn browser(proxied: bool, peer: SocketAddr, headers: &HeaderMap) -> SocketAddr {
+    if !proxied || !peer.ip().is_loopback() {
+        return peer;
+    }
+    let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()?.trim().parse().ok());
+    // no header from the proxy: an address that is no one's home network
+    SocketAddr::new(forwarded.unwrap_or_else(|| std::net::Ipv4Addr::UNSPECIFIED.into()), peer.port())
 }
 
 /// One browser session (camera or viewer), until the browser goes away or is refused.
@@ -396,5 +410,25 @@ impl Conn {
         }
         eprintln!("homecamd: camera {} disconnected", self.device);
         agent.announce_cameras().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn proxied_browsers_are_not_home() {
+        let local: SocketAddr = "127.0.0.1:5000".parse().unwrap();
+        let mut h = HeaderMap::new();
+        // no public address: this computer is this computer
+        assert_eq!(browser(false, local, &h), local);
+        // behind the proxy: the address it names, or none at all
+        assert!(!browser(true, local, &h).ip().is_loopback());
+        h.insert("x-forwarded-for", "203.0.113.9, 127.0.0.1".parse().unwrap());
+        assert_eq!(browser(true, local, &h).ip().to_string(), "203.0.113.9");
+        // straight from the home network, the header changes nothing
+        let lan: SocketAddr = "192.168.1.20:5000".parse().unwrap();
+        assert_eq!(browser(true, lan, &h), lan);
     }
 }

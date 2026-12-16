@@ -50,7 +50,8 @@ pub struct Config {
     /// the names server (ours, `https://host`) that gives the home a name for a real certificate
     pub names: Option<String>,
     /// an address of this home outside its network, `https://host[:port]` with a real certificate
-    /// (a reverse proxy in front of it): cameras that joined through the server try it first
+    /// (a reverse proxy in front of it): cameras that joined through the server try it first. Its
+    /// connections then come from the proxy, and `X-Forwarded-For` says who connects
     pub public: Option<String>,
     /// the ACME directory for that certificate (Let's Encrypt), and an extra root for tests
     pub acme: (String, Option<PathBuf>),
