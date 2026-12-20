@@ -72,6 +72,8 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         power: Mutex::default(),
         lives: Mutex::default(),
         link: Mutex::default(),
+        asks: Mutex::default(),
+        next_ask: std::sync::atomic::AtomicU32::new(1),
         pulls: Mutex::default(),
         forward: Notify::new(),
         health_changed: Notify::new(),

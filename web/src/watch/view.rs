@@ -152,6 +152,18 @@ struct V {
     in_view: RwSignal<Option<usize>>,
     /// how far down the sticky parts reach, px
     stick: StoredValue<f64>,
+    /// a video to play once the day's list is read (a day recap's moment)
+    want: StoredValue<Option<String>>,
+}
+
+thread_local! {
+    /// The video the next camera view opened plays: (camera, period).
+    static WANT: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
+}
+
+/// Open a camera's view playing one of its videos: set before the address changes to it.
+pub(super) fn want_video(camera: &str, period: &str) {
+    WANT.with(|w| *w.borrow_mut() = Some((camera.into(), period.into())));
 }
 
 /// The browser asks to save data.
@@ -610,7 +622,11 @@ impl V {
                         self.note.set(Some(note("This video was deleted.", "Pick another video, or watch live.", false, "")));
                     }
                     let anchor = if full { None } else { self.anchor() };
+                    let wanted = self.want.try_update_value(Option::take).flatten().and_then(|id| rows.iter().find(|r| r.p.id == id).map(|r| r.p.clone()));
                     self.rows.set(rows);
+                    if let Some(p) = wanted {
+                        self.play(p, false);
+                    }
                     self.load.set(Load::Ready);
                     self.fails.set(0);
                     self.read_at.set(util::now_ms());
@@ -918,7 +934,9 @@ pub(super) fn CamView(home: HomeCtx, id: String, day: Option<String>, nav: Nav) 
     let tz = home.site.with_untracked(|s| s.tz.clone());
     let today = midnight(util::now_ms(), &tz);
     let start = day.as_deref().and_then(parse_day).map(|d| midnight(d * DAY + DAY / 2, &tz)).filter(|&d| d <= today).unwrap_or(today);
+    let want = WANT.with(|w| w.borrow_mut().take()).filter(|(c, _)| *c == id).map(|(_, p)| p);
     let v = V::new(ctx, home, id, cam, name, start);
+    v.want.set_value(want);
     follow(v, nav);
     follow_page(v, nav);
     let body = NodeRef::<leptos::html::Div>::new();
@@ -962,6 +980,7 @@ impl V {
             read_at: RwSignal::new(0),
             list_slow: RwSignal::new(false),
             in_view: RwSignal::new(None),
+            want: StoredValue::new(None),
             stick: StoredValue::new(0.0),
         }
     }

@@ -450,3 +450,33 @@ a.job .t::after { content: " ›" / ""; }
   .cam-body > .camstatus, .cam-body > form:first-of-type > .field:first-child, .cam-body > .notice:first-of-type { margin-top: 0; }
 }
 main > h1 + .note, main > .note { margin: var(--sp-2) 0; }
+
+/* the home's day recap, from our server: the Yesterday card and the Day page */
+.recap-card { margin-top: var(--sp-3); background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-4); }
+.recap-card h2 { margin: 0; }
+.rc-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-3); row-gap: var(--sp-1); }
+.rc-line { margin: 0; color: var(--text-muted); overflow-wrap: anywhere; }
+.rc-line.big { color: var(--text); font-size: var(--fs-lg); margin-top: var(--sp-4); }
+.rc-checks { list-style: none; margin: var(--sp-3) 0 0; padding: 0; }
+.rc-checks li { display: flex; align-items: flex-start; gap: var(--sp-2); margin-bottom: var(--sp-1); color: var(--warn); overflow-wrap: anywhere; }
+.rc-checks .dot { width: 8px; height: 8px; margin-top: calc((1.45em - 8px) / 2); }
+.recap-card .see { margin-top: var(--sp-3); }
+.moments { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--sp-3); }
+.recap-card .moments { margin-top: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--sp-2); }
+.moment { display: flex; flex-direction: column; align-items: stretch; min-height: 0; padding: 0; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; text-align: left; font-weight: 400; }
+.moment .pic { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--surface-2); }
+.moment .pic img { position: absolute; max-width: none; }
+.moment .label { display: block; padding: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dayrecap { padding-top: var(--sp-3); }
+.dayrecap .cv-head .r2 { flex-direction: column; align-items: flex-start; }
+.dayrecap .cv-head .hint { margin: 0; }
+.rc-wait { margin-top: var(--sp-4); }
+.rc-cams { list-style: none; margin: 0; padding: 0; }
+.rc-cams li { margin-bottom: var(--sp-4); }
+.rc-cam-head { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--sp-3); margin-bottom: var(--sp-1); }
+.rc-cam-head .name { font-weight: 600; overflow-wrap: anywhere; }
+.strip .cells { display: grid; gap: 2px; height: 20px; }
+.strip .cells span { border-radius: 3px; background: color-mix(in srgb, var(--accent) calc(var(--a) * 100%), var(--surface-2)); }
+.strip .cells span.gap { background: repeating-linear-gradient(135deg, var(--warn-dot) 0 2px, var(--surface-2) 2px 6px); }
+.strip .ticks { position: relative; height: 1.3em; font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.strip .ticks span { position: absolute; top: 2px; }

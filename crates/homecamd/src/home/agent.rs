@@ -35,6 +35,9 @@ pub(super) struct Agent {
     /// what each phone camera last said about its battery and heat
     pub(super) power: Mutex<HashMap<String, Power>>,
     pub(super) link: Mutex<Option<mpsc::Sender<LinkOut>>>,
+    /// questions asked of the server over the link, waiting for its reply: by id
+    pub(super) asks: Mutex<HashMap<u32, tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>>>,
+    pub(super) next_ask: std::sync::atomic::AtomicU32,
     /// clips held on a camera that someone is waiting for: their frames go straight through
     pub(super) pulls: Mutex<HashMap<String, Vec<Waiter>>>,
     pub(super) forward: Notify,
@@ -60,6 +63,26 @@ pub(super) enum Waiter {
 }
 
 impl Agent {
+    /// Ask the server a question about this home (a day recap: only the server makes them); an
+    /// error when it isn't linked or doesn't answer within 10 s.
+    pub(super) async fn ask_server(&self, query: proto::Query) -> Result<serde_json::Value, String> {
+        let tx = self.link.lock().expect("link lock").clone().ok_or("not linked to a server")?;
+        let id = self.next_ask.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (done, answer) = tokio::sync::oneshot::channel();
+        self.asks.lock().expect("asks lock").insert(id, done);
+        let r = async {
+            tx.send(LinkOut::Text(Msg::Query { id, query }.to_json())).await.map_err(|_| "the server link closed".to_string())?;
+            match tokio::time::timeout(std::time::Duration::from_secs(10), answer).await {
+                Ok(Ok(r)) => r,
+                Ok(Err(_)) => Err("the server link closed".into()),
+                Err(_) => Err("the server didn't answer".into()),
+            }
+        }
+        .await;
+        self.asks.lock().expect("asks lock").remove(&id);
+        r
+    }
+
     pub(super) fn live(&self, camera: &str) -> Arc<Live> {
         self.lives.lock().expect("lives lock").entry(camera.to_string()).or_default().clone()
     }

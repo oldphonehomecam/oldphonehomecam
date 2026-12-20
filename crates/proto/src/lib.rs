@@ -381,6 +381,85 @@ pub enum Query {
     Health { site: String },
     /// the bytes of a piece, sent as binary frames with the hash as id
     Fetch { hash: String },
+    /// a home's day as our server sums it up, for a day in the home's time zone (`2026-12-19`):
+    /// a [`DayRecap`], or null when there is none. Only a server answers it.
+    DayRecap { site: String, day: String },
+}
+
+/// A home's day, all its cameras, as our server sums it up (its docs/RECAPS.md).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug, Default)]
+pub struct DayRecap {
+    pub site: String,
+    /// the day in the home's time zone: `2026-12-19`
+    pub day: String,
+    /// its start and end, UTC ms
+    pub start: Ms,
+    pub end: Ms,
+    /// when it was built; a rebuild (late footage, a delete) is newer
+    pub built: Ms,
+    /// the best moments across the home, in time order (up to 9)
+    pub moments: Vec<Moment>,
+    /// each camera's day, by name
+    pub cameras: Vec<CameraDay>,
+}
+
+/// One of a day's best moments: a video and its picture, cropped around what moved.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Moment {
+    pub camera: String,
+    /// the video's period id
+    pub period: String,
+    /// when the movement started and how long it lasted, UTC ms
+    pub start: Ms,
+    pub end: Ms,
+    /// hash of the period's picture
+    pub picture: String,
+    /// the part of the picture to show, 16:9, as fractions of its width and height: x, y, w, h
+    pub crop: [f32; 4],
+}
+
+/// One camera's day in a [`DayRecap`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct CameraDay {
+    pub camera: String,
+    pub name: String,
+    /// videos with movement
+    pub videos: u32,
+    /// time with movement, ms
+    pub moving_ms: Ms,
+    /// time with movement in each hour of the day (local; 23 or 25 on a clock change), ms
+    pub hours: Vec<Ms>,
+    /// stretches of over 30 minutes with no footage at all, UTC ms
+    pub gaps: Vec<[Ms; 2]>,
+}
+
+impl DayRecap {
+    pub fn videos(&self) -> u32 {
+        self.cameras.iter().map(|c| c.videos).sum()
+    }
+
+    /// No camera had a gap.
+    pub fn complete(&self) -> bool {
+        self.cameras.iter().all(|c| c.gaps.is_empty())
+    }
+
+    /// Nothing moved and nothing was missed: no email for it.
+    pub fn quiet(&self) -> bool {
+        self.videos() == 0 && self.complete()
+    }
+
+    /// The hour (of the day, from 0) with the most movement across the home, if any moved.
+    pub fn busiest_hour(&self) -> Option<usize> {
+        let n = self.cameras.iter().map(|c| c.hours.len()).max()?;
+        let per = (0..n).map(|h| self.cameras.iter().map(|c| c.hours.get(h).copied().unwrap_or(0)).sum::<Ms>());
+        per.enumerate().filter(|(_, m)| *m > 0).max_by_key(|(h, m)| (*m, std::cmp::Reverse(*h))).map(|(h, _)| h)
+    }
+
+    /// The camera with the most movement, when more than one camera moved.
+    pub fn most_active(&self) -> Option<&CameraDay> {
+        let moved = self.cameras.iter().filter(|c| c.moving_ms > 0).count();
+        (moved > 1).then(|| self.cameras.iter().max_by_key(|c| c.moving_ms)).flatten()
+    }
 }
 
 /// How a home is doing, as the agent measures it (a server answers with the agent's last report,
@@ -791,6 +870,25 @@ pub const fn utc(t: Ms) -> (i64, i64, i64, i64, i64, i64, i64) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn day_recap_sums() {
+        let cam = |name: &str, videos: u32, hours: Vec<Ms>, gaps: Vec<[Ms; 2]>| CameraDay { camera: name.into(), name: name.into(), videos, moving_ms: hours.iter().sum(), hours, gaps };
+        let mut hours = vec![0; 24];
+        hours[18] = 60_000;
+        hours[9] = 30_000;
+        let mut other = vec![0; 24];
+        other[9] = 40_000;
+        let r = DayRecap { cameras: vec![cam("kitchen", 3, hours, vec![]), cam("door", 1, other, vec![])], ..DayRecap::default() };
+        assert_eq!((r.videos(), r.busiest_hour(), r.quiet()), (4, Some(9), false));
+        assert_eq!(r.most_active().map(|c| c.name.as_str()), Some("kitchen"));
+        let q = DayRecap { cameras: vec![cam("kitchen", 0, vec![0; 24], vec![])], ..DayRecap::default() };
+        assert_eq!((q.quiet(), q.busiest_hour(), q.most_active()), (true, None, None));
+        let gap = DayRecap { cameras: vec![cam("kitchen", 0, vec![0; 24], vec![[0, 3_600_000]])], ..DayRecap::default() };
+        assert!(!gap.quiet() && !gap.complete());
+        let json = serde_json::to_string(&Query::DayRecap { site: "home".into(), day: "2026-12-19".into() }).unwrap();
+        assert_eq!(json, r#"{"q":"day_recap","site":"home","day":"2026-12-19"}"#);
+    }
+
     use super::*;
 
     #[test]

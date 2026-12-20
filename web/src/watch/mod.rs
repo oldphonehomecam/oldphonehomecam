@@ -13,6 +13,7 @@ use wasm_bindgen::{JsCast, JsValue};
 mod cam;
 mod health;
 mod login;
+mod recap;
 mod settings;
 mod time;
 mod view;
@@ -25,6 +26,7 @@ use crate::{Banner, Frame, OwnerCtl, Tone};
 use self::cam::CamTile;
 use self::health::StatusCard;
 use self::login::{LoginPage, OwnerPanel};
+use self::recap::{DayPage, RecapCard, Recaps};
 use self::settings::{CamDraft, VideoKept};
 use self::view::{CamView, Nav};
 
@@ -314,6 +316,11 @@ pub fn Watch() -> impl IntoView {
         drafts: RwSignal::new(HashMap::new()),
     };
     provide_context(ctx);
+    let recaps = Recaps::new();
+    provide_context(recaps);
+    // the Day page shown, by home: a new day keeps the page, another home makes a new one
+    let recap_home = Memo::new(move |_| recaps.open.with(|o| o.as_ref().map(|o| o.0.site.with(|s| s.id.clone()))));
+    let recap_day = Signal::derive(move || recaps.open.with(|o| o.as_ref().map_or_default(|o| o.1.clone())));
     let need_login = RwSignal::new(false);
     // the first connection is taking a while
     let slow = RwSignal::new(false);
@@ -367,7 +374,7 @@ pub fn Watch() -> impl IntoView {
         <Show when=move || panel.get() && !ctx.owner.get()>
             <OwnerPanel on_done=logged_in on_cancel=close_panel />
         </Show>
-        <div class="overview" style:display=move || if screen.open.with(Option::is_some) { "none" } else { "" }>
+        <div class="overview" style:display=move || if screen.open.with(Option::is_some) || recap_home.with(Option::is_some) { "none" } else { "" }>
             <Show when=move || need_login.get()>
                 <LoginPage why=conn.why.into() on_done=in_from_outside />
             </Show>
@@ -389,6 +396,7 @@ pub fn Watch() -> impl IntoView {
             </For>
         </div>
         {move || screen.open.get().map(|(home, id, day)| view! { <CamView home=home id=id day=day nav=nav /> })}
+        {move || recap_home.get().and_then(|_| recaps.open.get_untracked()).map(|(home, _)| view! { <DayPage home=home day=recap_day /> })}
     }
 }
 
@@ -780,6 +788,7 @@ fn Home(site: SiteInfo, several: Memo<bool>, open: Callback<Pick>, wanted: RwSig
                 view! { <h1 id="page-title" tabindex="-1">{move || site.with(|s| s.name.clone())}</h1> }.into_any()
             }}
             <StatusCard home=home />
+            <RecapCard home=home />
             {move || (ctx.owner.get() && !waiting.with(Vec::is_empty)).then(|| view! {
                 <div class="notice warn">
                     <div class="text">

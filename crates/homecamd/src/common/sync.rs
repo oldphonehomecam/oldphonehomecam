@@ -88,7 +88,7 @@ pub fn query(store: &Mutex<Store>, q: &proto::Query) -> Result<serde_json::Value
             serde_json::to_value(v)
         }
         Query::PeriodPieces { site, camera, period } => serde_json::to_value(st.period_video(site, camera, period).map_err(e)?),
-        Query::Sites | Query::Fetch { .. } | Query::Health { .. } => return Err("not answered here".into()),
+        Query::Sites | Query::Fetch { .. } | Query::Health { .. } | Query::DayRecap { .. } => return Err("not answered here".into()),
     }
     .expect("store types serialize"))
 }

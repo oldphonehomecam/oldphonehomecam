@@ -277,6 +277,8 @@ impl Conn {
         let reply = match query {
             Query::Sites => Ok(serde_json::to_value(vec![agent.site_info()]).expect("sites serialize")),
             Query::Health { .. } => Ok(serde_json::to_value(agent.health()).expect("health serializes")),
+            // only the server makes them: asked through the link when there is one
+            Query::DayRecap { .. } => agent.ask_server(query.clone()).await,
             Query::Fetch { hash } => match sync::fetch(&agent.store, hash) {
                 Ok(Some(frames)) => {
                     for f in frames {

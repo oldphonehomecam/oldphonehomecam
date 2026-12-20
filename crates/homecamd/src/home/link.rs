@@ -1,6 +1,7 @@
 //! The agent's link to the server: it connects out, offers every piece the server lacks (have,
 //! want, ack), reports health, relays live video and pulled clips for outside viewers, and applies
-//! the owner's actions and deletes that come from outside. It reconnects with a backoff.
+//! the owner's actions and deletes that come from outside, and asks the server what only it has
+//! (a day recap). It reconnects with a backoff.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -168,6 +169,13 @@ impl Link<'_> {
                 agent.forward.notify_one();
             }
             Msg::Watch { camera, on, .. } => self.watch(camera, on).await,
+            // the server's answer to a question this agent asked (`Agent::ask_server`)
+            Msg::Reply { id, ok, error, data } => {
+                let done = agent.asks.lock().expect("asks lock").remove(&id);
+                if let Some(done) = done {
+                    let _ = done.send(if ok { Ok(data) } else { Err(error.unwrap_or_default()) });
+                }
+            }
             Msg::Do { id, action } => {
                 let r = agent.act(action).await;
                 let _ = self.tx.send(LinkOut::Text(Msg::reply(id, r.map(|()| serde_json::Value::Null)).to_json())).await;
