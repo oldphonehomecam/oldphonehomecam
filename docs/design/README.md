@@ -8,6 +8,8 @@ What the web app's screens should be, kept as small as possible:
 - One spec per screen: its principles, layout, behaviour, states with their exact words, and
   accessibility. The code is the source for sizes and details; a spec holds only what is settled
   or hard to change.
+- [ux-gaps.md](ux-gaps.md): what a walk through the web and Android apps found missing (back,
+  navigation, first run, owner jobs), by priority. Not fixed yet.
 
 | Screen | Where | Spec |
 |---|---|---|
