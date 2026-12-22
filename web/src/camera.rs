@@ -513,10 +513,10 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, mut 
         if !approving && status.conn.get_untracked() != Conn::Away {
             status.conn.set(Conn::Looking);
         }
-        let (link, mut inc) = match Link::home().await {
+        let (link, mut inc) = match Link::camera(&site).await {
             Ok(l) => l,
             Err(e) => {
-                web_sys::console::warn_1(&format!("camera: can't reach the home computer: {e}").into());
+                web_sys::console::warn_1(&format!("camera: can't reach the home: {e}").into());
                 status.conn.set(Conn::Away);
                 sleep(10_000).await;
                 continue;

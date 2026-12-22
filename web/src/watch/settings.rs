@@ -2,6 +2,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::components::A;
 use proto::{Action, Between, Camera, CameraSettings, Keep, Places, Stand};
 
 use super::{Ctx, HomeCtx, focus_soon, reason};
@@ -154,6 +155,9 @@ impl Form {
 
     /// Why it can't be saved now, if it can't.
     fn blocked(self) -> Option<&'static str> {
+        if self.ctx.is_read_only() {
+            return Some("Renew plan to change settings.");
+        }
         self.home.blocked(self.ctx).map(|lost| if lost { "Not connected. You can save when the connection is back." } else { "The home is offline. You can save when it's back." })
     }
 
@@ -395,17 +399,19 @@ fn between_fields(f: &Form) -> impl IntoView + use<> {
 fn where_fields(f: &Form) -> impl IntoView + use<> {
     let f = *f;
     let home_places = move || f.home.site.with(|s| s.keep.places);
+    let hosted_only = move || f.home.is_hosted_only(f.ctx);
+    let cloud = move || !f.ctx.lan.get();
     view! {
         <fieldset aria-describedby="cs-e5">
             <legend>"Where to keep its video"</legend>
             {f.radio("where", "Same as the home", |d| !d.own, |d| d.own = false)}
-            <p class="hint indent">{move || format!("Now: {}.", places_words(home_places(), f.has_server.get()))}</p>
+            <p class="hint indent">{move || format!("Now: {}.", places_words(home_places(), f.has_server.get(), hosted_only(), cloud()))}</p>
             {f.radio("where", "Choose for this camera", |d| d.own, |d| d.own = true)}
             <Show when=move || f.draft.with(|d| d.own)>
                 <div class="indent">
                     {f.place(0, "On this camera")}
-                    {f.place(1, "At home")}
-                    {move || f.has_server.get().then(|| f.place(2, "On the server"))}
+                    {move || (!hosted_only()).then(|| f.place(1, "At home"))}
+                    {move || f.has_server.get().then(|| f.place(2, if cloud() { "In the cloud" } else { "On the server" }))}
                 </div>
             </Show>
             {f.err(5)}
@@ -501,6 +507,12 @@ const PLACES: [(&str, &str, &str, &str); 3] = [
     ("Server", "On the server", "A copy outside the home, safe if the home computer breaks.", "on the server"),
 ];
 
+const CLOUD_PLACE: (&str, &str, &str, &str) = ("Cloud", "In the cloud", "Saved automatically in your cloud storage.", "in the cloud");
+
+const fn place_copy(i: usize, cloud: bool) -> (&'static str, &'static str, &'static str, &'static str) {
+    if i == 2 && cloud { CLOUD_PLACE } else { PLACES[i] }
+}
+
 const fn ticked(p: Places, i: usize) -> bool {
     [p.camera, p.home, p.server][i]
 }
@@ -515,9 +527,10 @@ fn parse_days(t: &str) -> Option<u32> {
     if t.is_empty() { Some(0) } else { t.parse().ok().filter(|&d| d >= 1) }
 }
 
-/// "at home and on the server" (places in their order).
-fn places_words(p: Places, has_server: bool) -> String {
-    let w: Vec<&str> = [(p.camera, "on each camera"), (p.home, "at home"), (p.server && has_server, "on the server")].into_iter().filter(|x| x.0).map(|x| x.1).collect();
+/// "at home and in the cloud" (places in their order).
+fn places_words(p: Places, has_server: bool, hosted_only: bool, cloud: bool) -> String {
+    let server_word = if cloud { "in the cloud" } else { "on the server" };
+    let w: Vec<&str> = [(p.camera, "on each camera"), (p.home && !hosted_only, "at home"), (p.server && has_server, server_word)].into_iter().filter(|x| x.0).map(|x| x.1).collect();
     match w.as_slice() {
         [] => "nowhere".to_string(),
         [one] => (*one).to_string(),
@@ -525,18 +538,18 @@ fn places_words(p: Places, has_server: bool) -> String {
     }
 }
 
-/// "At home and on the server"
-fn places_line(p: Places, has_server: bool) -> String {
-    let s = places_words(p, has_server);
+/// "At home and in the cloud"
+fn places_line(p: Places, has_server: bool, hosted_only: bool, cloud: bool) -> String {
+    let s = places_words(p, has_server, hosted_only, cloud);
     let mut c = s.chars();
     c.next().map_or_default(|f| f.to_uppercase().chain(c).collect())
 }
 
-/// "Home: until space runs low · Server: 30 days"
-fn limits_line(k: &Keep, has_server: bool) -> String {
+/// "Home: until space runs low · Cloud: 30 days"
+fn limits_line(k: &Keep, has_server: bool, hosted_only: bool, cloud: bool) -> String {
     let days = [k.camera_days, k.home_days, k.server_days];
     (0..3)
-        .filter(|&i| ticked(k.places, i) && (i < 2 || has_server))
+        .filter(|&i| ticked(k.places, i) && (i != 1 || !hosted_only) && (i < 2 || has_server))
         .map(|i| {
             let d = match days[i] {
                 0 if i == 0 => String::new(),
@@ -547,7 +560,7 @@ fn limits_line(k: &Keep, has_server: bool) -> String {
             match (i, d.is_empty()) {
                 (0, true) => format!("Cameras: up to {} GB each", k.camera_gb),
                 (0, false) => format!("Cameras: {d}, up to {} GB each", k.camera_gb),
-                _ => format!("{}: {d}", PLACES[i].0),
+                _ => format!("{}: {d}", place_copy(i, cloud).0),
             }
         })
         .collect::<Vec<_>>()
@@ -560,6 +573,7 @@ struct KeepForm {
     ctx: Ctx,
     home: HomeCtx,
     has_server: Memo<bool>,
+    hosted_only: Memo<bool>,
     saved: RwSignal<Keep>,
     draft: RwSignal<Draft>,
     /// the typed form differs from what is saved
@@ -590,13 +604,34 @@ impl KeepForm {
                 }
             }
         });
+        let dirty = Memo::new(move |_| draft.with(|d| *d != Draft::of(&saved.get())));
+        // Track dirty state in the shared Frame for the Unsaved-Changes Guard
+        let counted = StoredValue::new(false);
+        Effect::new(move |_| {
+            let is_dirty = dirty.get();
+            let was = counted.get_value();
+            if is_dirty && !was {
+                counted.set_value(true);
+                ctx.frame.dirty_count.update(|n| *n = n.saturating_add(1));
+            } else if !is_dirty && was {
+                counted.set_value(false);
+                ctx.frame.dirty_count.update(|n| *n = n.saturating_sub(1));
+            }
+        });
+        on_cleanup(move || {
+            if counted.get_value() {
+                counted.set_value(false);
+                ctx.frame.dirty_count.try_update(|n| *n = n.saturating_sub(1));
+            }
+        });
         Self {
             ctx,
             home,
             has_server: Memo::new(move |_| site.with(|s| s.server)),
+            hosted_only: Memo::new(move |_| home.is_hosted_only(ctx)),
             saved,
             draft,
-            dirty: Memo::new(move |_| draft.with(|d| *d != Draft::of(&saved.get()))),
+            dirty,
             saving: RwSignal::new(false),
             error: RwSignal::new(None),
             failed: RwSignal::new(String::new()),
@@ -611,19 +646,25 @@ impl KeepForm {
         format!("{}-{part}", self.uid.get_value())
     }
 
-    /// The place is offered here (the server's only when the home has one).
+    /// The place is offered here (the home computer is omitted on hosted-only Cloud homes;
+    /// the server/cloud is only offered when the home has one).
     fn offered(self, i: usize) -> bool {
-        i < 2 || self.has_server.get()
+        match i {
+            0 => true,
+            1 => !self.hosted_only.get(),
+            _ => self.has_server.get(),
+        }
     }
 
     /// Limits stricter than saved: saving deletes video.
     fn warnings(self) -> Vec<String> {
         let (d, k) = (self.draft.get(), self.saved.get());
+        let cloud = !self.ctx.lan.get();
         let old = [k.camera_days, k.home_days, k.server_days];
         let mut v: Vec<String> = (0..3)
             .filter(|&i| ticked(d.places, i) && self.offered(i))
             .filter_map(|i| parse_days(&d.days[i]).filter(|&n| n > 0 && (old[i] == 0 || n < old[i])).map(|n| (i, n)))
-            .map(|(i, n)| format!("Saving deletes video older than {n} {} {}.", if n == 1 { "day" } else { "days" }, PLACES[i].3))
+            .map(|(i, n)| format!("Saving deletes video older than {n} {} {}.", if n == 1 { "day" } else { "days" }, place_copy(i, cloud).3))
             .collect();
         if d.places.camera
             && let Ok(g) = d.camera_gb.trim().parse::<u32>()
@@ -635,15 +676,42 @@ impl KeepForm {
         v
     }
 
+    /// Inline warning when entered Cloud days exceed the user's plan retention cap.
+    fn plan_cap_warning(self) -> Option<String> {
+        if self.ctx.lan.get() {
+            return None;
+        }
+        let acc = self.ctx.account.get();
+        if acc.retention_days == 0 {
+            return None;
+        }
+        let d = self.draft.get();
+        if !d.places.server {
+            return None;
+        }
+        let entered = parse_days(&d.days[2]).unwrap_or(0);
+        if entered > acc.retention_days {
+            Some(format!("Your {} plan keeps cloud video for up to {} days. Longer limits won't keep video past {} days.", acc.plan_title(), acc.retention_days, acc.retention_days))
+        } else {
+            None
+        }
+    }
+
     /// Why saving can't be done now.
     fn blocked(self) -> Option<&'static str> {
+        if self.ctx.is_read_only() {
+            return Some("Renew plan to change settings.");
+        }
         self.home.blocked(self.ctx).map(|lost| if lost { "Not connected. You can save when the connection is back." } else { "The home is offline. You can save when it's back." })
     }
 
     /// The form as a setting to save, or the first thing wrong with it.
     fn check(self) -> Result<Keep, (Option<usize>, &'static str)> {
-        let (d, k) = (self.draft.get_untracked(), self.saved.get_untracked());
+        let (mut d, k) = (self.draft.get_untracked(), self.saved.get_untracked());
         let has_server = self.has_server.get_untracked();
+        if self.hosted_only.get_untracked() {
+            d.places.home = false;
+        }
         if !d.places.somewhere(has_server) {
             return Err((None, "⚠ Pick at least one place."));
         }
@@ -736,15 +804,23 @@ impl KeepForm {
 /// saved setting, and opens to the form. Saving keeps it open.
 #[component]
 pub(super) fn VideoKept(home: HomeCtx) -> impl IntoView {
-    let f = KeepForm::new(expect_context::<Ctx>(), home);
+    let ctx = expect_context::<Ctx>();
+    let f = KeepForm::new(ctx, home);
     let open = RwSignal::new(false);
+    let plan_note = move || {
+        if ctx.lan.get() {
+            return String::new();
+        }
+        let acc = ctx.account.get();
+        if acc.retention_days > 0 { format!(" (Your {} plan keeps up to {} days)", acc.plan_title(), acc.retention_days) } else { String::new() }
+    };
     view! {
         <div class="fold">
             <button class="bare fold-head" aria-expanded=move || open.get().to_string() aria-controls=f.id("form") on:click=move |_| open.update(|o| *o = !*o)>
                 <span class="text">
                     <span class="title">"Video kept" <Show when=move || f.dirty.get()>" "<span class="badge warn">"Not saved"</span></Show></span>
-                    <span class="l1">{move || places_line(f.saved.get().places, f.has_server.get())}</span>
-                    <span class="sub">{move || limits_line(&f.saved.get(), f.has_server.get())}</span>
+                    <span class="l1">{move || places_line(f.saved.get().places, f.has_server.get(), f.hosted_only.get(), !ctx.lan.get())}</span>
+                    <span class="sub">{move || format!("{}{}", limits_line(&f.saved.get(), f.has_server.get(), f.hosted_only.get(), !ctx.lan.get()), plan_note())}</span>
                 </span>
                 <span class="fold-hint">{move || if open.get() { "Hide ▴" } else { "Details ▾" }}</span>
             </button>
@@ -761,23 +837,42 @@ fn KeepFormView(f: KeepForm) -> impl IntoView {
         ev.prevent_default();
         f.save();
     };
+    let plan_cap_line = move || {
+        if f.ctx.lan.get() {
+            return None;
+        }
+        let acc = f.ctx.account.get();
+        if acc.retention_days == 0 {
+            return None;
+        }
+        let gb_total = acc.storage_bytes / (1 << 30);
+        Some(format!("Your {} plan keeps cloud video for up to {} days ({gb_total} GB total).", acc.plan_title(), acc.retention_days))
+    };
     view! {
         <form class="keep-form" id=f.id("form") novalidate on:submit=save>
-            <fieldset class="all" disabled=move || f.saving.get()>
+            <fieldset class="all" disabled=move || f.saving.get() || f.ctx.is_read_only()>
                 <fieldset aria-describedby=format!("{} {}", f.id("where-hint"), f.id("where-err"))>
                     <legend>"Where to keep video"</legend>
                     <p class="hint" id=f.id("where-hint")>"A camera can choose its own places in its settings."</p>
                     <PlaceRow f=f i=0 />
-                    <PlaceRow f=f i=1 />
+                    {move || (!f.hosted_only.get()).then(|| view! { <PlaceRow f=f i=1 /> })}
                     {move || f.has_server.get().then(|| view! { <PlaceRow f=f i=2 /> })}
                     {f.error_line(None, f.id("where-err"))}
                 </fieldset>
                 <p class="hint">"Leave days empty to keep video until space runs low; then the oldest goes first."</p>
+                {move || plan_cap_line().map(|line| view! { <p class="hint">{line}</p> })}
+                {move || f.plan_cap_warning().map(|msg| view! {
+                    <div class="warnstrip">
+                        <p>"⚠ " {msg} " "<A href="/account">"See plans"</A></p>
+                    </div>
+                })}
                 {move || {
                     let w = f.warnings();
                     (!w.is_empty()).then(|| view! { <div class="warnstrip">{w.into_iter().map(|t| view! { <p>"⚠ " {t}</p> }).collect_view()}</div> })
                 }}
-                {move || f.blocked().map(|t| view! { <p class="hint">{t}</p> })}
+                {move || f.blocked().map(|t| view! {
+                    <p class="hint">{t}{f.ctx.is_read_only().then(|| view! { " "<A href="/account">"Renew plan"</A> })}</p>
+                })}
                 <div class="actions">
                     <button type="submit" node_ref=f.save_btn disabled=move || f.saving.get() || f.blocked().is_some() aria-busy=move || f.saving.get().to_string()>
                         {move || if f.saving.get() { "Saving…" } else { "Save" }}
@@ -793,7 +888,9 @@ fn KeepFormView(f: KeepForm) -> impl IntoView {
                     </Show>
                 </div>
             </fieldset>
-            <p class="hint footer">{move || if f.has_server.get() {
+            <p class="hint footer">{move || if f.hosted_only.get() {
+                "Pictures and the list of what happened are saved in your cloud storage. This choice is only about the video."
+            } else if f.has_server.get() {
                 "Pictures and the list of what happened always go to the home and the server. This choice is only about the video."
             } else {
                 "This home has no server: video stays on the cameras or at home."
@@ -805,7 +902,8 @@ fn KeepFormView(f: KeepForm) -> impl IntoView {
 /// One place: its box, and when ticked, how long (and, for cameras, how much).
 #[component]
 fn PlaceRow(f: KeepForm, i: usize) -> impl IntoView {
-    let (_, label, hint, _) = PLACES[i];
+    let cloud = !f.ctx.lan.get_untracked();
+    let (_, label, hint, _) = place_copy(i, cloud);
     let draft = f.draft;
     let on = move || draft.with(|d| ticked(d.places, i));
     let (days_id, days_err, gb_err) = (f.id(&format!("days-{i}")), f.id(&format!("days-{i}-err")), f.id("gb-err"));

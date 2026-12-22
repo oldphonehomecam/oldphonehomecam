@@ -67,18 +67,20 @@ fn handlers(tx: UnboundedSender<In>) -> (util::Handler, util::Handler) {
 }
 
 impl Link {
-    /// The home's agent: this page's own socket, when the agent serves the page.
-    pub async fn home() -> Res<(Self, Incoming)> {
-        if !served_by_agent().await {
-            return Err("cameras send to the home's agent: open this page from the agent's address".into());
-        }
-        Self::server().await
+    /// Connect a camera: on a LAN agent page, uses `/ws/view`; on the cloud server, connects
+    /// directly to `/ws/camera?site=<site>`.
+    pub async fn camera(site: &str) -> Res<(Self, Incoming)> {
+        if served_by_agent().await { Self::ws("/ws/view").await } else { Self::ws(&format!("/ws/camera?site={site}")).await }
     }
 
     /// Connect to the server's viewer socket (needs the owner's session cookie), or, on a page
     /// the agent serves, to the agent.
     pub async fn server() -> Res<(Self, Incoming)> {
-        let ws = WebSocket::new(&ws_url("/ws/view")).map_err(msg)?;
+        Self::ws("/ws/view").await
+    }
+
+    async fn ws(path: &str) -> Res<(Self, Incoming)> {
+        let ws = WebSocket::new(&ws_url(path)).map_err(msg)?;
         ws.set_binary_type(BinaryType::Arraybuffer);
         let (tx, rx) = unbounded();
         let (on_msg, on_close) = handlers(tx);

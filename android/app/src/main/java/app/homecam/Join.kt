@@ -13,8 +13,45 @@ import java.net.URL
  * once it is on the home Wi-Fi.
  */
 object Join {
+    const val DEFAULT_SERVER = "https://api.oldphonehomecam.com"
+
     /** A home on the server: [lan] are its agent's addresses on the home network. */
     data class Home(val id: String, val name: String, val lan: List<String>)
+
+    /** Parsed `homecam://pair?s=<server>&h=<site>&t=<token>` QR payload. */
+    data class PairQr(val server: String, val site: String, val token: String)
+
+    /** Result of `POST /api/pair` after scanning a QR code. */
+    data class PairResult(val site: String, val siteName: String, val wsPath: String, val lan: List<String>)
+
+    /** Direct cloud WebSocket endpoint accepted by `camcore::link`. */
+    fun cloudEndpoint(server: String, site: String): String = "${server.trimEnd('/')}/ws/camera?site=$site"
+
+    /** Parse a pairing QR payload (`homecam://pair?s=...&h=...&t=...`). */
+    fun parseQr(raw: String): PairQr? {
+        val uri = runCatching { android.net.Uri.parse(raw.trim()) }.getOrNull() ?: return null
+        if (uri.scheme != "homecam" || uri.host != "pair") return null
+        val s = uri.getQueryParameter("s")?.takeIf { it.isNotBlank() } ?: return null
+        val h = uri.getQueryParameter("h")?.takeIf { it.isNotBlank() } ?: return null
+        val t = uri.getQueryParameter("t")?.takeIf { it.isNotBlank() } ?: return null
+        return PairQr(server(s), h, t)
+    }
+
+    /** Redeem a 5-minute single-use QR pairing token and approve this phone's P-256 key. */
+    fun pair(server: String, token: String, camera: String): PairResult {
+        val c = open("$server/api/pair", "POST", null)
+        send(c, JSONObject().put("token", token).put("camera", camera).toString())
+        val (status, body, _) = read(c)
+        if (status != 200) throw IllegalStateException(body.ifEmpty { "the server answered $status" })
+        val obj = JSONObject(body)
+        val lanArr = obj.optJSONArray("lan") ?: JSONArray()
+        return PairResult(
+            site = obj.getString("site"),
+            siteName = obj.optString("site_name", obj.getString("site")),
+            wsPath = obj.optString("ws_path", "/ws/camera?site=${obj.getString("site")}"),
+            lan = (0 until lanArr.length()).map { lanArr.getString(it) },
+        )
+    }
 
     /** The server's address as typed, or an error: HTTPS only (plain HTTP for the emulator's host). */
     fun server(typed: String): String {

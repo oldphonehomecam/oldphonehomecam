@@ -18,36 +18,56 @@ pub(super) struct Problem {
     pub short: String,
 }
 
-/// What needs a look; empty when all is well. While the home computer is offline, its cameras
-/// being offline follows from it and isn't listed.
-pub(super) fn problems(ctx: Ctx, h: &Health, tz: &str) -> Vec<Problem> {
+fn cloud_cams_phrase(k: usize) -> String {
+    if k == 1 { "1 cloud camera".into() } else { format!("{k} cloud cameras") }
+}
+
+/// What needs a look; empty when all is well. While the home computer is offline (and not a hybrid
+/// home with online cloud cameras), its cameras being offline follows from it and isn't listed.
+pub(super) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Problem> {
     let mut v = vec![];
+    let hosted_only = home.is_hosted_only(ctx);
+    let hybrid_online = home.hybrid_offline_cloud_cams(ctx);
+    let lan = ctx.lan.get();
     let mut add = |headline: String, detail: String, todo: &'static str, short: String| v.push(Problem { home_offline: false, headline, detail, todo, short });
-    if !h.agent_online {
-        add(
-            "The home is offline".into(),
-            format!("Last heard {} ({}).", ctx.ago(h.at, tz), hm(h.at, tz)),
-            "Check that the home computer is on and has internet. Cameras show again when it's back.",
-            String::new(),
-        );
-    }
-    for (d, home) in [(Some(&h.disk), true), (h.server_disk.as_ref(), false)] {
-        let Some(d) = d.filter(|d| d.total > 0) else { continue };
-        let (place, todo) = if home {
-            ("at home", "Keep video at home for fewer days in Video kept, or free up space on the home computer.")
-        } else {
-            ("on the server", "Keep video on the server for fewer days in Video kept.")
-        };
-        if d.free < d.floor {
-            add(format!("Space {place} is full"), "The oldest video is being deleted to make room.".into(), todo, "Deleting the oldest video".into());
-        } else if d.free < d.floor + d.total / 20 {
-            add(format!("Space {place} is almost full"), format!("{} free.", gb(d.free)), todo, format!("{} free", gb(d.free)));
+    if !hosted_only {
+        if hybrid_online > 0 {
+            let cams = cloud_cams_phrase(hybrid_online);
+            add(
+                "Home computer is offline".into(),
+                format!("Last heard {} ({}). {cams} still online.", ctx.ago(h.at, tz), hm(h.at, tz)),
+                "Check that the home computer is on and has internet. Cloud cameras keep recording meanwhile.",
+                format!("{cams} still online · last heard {}", ctx.ago(h.at, tz)),
+            );
+        } else if !h.agent_online {
+            add(
+                "The home is offline".into(),
+                format!("Last heard {} ({}).", ctx.ago(h.at, tz), hm(h.at, tz)),
+                "Check that the home computer is on and has internet. Cameras show again when it's back.",
+                String::new(),
+            );
         }
     }
-    if h.agent_online && h.server_linked == Some(false) {
+    let disks: [(Option<&Disk>, bool); 2] = if hosted_only { [(None, true), (h.server_disk.as_ref(), false)] } else { [(Some(&h.disk), true), (h.server_disk.as_ref(), false)] };
+    for (d, is_home) in disks {
+        let Some(d) = d.filter(|d| d.total > 0) else { continue };
+        let (title_full, title_almost, todo) = if is_home {
+            ("Space at home is full", "Space at home is almost full", "Keep video at home for fewer days in Video kept, or free up space on the home computer.")
+        } else if lan {
+            ("Space on the server is full", "Space on the server is almost full", "Keep video on the server for fewer days in Video kept.")
+        } else {
+            ("Cloud storage is full", "Cloud storage is almost full", "Keep video in the cloud for fewer days in Video kept.")
+        };
+        if d.free < d.floor {
+            add(title_full.into(), "The oldest video is being deleted to make room.".into(), todo, "Deleting the oldest video".into());
+        } else if d.free < d.floor + d.total / 20 {
+            add(title_almost.into(), format!("{} free.", gb(d.free)), todo, format!("{} free", gb(d.free)));
+        }
+    }
+    if !hosted_only && h.agent_online && hybrid_online == 0 && h.server_linked == Some(false) {
         add("The home can't reach the server".into(), "Video waits at home and is sent when the link is back.".into(), "Check the home's internet.", "Video waits at home".into());
     }
-    if h.unsent > 500 {
+    if !hosted_only && h.unsent > 500 {
         add(
             format!("{} videos still to send to the server", h.unsent),
             "The home sends them as fast as its internet allows.".into(),
@@ -55,10 +75,11 @@ pub(super) fn problems(ctx: Ctx, h: &Health, tz: &str) -> Vec<Problem> {
             "Sending".into(),
         );
     }
+    let home_up = hosted_only || (h.agent_online && hybrid_online == 0);
     // waiting to join, or retired by the owner and gone: nothing to check
     for c in h.cameras.iter().filter(|c| !c.pending && (c.online || !c.retired)) {
         let p = c.power.unwrap_or_default();
-        if !c.online && h.agent_online {
+        if !c.online && home_up {
             let (detail, short) = if c.seen > 0 {
                 let ago = ctx.ago(c.seen, tz);
                 (format!("Last seen {ago}."), format!("Seen {ago}"))
@@ -73,7 +94,7 @@ pub(super) fn problems(ctx: Ctx, h: &Health, tz: &str) -> Vec<Problem> {
             add(format!("{} is hot", c.name), "It records at lower quality to cool down.".into(), "Move it out of the sun or away from heat.", "Recording at lower quality".into());
         }
     }
-    if let Some(p) = v.first_mut().filter(|_| !h.agent_online) {
+    if let Some(p) = v.first_mut().filter(|_| !hosted_only && hybrid_online == 0 && !h.agent_online) {
         p.home_offline = true;
     }
     v
@@ -116,7 +137,7 @@ fn space(d: &Disk, tz: &str) -> (String, String) {
 /// The home's status in one line and a sentence (opens to the details). The first matching
 /// rule wins: not connected, not known yet, couldn't check, home offline, problems, all good.
 #[component]
-pub(super) fn StatusCard(home: HomeCtx) -> impl IntoView {
+pub(super) fn StatusCard(home: HomeCtx, several: Memo<bool>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let open = RwSignal::new(false);
     let more = RwSignal::new(false);
@@ -156,9 +177,14 @@ pub(super) fn StatusCard(home: HomeCtx) -> impl IntoView {
             };
         };
         let tz = home.tz();
-        let list = problems(ctx, &h, &tz);
+        let hosted_only = home.is_hosted_only(ctx);
+        let hybrid_online = home.hybrid_offline_cloud_cams(ctx);
+        if !hosted_only && hybrid_online > 0 {
+            return (Dot::Warn, "Home computer is offline".into(), format!("{} still online · last heard {}", cloud_cams_phrase(hybrid_online), ctx.ago(h.at, &tz)), false, false);
+        }
+        let list = problems(ctx, home, &h, &tz);
         match list.as_slice() {
-            _ if !h.agent_online => (Dot::Danger, "The home is offline".into(), format!("Last heard {} · cameras show again when it's back", ctx.ago(h.at, &tz)), true, false),
+            _ if !hosted_only && !h.agent_online => (Dot::Danger, "The home is offline".into(), format!("Last heard {} · cameras show again when it's back", ctx.ago(h.at, &tz)), true, false),
             [] => (Dot::Ok, "All good".into(), format!("{} · {}", online_line(), checked(&h)), false, false),
             [p] => (Dot::Warn, p.headline.clone(), format!("{} · {}", p.short, checked(&h)), false, false),
             [p, rest @ ..] => (Dot::Warn, format!("{} things to check", rest.len() + 1), format!("{} and {} more · {}", p.headline, rest.len(), checked(&h)), false, false),
@@ -173,6 +199,9 @@ pub(super) fn StatusCard(home: HomeCtx) -> impl IntoView {
     };
     let details_id = move || format!("status-{}", home.site.with(|s| s.id.clone()));
     view! {
+        <Show when=move || !several.get()>
+            <h2 class="sr">"Home status"</h2>
+        </Show>
         <div class="status-card">
             <button class="bare fold-head" aria-expanded=move || open.get().to_string() aria-controls=details_id on:click=toggle>
                 <i class=move || summary.with(|s| s.0.class()) aria-hidden="true"></i>
@@ -197,7 +226,7 @@ pub(super) fn StatusCard(home: HomeCtx) -> impl IntoView {
 fn StatusDetails(home: HomeCtx, id: String, more: RwSignal<bool>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let list = move || {
-        home.health.with(|h| h.as_ref().map(|h| problems(ctx, h, &home.tz()))).map(|list| {
+        home.health.with(|h| h.as_ref().map(|h| problems(ctx, home, h, &home.tz()))).map(|list| {
             if list.is_empty() {
                 return view! { <p class="hint">"Nothing to check."</p> }.into_any();
             }
@@ -227,46 +256,63 @@ fn StatusDetails(home: HomeCtx, id: String, more: RwSignal<bool>) -> impl IntoVi
                     {move || if more.get() { "More details ▴" } else { "More details ▾" }}
                 </button>
                 <Show when=move || more.get()>
-                    {move || home.health.get().map(|h| view! { <MoreDetails h=h tz=home.tz() /> })}
+                    {move || home.health.get().map(|h| view! { <MoreDetails home=home h=h tz=home.tz() /> })}
                 </Show>
             </Show>
         </div>
     }
 }
 
-/// The plumbing, in plain words: how this page watches, the home computer, the link to the
-/// server, space, addresses at home, and each camera.
+/// The plumbing, in plain words: how this page watches, the home computer (if linked/LAN), the
+/// link to the server, space, addresses at home, and each camera.
 #[component]
 #[allow(clippy::needless_pass_by_value, reason = "Leptos props are owned")]
-fn MoreDetails(h: Health, tz: String) -> impl IntoView {
+fn MoreDetails(home: HomeCtx, h: Health, tz: String) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
+    let hosted_only = home.is_hosted_only(ctx);
+    let hybrid_online = home.hybrid_offline_cloud_cams(ctx);
+    let agent_up = h.agent_online && hybrid_online == 0;
     let (home_space, home_keeps) = space(&h.disk, &tz);
     let at = h.at;
+    let storage_label = if ctx.lan.get_untracked() { "Space on the server" } else { "Cloud storage" };
     view! {
         <div class="more">
-            {(!h.agent_online).then(|| {
+            {(!hosted_only && !agent_up).then(|| {
                 let tz = tz.clone();
                 view! { <p class="hint strong">{move || format!("From the home's last report, {} ({}).", hm(at, &tz), ctx.ago(at, &tz))}</p> }
             })}
             <dl class="facts">
                 <dt>"Connection"</dt>
-                <dd>{move || if ctx.lan.get() { "Watching on the home Wi-Fi" } else { "Watching through the server" }}</dd>
-                <dt>"Home computer"</dt>
-                <dd>{let tz = tz.clone(); move || if h.agent_online { format!("Running, started {}", ctx.ago(h.agent_started, &tz)) } else { format!("Offline, last heard {}", ctx.ago(h.at, &tz)) }}</dd>
-                <dt>"Server link"</dt>
-                <dd>{match h.server_linked {
-                    Some(true) if h.unsent > 0 => format!("Linked, {} videos to send", h.unsent),
-                    Some(true) => "Linked, everything sent".into(),
-                    Some(false) => format!("Not linked, {} videos waiting", h.unsent),
-                    None => "None: this home has no server".into(),
-                }}</dd>
-                <dt>"Space at home"</dt>
-                <dd>{home_space}<span class="hint block">{home_keeps}</span></dd>
+                <dd>{move || if ctx.lan.get() { "Watching on the home Wi-Fi" } else { "Watching over the internet" }}</dd>
+                {(!hosted_only).then(|| {
+                    let tz_pc = tz.clone();
+                    let home_space = home_space.clone();
+                    let home_keeps = home_keeps.clone();
+                    view! {
+                        <dt>"Home computer"</dt>
+                        <dd>{move || if agent_up && h.agent_started > 0 {
+                            format!("Running, started {}", ctx.ago(h.agent_started, &tz_pc))
+                        } else if agent_up {
+                            "Running".into()
+                        } else {
+                            format!("Offline, last heard {}", ctx.ago(h.at, &tz_pc))
+                        }}</dd>
+                        <dt>"Server link"</dt>
+                        <dd>{match h.server_linked {
+                            Some(true) if h.unsent > 0 => format!("Linked, {} videos to send", h.unsent),
+                            Some(true) => "Linked, everything sent".into(),
+                            Some(false) => format!("Not linked, {} videos waiting", h.unsent),
+                            None => "None: this home has no server".into(),
+                        }}</dd>
+                        <dt>"Space at home"</dt>
+                        <dd>{home_space}<span class="hint block">{home_keeps}</span></dd>
+                    }
+                })}
                 {h.server_disk.as_ref().map(|d| {
                     let (a, b) = space(d, &tz);
-                    view! { <dt>"Space on the server"</dt><dd>{a}<span class="hint block">{b}</span></dd> }
+                    view! { <dt>{storage_label}</dt><dd>{a}<span class="hint block">{b}</span></dd> }
                 })}
-                {(!h.lan.is_empty()).then(|| view! {
+                {(!hosted_only && !h.lan.is_empty()).then(|| view! {
                     <dt>"Open at home"</dt>
                     <dd>{h.lan.iter().map(|u| view! { <a class="block" href=u.clone()>{u.clone()}</a> }).collect_view()}</dd>
                 })}

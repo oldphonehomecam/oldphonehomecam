@@ -3,11 +3,12 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::components::A;
 use proto::{Action, Camera, CameraSettings, Ms, Piece, Query};
 
 use super::settings::cam_ref;
 use super::time::DAY;
-use super::{Ctx, Dot, HomeCtx, Pick, card_sel, focus_soon, reason};
+use super::{Ctx, Dot, HomeCtx, Pick, card_sel, focus_soon, reason, visible};
 use crate::util::{self, Res};
 
 /// How a camera is: (dot, words, the end of its accessible name). Seen from outside with the
@@ -57,8 +58,15 @@ enum Pic {
     Shown(String, Ms),
     /// none in the last day
     Empty,
-    /// it didn't load
+    /// transient network/decode failure
     Failed,
+    /// monthly viewing allowance reached
+    Quota,
+}
+
+fn is_quota_err(e: &str) -> bool {
+    let l = e.to_lowercase();
+    l.contains("limit reached") || l.contains("quota") || l.contains("egress") || l.contains("402")
 }
 
 /// The card that opens a camera: its newest picture, its name, how it is.
@@ -78,17 +86,25 @@ fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callba
             let now = util::now_ms();
             let stills: Res<Vec<Piece>> = c.query(Query::Stills { site, camera: camera.clone(), from: now - DAY, to: now + 60_000 }).await;
             let next = match stills.map(|v| v.into_iter().max_by_key(|p| p.t0)) {
-                Ok(Some(last)) => ctx.pics.url(&c, &last.hash).await.map(|u| Pic::Shown(u, last.t0)),
+                Ok(Some(last)) => match ctx.pics.url_res(&c, &last.hash).await {
+                    Ok(u) => {
+                        ctx.pics.replace_latest(&camera, &last.hash, &u);
+                        Some(Pic::Shown(u, last.t0))
+                    }
+                    Err(e) if is_quota_err(&e) => {
+                        ctx.quota_hit.try_set(true);
+                        Some(Pic::Quota)
+                    }
+                    Err(_) => None,
+                },
                 Ok(None) => Some(Pic::Empty),
+                Err(e) if is_quota_err(&e) => {
+                    ctx.quota_hit.try_set(true);
+                    Some(Pic::Quota)
+                }
                 Err(_) => None,
             };
-            // the camera's view starts with it
-            if let Some(Pic::Shown(u, _)) = &next {
-                ctx.pics.latest.try_update(|m| {
-                    m.insert(camera.clone(), u.clone());
-                });
-            }
-            // a picture that didn't come keeps the one shown
+            // a picture that didn't come keeps the one shown (unless it hit quota)
             pic.try_update(|p| match next {
                 Some(n) => *p = n,
                 None if *p == Pic::Loading => *p = Pic::Failed,
@@ -97,14 +113,19 @@ fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callba
             fetching.try_set_value(false);
         });
     };
-    // on each list read, a newer picture from a camera that is online
+    // on each list read (or tab returning visible), a newer picture from a camera that is online
     Effect::new(move |_| {
         ctx.listed.track();
+        ctx.vis_tick.track();
+        if !visible() {
+            return;
+        }
         let online = cam.with_untracked(|c| c.online);
         let due = match pic.get_untracked() {
             Pic::Loading => true,
             Pic::Shown(_, t0) => online && util::now_ms() - t0 > 120_000,
             Pic::Empty | Pic::Failed => online,
+            Pic::Quota => false,
         };
         if due {
             fetch();
@@ -120,16 +141,20 @@ fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callba
     };
     let shown = Memo::new(move |_| pic.with(|p| matches!(p, Pic::Shown(..))));
     let url = move || pic.with(|p| if let Pic::Shown(u, _) = p { u.clone() } else { String::new() });
+    // Read ctx.now unconditionally so the badge reactively appears once a still ages past 10 minutes
     let age = move || {
+        let now = ctx.now.get();
         pic.with(|p| match p {
-            Pic::Shown(_, t0) if util::now_ms() - t0 > 600_000 => Some(*t0),
+            Pic::Shown(_, t0) if now.saturating_sub(*t0) > 600_000 => Some(*t0),
             _ => None,
         })
         .map(|t0| view! { <span class="age">{ctx.ago(t0, &home.tz())}</span> })
     };
-    let empty = move || match pic.get() {
-        Pic::Empty if !never() => Some("No picture today"),
-        Pic::Empty | Pic::Failed => Some("No picture yet"),
+    let placeholder = move || match pic.get() {
+        Pic::Empty if !never() => Some(("No picture today", false)),
+        Pic::Empty => Some(("No picture yet", false)),
+        Pic::Failed => Some(("Couldn't load picture", false)),
+        Pic::Quota => Some(("Monthly viewing limit reached", true)),
         Pic::Loading | Pic::Shown(..) => None,
     };
     let name = move || cam.with(|c| c.name.clone());
@@ -140,7 +165,7 @@ fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callba
                 <Show when=move || shown.get()>
                     <img src=url alt="" on:error=move |_| pic.set(Pic::Failed) />
                 </Show>
-                {move || empty().map(|t| view! { <span>{t}</span> })}
+                {move || placeholder().map(|(t, is_quota)| view! { <span class:pic-quota=is_quota>{t}</span> })}
                 {age}
             </span>
             <span class="name">{name}</span>
@@ -258,14 +283,23 @@ fn WaitingCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>) -> impl 
             return view! { <p class="wait-note">"Waiting for the owner to approve."</p> }.into_any();
         }
         let why = move || {
+            if ctx.is_read_only() {
+                return Some(
+                    view! {
+                        <p class="wait-note">"Renew plan to approve cameras. "<A href="/account">"Renew plan"</A></p>
+                    }
+                    .into_any(),
+                );
+            }
             blocked().map(|lost| {
                 view! {
                     <p class="wait-note">{if lost { "You can approve when the connection is back." } else { "You can approve when the home is back online." }}</p>
                 }
+                .into_any()
             })
         };
         let error = move || (!err.with(String::is_empty)).then(|| view! { <p class="field-error" role="alert">{err.get()}</p> });
-        let off = move || busy() || blocked().is_some();
+        let off = move || busy() || ctx.is_read_only() || blocked().is_some();
         if confirming.get() {
             let (remove, cancel) = (remove.clone(), cancel.clone());
             view! {

@@ -77,6 +77,7 @@ const ON: &str = "hc_on";
 struct Cam {
     frame: Frame,
     site: ReadSignal<Option<Found>>,
+    lan: ReadSignal<bool>,
     status: Status,
     video: NodeRef<leptos::html::Video>,
     /// the running camera; dropping it stops the camera
@@ -315,13 +316,14 @@ impl Cam {
     /// On: what it does now, what needs a hand, "Stop camera", and the details.
     fn on_view(self) -> impl IntoView {
         let s = self.status;
+        let target = move || if self.lan.get() { "the home computer" } else { "the server" };
         let sub = move || match s.conn.get() {
-            Conn::Waiting => "Waiting for approval. It records here meanwhile.",
-            Conn::Away | Conn::Refused(_) => "Videos wait on this device for now.",
-            Conn::Looking | Conn::Off => "Connecting to the home computer…",
-            Conn::In(_) if s.live.get() => "Someone is watching live.",
-            Conn::In(_) if s.recording.get() => "Something moved. It records until things are still.",
-            Conn::In(_) => "Records a video when something moves.",
+            Conn::Waiting => "Waiting for approval. It records here meanwhile.".to_string(),
+            Conn::Away | Conn::Refused(_) => "Videos wait on this device for now.".to_string(),
+            Conn::Looking | Conn::Off => format!("Connecting to {}…", target()),
+            Conn::In(_) if s.live.get() => "Someone is watching live.".to_string(),
+            Conn::In(_) if s.recording.get() => "Something moved. It records until things are still.".to_string(),
+            Conn::In(_) => "Records a video when something moves.".to_string(),
         };
         let cam = move || self.name.get().trim().to_string();
         view! {
@@ -334,8 +336,8 @@ impl Cam {
             </p>
             {move || match s.conn.get() {
                 Conn::Waiting => Some(notice("warn", format!("Waiting for the owner to approve {}.", cam()), "The owner approves it on the home's page in homecam. Until then it records here and sends the videos later.", None).into_any()),
-                Conn::Away => Some(notice("warn", "Can't reach the home computer.".into(), "It keeps recording here and sends the videos when it's back.", None).into_any()),
-                Conn::Refused(m) => Some(notice("danger", "The home computer refused this camera.".into(), format!("{}.", cap(&m)), None).into_any()),
+                Conn::Away => Some(notice("warn", format!("Can't reach {}.", target()), "It keeps recording here and sends the videos when it's back.", None).into_any()),
+                Conn::Refused(m) => Some(notice("danger", format!("{} refused this camera.", cap(target())), format!("{}.", cap(&m)), None).into_any()),
                 _ => None,
             }}
             {move || s.storage.get().map(|e| notice("danger", "Can't save videos on this device.".into(), format!("{}.", cap(&e)), None))}
@@ -369,12 +371,15 @@ impl Cam {
                 <Show when=move || open.get()>
                     <dl class="facts" id="cam-details">
                         <dt>"Home"</dt>
-                        <dd>{move || match s.conn.get() {
-                            Conn::In(h) => format!("Sending to {h}"),
-                            Conn::Waiting => "Waiting for the owner's approval".into(),
-                            Conn::Away => "Can't reach the home computer, trying again".into(),
-                            Conn::Refused(_) => "Refused by the home computer".into(),
-                            Conn::Looking | Conn::Off => "Connecting…".into(),
+                        <dd>{move || {
+                            let target = if self.lan.get() { "the home computer" } else { "the server" };
+                            match s.conn.get() {
+                                Conn::In(h) => format!("Sending to {h}"),
+                                Conn::Waiting => "Waiting for the owner's approval".into(),
+                                Conn::Away => format!("Can't reach {target}, trying again"),
+                                Conn::Refused(_) => format!("Refused by {target}"),
+                                Conn::Looking | Conn::Off => "Connecting…".into(),
+                            }
                         }}</dd>
                         <dt>"Videos since it started"</dt>
                         <dd>{move || s.periods.get()}</dd>
@@ -420,12 +425,76 @@ fn retry_when_allowed(c: &Cam) {
     });
 }
 
+/// Inline owner login on `/camera` when opened on the cloud server while signed out.
+fn cloud_camera_login(reload: Callback<()>) -> impl IntoView {
+    let pw = RwSignal::new(String::new());
+    let code = RwSignal::new(String::new());
+    let code_step = RwSignal::new(false);
+    let busy = RwSignal::new(false);
+    let err = RwSignal::new(Option::<String>::None);
+    let submit = move |e: leptos::ev::SubmitEvent| {
+        e.prevent_default();
+        if busy.get_untracked() {
+            return;
+        }
+        let p = pw.get_untracked();
+        if p.is_empty() {
+            err.set(Some("⚠ Type the owner password.".into()));
+            return;
+        }
+        let c = code.get_untracked();
+        busy.set(true);
+        err.set(None);
+        spawn_local(async move {
+            let body = serde_json::json!({ "password": p, "code": c }).to_string();
+            match util::fetch_status("/api/login", Some(&body)).await {
+                Ok((200, _)) => reload.run(()),
+                Ok((401, why)) if why.trim() == "code needed" => {
+                    code_step.set(true);
+                    err.set(Some("Enter the 6-digit code from your authenticator app.".into()));
+                    focus_soon("#cam-login-code");
+                }
+                Ok((401 | 429, why)) => err.set(Some(format!("⚠ {}", cap(why.trim())))),
+                Ok((status, why)) => err.set(Some(format!("⚠ Login failed ({status}): {why}"))),
+                Err(e) => err.set(Some(format!("⚠ Couldn't reach the server: {e}"))),
+            }
+            busy.set(false);
+        });
+    };
+    view! {
+        <div class="empty">
+            <h2>"Log in to connect this camera"</h2>
+            <p>"Sign in to your account to pair this device directly with your home."</p>
+            <form novalidate on:submit=submit>
+                <div class="field">
+                    <label for="cam-login-pw">"Owner password"</label>
+                    <input id="cam-login-pw" type="password" autocomplete="current-password"
+                        prop:value=move || pw.get() on:input=move |e| pw.set(event_target_value(&e)) />
+                </div>
+                <Show when=move || code_step.get()>
+                    <div class="field">
+                        <label for="cam-login-code">"Authenticator code"</label>
+                        <input id="cam-login-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                            prop:value=move || code.get() on:input=move |e| code.set(event_target_value(&e)) />
+                    </div>
+                </Show>
+                <p class="field-error" role="alert">{move || err.get()}</p>
+                <button type="submit" class="wide" disabled=move || busy.get()>
+                    {move || if busy.get() { "Logging in…" } else { "Log in" }}
+                </button>
+            </form>
+            <p class="hint">"Using a local home computer without an account? Open Old Phone Home Cam at your home computer's LAN address instead."</p>
+        </div>
+    }
+}
+
 #[component]
 pub fn CameraPage() -> impl IntoView {
     let found = crate::use_site();
     let c = Cam {
         frame: expect_context::<Frame>(),
         site: found.site,
+        lan: found.lan,
         status: Status::new(),
         video: NodeRef::new(),
         running: StoredValue::new_local(None),
@@ -475,12 +544,36 @@ pub fn CameraPage() -> impl IntoView {
         }
     });
     let searched = found.searched;
+    let lan = found.lan;
+    let signed_in = found.signed_in;
+    let homes = found.found;
+    let reload = found.reload;
     view! {
         <div class="cam-page">
             <h1 id="cam-h1" tabindex="-1">{move || if c.on.get() { c.name.get().trim().to_string() } else { "Use this device as a camera".into() }}</h1>
             {move || match (c.site.get(), searched.get()) {
                 (Some(s), _) => view! { <p class="lead">"For " {s.name}</p> }.into_any(),
                 (None, false) => view! { <p class="lead">"Looking for your home…"</p> }.into_any(),
+                (None, true) if !lan.get() && !signed_in.get() => cloud_camera_login(reload).into_any(),
+                (None, true) if !lan.get() && homes.get().len() > 1 => {
+                    let list = homes.get();
+                    view! {
+                        <div class="empty">
+                            <h2>"Choose a home"</h2>
+                            <ul class="jobs">
+                                {list.into_iter().map(|h| view! {
+                                    <li><a class="job" href=format!("/camera?site={}", h.id)><span class="t">{h.name}</span></a></li>
+                                }).collect_view()}
+                            </ul>
+                        </div>
+                    }.into_any()
+                }
+                (None, true) if !lan.get() => view! {
+                    <div class="empty">
+                        <h2>"No home on this account yet"</h2>
+                        <p>"Create a home on your account (or upgrade your plan) before adding a cloud camera."</p>
+                    </div>
+                }.into_any(),
                 (None, true) => view! {
                     <div class="empty">
                         <h2>"This page can't find your home"</h2>

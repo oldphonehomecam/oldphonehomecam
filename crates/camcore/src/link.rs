@@ -17,33 +17,50 @@ use crate::native::LiveTx;
 use crate::uplink::{Step, Uplink};
 use crate::Shared;
 
-/// An address of the home's agent: `http://host:port` (or `host:port`), or its secure name
-/// `https://<name>:port` (a real certificate: the camera checks it like a browser would).
+/// An address of the home's agent (`http://host:port` or `https://<name>:port`), or a direct
+/// cloud server camera endpoint (`https://api.oldphonehomecam.com/ws/camera?site=<id>`).
 struct Endpoint {
     /// host:port to connect to
     hp: String,
-    /// the name the certificate must carry, for `https`
+    /// authority for the WebSocket URL / HTTP `Host` header (omits default `:443` / `:80`)
+    authority: String,
+    /// the name the certificate must carry, for `https` / `wss`
     tls: Option<String>,
+    /// WebSocket path (defaults to `/ws/view` for LAN agents, or `/ws/camera?site=...` for cloud)
+    path: String,
 }
 
 impl Endpoint {
     fn url(&self, path: &str) -> String {
-        format!("{}://{}{path}", if self.tls.is_some() { "wss" } else { "ws" }, self.hp)
+        format!("{}://{}{path}", if self.tls.is_some() { "wss" } else { "ws" }, self.authority)
     }
 }
 
 fn endpoint(agent: &str) -> Result<Endpoint, String> {
-    let a = agent.trim().trim_end_matches('/');
-    let (secure, hp) = match a.strip_prefix("https://") {
-        Some(rest) => (true, rest),
-        None => (false, a.trim_start_matches("http://").trim_start_matches("ws://")),
+    let a = agent.trim();
+    let (secure, rest) = if let Some(r) = a.strip_prefix("https://").or_else(|| a.strip_prefix("wss://")) {
+        (true, r)
+    } else if let Some(r) = a.strip_prefix("http://").or_else(|| a.strip_prefix("ws://")) {
+        (false, r)
+    } else {
+        (false, a)
     };
-    if hp.is_empty() || hp.contains('/') || hp.contains("://") {
+    let (host_port, raw_path) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, ""),
+    };
+    let path = match raw_path.trim_end_matches('/') {
+        "" => "/ws/view".to_string(),
+        p if p.starts_with("/ws/") => p.to_string(),
+        _ => return Err("the home's address looks like http://192.168.1.10:8766".into()),
+    };
+    if host_port.is_empty() || host_port.contains("://") {
         return Err("the home's address looks like http://192.168.1.10:8766".into());
     }
-    let hp = if hp.contains(':') { hp.to_string() } else { format!("{hp}:{}", if secure { 443 } else { 80 }) };
+    let hp = if host_port.contains(':') { host_port.to_string() } else { format!("{host_port}:{}", if secure { 443 } else { 80 }) };
+    let authority = host_port.to_string();
     let tls = secure.then(|| hp.rsplit_once(':').map_or(hp.as_str(), |(h, _)| h).to_string());
-    Ok(Endpoint { hp, tls })
+    Ok(Endpoint { hp, authority, tls, path })
 }
 
 /// A connection to the agent: plain on the home's network, or TLS to its secure name.
@@ -203,7 +220,7 @@ pub fn run(sh: &Arc<Shared>) {
 fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
     let e = endpoint(agent)?;
     let stream = connect(&e)?;
-    let (mut ws, _) = tungstenite::client(e.url("/ws/view").as_str(), stream).map_err(|e| e.to_string())?;
+    let (mut ws, _) = tungstenite::client(e.url(&e.path).as_str(), stream).map_err(|e| e.to_string())?;
     ws.get_ref().tcp().set_read_timeout(Some(Duration::from_millis(100))).ok();
     let (camera, site) = {
         let r = sh.rec();
@@ -333,6 +350,10 @@ mod tests {
         assert_eq!(named.url("/ws/view"), "wss://192-168-1-4.k7f3ab9q.home.example.com:8767/ws/view");
         assert_eq!(named.tls.as_deref(), Some("192-168-1-4.k7f3ab9q.home.example.com"));
         assert_eq!(endpoint("https://x.example.com").unwrap().hp, "x.example.com:443");
+        let cloud = endpoint("https://api.oldphonehomecam.com/ws/camera?site=home").unwrap();
+        assert_eq!(cloud.hp, "api.oldphonehomecam.com:443");
+        assert_eq!(cloud.url(&cloud.path), "wss://api.oldphonehomecam.com/ws/camera?site=home");
+        assert_eq!(cloud.tls.as_deref(), Some("api.oldphonehomecam.com"));
         assert!(endpoint("https://x/y").is_err());
         assert!(endpoint("").is_err());
     }

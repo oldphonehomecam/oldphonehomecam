@@ -85,6 +85,28 @@ pub fn local_set(key: &str, value: &str) {
     }
 }
 
+/// True when running inside the Android app's embedded `WebPanel`.
+pub fn is_android_embedded() -> bool {
+    let bridge = get(&window().into(), "AndroidHomecam");
+    let has_bridge = !bridge.is_undefined() && !bridge.is_null();
+    let has_param = param("embedded").as_deref() == Some("android");
+    if has_bridge || has_param {
+        if let Ok(Some(ss)) = window().session_storage() {
+            let _ = ss.set_item("hc_embedded", "android");
+        }
+        return true;
+    }
+    window().session_storage().ok().flatten().and_then(|ss| ss.get_item("hc_embedded").ok().flatten()).as_deref() == Some("android")
+}
+
+/// Notify the Android app shell that the SPA navigated to `path` so the native bottom bar stays synced.
+pub fn android_route_changed(path: &str) {
+    let bridge = get(&window().into(), "AndroidHomecam");
+    if !bridge.is_undefined() && !bridge.is_null() {
+        let _ = call(&bridge, "onRouteChanged", &JsValue::from_str(path));
+    }
+}
+
 /// A random id of `n` lowercase letters and digits.
 pub fn random_id(n: usize) -> String {
     const A: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
@@ -155,11 +177,11 @@ pub async fn reachable(url: &str) -> bool {
     }
 }
 
-/// `fetch` returning the status and the body as text; errors only when no answer came.
-pub async fn fetch_status(url: &str, post_json: Option<&str>) -> Res<(u16, String)> {
+/// `fetch` with an explicit HTTP method and optional JSON body; errors only when no answer came.
+pub async fn fetch_method(method: &str, url: &str, json_body: Option<&str>) -> Res<(u16, String)> {
     let init = web_sys::RequestInit::new();
-    if let Some(body) = post_json {
-        init.set_method("POST");
+    init.set_method(method);
+    if let Some(body) = json_body {
         init.set_body(&JsValue::from_str(body));
         let h = web_sys::Headers::new().map_err(msg)?;
         h.set("content-type", "application/json").map_err(msg)?;
@@ -170,8 +192,56 @@ pub async fn fetch_status(url: &str, post_json: Option<&str>) -> Res<(u16, Strin
     Ok((r.status(), text))
 }
 
-/// Save a blob (object URL) as a file: the browser's download.
+/// `fetch` returning the status and the body as text; errors only when no answer came.
+pub async fn fetch_status(url: &str, post_json: Option<&str>) -> Res<(u16, String)> {
+    fetch_method(if post_json.is_some() { "POST" } else { "GET" }, url, post_json).await
+}
+
+/// The browser's IANA time zone (e.g. `America/Sao_Paulo`), or `UTC` if unavailable.
+pub fn browser_tz() -> String {
+    let opts = js_sys::Intl::DateTimeFormat::new(&js_sys::Array::new(), &js_sys::Object::new()).resolved_options();
+    get(&opts, "timeZone").as_string().filter(|s| !s.is_empty()).unwrap_or_else(|| "UTC".into())
+}
+
+/// Download a UTF-8 JSON string as a file.
+pub fn download_json(filename: &str, content: &str) {
+    let bridge = get(&window().into(), "AndroidHomecam");
+    if !bridge.is_undefined()
+        && !bridge.is_null()
+        && let Ok(f) = get(&bridge, "saveText").dyn_into::<js_sys::Function>()
+    {
+        let _ = f.call3(&bridge, &JsValue::from_str(filename), &JsValue::from_str("application/json"), &JsValue::from_str(content));
+        return;
+    }
+    let parts = js_sys::Array::of1(&JsValue::from_str(content));
+    let opts = web_sys::BlobPropertyBag::new();
+    opts.set_type("application/json");
+    let Ok(blob) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &opts) else { return };
+    let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) else { return };
+    save(&url, filename);
+    let _ = web_sys::Url::revoke_object_url(&url);
+}
+
+/// Copy text to the clipboard if supported by the browser.
+pub fn copy_text(text: &str) {
+    let clip = get(&window().navigator(), "clipboard");
+    if !clip.is_undefined() {
+        call(&clip, "writeText", &JsValue::from_str(text));
+    }
+}
+
+/// Save a blob (object URL) as a file: the browser's download (or the Android app's native
+/// `MediaStore.Downloads` bridge when running inside the app's `WebView`).
 pub fn save(url: &str, name: &str) {
+    let bridge = get(&window().into(), "AndroidHomecam");
+    if !bridge.is_undefined() && !bridge.is_null() && url.starts_with("blob:") {
+        let f = js_sys::Function::new_with_args(
+            "url,name",
+            "fetch(url).then(function(r){return r.blob();}).then(function(b){var fr=new FileReader();fr.onloadend=function(){var s=String(fr.result||'');var i=s.indexOf(',');if(i>0){window.AndroidHomecam.saveBase64(name,b.type||'application/octet-stream',s.slice(i+1));}};fr.readAsDataURL(b);});",
+        );
+        let _ = f.call2(&JsValue::NULL, &JsValue::from_str(url), &JsValue::from_str(name));
+        return;
+    }
     let Some(a) = window().document().and_then(|d| d.create_element("a").ok()) else { return };
     let _ = a.set_attribute("href", url);
     let _ = a.set_attribute("download", name);

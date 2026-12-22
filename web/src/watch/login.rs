@@ -399,7 +399,7 @@ pub(super) fn LoginPage(why: Signal<Option<&'static str>>, on_done: Callback<()>
         <div class="login-page">
             {move || why.get().map(|t| notice("info", t.into(), "", None))}
             <div class="login-box">
-                <h1 id="login-title" tabindex="-1">"Log in"</h1>
+                <h1 id="page-title" tabindex="-1">"Log in"</h1>
                 <p class="lead" id="login-line">"Watch your home from anywhere."</p>
                 <p class="host" id="login-host">"on "{host}</p>
                 <form on:submit=move |e| { e.prevent_default(); f.submit(on_done); } novalidate>

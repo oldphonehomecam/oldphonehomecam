@@ -27,7 +27,7 @@ object Words {
         val blind = s.optBoolean("blind")
         val headline = if (blind) "Camera paused" else if (recording) "Recording a video" else "Camera on"
         val sub = if (blind) "Another app is using the camera." else when (conn) {
-            Conn.Connecting -> "Connecting to the home computer…"
+            Conn.Connecting -> "Connecting…"
             Conn.Waiting -> "Waiting for approval. It records here meanwhile."
             Conn.Away, is Conn.Refused -> "Videos wait on this phone for now."
             is Conn.In -> when {
@@ -40,8 +40,8 @@ object Words {
             if (blind) add(Notice(Ui.Tone.Warn, "Another app is using the camera.", "Nothing is recorded until it lets go. It starts again by itself."))
             when (conn) {
                 Conn.Waiting -> add(Notice(Ui.Tone.Warn, "Waiting for the owner to approve $name.", "The owner approves it on the home's page. Until then it records here and sends the videos later."))
-                Conn.Away -> add(Notice(Ui.Tone.Warn, "Can't reach the home computer.", "It keeps recording here and sends the videos when it's back."))
-                is Conn.Refused -> add(Notice(Ui.Tone.Danger, "The home computer refused this camera.", sentence(conn.why)))
+                Conn.Away -> add(Notice(Ui.Tone.Warn, "Can't reach your home.", "It keeps recording here and sends the videos when it's back."))
+                is Conn.Refused -> add(Notice(Ui.Tone.Danger, "Your home refused this camera.", sentence(conn.why)))
                 else -> {}
             }
             power(s.optJSONObject("power"))?.let { add(it) }
@@ -50,7 +50,7 @@ object Words {
             "Home" to when (conn) {
                 Conn.Connecting -> "Connecting…"
                 Conn.Waiting -> "Waiting for the owner's approval"
-                Conn.Away -> "Can't reach the home computer, trying again"
+                Conn.Away -> "Can't reach your home, trying again"
                 is Conn.Refused -> "Refused"
                 is Conn.In -> "Sending to ${conn.home}"
             },

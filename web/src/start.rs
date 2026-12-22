@@ -30,17 +30,65 @@ pub fn set_title(t: &str) {
 
 #[component]
 pub fn Start() -> impl IntoView {
-    let Sites { found, searched, .. } = use_site();
+    let Sites { found, searched, lan, signed_in, .. } = use_site();
     let home = move || found.get().into_iter().next();
     Effect::new(move |_| set_title(&home().map_or_else(|| "Old Phone Home Cam".into(), |f| format!("{} · Old Phone Home Cam", f.name))));
     view! {
         <div class="start-page">
-            {move || match (home(), searched.get()) {
-                (Some(f), _) => at_home(&f).into_any(),
-                (None, false) => view! { <h1>"Old Phone Home Cam"</h1><p class="lead">"Looking for your home…"</p> }.into_any(),
-                (None, true) => outside().into_any(),
+            {move || match (home(), searched.get(), lan.get(), signed_in.get()) {
+                (Some(f), _, true, _) => at_home(&f).into_any(),
+                (Some(_), _, false, true) => at_cloud(&found.get()).into_any(),
+                (None, false, _, _) => view! { <h1>"Old Phone Home Cam"</h1><p class="lead">"Looking for your home…"</p> }.into_any(),
+                _ => outside().into_any(),
             }}
         </div>
+    }
+}
+
+/// Signed in on the cloud server: show the user's home(s) with both Watch and Camera actions.
+fn at_cloud(homes: &[Found]) -> impl IntoView {
+    let list = StoredValue::new(homes.to_vec());
+    let multi = homes.len() > 1;
+    let selected = RwSignal::new(homes.first().map_or_else(String::new, |f| f.id.clone()));
+    let current = move || list.with_value(|v| v.iter().find(|f| f.id == selected.get()).or_else(|| v.first()).cloned());
+    let title = move || current().map_or_else(|| "Your homes".into(), |f| f.name);
+    let watch_href = move || current().map_or_else(|| "/watch".into(), |f| format!("/watch?site={}", f.id));
+    let cam_href = move || current().map_or_else(|| "/camera".into(), |f| format!("/camera?site={}", f.id));
+    let options = homes.to_vec();
+    view! {
+        <h1>{title}</h1>
+        <p class="lead">"Signed in to your cloud account."</p>
+        {multi.then(move || view! {
+            <div class="field">
+                <label for="home-pick">"Home"</label>
+                <select id="home-pick" on:change=move |e| selected.set(event_target_value(&e))>
+                    {options.into_iter().map(|f| {
+                        let id = f.id.clone();
+                        view! { <option value=id>{f.name}</option> }
+                    }).collect_view()}
+                </select>
+            </div>
+        })}
+        <ul class="jobs">
+            <li>
+                <a class="job" href=watch_href>
+                    <span class="t">"Watch the cameras"</span>
+                    <span>"Live, and the day's videos."</span>
+                </a>
+            </li>
+            <li>
+                <a class="job" href=cam_href>
+                    <span class="t">"Use this device as a camera"</span>
+                    <span>"Record what this phone or computer sees, straight to your cloud home."</span>
+                </a>
+            </li>
+            <li>
+                <a class="job" href="/account">
+                    <span class="t">"Account & homes"</span>
+                    <span>"Plan, storage usage, add or manage homes, and data export."</span>
+                </a>
+            </li>
+        </ul>
     }
 }
 
@@ -78,15 +126,28 @@ fn at_home(f: &Found) -> impl IntoView {
     }
 }
 
-/// Anywhere else (the server's page): the way in, and how the home is reached at home.
+/// Anywhere else (the server's page, signed out): sign in to watch or add a camera, or use LAN at home.
 fn outside() -> impl IntoView {
     view! {
         <h1>"Old Phone Home Cam"</h1>
-        <p class="lead">"Home security cameras. The videos stay at home."</p>
-        <a class="button wide" href="/watch">"Watch your home"</a>
+        <p class="lead">"Turn an old phone into a home security camera."</p>
+        <ul class="jobs">
+            <li>
+                <a class="job" href="/watch">
+                    <span class="t">"Watch your home"</span>
+                    <span>"Log in to watch live and review recordings."</span>
+                </a>
+            </li>
+            <li>
+                <a class="job" href="/camera">
+                    <span class="t">"Use this device as a camera"</span>
+                    <span>"Log in to connect this phone or computer straight to your home."</span>
+                </a>
+            </li>
+        </ul>
         <div class="empty">
-            <h2>"At home?"</h2>
-            <p>"On the home Wi-Fi, open Old Phone Home Cam at the home computer's address to watch without logging in, or to use this device as a camera. The owner sees that address in the home's details, under Open at home."</p>
+            <h2>"Self-hosting at home?"</h2>
+            <p>"On your home Wi-Fi, open Old Phone Home Cam at your home computer's address to watch or add cameras without an account. The owner sees that address in Health, under Open at home."</p>
         </div>
     }
 }

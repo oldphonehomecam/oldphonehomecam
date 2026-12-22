@@ -4,8 +4,10 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,8 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
-import android.content.res.Configuration
-import android.hardware.display.DisplayManager
 import android.view.Display
 import android.view.Gravity
 import android.view.View
@@ -27,8 +27,11 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -37,23 +40,36 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
 import org.json.JSONObject
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 /**
- * The app's one screen (docs/design/06-android.md): this phone as one of the home's cameras. Off:
- * the picture, the home's address, the camera's name and "Start camera". On: what it does, in the
- * words of the browser's camera page, and "Stop camera". Recording runs in [CamService], so it
- * goes on with the screen off; its notification says so and can stop it too.
- *
- * Start looks for the home computer for 10 s. A phone that joined before starts anyway (it records
- * into itself and sends once it finds the home). A new one is offered the homecam server, which
- * helps it join ([Join]); meanwhile it keeps looking for the home.
+ * The app's one screen: this phone as a camera for either your Cloud Account (default, 1 QR scan
+ * or password sign-in, no home computer needed) or Local Wi-Fi (self-hosted home computer, no
+ * account needed). Recording runs in [CamService], so it goes on with the screen off.
  */
-@SuppressLint("SetTextI18n") // the words live in code, in one language, like the web app
+@SuppressLint("SetTextI18n")
 class MainActivity : AppCompatActivity() {
+    private enum class Mode { Cloud, Local }
+    private enum class Tab { Watch, Camera, Account }
+
     private lateinit var ui: Ui
+    private lateinit var shell: LinearLayout
     private lateinit var root: LinearLayout
+    private lateinit var webPanel: WebPanel
+    private lateinit var lanWatchBox: LinearLayout
+    private lateinit var lanWatchTitle: TextView
+    private lateinit var lanWatchLine: TextView
+    private lateinit var lanWatchPrimary: Button
+    private lateinit var navWatch: Button
+    private lateinit var navCamera: Button
+    private lateinit var navAccount: Button
+    private var tab = Tab.Watch
     private lateinit var scroll: ScrollView
     private lateinit var stageView: View
     private lateinit var preview: PreviewView
@@ -69,25 +85,37 @@ class MainActivity : AppCompatActivity() {
     private lateinit var offGroup: LinearLayout
     private lateinit var onGroup: LinearLayout
     private lateinit var offNotice: FrameLayout
-    private lateinit var agentBox: View
-    private lateinit var changeHome: Button
-    private var editHome = false
-    /** a home this Wi-Fi announced, and whether the first look (8 s) is over */
-    @Volatile private var found: Found? = null
-    private var looked = false
-    private lateinit var discover: Discover
+
+    // Setup mode switch (shown when not yet paired, or when switching home)
+    private lateinit var setupBox: LinearLayout
+    private lateinit var tabCloud: Button
+    private lateinit var tabLocal: Button
+    private lateinit var cloudBox: LinearLayout
+    private lateinit var scanQrBtn: Button
+    private lateinit var cancelScanBtn: Button
+    private lateinit var serverToggle: Button
+    private lateinit var serverBox: View
+    private lateinit var server: EditText
+    private lateinit var password: EditText
+    private lateinit var codeBox: View
+    private lateinit var code: EditText
+    private lateinit var signInBtn: Button
+    private lateinit var cloudErr: TextView
+
+    // Local Wi-Fi setup
+    private lateinit var localBox: LinearLayout
     private lateinit var foundLine: TextView
+    private lateinit var agentToggle: Button
+    private lateinit var agentBox: View
     private lateinit var agent: EditText
+
+    // Ready-to-record controls (camera name + Start + Switch home)
+    private lateinit var readyBox: LinearLayout
     private lateinit var name: EditText
     private lateinit var nameErr: TextView
     private lateinit var start: Button
-    private lateinit var serverPanel: LinearLayout
-    private lateinit var server: EditText
-    private lateinit var password: EditText
-    private lateinit var code: EditText
-    private lateinit var join: Button
-    private lateinit var serverErr: TextView
-    private lateinit var stillLooking: TextView
+    private lateinit var switchHome: Button
+
     private lateinit var battery: View
     private lateinit var headline: TextView
     private lateinit var sub: TextView
@@ -95,11 +123,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var foldHint: TextView
     private lateinit var foldBody: LinearLayout
     private val main = Handler(Looper.getMainLooper())
+    private val qrExec = Executors.newSingleThreadExecutor()
 
-    /** looking for the home computer in the background, while the server is offered */
-    @Volatile private var searching = false
+    private var mode = Mode.Cloud
+    private var pendingCameraSite: String? = null
+    private var editHome = false
+    private var showCustomServer = false
+    private var showManualAgent = false
+    private var needCode = false
+    @Volatile private var scanningQr = false
+    @Volatile private var qrBusy = false
+
+    /** a home this Wi-Fi announced, and whether the first look (8 s) is over */
+    @Volatile private var found: Found? = null
+    private var looked = false
+    private lateinit var discover: Discover
+
     private var wasOn = false
     private var previewOn = false
+    private var boundForQr = false
     private var lenses = 0
     private var detailsOpen = false
     private var noticesKey = ""
@@ -110,7 +152,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         ui = Ui(this)
-        discover = Discover(this) { f -> if (found == null) { found = f; refresh() } }
+        mode = if (prefs.getString("mode", "cloud") == "local") Mode.Local else Mode.Cloud
+        discover = Discover(this) { f -> if (found == null) { found = f; runOnUiThread { refresh() } } }
         scroll = ScrollView(this).apply { isFillViewport = true; addView(column()) }
         stageView = stage()
         root = LinearLayout(this).apply {
@@ -119,18 +162,251 @@ class MainActivity : AppCompatActivity() {
             addView(scroll)
         }
         arrange()
-        // edge to edge: keep clear of the status and navigation bars and the camera cutout
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        webPanel = WebPanel(
+            this,
+            ui,
+            onOpenCamera = { site -> runOnUiThread { openCameraForSite(site) } },
+            onRouteChanged = { path -> syncTabFromRoute(path) },
+        )
+        lanWatchBox = buildLanWatchBox()
+        val content = FrameLayout(this).apply {
+            setBackgroundColor(ui.bg)
+            addView(webPanel.view, FrameLayout.LayoutParams(-1, -1))
+            addView(lanWatchBox, FrameLayout.LayoutParams(-1, -1))
+            addView(root, FrameLayout.LayoutParams(-1, -1))
+        }
+        shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ui.bg)
+            addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(bottomBar(), LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(shell) { v, insets ->
+            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
             v.setPadding(b.left, b.top, b.right, b.bottom)
             insets
         }
-        setContentView(root)
+        setContentView(shell)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (tab != Tab.Camera && webPanel.canGoBack()) {
+                    webPanel.goBack()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
+        val initialTab = when {
+            CamService.running != null || intent?.getBooleanExtra(Restarted.START, false) == true -> Tab.Camera
+            else -> when (prefs.getString("tab", "watch")) {
+                "camera" -> Tab.Camera
+                "account" -> Tab.Account
+                else -> Tab.Watch
+            }
+        }
+        selectTab(initialTab, save = false)
         startAsked(intent)
-        WindowCompat.getInsetsController(window, root).apply {
+        WindowCompat.getInsetsController(window, shell).apply {
             isAppearanceLightStatusBars = !ui.dark
             isAppearanceLightNavigationBars = !ui.dark
         }
+    }
+
+    private fun bottomBar(): View {
+        navWatch = navButton("Watch") { selectTab(Tab.Watch) }
+        navCamera = navButton("Camera") { selectTab(Tab.Camera) }
+        navAccount = navButton("Account") { selectTab(Tab.Account) }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(ui.surface)
+            minimumHeight = ui.dp(56)
+            addView(navWatch, LinearLayout.LayoutParams(0, ui.dp(56), 1f))
+            addView(navCamera, LinearLayout.LayoutParams(0, ui.dp(56), 1f))
+            addView(navAccount, LinearLayout.LayoutParams(0, ui.dp(56), 1f))
+        }
+        val divider = View(this).apply { setBackgroundColor(ui.border) }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(divider, LinearLayout.LayoutParams(-1, ui.dp(1)))
+            addView(row, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    private fun navButton(label: String, click: () -> Unit): Button = Button(this).apply {
+        text = label
+        isAllCaps = false
+        stateListAnimator = null
+        background = null
+        gravity = Gravity.CENTER
+        textSize = 15f
+        setPadding(0, 0, 0, 0)
+        setOnClickListener { click() }
+    }
+
+    private fun serverOrigin(): String =
+        prefs.getString("server", Join.DEFAULT_SERVER)?.trim()?.ifBlank { Join.DEFAULT_SERVER }?.trimEnd('/') ?: Join.DEFAULT_SERVER
+
+    private fun buildLanWatchBox(): LinearLayout {
+        lanWatchTitle = ui.h2("Looking for your home on this Wi-Fi…").apply { gravity = Gravity.CENTER }
+        lanWatchLine = ui.muted("Make sure you're on your home Wi-Fi and your home computer is on.", 14f).apply { gravity = Gravity.CENTER }
+        lanWatchPrimary = ui.button("Try again", Ui.Kind.Primary) {
+            looked = false
+            found = null
+            discover.stop()
+            discover.start()
+            refreshLanWatch()
+            main.postDelayed({ looked = true; refresh() }, 8_000)
+        }
+        val switchCloud = ui.button("Use Cloud account", Ui.Kind.Secondary) {
+            mode = Mode.Cloud
+            prefs.edit().putString("mode", "cloud").apply()
+            selectTab(Tab.Watch, save = false)
+        }
+        val card = ui.column().apply {
+            background = ui.round(ui.surface, 14)
+            setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20))
+            addView(lanWatchTitle)
+            addView(lanWatchLine, ui.gap(top = 8))
+            addView(lanWatchPrimary, ui.gap(top = 16))
+            addView(switchCloud, ui.gap(top = 8))
+        }
+        return ui.column().apply {
+            setBackgroundColor(ui.bg)
+            gravity = Gravity.CENTER
+            setPadding(ui.dp(20), ui.dp(20), ui.dp(20), ui.dp(20))
+            visibility = View.GONE
+            addView(card)
+        }
+    }
+
+    private fun refreshLanWatch() {
+        val f = found
+        if (f != null && f.url.startsWith("https://")) {
+            lanWatchBox.visibility = View.GONE
+            webPanel.view.visibility = View.VISIBLE
+            webPanel.open("${f.url.trimEnd('/')}/watch")
+            return
+        }
+        webPanel.view.visibility = View.GONE
+        lanWatchBox.visibility = View.VISIBLE
+        if (f != null) {
+            lanWatchTitle.text = "Watch ${f.name} on home Wi-Fi"
+            lanWatchLine.text = "This home computer uses a local Wi-Fi address (${f.url}). Open it in your browser to watch on this Wi-Fi."
+            lanWatchPrimary.text = "Open local page in browser"
+            lanWatchPrimary.setOnClickListener {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${f.url.trimEnd('/')}/watch"))) }
+            }
+        } else if (looked) {
+            lanWatchTitle.text = "Can't find your home on this Wi-Fi"
+            lanWatchLine.text = "Make sure you're on your home Wi-Fi and your home computer is on."
+            lanWatchPrimary.text = "Try again"
+            lanWatchPrimary.setOnClickListener {
+                looked = false
+                discover.stop()
+                discover.start()
+                refreshLanWatch()
+                main.postDelayed({ looked = true; refresh() }, 8_000)
+            }
+        } else {
+            lanWatchTitle.text = "Looking for your home on this Wi-Fi…"
+            lanWatchLine.text = "Make sure you're on your home Wi-Fi and your home computer is on."
+            lanWatchPrimary.text = "Try again"
+            lanWatchPrimary.setOnClickListener {
+                discover.stop()
+                discover.start()
+                refreshLanWatch()
+            }
+        }
+    }
+
+    private fun openCameraForSite(site: String?) {
+        if (!site.isNullOrBlank()) {
+            pendingCameraSite = site
+            mode = Mode.Cloud
+            val currentSite = prefs.getString("site", "") ?: ""
+            if (currentSite != site) {
+                editHome = true
+            }
+        }
+        selectTab(Tab.Camera)
+    }
+
+    private fun syncTabFromRoute(path: String) {
+        if (tab == Tab.Camera) return
+        val next = when {
+            path == "/watch" -> Tab.Watch
+            path == "/account" -> Tab.Account
+            else -> return
+        }
+        if (tab != next) {
+            tab = next
+            prefs.edit().putString("tab", next.name.lowercase()).apply()
+            styleNav()
+        }
+    }
+
+    private fun selectTab(next: Tab, save: Boolean = true) {
+        val leavingCamera = tab == Tab.Camera && next != Tab.Camera
+        tab = next
+        if (save) {
+            prefs.edit().putString("tab", next.name.lowercase()).apply()
+        }
+        if (leavingCamera) {
+            stopQrScan()
+            if (CamService.running != null) {
+                CamService.running?.showOn(null)
+            } else {
+                releasePreview()
+            }
+        }
+        root.visibility = if (next == Tab.Camera) View.VISIBLE else View.GONE
+        when (next) {
+            Tab.Watch -> {
+                if (mode == Mode.Local) {
+                    refreshLanWatch()
+                } else {
+                    lanWatchBox.visibility = View.GONE
+                    webPanel.view.visibility = View.VISIBLE
+                    webPanel.open("${serverOrigin()}/watch")
+                }
+            }
+            Tab.Account -> {
+                lanWatchBox.visibility = View.GONE
+                webPanel.view.visibility = View.VISIBLE
+                webPanel.open("${serverOrigin()}/account")
+            }
+            Tab.Camera -> {
+                lanWatchBox.visibility = View.GONE
+                webPanel.view.visibility = View.GONE
+                if (CamService.running != null) {
+                    CamService.running?.showOn(preview.surfaceProvider)
+                }
+                refresh()
+            }
+        }
+        styleNav()
+    }
+
+    private fun styleNav() {
+        val recording = CamService.running != null
+        navCamera.text = if (recording) "● Camera" else "Camera"
+        for ((b, active) in listOf(navWatch to (tab == Tab.Watch), navCamera to (tab == Tab.Camera), navAccount to (tab == Tab.Account))) {
+            b.isSelected = active
+            b.setTextColor(if (active) ui.accent else ui.muted)
+            b.setTypeface(null, if (active) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        }
+    }
+
+    private fun releasePreview() {
+        if (!previewOn) return
+        previewOn = false
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            if (tab != Tab.Camera && CamService.running == null) {
+                runCatching { future.get().unbindAll() }
+            }
+        }, ContextCompat.getMainExecutor(this))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -138,14 +414,15 @@ class MainActivity : AppCompatActivity() {
         startAsked(intent)
     }
 
-    /** The "tap to start" notification (Restarted): start the camera as if Start was tapped. */
     private fun startAsked(i: Intent?) {
         if (i?.getBooleanExtra(Restarted.START, false) != true) return
         i.removeExtra(Restarted.START)
-        main.post { if (CamService.running == null && !prefs.getString("site", "").isNullOrEmpty()) begin() }
+        main.post {
+            selectTab(Tab.Camera)
+            if (CamService.running == null && !prefs.getString("site", "").isNullOrEmpty()) begin()
+        }
     }
 
-    /** Side by side when the phone lies on its side, the picture over the column when it stands. */
     private fun arrange() {
         val standing = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val fill = ViewGroup.LayoutParams.MATCH_PARENT
@@ -164,8 +441,6 @@ class MainActivity : AppCompatActivity() {
         arrange()
     }
 
-    /** The screen turned (also upside down, which changes no layout): the picture and what is
-     *  recorded follow it. */
     private val turns = object : DisplayManager.DisplayListener {
         private var last = -1
         override fun onDisplayAdded(id: Int) {}
@@ -174,12 +449,10 @@ class MainActivity : AppCompatActivity() {
             val r = (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(id)?.rotation ?: return
             if (id != Display.DEFAULT_DISPLAY || r == last) return
             last = r
-            // the service turns its own frames; before Start, the preview binds again
             if (CamService.running == null) { previewOn = false; refresh() }
         }
     }
 
-    /** The picture, with its badges, its messages and the lens switch (SYSTEM §12). */
     private fun stage(): View {
         preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; contentDescription = "What the camera sees" }
         badge = ui.badge()
@@ -225,49 +498,102 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("BatteryLife")
     private fun offView(): LinearLayout {
         offNotice = FrameLayout(this)
-        val (box, a) = ui.field("Home address", "Like 192.168.1.10:8766. The owner finds it under Open at home.", uri = true)
-        agentBox = box
-        agent = a.apply { setText(prefs.getString("agent", "")?.split(' ')?.firstOrNull { !it.startsWith("https://") } ?: "") }
-        changeHome = ui.button("Change the home address", Ui.Kind.Quiet) { editHome = true; refresh(); agent.requestFocus() }
+
+        // 2-mode toggle: Cloud account (default) vs Local Wi-Fi (self-hosted)
+        tabCloud = ui.button("Cloud account", Ui.Kind.Primary) { selectMode(Mode.Cloud) }
+        tabLocal = ui.button("Local Wi-Fi", Ui.Kind.Secondary) { selectMode(Mode.Local) }
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(tabCloud, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = ui.dp(6) })
+            addView(tabLocal, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(6) })
+        }
+
+        // Cloud setup: Scan QR (primary, 0 typing) OR password sign-in (default server built-in)
+        scanQrBtn = ui.button("Scan QR code", Ui.Kind.Primary) { startQrScan() }
+        cancelScanBtn = ui.button("Cancel QR scan", Ui.Kind.Secondary) { stopQrScan() }.apply { visibility = View.GONE }
+        val (srvBox, srv) = ui.field("Server address", "Default: ${Join.DEFAULT_SERVER}", uri = true)
+        serverBox = srvBox.apply { visibility = View.GONE }
+        server = srv.apply { setText(prefs.getString("server", Join.DEFAULT_SERVER)?.ifBlank { Join.DEFAULT_SERVER }) }
+        val (passBox, pw) = ui.field("Owner password", "Or sign in with your password instead of QR.", password = true)
+        password = pw
+        val (cdBox, cd) = ui.field("6-digit code", "From your authenticator app.", number = true)
+        codeBox = cdBox.apply { visibility = View.GONE }
+        code = cd
+        signInBtn = ui.button("Sign in & pair", Ui.Kind.Secondary) { signInCloud() }
+        serverToggle = ui.button("Use a custom server", Ui.Kind.Quiet) {
+            showCustomServer = !showCustomServer
+            refresh()
+        }
+        cloudErr = ui.error()
+        cloudBox = ui.column().apply {
+            background = ui.round(ui.surface, 14)
+            setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
+            addView(ui.text("Scan QR code from Watch or Account on your other device.", 14f, ui.muted))
+            addView(scanQrBtn, ui.gap(top = 12))
+            addView(cancelScanBtn, ui.gap(top = 8))
+            addView(passBox, ui.gap(top = 16))
+            addView(codeBox, ui.gap(top = 12))
+            addView(serverBox, ui.gap(top = 12))
+            addView(signInBtn, ui.gap(top = 12))
+            addView(cloudErr, ui.gap(top = 8))
+            addView(serverToggle, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        // Local Wi-Fi setup (self-hosted, no account needed)
         foundLine = ui.text("")
+        val (box, a) = ui.field("Home address", "Like 192.168.1.10:8766. Found under Open at home.", uri = true)
+        agentBox = box.apply { visibility = View.GONE }
+        agent = a.apply {
+            val saved = prefs.getString("agent", "") ?: ""
+            setText(saved.split(' ').firstOrNull { !it.contains("/ws/camera") && !it.startsWith("https://") } ?: "")
+        }
+        agentToggle = ui.button("Enter address manually", Ui.Kind.Quiet) {
+            showManualAgent = !showManualAgent
+            refresh()
+            if (showManualAgent) agent.requestFocus()
+        }
+        localBox = ui.column().apply {
+            background = ui.round(ui.surface, 14)
+            setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
+            visibility = View.GONE
+            addView(foundLine)
+            addView(agentBox, ui.gap(top = 8))
+            addView(agentToggle, ui.gap(top = 6, w = ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
+        setupBox = ui.column().apply {
+            addView(tabs)
+            addView(cloudBox, ui.gap(top = 12))
+            addView(localBox, ui.gap(top = 12))
+        }
+
+        // Ready-to-record controls (name + Start camera + Switch home)
         val (nameBox, n) = ui.field("Camera name", "Where it is, like Front door. The family sees this name.")
         name = n.apply { setText(prefs.getString("name", "")) }
         nameErr = ui.error()
         start = ui.button("Start camera", Ui.Kind.Primary) { begin() }
-        val (serverBox, srv) = ui.field("Server address", "", uri = true)
-        server = srv.apply { setText(prefs.getString("server", "")) }
-        val (passBox, pw) = ui.field("Owner password", "", password = true)
-        password = pw
-        val (codeBox, cd) = ui.field("6-digit code", "Only if two-step login is on.", number = true)
-        code = cd
-        join = ui.button("Join through the server") { viaServer() }
-        serverErr = ui.error()
-        stillLooking = ui.muted("Still looking for the home on this Wi-Fi…", 14f)
-        serverPanel = ui.column().apply {
-            background = ui.round(ui.surface, 14)
-            setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
-            visibility = View.GONE
-            addView(ui.h2("Can't find your home on this Wi-Fi"))
-            addView(ui.text("Check the address. Or join through our server: the owner logs in there, and the video still goes only to the home."), ui.gap(top = 4))
-            addView(serverBox, ui.gap(top = 12))
-            addView(passBox, ui.gap(top = 12))
-            addView(codeBox, ui.gap(top = 12))
-            addView(join, ui.gap(top = 16))
-            addView(serverErr, ui.gap(top = 8))
-            addView(stillLooking, ui.gap(top = 8))
+        switchHome = ui.button("Switch home or account", Ui.Kind.Quiet) {
+            stopQrScan()
+            editHome = true
+            needCode = false
+            showError(cloudErr, null)
+            refresh()
         }
+        readyBox = ui.column().apply {
+            addView(nameBox)
+            addView(nameErr, ui.gap(top = 4))
+            addView(start, ui.gap(top = 12))
+            addView(switchHome, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+
         battery = ui.notice(Ui.Tone.Info, "Android may stop the camera to save battery.", "In the list, choose Old Phone Home Cam, then Don't optimize (or Unrestricted), so it keeps recording.", ui.button("Open the battery list") {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         })
+
         return ui.column().apply {
             addView(offNotice, ui.gap(bottom = 4))
-            addView(foundLine, ui.gap(top = 4))
-            addView(agentBox, ui.gap(top = 4))
-            addView(nameBox, ui.gap(top = 12))
-            addView(nameErr, ui.gap(top = 4))
-            addView(start, ui.gap(top = 12))
-            addView(changeHome, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(serverPanel, ui.gap(top = 16))
+            addView(setupBox, ui.gap(top = 4))
+            addView(readyBox, ui.gap(top = 12))
             addView(battery, ui.gap(top = 16))
             for (t in listOf("Place it sideways and plug it in.", "Point it at what you want to watch.", "It keeps recording with the screen off. Stop it here or from the notification.")) {
                 addView(ui.muted("•  $t", 14f), ui.gap(top = 8))
@@ -299,7 +625,6 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { detailsOpen = !detailsOpen; detailsKey = ""; refresh() }
         }
         return ui.column().apply {
-            // Stop right under the status, before any notice, so it never leaves the screen (SYSTEM §18)
             addView(status)
             addView(ui.button("Stop camera", Ui.Kind.Danger) { stopCamera() }, ui.gap(top = 12))
             addView(ui.muted("It keeps recording with the screen off. Stop it here or from the notification.", 14f), ui.gap(top = 8))
@@ -311,13 +636,14 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         previewOn = false
-        CamService.running?.showOn(preview.surfaceProvider)
-        (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(turns, main)
-        // not joined yet: look for the home on this Wi-Fi rather than ask its address
-        if (prefs.getString("site", "").isNullOrEmpty()) {
-            discover.start()
-            main.postDelayed({ looked = true; refresh() }, 8_000)
+        webPanel.onResume()
+        if (CamService.running != null) {
+            selectTab(Tab.Camera, save = false)
+            CamService.running?.showOn(preview.surfaceProvider)
         }
+        (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(turns, main)
+        discover.start()
+        main.postDelayed({ looked = true; refresh() }, 8_000)
         loop()
     }
 
@@ -325,12 +651,15 @@ class MainActivity : AppCompatActivity() {
         discover.stop()
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(turns)
         CamService.running?.showOn(null)
+        webPanel.onPause()
         main.removeCallbacksAndMessages(null)
         super.onStop()
     }
 
     override fun onDestroy() {
-        searching = false
+        scanningQr = false
+        qrExec.shutdown()
+        webPanel.destroy()
         super.onDestroy()
     }
 
@@ -339,9 +668,31 @@ class MainActivity : AppCompatActivity() {
         main.postDelayed({ loop() }, 1000)
     }
 
+    private fun selectMode(next: Mode) {
+        if (mode != next) stopQrScan()
+        mode = next
+        showError(cloudErr, null)
+        refresh()
+    }
+
+    private fun styleTab(b: Button, active: Boolean) {
+        b.background = if (active) ui.round(ui.accent, 6) else ui.round(Color.TRANSPARENT, 6, 1, ui.borderStrong)
+        b.setTextColor(if (active) ui.onAccent else ui.ink)
+    }
+
+    private fun isPaired(): Boolean = !prefs.getString("site", "").isNullOrEmpty() && !prefs.getString("agent", "").isNullOrEmpty()
+
     private fun refresh() {
         val svc = CamService.running
         val on = svc != null
+        styleNav()
+        if (tab != Tab.Camera) {
+            if (tab == Tab.Watch && mode == Mode.Local) {
+                refreshLanWatch()
+            }
+            if (!on) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            return
+        }
         if (on != wasOn) {
             wasOn = on
             @Suppress("DEPRECATION")
@@ -352,9 +703,10 @@ class MainActivity : AppCompatActivity() {
         onGroup.visibility = if (on) View.VISIBLE else View.GONE
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val home = prefs.getString("home", "") ?: ""
+        val savedMode = if (prefs.getString("mode", "cloud") == "local") "Local Wi-Fi" else "Cloud"
         title.text = if (on) prefs.getString("name", "") else "Use this phone as a camera"
-        lead.text = if (home.isNotEmpty()) "For $home" else ""
-        lead.visibility = if (home.isEmpty()) View.GONE else View.VISIBLE
+        lead.text = if (home.isNotEmpty() && isPaired()) "For $home · $savedMode" else ""
+        lead.visibility = if (lead.text.isEmpty()) View.GONE else View.VISIBLE
         if (svc != null) showOn(JSONObject(svc.status)) else showOff()
     }
 
@@ -395,8 +747,6 @@ class MainActivity : AppCompatActivity() {
 
     private fun showOff() {
         watching.visibility = View.GONE
-        // why it's off: this run's reason, else the one kept on disk; "on" with no camera running
-        // is Android having stopped it
         val ended = CamService.ended ?: prefs.getString("ended", null) ?: if (prefs.getBoolean("on", false)) "killed" else null
         if (offNotice.tag != ended) {
             offNotice.tag = ended
@@ -409,24 +759,36 @@ class MainActivity : AppCompatActivity() {
         }
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         battery.visibility = if (pm.isIgnoringBatteryOptimizations(packageName)) View.GONE else View.VISIBLE
-        stillLooking.visibility = if (searching) View.VISIBLE else View.GONE
-        // a phone that joined a home keeps its address: the field is one tap away
-        val joined = !prefs.getString("site", "").isNullOrEmpty() && !editHome && serverPanel.visibility != View.VISIBLE
-        // a new phone: the home this Wi-Fi announced; the address field only when none did
+
+        val paired = isPaired() && !editHome
+        setupBox.visibility = if (paired) View.GONE else View.VISIBLE
+        // In Cloud setup, hide Start until paired (pairing completes via QR or Sign in).
+        // In Local setup (or once paired), show camera name + Start immediately!
+        readyBox.visibility = if (paired || mode == Mode.Local) View.VISIBLE else View.GONE
+        switchHome.visibility = if (paired) View.VISIBLE else View.GONE
+
+        styleTab(tabCloud, mode == Mode.Cloud)
+        styleTab(tabLocal, mode == Mode.Local)
+        cloudBox.visibility = if (mode == Mode.Cloud) View.VISIBLE else View.GONE
+        localBox.visibility = if (mode == Mode.Local) View.VISIBLE else View.GONE
+        scanQrBtn.visibility = if (scanningQr) View.GONE else View.VISIBLE
+        cancelScanBtn.visibility = if (scanningQr) View.VISIBLE else View.GONE
+        serverBox.visibility = if (showCustomServer) View.VISIBLE else View.GONE
+        serverToggle.text = if (showCustomServer) "Hide custom server" else "Use a custom server"
+        codeBox.visibility = if (needCode) View.VISIBLE else View.GONE
+
         val f = found
-        val typing = !joined && (editHome || serverPanel.visibility == View.VISIBLE || (f == null && looked))
         foundLine.text = when {
             f != null -> "Found ${f.name} on this Wi-Fi (${f.url.removePrefix("http://").substringBefore(':')})."
-            looked -> "Couldn't find a home on this Wi-Fi. Type the home computer's address."
-            else -> "Looking for your home on this Wi-Fi…"
+            looked -> "Couldn't find a home computer on this Wi-Fi. Tap below to enter its address."
+            else -> "Looking for a home computer on this Wi-Fi…"
         }
-        foundLine.visibility = if (joined || editHome) View.GONE else View.VISIBLE
-        agentBox.visibility = if (typing) View.VISIBLE else View.GONE
-        changeHome.text = if (joined) "Change the home address" else "Enter the address yourself"
-        changeHome.visibility = if (typing) View.GONE else View.VISIBLE
-        if (!previewOn) showPreview()
+        agentBox.visibility = if (showManualAgent || (f == null && looked)) View.VISIBLE else View.GONE
+        agentToggle.visibility = if (agentBox.visibility == View.VISIBLE && !showManualAgent) View.GONE else View.VISIBLE
+
+        if (!previewOn || boundForQr != scanningQr) showPreview()
         badge.visibility = if (previewOn && msg.visibility == View.GONE) View.VISIBLE else View.GONE
-        badge.text = "Not recording"
+        badge.text = if (scanningQr) "Point at the QR code on Watch or Account" else "Not recording"
         badge.setCompoundDrawablesRelative(null, null, null, null)
         lens.visibility = if (previewOn && lenses > 1 && msg.visibility == View.GONE) View.VISIBLE else View.GONE
         lens.text = if (prefs.getBoolean("front", false)) "Switch to back camera" else "Switch to front camera"
@@ -438,14 +800,10 @@ class MainActivity : AppCompatActivity() {
         setSize(ui.dp(8), ui.dp(8))
     }
 
-    /** Off: the picture for aiming, bound to this screen. The service takes the camera on Start. */
     private fun showPreview() {
         val allowed = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        // allowed since (here or in Android's settings): a refusal before no longer counts, so
-        // "Only this time" running out later asks again instead of sending to the settings
         if (allowed && prefs.contains("denied_camera")) prefs.edit().remove("denied_camera").apply()
         if (!allowed) {
-            // refused, and Android no longer asks: only its settings can allow it
             if (prefs.getBoolean("denied_camera", false) && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
                 stageMessage("Old Phone Home Cam can't use the camera", "In Android's settings, open Permissions, then Camera, and choose Allow only while using the app.", "Open settings") {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -456,6 +814,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         previewOn = true
+        boundForQr = scanningQr
+        val wantQr = scanningQr
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             if (CamService.running != null) return@addListener
@@ -469,8 +829,19 @@ class MainActivity : AppCompatActivity() {
                     return@addListener
                 }
                 val useFront = prefs.getBoolean("front", false) && front || !back
+                val selector = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                val prev = Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider }
                 prov.unbindAll()
-                prov.bindToLifecycle(this, if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider })
+                if (wantQr) {
+                    val analysis = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                    val reader = QRCodeReader()
+                    analysis.setAnalyzer(qrExec) { img -> decodeQrFrame(img, reader) }
+                    prov.bindToLifecycle(this, selector, prev, analysis)
+                } else {
+                    prov.bindToLifecycle(this, selector, prev)
+                }
                 msg.visibility = View.GONE
             } catch (e: IllegalStateException) {
                 busy()
@@ -481,6 +852,168 @@ class MainActivity : AppCompatActivity() {
             }
             refresh()
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun decodeQrFrame(image: ImageProxy, reader: QRCodeReader) {
+        try {
+            if (!scanningQr || qrBusy) return
+            val yPlane = image.planes[0]
+            val buf = yPlane.buffer
+            val data = ByteArray(buf.remaining())
+            buf.get(data)
+            val stride = yPlane.rowStride
+            val w = image.width
+            val h = image.height
+            val rowData = if (stride == w) data else ByteArray(w * h).also { out ->
+                for (r in 0 until h) System.arraycopy(data, r * stride, out, r * w, w)
+            }
+            val source = PlanarYUVLuminanceSource(rowData, w, h, 0, 0, w, h, false)
+            val result = runCatching { reader.decode(BinaryBitmap(HybridBinarizer(source))) }.getOrNull() ?: return
+            val qr = Join.parseQr(result.text) ?: return
+            qrBusy = true
+            scanningQr = false
+            runOnUiThread { redeemQr(qr) }
+        } finally {
+            reader.reset()
+            image.close()
+        }
+    }
+
+    private fun startQrScan() {
+        showError(cloudErr, null)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), 4)
+            return
+        }
+        // Prefer back camera for scanning a screen QR code
+        if (prefs.getBoolean("front", false)) prefs.edit().putBoolean("front", false).apply()
+        qrBusy = false
+        scanningQr = true
+        previewOn = false
+        refresh()
+    }
+
+    private fun stopQrScan() {
+        if (!scanningQr) return
+        scanningQr = false
+        previewOn = false
+        refresh()
+    }
+
+    private fun redeemQr(qr: Join.PairQr) {
+        showError(cloudErr, null)
+        scanQrBtn.isEnabled = false
+        scanQrBtn.text = "Pairing…"
+        thread {
+            val res = runCatching {
+                val camId = Native.cameraId(filesDir.resolve("cam").path)
+                Join.pair(qr.server, qr.token, camId)
+            }
+            runOnUiThread {
+                qrBusy = false
+                scanQrBtn.isEnabled = true
+                scanQrBtn.text = "Scan QR code"
+                res.onSuccess { paired ->
+                    val endpoint = "${qr.server.trimEnd('/')}${paired.wsPath}"
+                    finishCloudPair(qr.server, endpoint, paired.site, paired.siteName)
+                }.onFailure {
+                    showError(cloudErr, "⚠ " + Words.sentence(it.message ?: "pairing failed"))
+                    refresh()
+                }
+            }
+        }
+    }
+
+    private fun signInCloud() {
+        val srvText = server.text.toString().ifBlank { Join.DEFAULT_SERVER }
+        val pass = password.text.toString()
+        val c = code.text.toString().trim()
+        showError(cloudErr, null)
+        if (pass.isEmpty()) {
+            showError(cloudErr, "⚠ Type the owner password.")
+            password.requestFocus()
+            return
+        }
+        signInBtn.isEnabled = false
+        signInBtn.text = "Signing in…"
+        thread {
+            val r = runCatching {
+                val srv = Join.server(srvText)
+                val cookie = Join.login(srv, pass, c)
+                webPanel.syncCookie(srv, cookie)
+                val homes = Join.homes(srv, cookie) ?: throw IllegalStateException("log in again with the owner password")
+                if (homes.isEmpty()) throw IllegalStateException("no homes on this account yet — create one on /account")
+                Triple(srv, cookie, homes)
+            }
+            runOnUiThread {
+                r.onSuccess { (srv, cookie, homes) ->
+                    password.setText("")
+                    code.setText("")
+                    needCode = false
+                    val preferred = pendingCameraSite?.let { want -> homes.firstOrNull { it.id == want } }
+                    if (preferred != null) {
+                        pendingCameraSite = null
+                        pairCloudHome(srv, cookie, preferred)
+                    } else if (homes.size == 1) {
+                        pairCloudHome(srv, cookie, homes[0])
+                    } else {
+                        signInDone()
+                        android.app.AlertDialog.Builder(this).setTitle("Choose a home")
+                            .setItems(homes.map { it.name }.toTypedArray()) { _, i -> pairCloudHome(srv, cookie, homes[i]) }
+                            .show()
+                    }
+                }.onFailure { err ->
+                    signInDone()
+                    val m = err.message ?: "sign in failed"
+                    if (m.trim().equals("code needed", ignoreCase = true)) {
+                        needCode = true
+                        refresh()
+                        code.requestFocus()
+                        showError(cloudErr, "Enter the 6-digit code from your authenticator app.")
+                    } else {
+                        showError(cloudErr, "⚠ " + Words.sentence(m))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun signInDone() {
+        signInBtn.isEnabled = true
+        signInBtn.text = "Sign in & pair"
+    }
+
+    private fun pairCloudHome(srv: String, cookie: String, home: Join.Home) {
+        signInBtn.isEnabled = false
+        signInBtn.text = "Pairing…"
+        thread {
+            val r = runCatching { Join.join(srv, cookie, home.id, Native.cameraId(filesDir.resolve("cam").path)) }
+            runOnUiThread {
+                signInDone()
+                r.onSuccess {
+                    finishCloudPair(srv, Join.cloudEndpoint(srv, home.id), home.id, home.name)
+                }.onFailure { showError(cloudErr, "⚠ " + Words.sentence(it.message ?: "pairing failed")) }
+            }
+        }
+    }
+
+    private fun finishCloudPair(srv: String, cloudUrl: String, site: String, homeName: String) {
+        prefs.edit()
+            .putString("server", srv)
+            .putString("agent", cloudUrl)
+            .putString("site", site)
+            .putString("home", homeName)
+            .putString("mode", "cloud")
+            .remove("ended")
+            .apply()
+        editHome = false
+        showError(cloudErr, null)
+        refresh()
+        if (name.text.toString().trim().isNotEmpty()) {
+            begin()
+        } else {
+            name.requestFocus()
+        }
     }
 
     private fun busy() = stageMessage("The camera is busy", "Another app may be using it. Close that app, then try again.", "Try again") { previewOn = false; refresh() }
@@ -521,7 +1054,6 @@ class MainActivity : AppCompatActivity() {
         start.post { start.requestFocus() }
     }
 
-    /** The typed home address, as a URL (empty if none). */
     private fun typedAgent(): String = agent.text.toString().trim().let { if (it.isEmpty() || it.startsWith("http")) it else "http://$it" }
 
     private fun showError(v: TextView, text: String?) {
@@ -539,19 +1071,27 @@ class MainActivity : AppCompatActivity() {
         }
         val need = buildList {
             add(Manifest.permission.CAMERA)
-            // asked once: refused, it records without them (the notice says so)
             if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("denied_notify", false)) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (need.isNotEmpty()) {
             requestPermissions(need.toTypedArray(), 1)
             return
         }
-        // the typed address when the field shows, else the home this Wi-Fi announced
+
+        // Fast path: already paired to Cloud -> start recording immediately (no 10s LAN scan!)
+        val savedAgent = prefs.getString("agent", "") ?: ""
+        val savedSite = prefs.getString("site", "") ?: ""
+        val savedHome = prefs.getString("home", "") ?: ""
+        if (!editHome && savedSite.isNotEmpty() && savedAgent.contains("/ws/camera")) {
+            go(savedAgent, savedSite, savedHome, "cloud")
+            return
+        }
+
+        // Local Wi-Fi path: discover LAN agent (10 s) or start with saved LAN home
         val a = (if (agentBox.visibility == View.VISIBLE) typedAgent() else "").ifEmpty { found?.url ?: typedAgent() }
         start.isEnabled = false
         start.text = "Looking for your home…"
         thread {
-            // 10 s for the home computer (or for this Wi-Fi to announce one, when none is typed)
             val until = System.currentTimeMillis() + 10_000
             var addr = a
             var home = find(addr)
@@ -563,28 +1103,25 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 start.isEnabled = true
                 start.text = "Start camera"
-                val saved = prefs.getString("site", "") ?: ""
                 when {
-                    home != null -> go(secureFirst(home, addr), home.getString("id"), home.getString("name"))
-                    // joined before: record now, send once the home is found
-                    saved.isNotEmpty() -> go(addresses(listOf(addr, prefs.getString("agent", "") ?: "")), saved, prefs.getString("home", "") ?: "")
-                    else -> offerServer(addr)
+                    home != null -> go(secureFirst(home, addr), home.getString("id"), home.getString("name"), "local")
+                    savedSite.isNotEmpty() && !editHome -> go(addresses(listOf(addr, savedAgent)), savedSite, savedHome, "local")
+                    else -> {
+                        showManualAgent = true
+                        showError(nameErr, "⚠ Couldn't reach a home computer on this Wi-Fi. Check its address or switch to Cloud account.")
+                        refresh()
+                    }
                 }
             }
         }
     }
 
-    /** Agent addresses as the camera takes them: space-separated, each once. */
     private fun addresses(list: List<String>): String = list.flatMap { it.split(' ') }.filter { it.isNotBlank() }.distinct().joinToString(" ")
 
-    /** An HTTPS address by name (a real certificate), not by IP address (self-signed). */
     private fun named(a: String): Boolean = a.startsWith("https://") && a.removePrefix("https://").substringBefore(':').any { it.isLetter() }
 
-    /** The camera tries the home's secure name first (sent encrypted), then [a] (plain, the
-     *  home's Wi-Fi), e.g. when the router refuses names that point inside the home. */
     private fun secureFirst(home: JSONObject, a: String): String = addresses(listOfNotNull(home.optString("secure").takeIf { named(it) }, a))
 
-    /** The home the home computer at [a] serves, or null. */
     private fun find(a: String): JSONObject? {
         if (a.isEmpty()) return null
         return try {
@@ -594,100 +1131,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Start recording for home [site], sending to [agents] (space-separated addresses). */
-    private fun go(agents: String, site: String, home: String) {
-        searching = false
-        serverPanel.visibility = View.GONE
-        prefs.edit().putString("agent", agents).putString("name", name.text.toString().trim()).putString("site", site).putString("home", home).remove("ended").apply()
+    private fun go(agents: String, site: String, home: String, connMode: String) {
+        stopQrScan()
+        editHome = false
+        prefs.edit()
+            .putString("agent", agents)
+            .putString("name", name.text.toString().trim())
+            .putString("site", site)
+            .putString("home", home)
+            .putString("mode", connMode)
+            .remove("ended")
+            .apply()
         CamService.ended = null
         ContextCompat.startForegroundService(this, Intent(this, CamService::class.java))
         main.postDelayed({ CamService.running?.showOn(preview.surfaceProvider) }, 500)
         refresh()
     }
 
-    /** The home is not found: offer the server (and use it right away if logged in), and keep
-     *  looking for the home meanwhile. */
-    private fun offerServer(a: String) {
-        serverPanel.visibility = View.VISIBLE
-        serverPanel.post { scroll.smoothScrollTo(0, offGroup.top + serverPanel.top - ui.dp(12)) }
-        if (!prefs.getString("cookie", "").isNullOrEmpty() && server.text.isNotBlank()) viaServer()
-        if (a.isEmpty() || searching) return
-        searching = true
-        refresh()
-        thread {
-            while (searching && CamService.running == null) {
-                Thread.sleep(5_000)
-                val home = find(a) ?: continue
-                runOnUiThread { if (searching && CamService.running == null) go(secureFirst(home, a), home.getString("id"), home.getString("name")) }
-                break
-            }
-        }
-    }
-
-    private fun viaServer() {
-        val typed = server.text.toString()
-        val pass = password.text.toString()
-        val c = code.text.toString().trim()
-        showError(serverErr, null)
-        join.isEnabled = false
-        join.text = "Joining…"
-        thread {
-            val r = runCatching {
-                val srv = Join.server(typed)
-                var cookie = prefs.getString("cookie", "") ?: ""
-                if (pass.isNotEmpty() || cookie.isEmpty()) {
-                    if (pass.isEmpty()) throw IllegalStateException("type the owner password")
-                    cookie = Join.login(srv, pass, c)
-                }
-                prefs.edit().putString("server", srv).putString("cookie", cookie).apply()
-                val homes = Join.homes(srv, cookie)
-                if (homes == null) {
-                    prefs.edit().remove("cookie").apply()
-                    throw IllegalStateException("log in again with the owner password")
-                }
-                if (homes.isEmpty()) throw IllegalStateException("there are no homes on this server yet")
-                Triple(srv, cookie, homes)
-            }
-            runOnUiThread {
-                r.onSuccess { (srv, cookie, homes) ->
-                    password.setText("")
-                    code.setText("")
-                    if (homes.size == 1) {
-                        joinHome(srv, cookie, homes[0])
-                    } else {
-                        joinDone()
-                        android.app.AlertDialog.Builder(this).setTitle("Which home?")
-                            .setItems(homes.map { it.name }.toTypedArray()) { _, i -> joinHome(srv, cookie, homes[i]) }
-                            .show()
-                    }
-                }.onFailure { joinDone(); showError(serverErr, "⚠ " + Words.sentence(it.message ?: "it didn't work")) }
-            }
-        }
-    }
-
-    private fun joinDone() {
-        join.isEnabled = true
-        join.text = "Join through the server"
-    }
-
-    private fun joinHome(srv: String, cookie: String, home: Join.Home) {
-        thread {
-            val r = runCatching { Join.join(srv, cookie, home.id, Native.cameraId(filesDir.resolve("cam").path)) }
-            runOnUiThread {
-                joinDone()
-                r.onSuccess {
-                    // the home computer's addresses on the home Wi-Fi: its secure name first, then plain
-                    // (by address over HTTPS it is self-signed, which the camera refuses)
-                    val agents = addresses(home.lan.filter { it.startsWith("http://") || named(it) } + typedAgent())
-                    go(agents, home.id, home.name)
-                }.onFailure { showError(serverErr, "⚠ " + Words.sentence(it.message ?: "it didn't work")) }
-            }
-        }
-    }
-
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
-        // a refusal counts once answered, not when asked (a dismissed question asks again)
         perms.forEachIndexed { i, p ->
             if (results.getOrNull(i) == PackageManager.PERMISSION_DENIED) {
                 when (p) {
@@ -698,6 +1160,10 @@ class MainActivity : AppCompatActivity() {
         }
         previewOn = false
         val camera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-        if (code == 1 && camera) begin() else refresh()
+        when {
+            code == 1 && camera -> begin()
+            code == 4 && camera -> startQrScan()
+            else -> refresh()
+        }
     }
 }
