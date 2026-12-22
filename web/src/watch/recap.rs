@@ -4,12 +4,12 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{CameraDay, DayRecap, Moment, Ms, Query, days_from_civil};
+use proto::{CameraDay, DayRecap, DayVideo, Moment, Ms, Query, days_from_civil};
 use wasm_bindgen::JsValue;
 
 use super::time::{DAY, day_label, hm, midnight, stamp};
 use super::view::want_video;
-use super::{Ctx, HomeCtx, focus_soon, hash, history_go, push_url, replace_url};
+use super::{Ctx, HomeCtx, blob_url, focus_soon, hash, history_go, push_url, replace_url};
 use crate::util;
 
 const HOUR: Ms = 3_600_000;
@@ -27,6 +27,8 @@ pub(super) struct Recaps {
     pushed: StoredValue<bool>,
     /// (home, day) from the address
     wanted: RwSignal<Option<(Option<String>, String)>>,
+    /// play the day's video as soon as the page shows
+    play: StoredValue<bool>,
 }
 
 /// The Day page's address: (home, day).
@@ -60,7 +62,7 @@ fn day_ms(day: &str, tz: &str) -> Option<Ms> {
 
 impl Recaps {
     pub(super) fn new() -> Self {
-        let r = Self { open: RwSignal::new(None), pushed: StoredValue::new(false), wanted: RwSignal::new(address()) };
+        let r = Self { open: RwSignal::new(None), pushed: StoredValue::new(false), wanted: RwSignal::new(address()), play: StoredValue::new(false) };
         // back and forward: the page follows the address
         let popped = window_event_listener(leptos::ev::popstate, move |_| match address() {
             None => {
@@ -278,7 +280,7 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
             let line = line(&r, &tz);
             let moments: Vec<Moment> = top(&r, CARD_MOMENTS);
             let day = r.day.clone();
-            let open = move |_| recaps.show(home, day.clone());
+            let (open, watch) = (StoredValue::new(day), r.video.clone());
             view! {
                 <section class="recap-card" aria-labelledby=format!("rc-{}", r.site)>
                     <div class="rc-head">
@@ -296,7 +298,14 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
                             }).collect_view()}
                         </div>
                     })}
-                    <button class="secondary see" on:click=open>"See the day"</button>
+                    <div class="rc-actions">
+                        {watch.map(|v| view! {
+                            <button class="watch" on:click=move |_| { recaps.play.set_value(true); recaps.show(home, open.get_value()); }>
+                                {format!("▶ Watch the video · {}", clock(v.secs))}
+                            </button>
+                        })}
+                        <button class="secondary see" on:click=move |_| recaps.show(home, open.get_value())>"See the day"</button>
+                    </div>
                 </section>
             }
         })
@@ -417,18 +426,155 @@ pub(super) fn DayPage(home: HomeCtx, day: Signal<String>) -> impl IntoView {
                     <button class="quiet" on:click=move |_| fetch()>"Try again"</button></div>
                 }.into_any(),
                 Load::Ready(None) => view! { <div class="empty"><h2>"No summary for this day"</h2><p>"There's one for each day a camera recorded, for the last 30 days."</p></div> }.into_any(),
-                Load::Ready(Some(r)) => day_view(&r, &tz()).into_any(),
+                Load::Ready(Some(r)) => day_view(&r, &tz(), &home.site.with_untracked(|s| s.name.clone())).into_any(),
             }}
         </section>
     }
 }
 
-fn day_view(r: &DayRecap, tz: &str) -> impl IntoView + use<> {
+/// "0:43"
+fn clock(secs: u32) -> String {
+    format!("{}:{:02}", secs / 60, secs % 60)
+}
+
+/// What to do once the video is here.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Then {
+    Play,
+    Share,
+    Save,
+}
+
+/// The day as one short video: play it, share it, save it. It's fetched when first needed.
+#[component]
+fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    let recaps = expect_context::<Recaps>();
+    let url = RwSignal::new(None::<String>);
+    let file = StoredValue::new_local(None::<JsValue>);
+    let playing = RwSignal::new(false);
+    let busy = RwSignal::new(false);
+    // (what it says, it's a problem)
+    let line = RwSignal::new(None::<(String, bool)>);
+    // the file is here: Share opens the share sheet at once (browsers allow it only right after a tap)
+    let ready = RwSignal::new(false);
+    let poster = RwSignal::new(None::<String>);
+    let gone = StoredValue::new(false);
+    on_cleanup(move || {
+        gone.set_value(true);
+        if let Some(u) = url.get_untracked() {
+            let _ = web_sys::Url::revoke_object_url(&u);
+        }
+    });
+    if let Some(h) = v.picture.clone() {
+        spawn_local(async move {
+            let Some(c) = ctx.client.get_untracked() else { return };
+            if let Some(u) = ctx.pics.url(&c, &h).await {
+                poster.try_set(Some(u));
+            }
+        });
+    }
+    let name = util::file_name(&home, &day, "mp4");
+    let (name, hash) = (StoredValue::new(name), StoredValue::new(v.hash));
+    let done = move |then: Then| match then {
+        Then::Play => playing.set(true),
+        Then::Share => line.set(Some(("Ready. Tap Share now.".into(), false))),
+        Then::Save => {
+            if let Some(u) = url.get_untracked() {
+                util::save(&u, &name.get_value());
+                line.set(Some(("✓ Saved to your downloads.".into(), false)));
+            }
+        }
+    };
+    // fetch it once, then go on
+    let start = move |then: Then| {
+        if busy.get_untracked() {
+            return;
+        }
+        if url.with_untracked(Option::is_some) {
+            done(then);
+            return;
+        }
+        busy.set(true);
+        line.set(Some(("Getting the video…".into(), false)));
+        spawn_local(async move {
+            let got = async {
+                let c = ctx.client.get_untracked().ok_or("disconnected")?;
+                let bytes = c.fetch(&hash.get_value()).await?;
+                let u = blob_url(&bytes, "video/mp4").ok_or("the file couldn't be made")?;
+                Ok::<_, String>((u, util::file(&bytes, &name.get_value(), "video/mp4")))
+            }
+            .await;
+            // the page closed meanwhile
+            if gone.try_get_value() != Some(false) {
+                if let Ok((u, _)) = got {
+                    let _ = web_sys::Url::revoke_object_url(&u);
+                }
+                return;
+            }
+            busy.set(false);
+            match got {
+                Ok((u, f)) => {
+                    line.set(None);
+                    ready.set(f.is_some());
+                    file.set_value(f);
+                    url.set(Some(u));
+                    done(then);
+                }
+                Err(e) => line.set(Some((format!("Couldn't get the video: {e}. Try again."), true))),
+            }
+        });
+    };
+    let title = StoredValue::new(format!("{home} · {label}"));
+    let share = move |_| {
+        let Some(f) = file.get_value() else { return start(Then::Share) };
+        spawn_local(async move {
+            match util::share(&[f], &title.get_value()).await {
+                Err(e) if !e.contains("Abort") => line.try_set(Some((format!("Couldn't share it: {e}. Save it instead."), true))),
+                _ => line.try_set(None),
+            };
+        });
+    };
+    let can_share = util::file(&[], "v.mp4", "video/mp4").is_some_and(|f| util::can_share(&[f]));
+    if recaps.play.get_value() {
+        recaps.play.set_value(false);
+        start(Then::Play);
+    }
+    let len = clock(v.secs);
+    view! {
+        <div class="dayfilm">
+            <div class="screen">
+                {move || match url.get().filter(|_| playing.get()) {
+                    // no sound in it: muted lets it start by itself
+                    Some(u) => view! { <video src=u controls=true autoplay=true muted=true playsinline=true aria-label="The day's video"></video> }.into_any(),
+                    None => view! {
+                        <button class="poster" on:click=move |_| start(Then::Play) disabled=move || busy.get() aria-label=format!("Play the day's video, {len}")>
+                            {move || poster.get().map(|u| view! { <img src=u alt="" /> })}
+                            <span class="go" aria-hidden="true">"▶"</span>
+                            <span class="len" aria-hidden="true">{len.clone()}</span>
+                        </button>
+                    }.into_any(),
+                }}
+            </div>
+            <div class="rc-actions">
+                {can_share.then(|| view! {
+                    <button on:click=share disabled=move || busy.get()>{move || if ready.get() { "Share now" } else { "Share" }}</button>
+                })}
+                <button class="secondary" on:click=move |_| start(Then::Save) disabled=move || busy.get()>"Save video"</button>
+                <p class="hint" class:bad=move || line.get().is_some_and(|l| l.1) role="status">{move || line.get().map(|l| l.0)}</p>
+            </div>
+        </div>
+    }
+}
+
+fn day_view(r: &DayRecap, tz: &str, home: &str) -> impl IntoView + use<> {
     let checks = checks(r, tz);
     let moments: Vec<(Moment, String)> = r.moments.iter().map(|m| (m.clone(), camera_name(r, &m.camera))).collect();
+    let film = r.video.clone().map(|v| view! { <DayFilm v=v home=home.to_string() day=r.day.clone() label=day_label(r.start, tz, util::now_ms(), true) /> });
     let (tz, day, start) = (tz.to_string(), r.day.clone(), r.start);
     view! {
         <p class="rc-line big">{line(r, &tz)}</p>
+        {film}
         {(!checks.is_empty()).then(|| view! {
             <ul class="rc-checks">{checks.into_iter().map(|c| view! { <li><span class="dot warn" aria-hidden="true"></span>{c}</li> }).collect_view()}</ul>
         })}

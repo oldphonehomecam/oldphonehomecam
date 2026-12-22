@@ -77,7 +77,7 @@ straight to my server). Either way, my server keeps:
 - **video,** recorded while something moves. There's no sound: the apps don't record audio;
 - **pictures:** one a minute while nothing moves, and one for each video;
 - **video records:** when each video started and ended, and which camera took it;
-- **day recaps:** a picture of the day's moments and a 10-second video.
+- **day recaps:** a picture of the day's moments and a video of up to 45 seconds.
 
 If you keep a copy of your own home, it sends my server the pictures, records and recaps even
 when you keep video only at home. That way you can browse your history from anywhere. Full

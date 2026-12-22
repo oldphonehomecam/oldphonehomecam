@@ -1,6 +1,7 @@
 package app.homecam
 
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -25,6 +26,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
+import androidx.core.content.FileProvider
+import java.io.File
 
 /**
  * Authenticated embedded WebView for the Watch and Account tabs: shares `hc_session` cookies
@@ -164,6 +167,13 @@ class WebPanel(
             saveToDownloads(filename, mime, bytes)
         }
 
+        /** The system's share sheet: the web view has none of its own. */
+        @JavascriptInterface
+        fun shareBase64(filename: String, mime: String, b64: String, title: String) {
+            val bytes = runCatching { Base64.decode(b64, Base64.DEFAULT) }.getOrNull() ?: return
+            share(filename, mime, bytes, title)
+        }
+
         @JavascriptInterface
         fun saveText(filename: String, mime: String, content: String) {
             saveToDownloads(filename, mime, content.toByteArray(Charsets.UTF_8))
@@ -175,8 +185,30 @@ class WebPanel(
         }
     }
 
+    private fun safeName(filename: String) = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.').ifBlank { "homecam-download" }
+
+    private fun share(filename: String, mime: String, bytes: ByteArray, title: String) {
+        val ok = runCatching {
+            val dir = File(ctx.cacheDir, "shared")
+            // the last one shared has been read by now
+            dir.deleteRecursively()
+            dir.mkdirs()
+            val file = File(dir, safeName(filename)).apply { writeBytes(bytes) }
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = mime.ifBlank { "application/octet-stream" }
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                clipData = ClipData.newRawUri(title, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            main.post { ctx.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }.isSuccess
+        if (!ok) main.post { Toast.makeText(ctx, "Couldn't share the video", Toast.LENGTH_SHORT).show() }
+    }
+
     private fun saveToDownloads(filename: String, mime: String, bytes: ByteArray) {
-        val safeName = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "homecam-download" }
+        val safeName = safeName(filename)
         val ok = runCatching {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, safeName)

@@ -401,6 +401,23 @@ pub struct DayRecap {
     pub moments: Vec<Moment>,
     /// each camera's day, by name
     pub cameras: Vec<CameraDay>,
+    /// the day as one short video, once it's made; only a server that keeps the home's video has it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<DayVideo>,
+}
+
+/// A day's video (MP4, up to about 45 s): the movement that went from camera to camera first,
+/// then the best single moments, in time order.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct DayVideo {
+    /// its piece, to fetch
+    pub hash: String,
+    pub secs: u32,
+    /// bytes
+    pub size: u64,
+    /// hash of a picture to show before it plays
+    #[serde(default)]
+    pub picture: Option<String>,
 }
 
 /// One of a day's best moments: a video and its picture, cropped around what moved.

@@ -297,8 +297,31 @@ fn share_data(files: &[JsValue], title: &str) -> JsValue {
     d.into()
 }
 
+/// The Android app's own share sheet: its web view has none.
+fn app_share() -> Option<(JsValue, js_sys::Function)> {
+    let bridge = get(&window().into(), "AndroidHomecam");
+    if bridge.is_undefined() || bridge.is_null() {
+        return None;
+    }
+    let f = get(&bridge, "shareBase64").dyn_into::<js_sys::Function>().ok()?;
+    Some((bridge, f))
+}
+
+/// A file's bytes as base64, and its name and type.
+async fn base64(file: &JsValue) -> Res<[JsValue; 3]> {
+    let read = js_sys::Function::new_with_args(
+        "f",
+        "return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){var s=String(r.result);ok(s.slice(s.indexOf(',')+1));};r.onerror=function(){no(r.error);};r.readAsDataURL(f);});",
+    );
+    let bytes = wait_any(read.call1(&JsValue::NULL, file).map_err(msg)?).await?;
+    Ok([get(file, "name"), get(file, "type"), bytes])
+}
+
 /// This browser can hand these files to the system's share sheet (phones, mostly).
 pub fn can_share(files: &[JsValue]) -> bool {
+    if files.len() == 1 && app_share().is_some() {
+        return true;
+    }
     let nav = window().navigator();
     let Ok(f) = get(&nav, "canShare").dyn_into::<js_sys::Function>() else { return false };
     !files.is_empty() && f.call1(&nav, &share_data(files, "")).ok().and_then(|v| v.as_bool()).unwrap_or(false)
@@ -306,6 +329,10 @@ pub fn can_share(files: &[JsValue]) -> bool {
 
 /// Open the share sheet with these files (call it from a click: browsers require one).
 pub async fn share(files: &[JsValue], title: &str) -> Res<()> {
+    if let ([file], Some((bridge, f))) = (files, app_share()) {
+        let [name, mime, bytes] = base64(file).await?;
+        return f.apply(&bridge, &js_sys::Array::of4(&name, &mime, &bytes, &title.into())).map(|_| ()).map_err(msg);
+    }
     let nav = window().navigator();
     let f = get(&nav, "share").dyn_into::<js_sys::Function>().map_err(|_| "this browser cannot share files")?;
     let p = f.call1(&nav, &share_data(files, title)).map_err(msg)?;
