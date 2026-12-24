@@ -189,6 +189,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(shell)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (webPanel.leaveFull()) return
                 if (tab != Tab.Camera && webPanel.canGoBack()) {
                     webPanel.goBack()
                 } else {
@@ -347,6 +348,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectTab(next: Tab, save: Boolean = true) {
+        webPanel.leaveFull()
         val leavingCamera = tab == Tab.Camera && next != Tab.Camera
         tab = next
         if (save) {
