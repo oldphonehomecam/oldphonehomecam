@@ -10,7 +10,7 @@ from the landing page spec ([07-landing.md](07-landing.md)); change a fact there
 |---|---|
 | **Title** | "Old Phone Home Cam - Camera" (Portuguese: "Old Phone Home Cam - Câmera") |
 | **Publisher** | The enrichreader organization's Play account. An organization account skips the 12-testers-for-14-days rule for new personal accounts. The legal texts name the same organization ([legal/](../legal/)) |
-| **The cloud plan** | Not mentioned in the listing or the app. Play requires its own billing for digital subscriptions sold in an app and limits steering users to a website. The listing pitches the free app with a home computer you run |
+| **The cloud plan** | Not sold in the first version, nor mentioned in the listing. The app opens for the home Wi-Fi; "I have a cloud account" is a small choice for who has one. Inside the app the web pages say nothing of buying, renewing or upgrading (`util::in_app`): Play limits steering people to another way to pay. Selling through Play billing comes in the second version, with the cloud sign-up |
 | **Languages** | English and Portuguese (Brazil) listings. The app itself stays in English |
 | **Category** | House & Home |
 | **Price** | Free. No ads, no in-app purchases |
@@ -144,14 +144,12 @@ YouTube can be the review video below.
 ## Console forms (drafted answers)
 
 **App access** ("Sign in details"; at most 500 characters there):
-1. Open the app and allow the camera and notifications.
-2. Name the camera and tap "Start camera".
-3. No home answers on the reviewer's Wi-Fi, so "Can't find your home on this Wi-Fi" opens: server
-   address demo.oldphonehomecam.com, owner password: the reviewer password (in the Console, never
-   in the repo), then "Join through the server". The server approves the camera.
-4. It records: the "Camera on" notification has "Stop camera", and it keeps recording with the
-   screen off.
-5. The video: demo.oldphonehomecam.com/watch, "Owner log in", the same password.
+1. Camera tab: allow the camera, tap "I have a cloud account", then "Use a custom server".
+2. Server address https://demo.oldphonehomecam.com, owner password: the reviewer password (in the
+   Console, never in the repo), then "Sign in & pair".
+3. Type a camera name, tap "Start camera", allow notifications.
+4. It records, also with the screen off. "Stop camera" is in the app and in the notification.
+5. Watch tab: the camera and its videos.
 
 **Ads:** no.
 
@@ -159,24 +157,24 @@ YouTube can be the review video below.
 strangers (video is seen only by the home's own people); no location sharing; no purchases.
 Expected: Everyone / PEGI 3 / Livre.
 
-**Target audience:** 18 and over. That keeps the app out of the Families policy and matches the
-terms.
+**Target audience:** 13 and over (decided 2026-12-24). No children under 13, so the Families policy
+doesn't apply. The cloud account itself is for adults, as the terms say.
 
-**Data safety:**
+**Trader status (EU):** yes. The account is a business's, and a paid cloud plan is on the website.
+
+**Data safety** (changed 2026-12-24: cloud homes send video to our server):
 
 | Question | Answer, from the code |
 |---|---|
-| Data types | Device or other IDs: the camera's id (from its own key), sent to our server only when the phone joins through it. Optional. The video and pictures are not "collected": Play counts data sent to the developer or a third party, and they go only to the home computer the user runs |
-| Where they go | With "join through the server", the owner password and the camera's id go to our server (HTTPS only) to approve the phone. The video goes only to the home computer, through the home's public address when it has one |
-| Shared with third parties | No |
-| Purpose | App functionality |
-| Optional or required | Optional: only when the phone joins through the server |
-| Encrypted in transit | Yes: what reaches our server goes over HTTPS only (the app refuses another server address). To the home computer, the app prefers the home's secure name and falls back to plain http only on the home's own Wi-Fi, as the privacy policy says |
-| Users can ask for deletion | Yes: video is deleted on the home computer by its owner; the server's data through contact@oldphonehomecam.com; the deletion link is the privacy page |
-| Analytics, crash reports, ads | None. Dependencies are CameraX, AndroidX lifecycle, core and appcompat only (`android/app/build.gradle.kts`) |
-
-No account creation; no login with accounts made outside the app (the owner password belongs to the
-person's own home).
+| Data types | Photos, videos, email address, device or other IDs. All collected, none shared |
+| When | Only for a home on a cloud account. A home on its own computer sends us nothing of these |
+| Purpose | App functionality; the email address also for account management |
+| Optional or required | Optional: the person chooses a cloud account |
+| Processed only in passing | No, it's stored |
+| Encrypted in transit | Yes: what reaches our server goes over HTTPS only |
+| Accounts | Not made in the app. Log-in with one made outside it, through a service subscription |
+| Users can ask for deletion | Yes; the link is the privacy page |
+| Analytics, crash reports, ads | None |
 
 **Foreground service, camera:**
 - *What it does:* the app is a home security camera. The camera service records while the
@@ -198,7 +196,8 @@ restricts it): the app opens Android's battery list instead. No microphone, no l
 - An Android App Bundle (AAB, `./gradlew bundleRelease`) for arm64-v8a, armeabi-v7a and x86_64,
   Play App Signing, our own upload key (kept off the repo; see android/README.md).
 - versionCode from 1; versionName from 0.1; target SDK 36, min SDK 29 (already set).
-- Internal testing track first (us, the reviewer video), then production.
+- Internal testing first: 0.6 published there 2026-12-24, for the owner. Then production, after the
+  owner's yes.
 
 ## Before submitting
 
@@ -210,8 +209,8 @@ restricts it): the app opens Android's battery list instead. No microphone, no l
       (no permission needed), with words that tell the user what to pick.
 - [x] **Encrypted in transit:** the app sends over the home's secure address (HTTPS, served on
       8767) when the home has a home name, so Data safety can say yes.
-- [ ] **No cloud in the app:** the server panel talks of joining through the server, never of a
-      plan or a price. Keep it that way.
+- [x] **No plans in the app:** no plan to buy and no price, in the app or in the web pages it shows.
+      Keep it that way until Play billing is in.
 - [x] **The demo home:** its own server, demo.oldphonehomecam.com, whose one owner password is the
       reviewer password, and a demo home linked to it at demo-home.oldphonehomecam.com, which the
       camera reaches from anywhere once the server approved it. Nothing of the real homes is
