@@ -55,9 +55,9 @@ For **$5 a month per home, including any tax I have to charge**:
 - I run your home for you (your cameras send straight to my server, no computer at home), or I
   keep a copy of your own home;
 - you watch from anywhere;
-- I keep **the last 30 days** of everything your home stores with me (video, pictures, records
-  and recaps), up to [GB CAP] per home. Older footage is deleted automatically. If your home
-  reaches the cap, its oldest footage goes first.
+- I keep everything your home stores with me (video, pictures and records) **for up to 180 days,
+  within your plan's storage limit**; day recaps, 30 days. Older footage is deleted automatically.
+  When the limit is reached, the oldest footage goes first.
 
 ### Paying
 
@@ -269,9 +269,8 @@ Fill in and send this only if you want to withdraw from the contract (section 3)
    accountant.
 2. [COUNTRY]: governing law and courts in section 13, and whether an EU or UK representative is
    needed.
-3. [GB CAP]: the storage cap per home.
-4. Where the app download is actually served (on [WEBSITE HOST], or on my server).
-5. [CONTACT EMAIL]: one private address for privacy requests, account or refund problems that
+3. Where the app download is actually served (on [WEBSITE HOST], or on my server).
+4. [CONTACT EMAIL]: one private address for privacy requests, account or refund problems that
    can't be public, and legal notices. Not for product support.
 
 *Draft for a lawyer's review. It isn't legal advice.*

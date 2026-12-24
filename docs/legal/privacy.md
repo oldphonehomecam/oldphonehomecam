@@ -5,7 +5,8 @@ Last updated: [DATE]
 **In short:**
 - With the free services, your video stays on your own computer. My server only gives your
   home a free secure address. For that it keeps a random id and a hash of a secret, never video.
-- On the cloud plan, I store your home's video and pictures for you, for 30 days. They are yours.
+- On the cloud plan, I store your home's video and pictures for you, for up to 180 days,
+  within your plan's storage limit. They are yours.
   I don't watch them, sell them, show ads, or train AI on them.
 - Stripe handles payments. I never see your card number.
 - To see, fix or delete your data, write to [CONTACT EMAIL].
@@ -124,7 +125,8 @@ your device.
 
 **The Android app** has no analytics, ads or crash reporting. It doesn't ask for the microphone
 or your location. It sends video to your home computer, or to my server if I run your home. It
-contacts my server in one other case: when you add a camera from away and log in.
+contacts my server only when you choose "I have a cloud account": to log in, watch, manage your
+account or add a camera.
 
 **Support on GitHub is public.** Anyone can read what you write in a GitHub issue, and GitHub's
 privacy policy applies. Never post video, pictures, passwords or personal details there. If you
@@ -174,7 +176,7 @@ adequacy decision, the EU-US Data Privacy Framework, or standard contractual cla
 | What | How long |
 |---|---|
 | Free home name | 12 months after the last renewal, or until you ask |
-| Everything a cloud home stores: video, pictures, records, recaps | The last 30 days, up to [GB CAP] per home. Older footage is deleted automatically. If your home reaches the cap, its oldest footage goes first |
+| Everything a cloud home stores: video, pictures, records, recaps | Up to 180 days, within your plan's storage limit; day recaps, 30 days. Older footage is deleted automatically. When the limit is reached, the oldest footage goes first |
 | Notes of deleted videos | 7 days |
 | Login sessions | 30 days, or until you log out |
 | Your cloud account after your subscription ends | Read-only for 30 days, then deleted for good. While it's read-only, nothing is deleted for age |
@@ -217,8 +219,8 @@ footage of other people.
 
 ## 13. Children
 
-You must be 18 to have a cloud account. The service isn't meant for children. If a child has an
-account, write to me and I'll delete it. Cameras in a home may film children: the camera's owner
+You must be 18 to have a cloud account, and the Android app is for people aged 13 and over. The
+service isn't made for young children. If a child has an account, write to me and I'll delete it. Cameras in a home may film children: the camera's owner
 is responsible for that footage.
 
 ## 14. Security
@@ -254,6 +256,5 @@ customers at least 30 days ahead. Every past version is public on GitHub.
 6. Whether the transfer safeguards in section 9 cover my access from [COUNTRY].
 7. [CONTACT EMAIL]: one private address, for privacy requests, account or refund problems that
    can't be public, and legal notices. Not for product support.
-8. [GB CAP]: the storage cap per home.
 
 *Draft for a lawyer's review. It isn't legal advice.*
