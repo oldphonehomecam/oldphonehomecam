@@ -15,8 +15,6 @@ use crate::util;
 const HOUR: Ms = 3_600_000;
 /// how far back the Day page goes (the server keeps recaps this long)
 const KEEP_DAYS: Ms = 30;
-/// moments on the card
-const CARD_MOMENTS: usize = 4;
 /// videos of an hour shown at first
 const HOUR_VIDEOS: usize = 12;
 
@@ -170,21 +168,20 @@ fn videos(n: u32) -> String {
     if n == 1 { "1 video".into() } else { format!("{n} videos") }
 }
 
-/// "14 videos · busiest 18:00–19:00 · Kitchen most active", or the quiet day's words.
+/// "14 videos · busiest 18:00–19:00", or the quiet day's words.
 fn line(r: &DayRecap, tz: &str) -> String {
     let n = r.videos();
     if n == 0 {
         return if r.complete() { "A quiet day: no videos.".into() } else { "No videos.".into() };
     }
-    let mut parts = vec![videos(n)];
-    if let Some(h) = r.busiest_hour() {
-        let at = r.start + h as Ms * HOUR;
-        parts.push(format!("busiest {}–{}", hm(at, tz), hm(at + HOUR, tz)));
-    }
-    if let Some(c) = r.most_active() {
-        parts.push(format!("{} most active", c.name));
-    }
-    parts.join(" · ")
+    r.busiest_hour().map_or_else(
+        || videos(n),
+        |h| {
+            let at = r.start + h as Ms * HOUR;
+            // the hours stay on one line
+            format!("{} · busiest {}\u{2060}–\u{2060}{}", videos(n), hm(at, tz), hm(at + HOUR, tz))
+        },
+    )
 }
 
 /// "3 min", "1 h 12 min", "1 h", "40 s"
@@ -202,18 +199,23 @@ fn camera_name(r: &DayRecap, id: &str) -> String {
     r.cameras.iter().find(|c| c.camera == id).map_or_else(|| id.to_string(), |c| c.name.clone())
 }
 
-/// A moment's picture, cropped around what moved, with its time and `what`; it opens that video.
-#[component]
-fn MomentPic(m: Moment, what: String, tz: String, day: String) -> impl IntoView {
+/// A picture's address, once it's here (a video without one has an empty hash).
+fn picture(hash: String) -> RwSignal<Option<String>> {
     let ctx = expect_context::<Ctx>();
     let src = RwSignal::new(None::<String>);
-    let hash = m.picture.clone();
     spawn_local(async move {
         let Some(c) = ctx.client.get_untracked().filter(|_| !hash.is_empty()) else { return };
         if let Some(u) = ctx.pics.url(&c, &hash).await {
             src.try_set(Some(u));
         }
     });
+    src
+}
+
+/// A moment's picture, cropped around what moved, with its time and `what`; it opens that video.
+#[component]
+fn MomentPic(m: Moment, what: String, tz: String, day: String) -> impl IntoView {
+    let src = picture(m.picture);
     let [x, y, w, h] = m.crop.map(|v| f64::from(v.max(0.01)));
     let style = format!("width:{:.3}%;height:{:.3}%;left:{:.3}%;top:{:.3}%", 100.0 / w, 100.0 / h, -100.0 * x / w, -100.0 * y / h);
     let label = format!("{} · {what}", hm(m.start, &tz));
@@ -476,34 +478,25 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
     move || {
         recap.get().map(|r| {
             let tz = tz();
-            let checks = off_lines(&r, &tz);
+            let (open, title) = (StoredValue::new(r.day.clone()), format!("rc-{}", r.site));
+            let watch = move |_| {
+                recaps.play.set_value(true);
+                recaps.show(home, open.get_value());
+            };
             let line = line(&r, &tz);
-            let moments: Vec<Moment> = top(&r, CARD_MOMENTS);
-            let day = r.day.clone();
-            let (open, watch) = (StoredValue::new(day), r.video.clone());
+            let (secs, picture) = (r.video.as_ref().map(|v| clock(v.secs)), r.video.and_then(|v| v.picture));
             view! {
-                <section class="recap-card" aria-labelledby=format!("rc-{}", r.site)>
+                <section class="recap-card" aria-labelledby=title>
+                    // the button below does the same: one stop for the keyboard and screen readers
+                    {picture.zip(secs.clone()).map(|(h, len)| view! {
+                        <button class="bare rc-pic" tabindex="-1" aria-hidden="true" on:click=watch><Collage hash=h /><span class="go">"▶"</span><span class="len">{len}</span></button>
+                    })}
                     <div class="rc-head">
-                        <h2 id=format!("rc-{}", r.site)>"Yesterday"</h2>
+                        <h2 id=title.clone()>"Yesterday's recap"</h2>
                         <p class="rc-line">{line}</p>
                     </div>
-                    {(!checks.is_empty()).then(|| view! {
-                        <ul class="rc-checks">{checks.into_iter().map(|c| view! { <li><span class="dot warn" aria-hidden="true"></span>{c}</li> }).collect_view()}</ul>
-                    })}
-                    {(!moments.is_empty()).then(|| view! {
-                        <div class="moments few">
-                            {moments.into_iter().map(|m| {
-                                let name = camera_name(&r, &m.camera);
-                                view! { <MomentPic m=m what=name tz=tz.clone() day=r.day.clone() /> }
-                            }).collect_view()}
-                        </div>
-                    })}
                     <div class="rc-actions">
-                        {watch.map(|v| view! {
-                            <button class="watch" on:click=move |_| { recaps.play.set_value(true); recaps.show(home, open.get_value()); }>
-                                {format!("▶ Watch the video · {}", clock(v.secs))}
-                            </button>
-                        })}
+                        {secs.is_some().then(|| view! { <button class="watch" on:click=watch>"Watch the recap"</button> })}
                         <button class="secondary see" on:click=move |_| recaps.show(home, open.get_value())>"See the day"</button>
                     </div>
                 </section>
@@ -512,25 +505,11 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
     }
 }
 
-/// The best `n` moments for a small space: one per camera first (as the server chose them), in
-/// time order.
-fn top(r: &DayRecap, n: usize) -> Vec<Moment> {
-    if r.moments.len() <= n {
-        return r.moments.clone();
-    }
-    let mut out: Vec<Moment> = vec![];
-    for m in &r.moments {
-        if out.len() < n && !out.iter().any(|o| o.camera == m.camera) {
-            out.push(m.clone());
-        }
-    }
-    for m in &r.moments {
-        if out.len() < n && !out.iter().any(|o| o.period == m.period && o.camera == m.camera) {
-            out.push(m.clone());
-        }
-    }
-    out.sort_by_key(|m| m.start);
-    out
+/// The day's best moments in one picture.
+#[component]
+fn Collage(hash: String) -> impl IntoView {
+    let src = picture(hash);
+    move || src.get().map(|u| view! { <img src=u alt="" /> })
 }
 
 /// What the Day page shows below its day bar.
@@ -620,12 +599,12 @@ pub(super) fn DayPage(home: HomeCtx, day: Signal<String>) -> impl IntoView {
                 <button class="secondary sq" aria-label="Next day" disabled=last on:click=move |_| step(false)>"›"</button>
             </div>
             {move || match load.get() {
-                Load::Loading => view! { <p class="hint rc-wait">"Loading the day…"</p> }.into_any(),
+                Load::Loading => view! { <p class="hint rc-wait">"Loading the recap…"</p> }.into_any(),
                 Load::Failed(e) => view! {
                     <div class="notice warn"><div class="text"><p class="l1">"Couldn't load this day."</p>" "<p class="l2">{e}</p></div>
                     <button class="quiet" on:click=move |_| fetch()>"Try again"</button></div>
                 }.into_any(),
-                Load::Ready(None) => view! { <div class="empty"><h2>"No summary for this day"</h2><p>"There's one for each day a camera recorded, for the last 30 days."</p></div> }.into_any(),
+                Load::Ready(None) => view! { <div class="empty"><h2>"No recap for this day"</h2><p>"There's one for each day a camera recorded, for the last 30 days."</p></div> }.into_any(),
                 Load::Ready(Some(r)) => day_view(&r, &tz(), &home.site.with_untracked(|s| s.name.clone())).into_any(),
             }}
         </section>
@@ -658,7 +637,7 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
     let line = RwSignal::new(None::<(String, bool)>);
     // the file is here: Share opens the share sheet at once (browsers allow it only right after a tap)
     let ready = RwSignal::new(false);
-    let poster = RwSignal::new(None::<String>);
+    let poster = StoredValue::new(v.picture);
     let gone = StoredValue::new(false);
     on_cleanup(move || {
         gone.set_value(true);
@@ -666,14 +645,6 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
             let _ = web_sys::Url::revoke_object_url(&u);
         }
     });
-    if let Some(h) = v.picture.clone() {
-        spawn_local(async move {
-            let Some(c) = ctx.client.get_untracked() else { return };
-            if let Some(u) = ctx.pics.url(&c, &h).await {
-                poster.try_set(Some(u));
-            }
-        });
-    }
     let name = util::file_name(&home, &day, "mp4");
     let (name, hash) = (StoredValue::new(name), StoredValue::new(v.hash));
     let done = move |then: Then| match then {
@@ -696,7 +667,7 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
             return;
         }
         busy.set(true);
-        line.set(Some(("Getting the video…".into(), false)));
+        line.set(Some(("Getting the recap…".into(), false)));
         spawn_local(async move {
             let got = async {
                 let c = ctx.client.get_untracked().ok_or("disconnected")?;
@@ -721,7 +692,7 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
                     url.set(Some(u));
                     done(then);
                 }
-                Err(e) => line.set(Some((format!("Couldn't get the video: {e}. Try again."), true))),
+                Err(e) => line.set(Some((format!("Couldn't get the recap: {e}. Try again."), true))),
             }
         });
     };
@@ -746,10 +717,10 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
             <div class="screen">
                 {move || match url.get().filter(|_| playing.get()) {
                     // no sound in it: muted lets it start by itself
-                    Some(u) => view! { <video src=u controls=true autoplay=true muted=true playsinline=true aria-label="The day's video"></video> }.into_any(),
+                    Some(u) => view! { <video src=u controls=true autoplay=true muted=true playsinline=true aria-label="The day's recap"></video> }.into_any(),
                     None => view! {
-                        <button class="poster" on:click=move |_| start(Then::Play) disabled=move || busy.get() aria-label=format!("Play the day's video, {len}")>
-                            {move || poster.get().map(|u| view! { <img src=u alt="" /> })}
+                        <button class="poster" on:click=move |_| start(Then::Play) disabled=move || busy.get() aria-label=format!("Play the recap, {len}")>
+                            {poster.get_value().map(|h| view! { <Collage hash=h /> })}
                             <span class="go" aria-hidden="true">"▶"</span>
                             <span class="len" aria-hidden="true">{len.clone()}</span>
                         </button>
@@ -760,7 +731,7 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
                 {can_share.then(|| view! {
                     <button on:click=share disabled=move || busy.get()>{move || if ready.get() { "Share now" } else { "Share" }}</button>
                 })}
-                <button class="secondary" on:click=move |_| start(Then::Save) disabled=move || busy.get()>"Save video"</button>
+                <button class="secondary" on:click=move |_| start(Then::Save) disabled=move || busy.get()>"Save recap"</button>
                 <p class="hint" class:bad=move || line.get().is_some_and(|l| l.1) role="status">{move || line.get().map(|l| l.0)}</p>
             </div>
         </div>
@@ -774,9 +745,10 @@ fn day_view(r: &DayRecap, tz: &str, home: &str) -> impl IntoView + use<> {
     let cameras: Vec<CameraDay> = r.cameras.iter().filter(|c| !off_all_day(c, r)).cloned().collect();
     let (any, off) = (!cameras.is_empty(), cameras.iter().any(|c| !c.gaps.is_empty()));
     let notes = off_lines(r, tz);
+    let line = r.most_active().map_or_else(|| line(r, tz), |c| format!("{} · {} most active", line(r, tz), c.name));
     let (tz, day, site, start) = (tz.to_string(), r.day.clone(), r.site.clone(), r.start);
     view! {
-        <p class="rc-line big">{line(r, &tz)}</p>
+        <p class="rc-line big">{line}</p>
         {film}
         {(!moments.is_empty()).then(|| view! {
             <h2>"Best moments"</h2>

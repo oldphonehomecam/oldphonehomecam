@@ -1439,6 +1439,11 @@ fn Home(
                 </div>
             })}
             <Show when=move || has_cams.get()>
+                // the recap above is yesterday: this is where now starts
+                <div class="cams-head">
+                    {move || if several.get() { view! { <h3>"Cameras"</h3> }.into_any() } else { view! { <h2>"Cameras"</h2> }.into_any() }}
+                    <p class="hint">"Tap one to watch it live."</p>
+                </div>
                 <div class="cams">
                     <For each=move || order.get() key=Clone::clone let:id>
                         <CamTile home=home id=id open=open />

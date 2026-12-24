@@ -33,7 +33,7 @@ enum Mode {
     Idle,
     Live,
     Past(Period),
-    /// the day summary of the day starting then
+    /// the day recap of the day starting then
     Summary(Ms),
 }
 
@@ -79,7 +79,7 @@ struct Job {
     ready: bool,
 }
 
-/// The day summary: its day, picture (hash, and object URL once loaded) and video (hash).
+/// The day recap: its day, picture (hash, and object URL once loaded) and video (hash).
 #[derive(Clone, PartialEq, Eq, Debug)]
 struct Sum {
     day: Ms,
@@ -313,7 +313,7 @@ impl V {
                 (format!("{}, {}", day_label(p.start, &tz, now, false), hm(p.start, &tz)), rest)
             }
             Mode::Summary(d) => {
-                let what = if self.sum.with(|s| s.as_ref().is_some_and(|s| s.video.is_some())) { " · Day summary" } else { " · Picture of the day" };
+                let what = if self.sum.with(|s| s.as_ref().is_some_and(|s| s.video.is_some())) { " · Day recap" } else { " · Picture of the day" };
                 (day_label(d, &tz, now, false), what.into())
             }
             Mode::Idle => {
@@ -651,7 +651,7 @@ impl V {
         });
     }
 
-    /// The day summary, if the home has made one.
+    /// The day recap, if the home has made one.
     fn read_summary(self, c: Rc<Client>, d: Ms) {
         self.sum.set(None);
         if let Some(u) = self.sum_video.get_value() {
@@ -662,7 +662,7 @@ impl V {
         spawn_local(async move {
             let pieces: Vec<Piece> = match c.query(q).await {
                 Ok(p) => p,
-                Err(e) => return leptos::logging::log!("day summary: {e}"),
+                Err(e) => return leptos::logging::log!("day recap: {e}"),
             };
             // the newest build of each
             let newest = |k: Kind| pieces.iter().filter(|p| p.kind == k).max_by_key(|p| p.seq).map(|p| p.hash.clone());
@@ -1225,7 +1225,7 @@ fn stage(v: V) -> impl IntoView {
         match v.mode.get() {
             Mode::Live => Some((true, "Live".to_string())),
             Mode::Past(p) => Some((false, format!("{} {}", day_label(p.start, &v.tz(), v.ctx.now.get(), false), hm(p.start, &v.tz())))),
-            Mode::Summary(_) => Some((false, "Day summary".into())),
+            Mode::Summary(_) => Some((false, "Day recap".into())),
             Mode::Idle => None,
         }
     };
@@ -1533,7 +1533,7 @@ fn list(v: V) -> impl IntoView {
                 if online { format!("{name} records a video when something moves. Watch live to see it now.") } else { format!("{name} is offline, so it isn't recording.") },
             )
         } else if v.sum.with(Option::is_some) {
-            (format!("The videos from {} are gone", day_words()), "They were deleted to make room or by the owner. The day summary above is kept.".into())
+            (format!("The videos from {} are gone", day_words()), "They were deleted to make room or by the owner. The day recap above is kept.".into())
         } else {
             (format!("No videos on {}", day_words()), format!("Nothing moved in front of {name} that day, or its videos were deleted to make room."))
         };
@@ -1772,7 +1772,7 @@ fn can_share() -> bool {
     CAN.with(|c| *c)
 }
 
-/// The day summary, as a row above the hours.
+/// The day recap, as a row above the hours.
 #[component]
 fn SumRow(v: V) -> impl IntoView {
     let job = Memo::new(move |_| v.jobs.with(|j| j.get("summary").cloned().unwrap_or_default()));
@@ -1788,7 +1788,7 @@ fn SumRow(v: V) -> impl IntoView {
                 let url = url.clone();
                 move |_| {
                     util::save(&url, &pic);
-                    v.done("summary", "✓ Saved to your downloads.", "The day summary picture is saved to your downloads.".into());
+                    v.done("summary", "✓ Saved to your downloads.", "The day recap picture is saved to your downloads.".into());
                 }
             };
             let save_vid = move |_| {
@@ -1797,7 +1797,7 @@ fn SumRow(v: V) -> impl IntoView {
                     match v.summary_url().await {
                         Ok(u) => {
                             util::save(&u, &vid);
-                            v.done("summary", "✓ Saved to your downloads.", "The day summary video is saved to your downloads.".into());
+                            v.done("summary", "✓ Saved to your downloads.", "The day recap video is saved to your downloads.".into());
                         }
                         Err(e) => v.failed("summary", "save", &e),
                     }
@@ -1823,10 +1823,10 @@ fn SumRow(v: V) -> impl IntoView {
             view! {
                 <div class="row sum" class:sel=sel data-id="summary">
                     <button class="bare rowbtn" aria-current=move || sel.get().then_some("true")
-                        aria-label=if has_video { "Day summary, 10 second video" } else { "Day summary, picture of the day" } on:click=move |_| v.play_summary()>
+                        aria-label=if has_video { "Day recap, 10 second video" } else { "Day recap, picture of the day" } on:click=move |_| v.play_summary()>
                         <span class="thumb">{s.url.clone().map(|u| view! { <img src=u alt="" /> })}</span>
                         <span class="txt">
-                            <b>"Day summary"<Show when=move || sel.get()><span class="playing">" · Playing"</span></Show></b>
+                            <b>"Day recap"<Show when=move || sel.get()><span class="playing">" · Playing"</span></Show></b>
                             <span class="l2">{if has_video { "10\u{a0}s video of the day" } else { "Picture of the day" }}</span>
                         </span>
                     </button>

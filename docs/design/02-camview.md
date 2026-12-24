@@ -33,7 +33,7 @@ Top to bottom (phone):
 | Now bar: what the stage shows + the live toggle at a fixed place on the right | everyone |
 | Day bar: "‹" · "Today ▾" (date picker) · "›" (disabled on today) · quiet "Today" (only off today) | everyone |
 | Hour bar (SYSTEM §13): caption "31 videos" (right: "Times are home time." when the browser's offset differs) | everyone |
-| List: Day summary row (finished days), then hour groups ("22:00", "4 videos") of video rows | everyone |
+| List: Day recap row (finished days), then hour groups ("22:00", "4 videos") of video rows | everyone |
 
 - **Phone, upright** (under 60rem wide): the stage + now bar are one sticky block; the stage is
   capped at 28% of the screen height (`width: min(100%, calc(28vh * 16 / 9))`, centred). Hour
@@ -56,10 +56,10 @@ drawer:
 | Finished | "Save video" · "Share" (only where the browser can share the file) · "Delete" (owner) |
 | Still recording | "You can save it when it's done recording." · "Delete" |
 | Cut short | "This video was cut short when <name> stopped recording, so it can't be saved." · "Delete" |
-| Day summary | "Save video" (if it exists) · "Save picture" · "Share" · quiet "Open picture" |
+| Day recap | "Save video" (if it exists) · "Save picture" · "Share" · quiet "Open picture" |
 
 A video is **cut short** when it is still open but the camera is offline or has a newer video (it
-records one at a time). The Day summary row has a 1 px border: "Day summary" / "10 s video of the
+records one at a time). The Day recap row has a 1 px border: "Day recap" / "10 s video of the
 day" (or "Picture of the day" when the video is gone).
 
 ## Stage and now bar
@@ -81,7 +81,7 @@ day" (or "Picture of the day" when the video is gone).
 | Playing | none; badge "Today 15:02"; native controls from 0:00 | "Today, 15:02 · 24 s video" ("· still recording") | "Watch live" |
 | Stalls over 1 s | **Loading…** (no dimming) | unchanged | |
 | Ended | [‹ Earlier video] [Later video ›] (same day only) | unchanged | |
-| Day summary | none; badge "Day summary"; plays once, muted | "Sat 12 Dec · Day summary" / "· Picture of the day" | "Watch live" |
+| Day recap | none; badge "Day recap"; plays once, muted | "Sat 12 Dec · Day recap" / "· Picture of the day" | "Watch live" |
 | Deleted here / elsewhere | **Video deleted.** / **This video was deleted.** + Pick another video, or watch live. | "Not playing" | "Watch live" |
 
 While a past video shows and live can't start, a second now-bar line says why and describes the
@@ -157,7 +157,7 @@ instead of leaving the site.
 | Today, nothing, online | "No videos" | **No videos yet today** / <name> records a video when something moves. Watch live to see it now. |
 | Today, nothing, offline | "No videos" | **No videos yet today** / <name> is offline, so it isn't recording. |
 | Past day, nothing | "No videos" | **No videos on <day>** / Nothing moved in front of <name> that day, or its videos were deleted to make room. |
-| Past day, only the summary | "No videos" | summary row + **The videos from <day> are gone** / They were deleted to make room or by the owner. The day summary above is kept. |
+| Past day, only the summary | "No videos" | summary row + **The videos from <day> are gone** / They were deleted to make room or by the owner. The day recap above is kept. |
 | Failed | "Couldn't load" | **Couldn't load the videos for <day>** / ⚠ <reason>. / [Try again] |
 | Not connected, nothing loaded | — | **Not connected** / The videos show when the connection is back. |
 

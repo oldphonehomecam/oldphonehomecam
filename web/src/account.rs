@@ -50,7 +50,7 @@ struct HomeRow {
     mode: String,
     #[serde(default)]
     agent_online: bool,
-    /// where its daily summary is emailed; none when the server sends none
+    /// where its daily recap is emailed; none when the server sends none
     #[serde(default)]
     recap_email: Option<String>,
     #[serde(default)]
@@ -336,7 +336,7 @@ fn HomeCard(home: HomeRow, cloud_enabled: bool, on_changed: Callback<()>, on_tok
         });
     });
 
-    // the daily summary by email: the words follow the switch once the server took it
+    // the daily recap by email: the words follow the switch once the server took it
     let recap_on = RwSignal::new(home.recap_email_on);
     let id_recap = StoredValue::new(home.id.clone());
     let switch_recap = move |_| {
@@ -346,7 +346,7 @@ fn HomeCard(home: HomeRow, cloud_enabled: bool, on_changed: Callback<()>, on_tok
             let body = serde_json::json!({ "on": on }).to_string();
             match util::fetch_method("PUT", &format!("/api/homes/{}/recap-email", id_recap.get_value()), Some(&body)).await {
                 Ok((200, _)) => recap_on.set(on),
-                Ok((_, why)) => on_err.run(format!("Couldn't change the daily summary: {why}")),
+                Ok((_, why)) => on_err.run(format!("Couldn't change the daily recap: {why}")),
                 Err(e) => on_err.run(format!("Couldn't reach server: {e}")),
             }
             busy.set(false);
@@ -384,10 +384,10 @@ fn HomeCard(home: HomeRow, cloud_enabled: bool, on_changed: Callback<()>, on_tok
             {home.recap_email.map(|to| view! {
                 <div class="recap-mail">
                     <p class="hint">
-                        {move || if recap_on.get() { format!("Daily summary by email: on. Sent to {to} at 8:00.") } else { "Daily summary by email: off.".to_string() }}
+                        {move || if recap_on.get() { format!("Daily recap by email: on. Sent to {to} at 8:00.") } else { "Daily recap by email: off.".to_string() }}
                     </p>
                     <button type="button" class="quiet small" disabled=move || busy.get() on:click=switch_recap>
-                        {move || if recap_on.get() { "Turn off daily summary" } else { "Turn on daily summary" }}
+                        {move || if recap_on.get() { "Turn off daily recap" } else { "Turn on daily recap" }}
                     </button>
                 </div>
             })}
