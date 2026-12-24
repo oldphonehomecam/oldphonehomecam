@@ -494,7 +494,7 @@ fn AddHomeForm(cloud_enabled: bool, on_created: Callback<TokenNotice>, on_err: C
         <form class="panel add-home" on:submit=submit>
             <h3>"Add a home"</h3>
             {(!cloud_enabled).then(|| view! {
-                <p class="hint">"Upgrade your plan to Basic or Plus to create cloud homes."</p>
+                <p class="hint">{util::or_in_app("Upgrade your plan to Basic or Plus to create cloud homes.", "This account can't create cloud homes.")}</p>
             })}
             <div class="field">
                 <label for="new-home-name">"Home name"</label>

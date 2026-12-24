@@ -675,9 +675,9 @@ pub fn Watch() -> impl IntoView {
                     <div class="text">
                         <p class="l1">"Monthly viewing limit reached"</p>
                         " "
-                        <p class="l2">"Upgrade or add extra viewing allowance to keep watching pictures and videos this month."</p>
+                        <p class="l2">{util::or_in_app("Upgrade or add extra viewing allowance to keep watching pictures and videos this month.", "Pictures and videos play again next month. On your home Wi-Fi there's no limit.")}</p>
                     </div>
-                    <A href="/account" attr:class="button secondary">"Manage plan"</A>
+                    {plan_link("Manage plan", "button secondary")}
                 </div>
             </Show>
             {move || screen.notice.get().map(|(tone, l1, l2)| notice(tone, l1, l2, Some(("OK", close_notice))))}
@@ -706,6 +706,15 @@ pub fn Watch() -> impl IntoView {
 #[component]
 fn FreePlanGate() -> impl IntoView {
     focus_soon("#page-title");
+    if util::in_app() {
+        return view! {
+            <div class="empty">
+                <h1 id="page-title" tabindex="-1">"Watch on your home Wi-Fi"</h1>
+                <p>"This account has no cloud home. On your home Wi-Fi, watching from your own home computer is free."</p>
+            </div>
+        }
+        .into_any();
+    }
     view! {
         <section class="free-gate-wrap">
             <h1 id="page-title" tabindex="-1">"Watch your home from anywhere"</h1>
@@ -719,6 +728,12 @@ fn FreePlanGate() -> impl IntoView {
             </div>
         </section>
     }
+    .into_any()
+}
+
+/// A link to the plans, where they may be spoken of ([`util::in_app`]).
+pub(super) fn plan_link(label: &'static str, class: &'static str) -> Option<impl IntoView> {
+    (!util::in_app()).then(|| view! { <A href="/account" attr:class=class>{label}</A> })
 }
 
 /// Calm ReadOnly grace banner at top of `/watch` (R1-Q1).
@@ -741,9 +756,9 @@ fn ReadOnlyBanner() -> impl IntoView {
             <div class="text">
                 <p class="l1">{headline}</p>
                 " "
-                <p class="l2">"Renew to resume automatic backups, live viewing, and QR pairing."</p>
+                <p class="l2">{util::or_in_app("Renew to resume automatic backups, live viewing, and QR pairing.", "Backups, live viewing and pairing are paused.")}</p>
             </div>
-            <A href="/account" attr:class="button secondary">"Renew plan"</A>
+            {plan_link("Renew plan", "button secondary")}
         </div>
     }
 }
@@ -807,8 +822,8 @@ fn ZeroHomesPanel(on_created: Callback<(String, String)>) -> impl IntoView {
             view! {
                 <div class="empty">
                     <h1 id="page-title" tabindex="-1">"No homes yet"</h1>
-                    <p>"Renew your plan on Account to create a home and pair cameras."</p>
-                    <div class="actions"><A href="/account" attr:class="button">"Renew plan"</A></div>
+                    <p>{util::or_in_app("Renew your plan on Account to create a home and pair cameras.", "This account is read-only for now: it can't create a home or pair cameras.")}</p>
+                    <div class="actions">{plan_link("Renew plan", "button")}</div>
                 </div>
             }
             .into_any()
@@ -1398,7 +1413,7 @@ fn Home(
                         view! {
                             <div class="add-cam-ro">
                                 <button type="button" class="secondary" disabled>"+ Add camera"</button>
-                                <span class="hint">"Renew plan to add cameras. "<A href="/account">"Renew plan"</A></span>
+                                <span class="hint">{util::or_in_app("Renew plan to add cameras. ", "This account is read-only for now.")}{plan_link("Renew plan", "")}</span>
                             </div>
                         }.into_any()
                     } else {
@@ -1435,10 +1450,8 @@ fn Home(
                     {move || if ctx.is_read_only() {
                         view! {
                             <h2>"No cameras in this home"</h2>
-                            <p>"Renew your plan on Account to pair cameras."</p>
-                            <div class="actions">
-                                <A href="/account" attr:class="button secondary">"Renew plan"</A>
-                            </div>
+                            <p>{util::or_in_app("Renew your plan on Account to pair cameras.", "This account is read-only for now: it can't pair cameras.")}</p>
+                            <div class="actions">{plan_link("Renew plan", "button secondary")}</div>
                         }.into_any()
                     } else if cloud_paid() {
                         view! {

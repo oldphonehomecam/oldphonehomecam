@@ -2,12 +2,15 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_router::components::A;
 use proto::{Action, Between, Camera, CameraSettings, Keep, Places, Stand};
 
-use super::{Ctx, HomeCtx, focus_soon, reason};
+use super::{Ctx, HomeCtx, focus_soon, plan_link, reason};
 use crate::client::Client;
 use crate::util;
+
+fn read_only_why() -> &'static str {
+    util::or_in_app("Renew plan to change settings.", "This account is read-only for now: settings can't change.")
+}
 
 /// A camera's settings as typed in its form (numbers as text, checked on Save).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -156,7 +159,7 @@ impl Form {
     /// Why it can't be saved now, if it can't.
     fn blocked(self) -> Option<&'static str> {
         if self.ctx.is_read_only() {
-            return Some("Renew plan to change settings.");
+            return Some(read_only_why());
         }
         self.home.blocked(self.ctx).map(|lost| if lost { "Not connected. You can save when the connection is back." } else { "The home is offline. You can save when it's back." })
     }
@@ -700,7 +703,7 @@ impl KeepForm {
     /// Why saving can't be done now.
     fn blocked(self) -> Option<&'static str> {
         if self.ctx.is_read_only() {
-            return Some("Renew plan to change settings.");
+            return Some(read_only_why());
         }
         self.home.blocked(self.ctx).map(|lost| if lost { "Not connected. You can save when the connection is back." } else { "The home is offline. You can save when it's back." })
     }
@@ -863,7 +866,7 @@ fn KeepFormView(f: KeepForm) -> impl IntoView {
                 {move || plan_cap_line().map(|line| view! { <p class="hint">{line}</p> })}
                 {move || f.plan_cap_warning().map(|msg| view! {
                     <div class="warnstrip">
-                        <p>"⚠ " {msg} " "<A href="/account">"See plans"</A></p>
+                        <p>"⚠ " {msg} " "{plan_link("See plans", "")}</p>
                     </div>
                 })}
                 {move || {
@@ -871,7 +874,7 @@ fn KeepFormView(f: KeepForm) -> impl IntoView {
                     (!w.is_empty()).then(|| view! { <div class="warnstrip">{w.into_iter().map(|t| view! { <p>"⚠ " {t}</p> }).collect_view()}</div> })
                 }}
                 {move || f.blocked().map(|t| view! {
-                    <p class="hint">{t}{f.ctx.is_read_only().then(|| view! { " "<A href="/account">"Renew plan"</A> })}</p>
+                    <p class="hint">{t}{f.ctx.is_read_only().then(|| view! { " "{plan_link("Renew plan", "")} })}</p>
                 })}
                 <div class="actions">
                     <button type="submit" node_ref=f.save_btn disabled=move || f.saving.get() || f.blocked().is_some() aria-busy=move || f.saving.get().to_string()>

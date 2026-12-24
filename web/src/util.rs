@@ -297,12 +297,24 @@ fn share_data(files: &[JsValue], title: &str) -> JsValue {
     d.into()
 }
 
+/// This page is inside the Android app. Google Play lets an app sell only through Play, and not
+/// point to another way to pay: there, nothing speaks of buying, renewing or upgrading a plan.
+pub fn in_app() -> bool {
+    let bridge = get(&window().into(), "AndroidHomecam");
+    !bridge.is_undefined() && !bridge.is_null()
+}
+
+/// What to say in a browser, and what in the Android app ([`in_app`]).
+pub fn or_in_app(browser: &'static str, app: &'static str) -> &'static str {
+    if in_app() { app } else { browser }
+}
+
 /// The Android app's own share sheet: its web view has none.
 fn app_share() -> Option<(JsValue, js_sys::Function)> {
-    let bridge = get(&window().into(), "AndroidHomecam");
-    if bridge.is_undefined() || bridge.is_null() {
+    if !in_app() {
         return None;
     }
+    let bridge = get(&window().into(), "AndroidHomecam");
     let f = get(&bridge, "shareBase64").dyn_into::<js_sys::Function>().ok()?;
     Some((bridge, f))
 }

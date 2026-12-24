@@ -66,6 +66,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var lanWatchTitle: TextView
     private lateinit var lanWatchLine: TextView
     private lateinit var lanWatchPrimary: Button
+    private lateinit var lanGuide: Button
     private lateinit var navWatch: Button
     private lateinit var navCamera: Button
     private lateinit var navAccount: Button
@@ -88,8 +89,7 @@ class MainActivity : AppCompatActivity() {
 
     // Setup mode switch (shown when not yet paired, or when switching home)
     private lateinit var setupBox: LinearLayout
-    private lateinit var tabCloud: Button
-    private lateinit var tabLocal: Button
+    private lateinit var otherMode: Button
     private lateinit var cloudBox: LinearLayout
     private lateinit var scanQrBtn: Button
     private lateinit var cancelScanBtn: Button
@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var localBox: LinearLayout
     private lateinit var foundLine: TextView
     private lateinit var agentToggle: Button
+    private lateinit var guide: Button
     private lateinit var agentBox: View
     private lateinit var agent: EditText
 
@@ -125,7 +126,7 @@ class MainActivity : AppCompatActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val qrExec = Executors.newSingleThreadExecutor()
 
-    private var mode = Mode.Cloud
+    private var mode = Mode.Local
     private var pendingCameraSite: String? = null
     private var editHome = false
     private var showCustomServer = false
@@ -152,7 +153,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         ui = Ui(this)
-        mode = if (prefs.getString("mode", "cloud") == "local") Mode.Local else Mode.Cloud
+        mode = if (prefs.getString("mode", "local") == "cloud") Mode.Cloud else Mode.Local
         discover = Discover(this) { f -> if (found == null) { found = f; runOnUiThread { refresh() } } }
         scroll = ScrollView(this).apply { isFillViewport = true; addView(column()) }
         stageView = stage()
@@ -200,10 +201,11 @@ class MainActivity : AppCompatActivity() {
         })
         val initialTab = when {
             CamService.running != null || intent?.getBooleanExtra(Restarted.START, false) == true -> Tab.Camera
-            else -> when (prefs.getString("tab", "watch")) {
-                "camera" -> Tab.Camera
-                "account" -> Tab.Account
-                else -> Tab.Watch
+            // a new phone is here to become a camera
+            else -> when (prefs.getString("tab", "camera")) {
+                "watch" -> Tab.Watch
+                "account" -> if (mode == Mode.Cloud) Tab.Account else Tab.Watch
+                else -> Tab.Camera
             }
         }
         selectTab(initialTab, save = false)
@@ -259,9 +261,9 @@ class MainActivity : AppCompatActivity() {
             refreshLanWatch()
             main.postDelayed({ looked = true; refresh() }, 8_000)
         }
-        val switchCloud = ui.button("Use Cloud account", Ui.Kind.Secondary) {
-            mode = Mode.Cloud
-            prefs.edit().putString("mode", "cloud").apply()
+        lanGuide = guideButton()
+        val switchCloud = ui.button("I have a cloud account", Ui.Kind.Quiet) {
+            selectMode(Mode.Cloud)
             selectTab(Tab.Watch, save = false)
         }
         val card = ui.column().apply {
@@ -270,7 +272,8 @@ class MainActivity : AppCompatActivity() {
             addView(lanWatchTitle)
             addView(lanWatchLine, ui.gap(top = 8))
             addView(lanWatchPrimary, ui.gap(top = 16))
-            addView(switchCloud, ui.gap(top = 8))
+            addView(lanGuide, ui.gap(top = 12, w = ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(switchCloud, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         return ui.column().apply {
             setBackgroundColor(ui.bg)
@@ -291,6 +294,7 @@ class MainActivity : AppCompatActivity() {
         }
         webPanel.view.visibility = View.GONE
         lanWatchBox.visibility = View.VISIBLE
+        lanGuide.visibility = if (f == null) View.VISIBLE else View.GONE
         if (f != null) {
             lanWatchTitle.text = "Watch ${f.name} on home Wi-Fi"
             lanWatchLine.text = "This home computer uses a local Wi-Fi address (${f.url}). Open it in your browser to watch on this Wi-Fi."
@@ -393,6 +397,8 @@ class MainActivity : AppCompatActivity() {
     private fun styleNav() {
         val recording = CamService.running != null
         navCamera.text = if (recording) "● Camera" else "Camera"
+        // a home on the Wi-Fi needs no account
+        navAccount.visibility = if (mode == Mode.Cloud) View.VISIBLE else View.GONE
         for ((b, active) in listOf(navWatch to (tab == Tab.Watch), navCamera to (tab == Tab.Camera), navAccount to (tab == Tab.Account))) {
             b.isSelected = active
             b.setTextColor(if (active) ui.accent else ui.muted)
@@ -501,14 +507,8 @@ class MainActivity : AppCompatActivity() {
     private fun offView(): LinearLayout {
         offNotice = FrameLayout(this)
 
-        // 2-mode toggle: Cloud account (default) vs Local Wi-Fi (self-hosted)
-        tabCloud = ui.button("Cloud account", Ui.Kind.Primary) { selectMode(Mode.Cloud) }
-        tabLocal = ui.button("Local Wi-Fi", Ui.Kind.Secondary) { selectMode(Mode.Local) }
-        val tabs = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(tabCloud, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = ui.dp(6) })
-            addView(tabLocal, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = ui.dp(6) })
-        }
+        // the home's own computer on this Wi-Fi first; a cloud account is for who already has one
+        otherMode = ui.button("", Ui.Kind.Quiet) { selectMode(if (mode == Mode.Cloud) Mode.Local else Mode.Cloud) }
 
         // Cloud setup: Scan QR (primary, 0 typing) OR password sign-in (default server built-in)
         scanQrBtn = ui.button("Scan QR code", Ui.Kind.Primary) { startQrScan() }
@@ -561,12 +561,14 @@ class MainActivity : AppCompatActivity() {
             addView(foundLine)
             addView(agentBox, ui.gap(top = 8))
             addView(agentToggle, ui.gap(top = 6, w = ViewGroup.LayoutParams.WRAP_CONTENT))
+            guide = guideButton()
+            addView(guide, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
         setupBox = ui.column().apply {
-            addView(tabs)
-            addView(cloudBox, ui.gap(top = 12))
-            addView(localBox, ui.gap(top = 12))
+            addView(cloudBox)
+            addView(localBox)
+            addView(otherMode, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
         // Ready-to-record controls (name + Start camera + Switch home)
@@ -673,13 +675,15 @@ class MainActivity : AppCompatActivity() {
     private fun selectMode(next: Mode) {
         if (mode != next) stopQrScan()
         mode = next
+        // a paired camera keeps the way it was paired until it's paired again
+        if (!isPaired()) prefs.edit().putString("mode", if (next == Mode.Cloud) "cloud" else "local").apply()
         showError(cloudErr, null)
         refresh()
     }
 
-    private fun styleTab(b: Button, active: Boolean) {
-        b.background = if (active) ui.round(ui.accent, 6) else ui.round(Color.TRANSPARENT, 6, 1, ui.borderStrong)
-        b.setTextColor(if (active) ui.onAccent else ui.ink)
+    /** How to set up the free home computer, in the browser. */
+    private fun guideButton() = ui.button("Set up a home computer (free)", Ui.Kind.Quiet) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GUIDE))) }
     }
 
     private fun isPaired(): Boolean = !prefs.getString("site", "").isNullOrEmpty() && !prefs.getString("agent", "").isNullOrEmpty()
@@ -705,7 +709,7 @@ class MainActivity : AppCompatActivity() {
         onGroup.visibility = if (on) View.VISIBLE else View.GONE
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val home = prefs.getString("home", "") ?: ""
-        val savedMode = if (prefs.getString("mode", "cloud") == "local") "Local Wi-Fi" else "Cloud"
+        val savedMode = if (prefs.getString("mode", "local") == "cloud") "Cloud" else "Home Wi-Fi"
         title.text = if (on) prefs.getString("name", "") else "Use this phone as a camera"
         lead.text = if (home.isNotEmpty() && isPaired()) "For $home · $savedMode" else ""
         lead.visibility = if (lead.text.isEmpty()) View.GONE else View.VISIBLE
@@ -769,8 +773,7 @@ class MainActivity : AppCompatActivity() {
         readyBox.visibility = if (paired || mode == Mode.Local) View.VISIBLE else View.GONE
         switchHome.visibility = if (paired) View.VISIBLE else View.GONE
 
-        styleTab(tabCloud, mode == Mode.Cloud)
-        styleTab(tabLocal, mode == Mode.Local)
+        otherMode.text = if (mode == Mode.Cloud) "Use the home computer on this Wi-Fi" else "I have a cloud account"
         cloudBox.visibility = if (mode == Mode.Cloud) View.VISIBLE else View.GONE
         localBox.visibility = if (mode == Mode.Local) View.VISIBLE else View.GONE
         scanQrBtn.visibility = if (scanningQr) View.GONE else View.VISIBLE
@@ -786,6 +789,7 @@ class MainActivity : AppCompatActivity() {
             else -> "Looking for a home computer on this Wi-Fi…"
         }
         agentBox.visibility = if (showManualAgent || (f == null && looked)) View.VISIBLE else View.GONE
+        guide.visibility = if (f == null && looked) View.VISIBLE else View.GONE
         agentToggle.visibility = if (agentBox.visibility == View.VISIBLE && !showManualAgent) View.GONE else View.VISIBLE
 
         if (!previewOn || boundForQr != scanningQr) showPreview()
@@ -1110,7 +1114,7 @@ class MainActivity : AppCompatActivity() {
                     savedSite.isNotEmpty() && !editHome -> go(addresses(listOf(addr, savedAgent)), savedSite, savedHome, "local")
                     else -> {
                         showManualAgent = true
-                        showError(nameErr, "⚠ Couldn't reach a home computer on this Wi-Fi. Check its address or switch to Cloud account.")
+                        showError(nameErr, "⚠ Couldn't reach a home computer on this Wi-Fi. Check its address, and that the home computer is on.")
                         refresh()
                     }
                 }
@@ -1167,5 +1171,9 @@ class MainActivity : AppCompatActivity() {
             code == 4 && camera -> startQrScan()
             else -> refresh()
         }
+    }
+
+    private companion object {
+        const val GUIDE = "https://github.com/oldphonehomecam/oldphonehomecam#readme"
     }
 }

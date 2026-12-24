@@ -267,7 +267,8 @@ pub(super) fn AddCameraModal(site_id: String, site_name: String, on_close: Callb
                                         <p class="field-error" role="alert">"⚠ Couldn't create QR code: " {msg} "."</p>
                                         <div class="actions">
                                             {if forbidden {
-                                                view! { <A href="/account" attr:class="button" on:click=move |_| close_plain()>"Upgrade plan"</A> }.into_any()
+                                                // not said in the Android app (`util::in_app`)
+                                                (!util::in_app()).then(|| view! { <A href="/account" attr:class="button" on:click=move |_| close_plain()>"Upgrade plan"</A> }).into_any()
                                             } else {
                                                 view! {
                                                     <button type="button" id="qr-refresh" disabled=move || refreshing.get()

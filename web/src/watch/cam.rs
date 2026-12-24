@@ -3,12 +3,11 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos_router::components::A;
 use proto::{Action, Camera, CameraSettings, Ms, Piece, Query};
 
 use super::settings::cam_ref;
 use super::time::DAY;
-use super::{Ctx, Dot, HomeCtx, Pick, card_sel, focus_soon, reason, visible};
+use super::{Ctx, Dot, HomeCtx, Pick, card_sel, focus_soon, plan_link, reason, visible};
 use crate::util::{self, Res};
 
 /// How a camera is: (dot, words, the end of its accessible name). Seen from outside with the
@@ -286,7 +285,7 @@ fn WaitingCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>) -> impl 
             if ctx.is_read_only() {
                 return Some(
                     view! {
-                        <p class="wait-note">"Renew plan to approve cameras. "<A href="/account">"Renew plan"</A></p>
+                        <p class="wait-note">{util::or_in_app("Renew plan to approve cameras. ", "This account is read-only for now: it can't approve cameras.")}{plan_link("Renew plan", "")}</p>
                     }
                     .into_any(),
                 );
