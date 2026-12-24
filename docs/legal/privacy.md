@@ -77,7 +77,9 @@ straight to my server). Either way, my server keeps:
 - **video,** recorded while something moves. There's no sound: the apps don't record audio;
 - **pictures:** one a minute while nothing moves, and one for each video;
 - **video records:** when each video started and ended, and which camera took it;
-- **day recaps:** a picture of the day's moments and a video of up to 45 seconds.
+- **day recaps:** a picture of the day's moments and a video of up to 45 seconds. The daily summary
+  email has that picture in it, never the video. You can turn the email off on your account page
+  or with the link in it. Deleting a video can't take its picture back from an email already sent.
 
 If you keep a copy of your own home, it sends my server the pictures, records and recaps even
 when you keep video only at home. That way you can browse your history from anywhere. Full
@@ -156,7 +158,7 @@ Without a home name, your home still works, with a browser warning.
 | [HOSTING PROVIDER], [HOSTING COUNTRY] | The server: everything in sections 3 and 4 |
 | Stripe (United States) | Payments |
 | GitHub (United States) | Code and public support |
-| [EMAIL PROVIDER] | Email with you |
+| [EMAIL PROVIDER] | Email with you, with the picture in the daily summary |
 
 I share data with others only if the law requires it, such as a valid court order. When the law
 allows, I tell you first. Your home deals with Let's Encrypt directly, not through me.
