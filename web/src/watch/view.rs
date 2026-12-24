@@ -206,12 +206,17 @@ fn rows_of(mut v: Vec<Period>, tz: &str) -> Vec<Row> {
         .collect()
 }
 
+/// The 16:9 middle of a period's picture, as fractions of its width and height.
+pub(super) fn middle(p: &Period) -> (f32, f32) {
+    let wide = 16.0 / 9.0;
+    let a = if p.width > 0 && p.height > 0 { p.width as f32 / p.height as f32 } else { wide };
+    if a > wide { (wide / a, 1.0) } else { (1.0, a / wide) }
+}
+
 /// The movement boxes as percentages (left, top, width, height) of a 16:9 picture cut from the
 /// period's own picture size (`object-fit: cover`).
 fn boxes(p: &Period) -> Vec<[f32; 4]> {
-    let wide = 16.0 / 9.0;
-    let a = if p.width > 0 && p.height > 0 { p.width as f32 / p.height as f32 } else { wide };
-    let (fx, fy) = if a > wide { (wide / a, 1.0) } else { (1.0, a / wide) };
+    let (fx, fy) = middle(p);
     let at = |v: f32, f: f32| ((v - (1.0 - f) / 2.0) / f).clamp(0.0, 1.0) * 100.0;
     p.boxes.iter().map(|b| [at(b[0], fx), at(b[1], fy), at(b[2], fx) - at(b[0], fx), at(b[3], fy) - at(b[1], fy)]).filter(|b| b[2] > 0.5 && b[3] > 0.5).collect()
 }

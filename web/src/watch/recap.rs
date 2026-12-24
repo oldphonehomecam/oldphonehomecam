@@ -4,11 +4,11 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{CameraDay, DayRecap, DayVideo, Moment, Ms, Query, days_from_civil};
-use wasm_bindgen::JsValue;
+use proto::{CameraDay, DayRecap, DayVideo, Moment, Ms, Period, Query, days_from_civil};
+use wasm_bindgen::{JsCast, JsValue};
 
-use super::time::{DAY, day_label, hm, midnight, stamp};
-use super::view::want_video;
+use super::time::{DAY, day_label, hm, length, midnight, stamp};
+use super::view::{middle, want_video};
 use super::{Ctx, HomeCtx, blob_url, focus_soon, hash, history_go, push_url, replace_url};
 use crate::util;
 
@@ -17,6 +17,17 @@ const HOUR: Ms = 3_600_000;
 const KEEP_DAYS: Ms = 30;
 /// moments on the card
 const CARD_MOMENTS: usize = 4;
+/// videos of an hour shown at first
+const HOUR_VIDEOS: usize = 12;
+
+/// The hour tapped on a camera's chart: its videos show under it.
+#[derive(Clone, PartialEq, Eq)]
+struct Picked {
+    day: String,
+    camera: String,
+    /// hours since the day's start
+    hour: usize,
+}
 
 /// The Day page over the overview: which home and day it shows, and the day an address asks for
 /// until its home shows.
@@ -29,6 +40,8 @@ pub(super) struct Recaps {
     wanted: RwSignal<Option<(Option<String>, String)>>,
     /// play the day's video as soon as the page shows
     play: StoredValue<bool>,
+    /// kept while one of its videos plays, so back returns to it
+    picked: RwSignal<Option<Picked>>,
 }
 
 /// The Day page's address: (home, day).
@@ -62,7 +75,7 @@ fn day_ms(day: &str, tz: &str) -> Option<Ms> {
 
 impl Recaps {
     pub(super) fn new() -> Self {
-        let r = Self { open: RwSignal::new(None), pushed: StoredValue::new(false), wanted: RwSignal::new(address()), play: StoredValue::new(false) };
+        let r = Self { open: RwSignal::new(None), pushed: StoredValue::new(false), wanted: RwSignal::new(address()), play: StoredValue::new(false), picked: RwSignal::new(None) };
         // back and forward: the page follows the address
         let popped = window_event_listener(leptos::ev::popstate, move |_| match address() {
             None => {
@@ -87,6 +100,7 @@ impl Recaps {
     fn show(self, home: HomeCtx, day: String) {
         push_url(&url(&home.site.with_untracked(|s| s.id.clone()), &day));
         self.pushed.set_value(true);
+        self.picked.set(None);
         self.open.set(Some((home, day)));
         util::window().scroll_to_with_x_and_y(0.0, 0.0);
         focus_soon("#recap-title");
@@ -121,21 +135,35 @@ fn span_words(g: [Ms; 2], r: &DayRecap, tz: &str) -> String {
     }
 }
 
-/// The Check lines: "Kitchen recorded nothing 02:10–05:40."
-fn checks(r: &DayRecap, tz: &str) -> Vec<String> {
-    r.cameras
+/// No footage from the camera all day.
+fn off_all_day(c: &CameraDay, r: &DayRecap) -> bool {
+    c.videos == 0 && c.gaps.iter().any(|g| g[0] <= r.start + 60_000 && g[1] >= r.end - 60_000)
+}
+
+/// "a", "a and b", "a, b and c"
+fn and(words: &[String]) -> String {
+    match words {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// When cameras were off: "Kitchen was off 02:10–05:40.", then "Door and Yard were off all day."
+fn off_lines(r: &DayRecap, tz: &str) -> Vec<String> {
+    let (all_day, some): (Vec<&CameraDay>, Vec<&CameraDay>) = r.cameras.iter().filter(|c| !c.gaps.is_empty()).partition(|c| off_all_day(c, r));
+    let mut out: Vec<String> = some
         .iter()
-        .filter(|c| !c.gaps.is_empty())
         .map(|c| {
             let spans: Vec<String> = c.gaps.iter().map(|g| span_words(*g, r, tz)).collect();
-            let all = match spans.as_slice() {
-                [one] => one.clone(),
-                [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-                [] => String::new(),
-            };
-            format!("{} recorded nothing {all}.", c.name)
+            format!("{} was off {}.", c.name, and(&spans))
         })
-        .collect()
+        .collect();
+    if !all_day.is_empty() {
+        let names: Vec<String> = all_day.iter().map(|c| c.name.clone()).collect();
+        out.push(format!("{} {} off all day.", and(&names), if names.len() == 1 { "was" } else { "were" }));
+    }
+    out
 }
 
 fn videos(n: u32) -> String {
@@ -146,7 +174,7 @@ fn videos(n: u32) -> String {
 fn line(r: &DayRecap, tz: &str) -> String {
     let n = r.videos();
     if n == 0 {
-        return if r.complete() { "A quiet day: no movement.".into() } else { "No movement recorded.".into() };
+        return if r.complete() { "A quiet day: no videos.".into() } else { "No videos.".into() };
     }
     let mut parts = vec![videos(n)];
     if let Some(h) = r.busiest_hour() {
@@ -159,12 +187,13 @@ fn line(r: &DayRecap, tz: &str) -> String {
     parts.join(" · ")
 }
 
-/// "3 min", "1 h 12 min", "40 s"
+/// "3 min", "1 h 12 min", "1 h", "40 s"
 fn moving_words(ms: Ms) -> String {
     let s = ms / 1000;
     match s {
         ..60 => format!("{s}\u{a0}s"),
         60..3600 => format!("{}\u{a0}min", s / 60),
+        _ if s / 60 % 60 == 0 => format!("{}\u{a0}h", s / 3600),
         _ => format!("{}\u{a0}h {}\u{a0}min", s / 3600, s / 60 % 60),
     }
 }
@@ -173,21 +202,21 @@ fn camera_name(r: &DayRecap, id: &str) -> String {
     r.cameras.iter().find(|c| c.camera == id).map_or_else(|| id.to_string(), |c| c.name.clone())
 }
 
-/// A moment's picture, cropped around what moved; it opens that video.
+/// A moment's picture, cropped around what moved, with its time and `what`; it opens that video.
 #[component]
-fn MomentPic(m: Moment, name: String, tz: String, day: String) -> impl IntoView {
+fn MomentPic(m: Moment, what: String, tz: String, day: String) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let src = RwSignal::new(None::<String>);
     let hash = m.picture.clone();
     spawn_local(async move {
-        let Some(c) = ctx.client.get_untracked() else { return };
+        let Some(c) = ctx.client.get_untracked().filter(|_| !hash.is_empty()) else { return };
         if let Some(u) = ctx.pics.url(&c, &hash).await {
             src.try_set(Some(u));
         }
     });
     let [x, y, w, h] = m.crop.map(|v| f64::from(v.max(0.01)));
     let style = format!("width:{:.3}%;height:{:.3}%;left:{:.3}%;top:{:.3}%", 100.0 / w, 100.0 / h, -100.0 * x / w, -100.0 * y / h);
-    let label = format!("{} · {name}", hm(m.start, &tz));
+    let label = format!("{} · {what}", hm(m.start, &tz));
     let (camera, period) = (m.camera, m.period);
     let open = move |_| {
         want_video(&camera, &period);
@@ -204,33 +233,204 @@ fn MomentPic(m: Moment, name: String, tz: String, day: String) -> impl IntoView 
     }
 }
 
-/// Movement by hour, brighter for more.
-#[component]
-fn Strip(c: CameraDay, start: Ms, tz: String) -> impl IntoView {
-    let peak = c.hours.iter().copied().max().unwrap_or(0).max(1);
-    let busiest = c.hours.iter().enumerate().filter(|(_, m)| **m > 0).max_by_key(|(_, m)| **m).map(|(h, _)| h);
-    let mut label = busiest.map_or_else(|| "No movement".to_string(), |h| format!("Movement by hour; most at {}", hm(start + h as Ms * HOUR, &tz)));
-    if !c.gaps.is_empty() {
-        label.push_str("; striped hours recorded nothing");
+/// How bright an hour is on the chart, by its time with movement: 0 (no videos) to 4. The same
+/// steps for every camera, so their days compare.
+const fn level(ms: Ms) -> u8 {
+    match ms {
+        ..=0 => 0,
+        1..60_000 => 1,
+        60_000..300_000 => 2,
+        300_000..900_000 => 3,
+        _ => 4,
     }
-    let n = c.hours.len().max(1);
-    let ticks = (0..c.hours.len()).step_by(6).map(move |h| (h, hm(start + h as Ms * HOUR, &tz)));
+}
+
+/// What the chart's cells mean.
+#[component]
+fn Legend(off: bool) -> impl IntoView {
     view! {
-        <div class="strip" role="img" aria-label=label>
-            <div class="cells" style=format!("grid-template-columns:repeat({n},1fr)")>
-                {c.hours.iter().enumerate().map(|(h, m)| {
-                    let a = if *m == 0 { 0.0 } else { 0.25 + 0.75 * *m as f64 / peak as f64 };
-                    // most of the hour recorded nothing: not quiet, not recording
-                    let (h0, h1) = (start + h as Ms * HOUR, start + (h as Ms + 1) * HOUR);
-                    let off: Ms = c.gaps.iter().map(|g| (g[1].min(h1) - g[0].max(h0)).max(0)).sum();
-                    let gap = off > HOUR / 2;
-                    view! { <span class:gap=gap style=format!("--a:{a:.2}")></span> }
-                }).collect_view()}
-            </div>
+        <p class="hint">"Tap an hour to see its videos."</p>
+        <ul class="legend">
+            <li>"Quiet"{(0..=4).map(|l| view! { <i class=format!("cell l{l}")></i> }).collect_view()}"Busy"</li>
+            {off.then(|| view! { <li><i class="cell off"></i>"Camera off"</li> })}
+        </ul>
+    }
+}
+
+/// A camera's day, hour by hour: brighter for more, a thin line where it was off. An hour opens
+/// its videos under the chart.
+#[component]
+fn Strip(c: CameraDay, site: String, day: String, start: Ms, tz: String) -> impl IntoView {
+    let recaps = expect_context::<Recaps>();
+    let n = c.hours.len().max(1);
+    let (camera, key) = (c.camera.clone(), day.clone());
+    let picked = Memo::new(move |_| recaps.picked.with(|p| p.as_ref().filter(|p| p.day == key && p.camera == camera).map(|p| p.hour)));
+    let (camera, key) = (c.camera.clone(), day.clone());
+    let pick = Callback::new(move |hour: Option<usize>| recaps.picked.set(hour.map(|hour| Picked { day: key.clone(), camera: camera.clone(), hour })));
+    // one hour takes the Tab key, the arrows go to the others
+    let tab = RwSignal::new(picked.get_untracked().or_else(|| c.hours.iter().position(|m| *m > 0)).unwrap_or(0));
+    let keys = move |e: leptos::ev::KeyboardEvent| {
+        let Some(el) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return };
+        let to = match e.key().as_str() {
+            "ArrowLeft" => el.previous_element_sibling(),
+            "ArrowRight" => el.next_element_sibling(),
+            _ => return,
+        };
+        e.prevent_default();
+        if let Some(to) = to.and_then(|t| t.dyn_into::<web_sys::HtmlElement>().ok()) {
+            let _ = to.focus();
+        }
+    };
+    let cells = c
+        .hours
+        .iter()
+        .enumerate()
+        .map(|(h, m)| {
+            let (h0, h1) = (start + h as Ms * HOUR, start + (h as Ms + 1) * HOUR);
+            // off for most of the hour, and nothing to show from the rest
+            let off = *m == 0 && c.gaps.iter().map(|g| (g[1].min(h1) - g[0].max(h0)).max(0)).sum::<Ms>() > HOUR / 2;
+            let what = if off {
+                "camera off".into()
+            } else if *m == 0 {
+                "no videos".into()
+            } else {
+                format!("{} of video", moving_words(*m))
+            };
+            let on = move || picked.get() == Some(h);
+            view! {
+                <button class="bare" aria-label=format!("{}, {what}", hm(h0, &tz)) aria-expanded=move || on().to_string() tabindex=move || if tab.get() == h { 0 } else { -1 }
+                    on:focus=move |_| tab.set(h) on:click=move |_| pick.run((!on()).then_some(h))>
+                    <i class=if off { "cell off".into() } else { format!("cell l{}", level(*m)) }></i>
+                </button>
+            }
+        })
+        .collect_view();
+    let ticks = (0..c.hours.len()).step_by(6).map(|h| view! { <span style=format!("left:{:.2}%", 100.0 * h as f64 / n as f64)>{hm(start + h as Ms * HOUR, &tz)}</span> }).collect_view();
+    let label = format!("{}, hour by hour", c.name);
+    let parts = StoredValue::new((c, site, day, tz));
+    view! {
+        <div class="strip">
+            <div class="cells" role="group" aria-label=label style=format!("grid-template-columns:repeat({n},1fr)") on:keydown=keys>{cells}</div>
             <div class="ticks" aria-hidden="true">
-                {ticks.map(|(h, t)| view! { <span style=format!("left:{:.2}%", 100.0 * h as f64 / n as f64)>{t}</span> }).collect_view()}
+                {ticks}
             </div>
         </div>
+        <Show when=move || picked.with(Option::is_some)>
+            {
+                let (c, site, day, tz) = parts.get_value();
+                view! { <HourVideos c=c site=site day=day start=start tz=tz hour=Signal::derive(move || picked.get().unwrap_or(0)) pick=pick /> }
+            }
+        </Show>
+    }
+}
+
+/// One hour's videos from a camera, with the hours before and after that have some.
+#[component]
+fn HourVideos(c: CameraDay, site: String, day: String, start: Ms, tz: String, hour: Signal<usize>, pick: Callback<Option<usize>>) -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    // the camera's whole day, read once
+    let all = RwSignal::new(None::<Result<Vec<Period>, String>>);
+    let end = start + c.hours.len() as Ms * HOUR;
+    let query = StoredValue::new((site, c.camera.clone()));
+    let fetch = move || {
+        all.set(None);
+        spawn_local(async move {
+            let got = async {
+                let c = ctx.client.get_untracked().ok_or("disconnected")?;
+                let (site, camera) = query.get_value();
+                let mut v = c.query::<Vec<Period>>(Query::Periods { site, camera, from: start, to: end }).await?;
+                // those the recap counts
+                v.retain(|p| p.start >= start && !p.open && (p.kind == "motion" || p.kind == "large"));
+                v.sort_by_key(|p| p.start);
+                Ok(v)
+            }
+            .await;
+            all.try_set(Some(got));
+        });
+    };
+    fetch();
+    let more = RwSignal::new(false);
+    Effect::new(move |_| {
+        hour.track();
+        more.set(false);
+    });
+    // coming back from one of its videos: the page starts at its top, this is far down
+    let el = NodeRef::<leptos::html::Section>::new();
+    Effect::new(move |_| {
+        if all.with(Option::is_some) {
+            request_animation_frame(move || {
+                let Some(e) = el.try_get_untracked().flatten() else { return };
+                if e.get_bounding_client_rect().top() > util::window().inner_height().ok().and_then(|h| h.as_f64()).unwrap_or(0.0)
+                    && let Some(camera) = e.parent_element()
+                {
+                    camera.scroll_into_view();
+                }
+            });
+        }
+    });
+    // the hour's start and end
+    let span = move || (start + hour.get() as Ms * HOUR, start + (hour.get() as Ms + 1) * HOUR);
+    let (hours, gaps, name) = (StoredValue::new(c.hours), StoredValue::new(c.gaps), StoredValue::new(c.name));
+    let (tz, day) = (StoredValue::new(tz), StoredValue::new(day));
+    let at = move |ms: Ms| tz.with_value(|tz| hm(ms, tz));
+    let before = move || hours.with_value(|v| (0..hour.get()).rev().find(|h| v[*h] > 0));
+    let after = move || hours.with_value(|v| (hour.get() + 1..v.len()).find(|h| v[*h] > 0));
+    let shown = Memo::new(move |_| {
+        let (h0, h1) = span();
+        all.with(|a| a.as_ref().and_then(|a| a.as_ref().ok()).map(|v| v.iter().filter(|p| p.start < h1 && p.end > h0).cloned().collect::<Vec<_>>()))
+    });
+    let title = move || {
+        let (h0, h1) = span();
+        format!("{}–{}", at(h0), at(h1))
+    };
+    let count = move || shown.with(|s| s.as_ref().filter(|s| !s.is_empty()).map(|s| videos(s.len() as u32)));
+    let empty = move || {
+        let (h0, h1) = span();
+        let gap = gaps.with_value(|g| g.iter().find(|g| g[0] < h1 && g[1] > h0).copied());
+        match gap {
+            _ if hours.with_value(|v| v.get(hour.get()).is_some_and(|m| *m > 0)) => "This hour's videos were deleted, to make room or by the owner.".to_string(),
+            Some(g) => format!("The camera was off {}–{}.", at(g[0]), at(g[1])),
+            None => "No videos in this hour.".into(),
+        }
+    };
+    let list = move || match all.get() {
+        None => view! { <p class="hint" role="status">"Loading…"</p> }.into_any(),
+        Some(Err(e)) => view! {
+            <div class="notice warn"><div class="text"><p class="l1">"Couldn't load the videos."</p>" "<p class="l2">{e}</p></div>
+            <button class="quiet" on:click=move |_| fetch()>"Try again"</button></div>
+        }
+        .into_any(),
+        Some(Ok(_)) => {
+            let v = shown.get().unwrap_or_default();
+            if v.is_empty() {
+                return view! { <p class="hint">{empty()}</p> }.into_any();
+            }
+            let left = if more.get() { 0 } else { v.len().saturating_sub(HOUR_VIDEOS) };
+            let n = v.len() - left;
+            view! {
+                <div class="moments">
+                    {v.into_iter().take(n).map(|p| {
+                        let (w, h) = middle(&p);
+                        let what = length(((p.end - p.start) / 1000).max(1), false);
+                        let m = Moment { camera: p.camera, period: p.id, start: p.start, end: p.end, picture: p.picture.unwrap_or_default(), crop: [(1.0 - w) / 2.0, (1.0 - h) / 2.0, w, h] };
+                        view! { <MomentPic m=m what=what tz=tz.get_value() day=day.get_value() /> }
+                    }).collect_view()}
+                </div>
+                {(left > 0).then(|| view! { <button class="quiet more" on:click=move |_| more.set(true)>{format!("Show {left} more")}</button> })}
+            }
+            .into_any()
+        }
+    };
+    view! {
+        <section class="rc-hour" node_ref=el aria-label=move || format!("{}, {}", name.get_value(), title())>
+            <div class="rh-head">
+                <button class="secondary sq" aria-label="Earlier hour with videos" disabled=move || before().is_none() on:click=move |_| pick.run(before())>"‹"</button>
+                <p class="rh-title" aria-live="polite"><b>{title}</b>" "<span class="hint">{count}</span></p>
+                <button class="secondary sq" aria-label="Later hour with videos" disabled=move || after().is_none() on:click=move |_| pick.run(after())>"›"</button>
+                <button class="quiet" on:click=move |_| pick.run(None)>"Close"</button>
+            </div>
+            {list}
+        </section>
     }
 }
 
@@ -276,7 +476,7 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
     move || {
         recap.get().map(|r| {
             let tz = tz();
-            let checks = checks(&r, &tz);
+            let checks = off_lines(&r, &tz);
             let line = line(&r, &tz);
             let moments: Vec<Moment> = top(&r, CARD_MOMENTS);
             let day = r.day.clone();
@@ -294,7 +494,7 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
                         <div class="moments few">
                             {moments.into_iter().map(|m| {
                                 let name = camera_name(&r, &m.camera);
-                                view! { <MomentPic m=m name=name tz=tz.clone() day=r.day.clone() /> }
+                                view! { <MomentPic m=m what=name tz=tz.clone() day=r.day.clone() /> }
                             }).collect_view()}
                         </div>
                     })}
@@ -568,33 +768,35 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
 }
 
 fn day_view(r: &DayRecap, tz: &str, home: &str) -> impl IntoView + use<> {
-    let checks = checks(r, tz);
     let moments: Vec<(Moment, String)> = r.moments.iter().map(|m| (m.clone(), camera_name(r, &m.camera))).collect();
     let film = r.video.clone().map(|v| view! { <DayFilm v=v home=home.to_string() day=r.day.clone() label=day_label(r.start, tz, util::now_ms(), true) /> });
-    let (tz, day, start) = (tz.to_string(), r.day.clone(), r.start);
+    // one off all day has nothing to show: only the line at the end names it
+    let cameras: Vec<CameraDay> = r.cameras.iter().filter(|c| !off_all_day(c, r)).cloned().collect();
+    let (any, off) = (!cameras.is_empty(), cameras.iter().any(|c| !c.gaps.is_empty()));
+    let notes = off_lines(r, tz);
+    let (tz, day, site, start) = (tz.to_string(), r.day.clone(), r.site.clone(), r.start);
     view! {
         <p class="rc-line big">{line(r, &tz)}</p>
         {film}
-        {(!checks.is_empty()).then(|| view! {
-            <ul class="rc-checks">{checks.into_iter().map(|c| view! { <li><span class="dot warn" aria-hidden="true"></span>{c}</li> }).collect_view()}</ul>
-        })}
         {(!moments.is_empty()).then(|| view! {
             <h2>"Best moments"</h2>
             <div class="moments">
-                {moments.into_iter().map(|(m, name)| view! { <MomentPic m=m name=name tz=tz.clone() day=day.clone() /> }).collect_view()}
+                {moments.into_iter().map(|(m, name)| view! { <MomentPic m=m what=name tz=tz.clone() day=day.clone() /> }).collect_view()}
             </div>
         })}
         <h2>"Cameras"</h2>
+        {any.then(|| view! { <Legend off=off /> })}
         <ul class="rc-cams">
-            {r.cameras.iter().cloned().map(|c| {
-                let what = if c.videos == 0 { "No movement".to_string() } else { format!("{} · {} with movement", videos(c.videos), moving_words(c.moving_ms)) };
+            {cameras.into_iter().map(|c| {
+                let what = if c.videos == 0 { "No videos".to_string() } else { format!("{} · {}", videos(c.videos), moving_words(c.moving_ms)) };
                 view! {
                     <li>
                         <div class="rc-cam-head"><span class="name">{c.name.clone()}</span><span class="hint">{what}</span></div>
-                        <Strip c=c start=start tz=tz.clone() />
+                        <Strip c=c site=site.clone() day=day.clone() start=start tz=tz.clone() />
                     </li>
                 }
             }).collect_view()}
         </ul>
+        {notes.into_iter().map(|n| view! { <p class="hint rc-off">{n}</p> }).collect_view()}
     }
 }

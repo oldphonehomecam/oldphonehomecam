@@ -471,7 +471,8 @@ main > h1 + .note, main > .note { margin: var(--sp-2) 0; }
 .dayfilm .poster .go { position: absolute; inset: 0; margin: auto; width: 4rem; height: 4rem; display: grid; place-items: center; padding-inline-start: 4px; border-radius: var(--r-full); background: rgb(0 0 0 / .6); color: #fff; font-size: 1.6rem; }
 .dayfilm .poster .len { position: absolute; inset-inline-end: var(--sp-2); bottom: var(--sp-2); padding: 2px var(--sp-2); border-radius: var(--r-sm); background: rgb(0 0 0 / .6); color: #fff; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .moments { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--sp-3); }
-.recap-card .moments { margin-top: var(--sp-3); grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--sp-2); }
+.recap-card .moments, .rc-hour .moments { grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--sp-2); }
+.recap-card .moments { margin-top: var(--sp-3); }
 .moment { display: flex; flex-direction: column; align-items: stretch; min-height: 0; padding: 0; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; text-align: left; font-weight: 400; }
 .moment .pic { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--surface-2); }
 .moment .pic img { position: absolute; max-width: none; }
@@ -481,12 +482,29 @@ main > h1 + .note, main > .note { margin: var(--sp-2) 0; }
 .dayrecap .cv-head .hint { margin: 0; }
 .rc-wait { margin-top: var(--sp-4); }
 .rc-cams { list-style: none; margin: 0; padding: 0; }
-.rc-cams li { margin-bottom: var(--sp-4); }
+.rc-cams li { margin-bottom: var(--sp-4); scroll-margin-top: var(--sp-4); }
 .rc-cam-head { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--sp-3); margin-bottom: var(--sp-1); }
 .rc-cam-head .name { font-weight: 600; overflow-wrap: anywhere; }
-.strip .cells { display: grid; gap: 2px; height: 20px; }
-.strip .cells span { border-radius: 3px; background: color-mix(in srgb, var(--accent) calc(var(--a) * 100%), var(--surface-2)); }
-.strip .cells span.gap { background: repeating-linear-gradient(135deg, var(--warn-dot) 0 2px, var(--surface-2) 2px 6px); }
+.strip .cells { display: grid; }
+.strip .cells button { display: flex; align-items: center; width: 100%; min-height: var(--tap); padding: 0 1px; }
+.cell { position: relative; display: block; height: 24px; flex: 1; border-radius: 3px; background: color-mix(in srgb, var(--accent) var(--fill, 0%), var(--surface-2)); }
+.cell.l1 { --fill: 30%; }
+.cell.l2 { --fill: 52%; }
+.cell.l3 { --fill: 76%; }
+.cell.l4 { --fill: 100%; }
+/* off: no cell, only the line of the day going on (over the gaps between cells) */
+.cell.off { background: none; }
+.cell.off::after { content: ""; position: absolute; inset: calc(50% - 1px) -1px auto; height: 2px; background: var(--border-strong); }
+.strip .cells button[aria-expanded="true"] .cell { outline: 2px solid var(--text); outline-offset: 1px; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; column-gap: var(--sp-4); row-gap: var(--sp-1); margin: var(--sp-2) 0 var(--sp-4); padding: 0; font-size: var(--fs-sm); color: var(--text-muted); }
+.legend li { display: flex; align-items: center; gap: var(--sp-1); }
+.legend .cell { flex: none; width: 14px; height: 14px; }
+.legend .cell.off { margin-inline-end: 3px; }
+.rc-hour { margin-top: var(--sp-3); padding: var(--sp-3); background: var(--surface); border-radius: var(--r-md); }
+.rh-head { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.rh-title { flex: 1; text-align: center; font-variant-numeric: tabular-nums; }
+.rh-title .hint { display: block; }
+.rc-off { margin-top: var(--sp-1); overflow-wrap: anywhere; }
 .strip .ticks { position: relative; height: 1.3em; font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .strip .ticks span { position: absolute; top: 2px; }
 

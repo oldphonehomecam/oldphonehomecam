@@ -333,6 +333,7 @@ fn video_fields(f: &Form) -> impl IntoView + use<> {
     view! {
         <fieldset>
             <legend>"Video"</legend>
+            <p class="hint">"This camera records a video only when something moves."</p>
             <div class="cs-num">
                 <label for="cs-q">"Quality"</label>
                 <select id="cs-q" prop:value=move || f.draft.with(|d| d.height.to_string()) on:change=move |e| { let h = event_target_value(&e).parse().unwrap_or(1080); f.edit(|d| d.height = h) }>{quality}</select>
