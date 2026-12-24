@@ -320,7 +320,7 @@ pub(super) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl
     // a home without an owner password yet: no form, how to set one (asked once, on open)
     let no_owner = RwSignal::new(None::<bool>);
     spawn_local(async move {
-        let none = net::me().await.is_some_and(|m| m["no_owner"].as_bool() == Some(true));
+        let none = net::me().await.is_ok_and(|m| m["no_owner"].as_bool() == Some(true));
         no_owner.try_set(Some(none));
         request_animation_frame(move || {
             focus(if none { ".panel.login button" } else { "#owner-pw" });

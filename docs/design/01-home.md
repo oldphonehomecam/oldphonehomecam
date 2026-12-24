@@ -61,7 +61,8 @@ A `<button aria-expanded>` panel: dot, headline (`--fs-lg`), sub line (muted), "
 
 | When | Dot | Headline | Sub line |
 |---|---|---|---|
-| Page not connected | unknown | "Not connected" | "Showing what we saw at 14:02." |
+| Page opening, with what it saw last time | unknown | "Checking…" | "Showing what we saw 3 h ago." |
+| Page not connected | unknown | "Not connected" | "Showing what we saw 3 h ago." |
 | Health not answered yet | unknown | "Checking…" | "<k> of <n> cameras online" |
 | Health failed, nothing known | unknown | "Couldn't check the home" | "Cameras below may still work. Trying again in a minute." + quiet "Try now" |
 | Home offline (outside) | danger | "The home is offline" (in `--danger`) | "Last heard <ago> · cameras show again when it's back" |
@@ -93,8 +94,11 @@ the home's last report, 14:02 (12 min ago)."
 
 ## Behaviour
 
-**Connect.** The top bar shows at once; `main` shows a skeleton of the real layout; "Connecting…"
-(muted) only after 1 s. Failures: the banner; the page retries by itself (2 s doubling, up to 10 s
+**Connect.** A browser that watched before shows what it saw last time at once (the homes, the
+recap, a day's list of videos; kept for 7 days in local storage, words and numbers only, forgotten
+on log-out), with every status as "Checking…", and reads it again behind: `web/src/cache.rs`. Else
+`main` shows a skeleton of the real layout; "Connecting…" (muted) only after 1 s. Account and back
+keeps the connection and the pictures; it closes after 2 minutes away. Failures: the banner; the page retries by itself (2 s doubling, up to 10 s
 on the home Wi-Fi, 30 s outside). Cards render when the list arrives; the status card says
 "Checking…" until Health answers.
 
@@ -173,8 +177,8 @@ the list is re-read at once.
 | Back | ok: "Connected again." for 3 s | fresh |
 
 **Stale**: everything stays in place; card statuses become "○ Not known right now"; the status card
-reads "Not connected" / "Showing what we saw at 14:02." and its details start "From 14:02, before
-the connection was lost."; owner buttons disabled with their reason; cards still open.
+reads "Not connected" / "Showing what we saw 5 min ago." and its details start "What we saw 5 min
+ago."; owner buttons disabled with their reason; cards still open.
 
 ## Empty cases
 

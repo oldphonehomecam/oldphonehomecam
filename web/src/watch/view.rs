@@ -17,6 +17,7 @@ use super::cam::cam_state;
 use super::settings::CamSettings;
 use super::time::{DAY, clock, day_label, hm, length, midnight, recap_file, stamp};
 use super::{Ctx, HomeCtx, blob_url, calm, focus, focus_soon, mq, notice, reason, replace_url, visible};
+use crate::cache;
 use crate::client::Client;
 use crate::player::{Player, mime_of};
 use crate::util::{self, Res};
@@ -145,6 +146,8 @@ struct V {
     epoch: StoredValue<u32>,
     /// a newer list read drops an older one
     lgen: StoredValue<u32>,
+    /// the day whose recap was asked for
+    sum_day: StoredValue<Option<Ms>>,
     fails: RwSignal<u8>,
     read_at: RwSignal<Ms>,
     list_slow: RwSignal<bool>,
@@ -262,7 +265,9 @@ impl V {
         let Some((online, retired, seen)) = self.cam.with(|c| c.as_ref().map(|c| (c.online, c.settings.retired, c.seen))) else {
             return Some(note(format!("{name} was removed"), "", false, "Not playing"));
         };
-        if !self.ctx.connected.get() {
+        if self.ctx.starting.get() {
+            Some(note("Connecting…", "", false, "Connecting…"))
+        } else if !self.ctx.connected.get() {
             Some(note("Not connected", "You can watch when the connection is back.", false, "Not connected"))
         } else if self.home.offline() {
             Some(note("The home is offline", "Live video waits until it's back. Videos kept on the server still play.", false, "The home is offline"))
@@ -492,7 +497,7 @@ impl V {
         let name = self.name.get_untracked();
         let pic = p.picture.clone();
         spawn_local(async move {
-            if let (Some(c), Some(h)) = (self.client(), pic) {
+            if let (Some(c), Some(h)) = (self.ctx.client_soon().await, pic) {
                 let u = self.ctx.pics.url(&c, &h).await;
                 if self.epoch.try_get_value() == Some(mine) {
                     self.poster.try_set(u);
@@ -514,7 +519,7 @@ impl V {
     /// Fetch a period's pieces into the player: the first piece, then its chunks as they come,
     /// timed from 0:00.
     async fn load_past(self, p: &Period, mine: u32) -> Res<()> {
-        let (Some(c), Some(v)) = (self.client(), self.video.try_get_untracked().flatten()) else { return Err("disconnected".into()) };
+        let (Some(c), Some(v)) = (self.ctx.client_soon().await, self.video.try_get_untracked().flatten()) else { return Err("disconnected".into()) };
         let pieces = self.pieces(&c, &p.id).await?;
         let (init, chunks) = pieces.split_first().ok_or("this period has no video")?;
         if !p.open && !chunks.is_empty() {
@@ -585,21 +590,38 @@ impl V {
     /// Read the day's list: afresh (`full`: a skeleton first), or merged into what shows.
     fn read(self, full: bool) {
         let full = full || self.load.get_untracked() != Load::Ready;
+        let (d, tz) = (self.day.get_untracked(), self.tz());
+        let key = cache::videos(&self.site(), &self.id.get_value(), d);
+        if full {
+            self.more.set(vec![]);
+            self.confirm.set(false);
+        }
+        // seen before: that list at once, and the new one merged into it
+        let kept = if full { cache::get::<Vec<Period>>(&key) } else { None };
+        let full = full && kept.is_none();
+        if let Some((at, p)) = kept {
+            self.rows.set(rows_of(p, &tz));
+            self.load.set(Load::Ready);
+            self.read_at.set(at);
+        } else if full {
+            self.rows.set(vec![]);
+        }
         let Some(c) = self.client() else {
             if full {
-                self.load.set(Load::Lost);
+                self.load.set(if self.ctx.starting.get_untracked() { Load::Loading } else { Load::Lost });
             }
             return;
         };
+        self.play_wanted();
+        if self.sum_day.get_value() != Some(d) {
+            self.sum_day.set_value(Some(d));
+            self.read_summary(c.clone(), d);
+        }
         self.lgen.update_value(|g| *g += 1);
-        let (mine, d, tz) = (self.lgen.get_value(), self.day.get_untracked(), self.tz());
+        let mine = self.lgen.get_value();
         if full {
             self.load.set(Load::Loading);
-            self.rows.set(vec![]);
-            self.more.set(vec![]);
             self.list_slow.set(false);
-            self.confirm.set(false);
-            self.read_summary(c.clone(), d);
             spawn_local(async move {
                 util::sleep(1000).await;
                 if self.lgen.try_get_value() == Some(mine) {
@@ -615,6 +637,7 @@ impl V {
             }
             match r {
                 Ok(p) => {
+                    cache::put(&key, &p);
                     let rows = rows_of(p, &tz);
                     // a deleted video leaves the stage
                     if let Mode::Past(p) = self.mode.get_untracked()
@@ -627,11 +650,9 @@ impl V {
                         self.note.set(Some(note("This video was deleted.", "Pick another video, or watch live.", false, "")));
                     }
                     let anchor = if full { None } else { self.anchor() };
-                    let wanted = self.want.try_update_value(Option::take).flatten().and_then(|id| rows.iter().find(|r| r.p.id == id).map(|r| r.p.clone()));
                     self.rows.set(rows);
-                    if let Some(p) = wanted {
-                        self.play(p, false);
-                    }
+                    self.play_wanted();
+                    self.want.set_value(None);
                     self.load.set(Load::Ready);
                     self.fails.set(0);
                     self.read_at.set(util::now_ms());
@@ -649,6 +670,15 @@ impl V {
                 Err(_) => self.fails.update(|n| *n += 1),
             }
         });
+    }
+
+    /// Play the video the view was opened for, once it's in the list.
+    fn play_wanted(self) {
+        let Some(id) = self.want.get_value() else { return };
+        if let Some(p) = self.rows.with_untracked(|r| r.iter().find(|r| r.p.id == id).map(|r| r.p.clone())) {
+            self.want.set_value(None);
+            self.play(p, false);
+        }
     }
 
     /// The day recap, if the home has made one.
@@ -981,6 +1011,7 @@ impl V {
             player: StoredValue::new_local(None),
             epoch: StoredValue::new(0),
             lgen: StoredValue::new(0),
+            sum_day: StoredValue::new(None),
             fails: RwSignal::new(0),
             read_at: RwSignal::new(0),
             list_slow: RwSignal::new(false),
@@ -1061,17 +1092,24 @@ fn follow(v: V, nav: Nav) {
         untrack(|| v.read(prev != Some(d)));
         d
     });
-    // live on open, when it can
+    // live on open, when it can: the page may be opening still, with what it saw last time
     Effect::new(move |done: Option<bool>| {
         if done == Some(true) || v.video.get().is_none() {
             return done.unwrap_or(false);
         }
-        if v.can_live(true) {
+        if done.is_none() {
+            focus_soon("#cam-title");
+        }
+        if !ctx.fresh.get() {
+            return false;
+        }
+        if untrack(|| v.mode.get() != Mode::Idle) {
+            // a video was picked meanwhile
+        } else if v.can_live(true) {
             v.start_live();
         } else if save_data() && v.can_live(false) {
             v.note.set(Some(note("Pick a video below, or watch live.", "Live doesn't start by itself while your browser saves data.", false, "")));
         }
-        focus_soon("#cam-title");
         true
     });
     // the connection: lost closes a Delete confirm; back, what paused resumes
@@ -1098,6 +1136,10 @@ fn follow(v: V, nav: Nav) {
     // the camera: offline, back online, removed
     Effect::new(move |prev: Option<Option<bool>>| {
         let on = v.cam.with(|c| c.as_ref().map(|c| c.online));
+        // kept from last time, it says nothing about now
+        if !ctx.fresh.get() {
+            return prev.flatten();
+        }
         untrack(|| {
             let idle = v.mode.get() == Mode::Idle;
             match (prev.flatten(), on) {
@@ -1216,7 +1258,7 @@ fn sticky(v: V, body: NodeRef<leptos::html::Div>, block: NodeRef<leptos::html::D
 fn stage(v: V) -> impl IntoView {
     let msg = Memo::new(move |_| v.message());
     let shows = move || v.mode.with(|m| matches!(m, Mode::Past(_) | Mode::Summary(_)));
-    let poster = move || if shows() { v.poster.get() } else { v.ctx.pics.latest.with(|m| m.get(&v.id.get_value()).cloned()) };
+    let poster = move || if shows() { v.poster.get() } else { v.ctx.pics.latest.with(|m| m.get(&v.id.get_value()).map(|p| p.0.clone())) };
     let dim = move || msg.with(|m| m.as_ref().is_some_and(|m| m.1)) || (v.mode.with(|m| *m == Mode::Live) && !v.frame.get());
     let badge = move || {
         if msg.with(Option::is_some) || !v.frame.get() {
@@ -1586,30 +1628,30 @@ fn Group(v: V, h: usize) -> impl IntoView {
 fn thumb(v: V, hash: Option<String>, boxes: Vec<[f32; 4]>) -> impl IntoView {
     let pic = RwSignal::new(None::<String>);
     let el = NodeRef::<leptos::html::Span>::new();
-    let near = StoredValue::new_local(None::<util::Observer>);
+    let watcher = StoredValue::new_local(None::<util::Observer>);
+    let near = RwSignal::new(false);
     Effect::new(move |_| {
         let Some(e) = el.get() else { return };
-        let todo = RefCell::new(Some(hash.clone()));
         let o = js_sys::Object::new();
         util::set(&o, "rootMargin", "100% 0px");
-        near.set_value(util::Observer::new("IntersectionObserver", &o, &[&e], move |entries| {
-            if !entries.iter().any(|x| util::get(&x, "isIntersecting").is_truthy()) {
-                return;
-            }
-            match todo.borrow_mut().take() {
-                Some(Some(h)) => spawn_local(async move {
-                    let u = match v.client() {
-                        Some(c) => v.ctx.pics.url(&c, &h).await,
-                        None => None,
-                    };
-                    pic.try_set(Some(u.unwrap_or_default()));
-                }),
-                Some(None) => {
-                    pic.try_set(Some(String::new()));
-                }
-                None => {}
+        watcher.set_value(util::Observer::new("IntersectionObserver", &o, &[&e], move |entries| {
+            if entries.iter().any(|x| util::get(&x, "isIntersecting").is_truthy()) && near.try_get_untracked() == Some(false) {
+                near.set(true);
             }
         }));
+    });
+    // once near, and once there's a connection to ask
+    Effect::new(move |_| {
+        v.ctx.connects.track();
+        if !near.get() || pic.with_untracked(Option::is_some) {
+            return;
+        }
+        let Some(h) = hash.clone() else { return pic.set(Some(String::new())) };
+        let Some(c) = v.client() else { return };
+        spawn_local(async move {
+            let u = v.ctx.pics.url(&c, &h).await;
+            pic.try_set(Some(u.unwrap_or_default()));
+        });
     });
     view! {
         <span class="thumb" class:sk=move || pic.with(Option::is_none) node_ref=el>

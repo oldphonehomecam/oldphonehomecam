@@ -4,12 +4,13 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::start::set_title;
-use crate::{Frame, net, util};
+use crate::watch::Session;
+use crate::{Frame, cache, net, util};
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 struct PlanLimits {
     storage_bytes: u64,
     egress_bytes: u64,
@@ -17,14 +18,14 @@ struct PlanLimits {
     cloud_enabled: bool,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 struct Usage {
     storage_bytes: u64,
     egress_bytes: u64,
     egress_month: String,
 }
 
-#[derive(Deserialize, Clone, Debug, Default)]
+#[derive(Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 struct MeInfo {
     #[serde(default)]
     authenticated: bool,
@@ -42,7 +43,14 @@ struct MeInfo {
     usage: Option<Usage>,
 }
 
-#[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
+impl MeInfo {
+    /// Logged in on the server (never on a home computer's own page).
+    const fn signed_in(&self) -> bool {
+        !self.lan && (self.authenticated || self.owner)
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 struct HomeRow {
     id: String,
     name: String,
@@ -590,9 +598,11 @@ fn PrivacySection(on_deleted: Callback<Option<String>>, on_err: Callback<String>
 #[component]
 pub fn AccountPage() -> impl IntoView {
     let frame = expect_context::<Frame>();
-    let loading = RwSignal::new(true);
-    let me = RwSignal::new(Option::<MeInfo>::None);
-    let homes = RwSignal::new(Vec::<HomeRow>::new());
+    let session = expect_context::<Session>();
+    // what this browser saw last time shows while it's read again
+    let me = RwSignal::new(cache::get::<MeInfo>("me").map(|m| m.1));
+    let homes = RwSignal::new(cache::get::<Vec<HomeRow>>("homes").map_or_default(|h| h.1));
+    let loading = RwSignal::new(me.with_untracked(Option::is_none));
     let err = RwSignal::new(Option::<String>::None);
     let token_notice = RwSignal::new(Option::<TokenNotice>::None);
     let qr_notice = RwSignal::new(Option::<QrPair>::None);
@@ -602,23 +612,56 @@ pub fn AccountPage() -> impl IntoView {
     Effect::new(move |_| set_title("Account · Old Phone Home Cam"));
 
     let reload = Callback::new(move |()| {
-        loading.set(true);
         err.set(None);
         spawn_local(async move {
-            let info = net::me().await.and_then(|v| serde_json::from_value::<MeInfo>(v).ok()).unwrap_or_default();
-            let signed_in = !info.lan && (info.authenticated || info.owner);
-            frame.cloud_signed_in.set(signed_in);
-            if signed_in {
-                match util::fetch_method("GET", "/api/homes", None).await {
-                    Ok((200, body)) => homes.set(serde_json::from_str(&body).unwrap_or_default()),
-                    Ok((_, why)) => err.set(Some(format!("Couldn't load homes: {why}"))),
-                    Err(e) => err.set(Some(format!("Couldn't reach server: {e}"))),
+            let known = me.with_untracked(|m| m.as_ref().is_some_and(MeInfo::signed_in));
+            // both at once for one who was logged in: most likely still is
+            let ask_homes = || util::fetch_method("GET", "/api/homes", None);
+            let (got, early) = if known {
+                let (m, h) = futures::future::join(net::me(), ask_homes()).await;
+                (m, Some(h))
+            } else {
+                (net::me().await, None)
+            };
+            let raw = match got {
+                Ok(v) => v,
+                Err(e) => {
+                    err.try_set(Some(format!("Couldn't reach server: {e}")));
+                    loading.try_set(false);
+                    return;
+                }
+            };
+            let info: MeInfo = serde_json::from_value(raw.clone()).unwrap_or_default();
+            frame.cloud_signed_in.set(info.signed_in());
+            if info.signed_in() {
+                cache::put("me", &raw);
+                let rows = match early {
+                    Some(h) => h,
+                    None => ask_homes().await,
+                };
+                match rows {
+                    Ok((200, body)) => {
+                        let rows: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                        cache::put("homes", &rows);
+                        let rows: Vec<HomeRow> = serde_json::from_value(rows).unwrap_or_default();
+                        // the same as shown stays: a rename being typed isn't lost
+                        if homes.try_with_untracked(|h| *h != rows) == Some(true) {
+                            homes.set(rows);
+                        }
+                    }
+                    Ok((_, why)) => _ = err.try_set(Some(format!("Couldn't load homes: {why}"))),
+                    Err(e) => _ = err.try_set(Some(format!("Couldn't reach server: {e}"))),
                 }
             } else {
-                homes.set(vec![]);
+                if !info.lan {
+                    session.signed_out();
+                }
+                homes.try_set(vec![]);
             }
-            me.set(Some(info));
-            loading.set(false);
+            if me.try_with_untracked(|m| m.as_ref() != Some(&info)) == Some(true) {
+                me.set(Some(info));
+            }
+            loading.try_set(false);
         });
     });
     reload.run(());
@@ -664,7 +707,12 @@ pub fn AccountPage() -> impl IntoView {
             {move || err.get().map(|e| view! { <p class="field-error" role="alert">{e}</p> })}
             {move || {
                 if loading.get() {
-                    return view! { <p class="lead">"Loading account…"</p> }.into_any();
+                    return view! {
+                        <div class="acc-wait" role="status" aria-label="Loading account…">
+                            <div class="sk"></div>
+                            <div class="sk"></div>
+                        </div>
+                    }.into_any();
                 }
                 let Some(info) = me.get() else { return ().into_any() };
                 if info.lan {

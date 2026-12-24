@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use futures::channel::oneshot;
-use proto::{Action, Assembler, Bin, Msg, Query, Role};
+use proto::{Action, Assembler, Bin, Msg, Query, Role, SiteInfo};
 use serde::de::DeserializeOwned;
 
 use crate::net::{In, Incoming, Link};
@@ -22,6 +22,8 @@ pub struct Client {
     asm: RefCell<Assembler>,
     live: RefCell<HashMap<String, LiveFn>>,
     pub closed: Cell<bool>,
+    /// the homes, asked together with the hello
+    early: RefCell<Option<oneshot::Receiver<Msg>>>,
     /// what the store said in its Welcome
     pub welcome: RefCell<Option<Msg>>,
 }
@@ -53,9 +55,12 @@ impl Client {
             asm: RefCell::default(),
             live: RefCell::default(),
             closed: Cell::new(false),
+            early: RefCell::default(),
             welcome: RefCell::default(),
         });
         c.link.send(&Msg::Hello { role: Role::Viewer, version: 1, site: site.into(), camera: Some(util::device_id()), name: None, codecs: playable(), key: None, fresh: false })?;
+        // everyone who watches wants the homes: no need to wait for the Welcome to ask
+        *c.early.borrow_mut() = Some(c.ask(|id| Msg::Query { id, query: Query::Sites })?);
         // the first message is the Welcome (or an error)
         match inc.recv().await {
             In::Text(m @ Msg::Welcome { .. }) => *c.welcome.borrow_mut() = Some(m),
@@ -108,7 +113,8 @@ impl Client {
         id
     }
 
-    async fn request(&self, m: impl FnOnce(u32) -> Msg) -> Res<serde_json::Value> {
+    /// Send a request; its reply comes on what this returns.
+    fn ask(&self, m: impl FnOnce(u32) -> Msg) -> Res<oneshot::Receiver<Msg>> {
         if self.closed.get() {
             return Err("disconnected".into());
         }
@@ -116,10 +122,27 @@ impl Client {
         let (tx, rx) = oneshot::channel();
         self.replies.borrow_mut().insert(id, tx);
         self.link.send(&m(id))?;
+        Ok(rx)
+    }
+
+    async fn answer(rx: oneshot::Receiver<Msg>) -> Res<serde_json::Value> {
         match rx.await {
             Ok(Msg::Reply { ok: true, data, .. }) => Ok(data),
             Ok(Msg::Reply { error, .. }) => Err(error.unwrap_or_else(|| "refused".into())),
             _ => Err("disconnected".into()),
+        }
+    }
+
+    async fn request(&self, m: impl FnOnce(u32) -> Msg) -> Res<serde_json::Value> {
+        Self::answer(self.ask(m)?).await
+    }
+
+    /// The homes and their cameras.
+    pub async fn sites(&self) -> Res<Vec<SiteInfo>> {
+        let early = self.early.borrow_mut().take();
+        match early {
+            Some(rx) => serde_json::from_value(Self::answer(rx).await?).map_err(|e| e.to_string()),
+            None => self.query(Query::Sites).await,
         }
     }
 

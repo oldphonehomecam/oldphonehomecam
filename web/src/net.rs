@@ -1,9 +1,12 @@
 //! Links to a store: a WebSocket to the page's own origin, which is the home's agent (on the
 //! home network) or the server (the owner, from outside).
 
-use futures::StreamExt;
+use std::cell::RefCell;
+
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
-use proto::Msg;
+use futures::future::{LocalBoxFuture, Shared};
+use futures::{FutureExt, StreamExt};
+use proto::{Ms, Msg};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{BinaryType, MessageEvent, WebSocket};
@@ -86,10 +89,10 @@ impl Link {
         let (on_msg, on_close) = handlers(tx);
         ws.set_onmessage(Some(on_msg.as_ref().unchecked_ref()));
         ws.set_onclose(Some(on_close.as_ref().unchecked_ref()));
-        for _ in 0..200 {
+        for _ in 0..1000 {
             match ws.ready_state() {
                 WebSocket::OPEN => return Ok((Self { ws, _handlers: vec![on_msg, on_close] }, Incoming(rx))),
-                WebSocket::CONNECTING => sleep(50).await,
+                WebSocket::CONNECTING => sleep(10).await,
                 _ => break,
             }
         }
@@ -123,13 +126,44 @@ impl Link {
     }
 }
 
-/// What whoever serves this page says of this browser (`/api/me`), if it answered.
-pub async fn me() -> Option<serde_json::Value> {
-    let t = util::fetch_text("/api/me", None).await.ok()?;
-    serde_json::from_str(&t).ok()
+/// `/api/me` answers for this long: the parts of a page that opens ask once between them
+const ME_MS: Ms = 5_000;
+
+type Me = Shared<LocalBoxFuture<'static, Res<serde_json::Value>>>;
+
+thread_local! {
+    static ME: RefCell<Option<(Ms, Me)>> = const { RefCell::new(None) };
+}
+
+/// What whoever serves this page says of this browser (`/api/me`).
+pub async fn me() -> Res<serde_json::Value> {
+    let now = util::now_ms();
+    let asked = ME.with_borrow_mut(|m| match m {
+        Some((at, f)) if now - *at < ME_MS => f.clone(),
+        _ => {
+            let f = async {
+                let t = util::fetch_text("/api/me", None).await?;
+                serde_json::from_str(&t).map_err(|e| e.to_string())
+            }
+            .boxed_local()
+            .shared();
+            *m = Some((now, f.clone()));
+            f
+        }
+    });
+    let r = asked.await;
+    if r.is_err() {
+        forget_me();
+    }
+    r
+}
+
+/// Something changed (a login, a log-out, a new home): the next [`me`] asks again.
+pub fn forget_me() {
+    ME.set(None);
 }
 
 /// Is this page served by a home's agent (on the LAN, without the server)?
 pub async fn served_by_agent() -> bool {
-    me().await.is_some_and(|me| me["lan"].as_bool() == Some(true))
+    me().await.is_ok_and(|me| me["lan"].as_bool() == Some(true))
 }

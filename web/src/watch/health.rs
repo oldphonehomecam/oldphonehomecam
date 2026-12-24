@@ -166,7 +166,8 @@ pub(super) fn StatusCard(home: HomeCtx, several: Memo<bool>) -> impl IntoView {
     // (dot, headline, second line, the headline in the danger color, "Try now")
     let summary = move || -> (Dot, String, String, bool, bool) {
         if !ctx.connected.get() {
-            return (Dot::Unknown, "Not connected".into(), format!("Showing what we saw at {}.", hm(ctx.listed_at.get(), &home.tz())), false, false);
+            let headline = if ctx.starting.get() { "Checking…" } else { "Not connected" };
+            return (Dot::Unknown, headline.into(), format!("Showing what we saw {}.", ctx.ago(ctx.listed_at.get(), &home.tz())), false, false);
         }
         let Some(h) = home.health.get() else {
             return if home.check_failed.get() {
@@ -248,7 +249,7 @@ fn StatusDetails(home: HomeCtx, id: String, more: RwSignal<bool>) -> impl IntoVi
     view! {
         <div class="details" id=id>
             <Show when=move || !ctx.connected.get()>
-                <p class="hint strong">{move || format!("From {}, before the connection was lost.", hm(ctx.listed_at.get(), &home.tz()))}</p>
+                <p class="hint strong">{move || format!("What we saw {}.", ctx.ago(ctx.listed_at.get(), &home.tz()))}</p>
             </Show>
             {list}
             <Show when=move || home.health.with(Option::is_some)>

@@ -2,6 +2,7 @@
 //! device as one of its cameras, or watch.
 
 mod account;
+mod cache;
 mod camera;
 mod campage;
 mod client;
@@ -77,8 +78,8 @@ fn use_site() -> Sites {
         set_searched.set(false);
         spawn_local(async move {
             let me = net::me().await;
-            let is_lan = me.as_ref().is_some_and(|m| m["lan"].as_bool() == Some(true));
-            let is_signed_in = me.as_ref().is_some_and(|m| m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true));
+            let is_lan = me.as_ref().is_ok_and(|m| m["lan"].as_bool() == Some(true));
+            let is_signed_in = me.as_ref().is_ok_and(|m| m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true));
             set_lan.set(is_lan);
             set_signed_in.set(is_signed_in);
             if let Some(frame) = use_context::<Frame>() {
@@ -312,6 +313,10 @@ fn TopBar(frame: Frame) -> impl IntoView {
 
 fn main() {
     console_error_panic_hook::set_once();
+    // the placeholder the page came with
+    if let Some(e) = util::window().document().and_then(|d| d.get_element_by_id("boot")) {
+        e.remove();
+    }
     mount_to_body(|| {
         let embedded = util::is_android_embedded();
         let frame = Frame {
@@ -327,6 +332,8 @@ fn main() {
             assertive: RwSignal::new(String::new()),
         };
         provide_context(frame);
+        // here, not in a page: going to Account and back keeps the connection and what it brought
+        provide_context(watch::Session::new(frame));
         let unload = window_event_listener_untyped("beforeunload", move |e| {
             if frame.is_dirty() {
                 e.prevent_default();
@@ -335,7 +342,7 @@ fn main() {
         });
         on_cleanup(move || unload.remove());
         spawn_local(async move {
-            if let Some(m) = net::me().await {
+            if let Ok(m) = net::me().await {
                 let is_lan = m["lan"].as_bool() == Some(true);
                 let signed = m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true);
                 frame.lan.set(is_lan);

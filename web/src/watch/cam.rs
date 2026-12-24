@@ -8,12 +8,15 @@ use proto::{Action, Camera, CameraSettings, Ms, Piece, Query};
 use super::settings::cam_ref;
 use super::time::DAY;
 use super::{Ctx, Dot, HomeCtx, Pick, card_sel, focus_soon, plan_link, reason, visible};
+use crate::client::Client;
 use crate::util::{self, Res};
 
 /// How a camera is: (dot, words, the end of its accessible name). Seen from outside with the
 /// home offline, the server says every camera is offline, so that isn't said.
 pub(super) fn cam_state(ctx: Ctx, home: HomeCtx, c: &Camera) -> (Dot, String, String) {
-    if !ctx.connected.get() {
+    if ctx.starting.get() {
+        (Dot::Unknown, "Checking…".to_string(), "checking".to_string())
+    } else if !ctx.connected.get() {
         (Dot::Unknown, "Not known right now".to_string(), "status not known".to_string())
     } else if c.online && !home.offline() {
         (Dot::Ok, "Online".into(), "online".into())
@@ -63,6 +66,25 @@ enum Pic {
     Quota,
 }
 
+/// A camera's newest picture of the last day. The list has one a minute: first only where the
+/// newest should be, and the whole day when it isn't there.
+async fn newest_still(c: &Client, site: String, cam: &Camera) -> Res<Option<Piece>> {
+    let now = util::now_ms();
+    let end = now + 60_000;
+    let likely = if cam.online { (now - 5 * 60_000, end) } else { (cam.seen - 10 * 60_000, cam.seen + 60_000) };
+    let day = (now - DAY, end);
+    for (from, to) in [likely, day] {
+        if from < day.0 {
+            continue;
+        }
+        let v: Vec<Piece> = c.query(Query::Stills { site: site.clone(), camera: cam.id.clone(), from, to }).await?;
+        if let Some(p) = v.into_iter().max_by_key(|p| p.t0) {
+            return Ok(Some(p));
+        }
+    }
+    Ok(None)
+}
+
 fn is_quota_err(e: &str) -> bool {
     let l = e.to_lowercase();
     l.contains("limit reached") || l.contains("quota") || l.contains("egress") || l.contains("402")
@@ -72,7 +94,9 @@ fn is_quota_err(e: &str) -> bool {
 #[component]
 fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callback<Pick>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let pic = RwSignal::new(Pic::Loading);
+    // back from another page: the one it had
+    let had = cam.with_untracked(|c| ctx.pics.latest.with_untracked(|m| m.get(&c.id).cloned()));
+    let pic = RwSignal::new(had.map_or(Pic::Loading, |(u, at)| Pic::Shown(u, at)));
     let fetching = StoredValue::new(false);
     let fetch = move || {
         let Some(c) = ctx.client.get_untracked() else { return };
@@ -80,14 +104,12 @@ fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callba
             return;
         }
         fetching.set_value(true);
-        let (site, camera) = (home.site.with_untracked(|s| s.id.clone()), cam.with_untracked(|c| c.id.clone()));
+        let (site, camera) = (home.site.with_untracked(|s| s.id.clone()), cam.get_untracked());
         spawn_local(async move {
-            let now = util::now_ms();
-            let stills: Res<Vec<Piece>> = c.query(Query::Stills { site, camera: camera.clone(), from: now - DAY, to: now + 60_000 }).await;
-            let next = match stills.map(|v| v.into_iter().max_by_key(|p| p.t0)) {
+            let next = match newest_still(&c, site, &camera).await {
                 Ok(Some(last)) => match ctx.pics.url_res(&c, &last.hash).await {
                     Ok(u) => {
-                        ctx.pics.replace_latest(&camera, &last.hash, &u);
+                        ctx.pics.replace_latest(&camera.id, &last.hash, &u, last.t0);
                         Some(Pic::Shown(u, last.t0))
                     }
                     Err(e) if is_quota_err(&e) => {
@@ -115,6 +137,7 @@ fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callba
     // on each list read (or tab returning visible), a newer picture from a camera that is online
     Effect::new(move |_| {
         ctx.listed.track();
+        ctx.connects.track();
         ctx.vis_tick.track();
         if !visible() {
             return;

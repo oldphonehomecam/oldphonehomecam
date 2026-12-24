@@ -10,6 +10,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use super::time::{DAY, day_label, hm, length, midnight, stamp};
 use super::view::{middle, want_video};
 use super::{Ctx, HomeCtx, blob_url, focus_soon, hash, history_go, push_url, replace_url};
+use crate::cache;
 use crate::util;
 
 const HOUR: Ms = 3_600_000;
@@ -199,17 +200,26 @@ fn camera_name(r: &DayRecap, id: &str) -> String {
     r.cameras.iter().find(|c| c.camera == id).map_or_else(|| id.to_string(), |c| c.name.clone())
 }
 
-/// A picture's address, once it's here (a video without one has an empty hash).
+/// A picture's address, once it's here: empty when there is none.
 fn picture(hash: String) -> RwSignal<Option<String>> {
     let ctx = expect_context::<Ctx>();
-    let src = RwSignal::new(None::<String>);
-    spawn_local(async move {
-        let Some(c) = ctx.client.get_untracked().filter(|_| !hash.is_empty()) else { return };
-        if let Some(u) = ctx.pics.url(&c, &hash).await {
-            src.try_set(Some(u));
-        }
+    let src = RwSignal::new(hash.is_empty().then(String::new));
+    // the page may show before it's connected: then once it is
+    Effect::new(move |_| {
+        ctx.connects.track();
+        let Some(c) = ctx.client.get_untracked().filter(|_| src.with_untracked(Option::is_none)) else { return };
+        let hash = hash.clone();
+        spawn_local(async move {
+            let u = ctx.pics.url(&c, &hash).await;
+            src.try_set(Some(u.unwrap_or_default()));
+        });
     });
     src
+}
+
+/// It pulses until the picture is here.
+fn shown(src: RwSignal<Option<String>>) -> Option<String> {
+    src.get().filter(|u| !u.is_empty())
 }
 
 /// A moment's picture, cropped around what moved, with its time and `what`; it opens that video.
@@ -227,8 +237,8 @@ fn MomentPic(m: Moment, what: String, tz: String, day: String) -> impl IntoView 
     };
     view! {
         <button class="moment" on:click=open aria-label=format!("Play the video of {label}")>
-            <span class="pic">
-                {move || src.get().map(|u| view! { <img src=u alt="" style=style.clone() /> })}
+            <span class="pic" class:sk=move || src.with(Option::is_none)>
+                {move || shown(src).map(|u| view! { <img src=u alt="" style=style.clone() /> })}
             </span>
             <span class="label">{label.clone()}</span>
         </button>
@@ -335,19 +345,29 @@ fn HourVideos(c: CameraDay, site: String, day: String, start: Ms, tz: String, ho
     let end = start + c.hours.len() as Ms * HOUR;
     let query = StoredValue::new((site, c.camera.clone()));
     let fetch = move || {
-        all.set(None);
+        // those the recap counts
+        let counted = move |mut v: Vec<Period>| {
+            v.retain(|p| p.start >= start && !p.open && (p.kind == "motion" || p.kind == "large"));
+            v.sort_by_key(|p| p.start);
+            v
+        };
+        let (site, camera) = query.get_value();
+        let key = cache::videos(&site, &camera, start);
+        let kept = cache::get(&key).map(|(_, v)| counted(v));
+        let had = kept.is_some();
+        all.set(kept.map(Ok));
         spawn_local(async move {
             let got = async {
-                let c = ctx.client.get_untracked().ok_or("disconnected")?;
-                let (site, camera) = query.get_value();
-                let mut v = c.query::<Vec<Period>>(Query::Periods { site, camera, from: start, to: end }).await?;
-                // those the recap counts
-                v.retain(|p| p.start >= start && !p.open && (p.kind == "motion" || p.kind == "large"));
-                v.sort_by_key(|p| p.start);
-                Ok(v)
+                let c = ctx.client_soon().await.ok_or("disconnected")?;
+                let v = c.query::<Vec<Period>>(Query::Periods { site, camera, from: start, to: end }).await?;
+                cache::put(&key, &v);
+                Ok(counted(v))
             }
             .await;
-            all.try_set(Some(got));
+            // what shows stays, unless there's something new to say
+            if !had || got.as_ref().is_ok_and(|v| all.with_untracked(|a| a.as_ref().is_none_or(|a| a.as_ref() != Ok(v)))) {
+                all.try_set(Some(got));
+            }
         });
     };
     fetch();
@@ -360,14 +380,16 @@ fn HourVideos(c: CameraDay, site: String, day: String, start: Ms, tz: String, ho
     let el = NodeRef::<leptos::html::Section>::new();
     Effect::new(move |_| {
         if all.with(Option::is_some) {
-            request_animation_frame(move || {
+            let show = move || {
                 let Some(e) = el.try_get_untracked().flatten() else { return };
                 if e.get_bounding_client_rect().top() > util::window().inner_height().ok().and_then(|h| h.as_f64()).unwrap_or(0.0)
                     && let Some(camera) = e.parent_element()
                 {
                     camera.scroll_into_view();
                 }
-            });
+            };
+            // a frame later: the camera's view that closes puts the page where it was first
+            request_animation_frame(move || request_animation_frame(show));
         }
     });
     // the hour's start and end
@@ -396,7 +418,7 @@ fn HourVideos(c: CameraDay, site: String, day: String, start: Ms, tz: String, ho
         }
     };
     let list = move || match all.get() {
-        None => view! { <p class="hint" role="status">"Loading…"</p> }.into_any(),
+        None => view! { <div class="moments" role="status" aria-label="Loading…">{waiting_pics(4)}</div> }.into_any(),
         Some(Err(e)) => view! {
             <div class="notice warn"><div class="text"><p class="l1">"Couldn't load the videos."</p>" "<p class="l2">{e}</p></div>
             <button class="quiet" on:click=move |_| fetch()>"Try again"</button></div>
@@ -436,10 +458,25 @@ fn HourVideos(c: CameraDay, site: String, day: String, start: Ms, tz: String, ho
     }
 }
 
+/// Placeholders the size of `n` pictures and their labels.
+fn waiting_pics(n: usize) -> impl IntoView {
+    (0..n).map(|_| view! { <div class="moment" aria-hidden="true"><span class="pic sk"></span><span class="label">"\u{a0}"</span></div> }).collect_view()
+}
+
 /// Ask the server for a home's day; `None` when it has none (or isn't a server).
 async fn read(ctx: Ctx, site: String, day: String) -> Result<Option<DayRecap>, String> {
-    let c = ctx.client.get_untracked().ok_or("disconnected")?;
-    c.query::<Option<DayRecap>>(Query::DayRecap { site, day }).await
+    let c = ctx.client_soon().await.ok_or("disconnected")?;
+    let key = cache::recap(&site, &day);
+    let r = c.query::<Option<DayRecap>>(Query::DayRecap { site, day }).await?;
+    if r.is_some() {
+        cache::put(&key, &r);
+    }
+    Ok(r)
+}
+
+/// The recap this browser saw last time.
+fn kept(site: &str, day: &str) -> Option<DayRecap> {
+    cache::get::<Option<DayRecap>>(&cache::recap(site, day))?.1
 }
 
 /// The "Yesterday" card, when the server has yesterday's recap; it also opens the Day page an
@@ -455,15 +492,30 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
         stamp(midnight(midnight(ctx.now.get(), &tz) - DAY / 2, &tz), &tz, false)
     });
     let recap = RwSignal::new(None::<DayRecap>);
+    // this home has recaps, and yesterday's isn't here yet: its place is held
+    let waits = RwSignal::new(false);
     Effect::new(move |_| {
         let (day, site) = (yesterday.get(), site());
+        if recap.with_untracked(|r| r.as_ref().is_none_or(|r| r.day != day)) {
+            let had = kept(&site, &day);
+            waits.set(had.is_none() && cache::get::<bool>(&format!("recaps:{site}")).is_some());
+            recap.set(had);
+        }
         if !ctx.connected.get() {
             return;
         }
         ctx.connects.track();
         spawn_local(async move {
-            if let Ok(r) = read(ctx, site, day).await {
-                recap.try_set(r);
+            let r = read(ctx, site.clone(), day).await;
+            waits.try_set(false);
+            if let Ok(r) = r {
+                if r.is_some() {
+                    cache::put(&format!("recaps:{site}"), &true);
+                }
+                // the same as shown stays as it is
+                if recap.try_with_untracked(|was| *was != r) == Some(true) {
+                    recap.set(r);
+                }
             }
         });
     });
@@ -476,6 +528,18 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
         }
     });
     move || {
+        if waits.get() {
+            return Some(
+                view! {
+                    <div class="recap-card" aria-hidden="true">
+                        <span class="rc-pic sk"></span>
+                        <div class="rc-head"><i class="sk sk-line"></i><i class="sk sk-line short"></i></div>
+                        <div class="rc-actions"><i class="sk sk-btn"></i></div>
+                    </div>
+                }
+                .into_any(),
+            );
+        }
         recap.get().map(|r| {
             let tz = tz();
             let (open, title) = (StoredValue::new(r.day.clone()), format!("rc-{}", r.site));
@@ -501,6 +565,7 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
                     </div>
                 </section>
             }
+            .into_any()
         })
     }
 }
@@ -509,11 +574,13 @@ pub(super) fn RecapCard(home: HomeCtx) -> impl IntoView {
 #[component]
 fn Collage(hash: String) -> impl IntoView {
     let src = picture(hash);
-    move || src.get().map(|u| view! { <img src=u alt="" /> })
+    view! {
+        <span class="collage" class:sk=move || src.with(Option::is_none)>{move || shown(src).map(|u| view! { <img src=u alt="" /> })}</span>
+    }
 }
 
 /// What the Day page shows below its day bar.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 enum Load {
     Loading,
     Ready(Option<DayRecap>),
@@ -531,14 +598,23 @@ pub(super) fn DayPage(home: HomeCtx, day: Signal<String>) -> impl IntoView {
         let (d, site) = (day.get_untracked(), home.site.with_untracked(|s| s.id.clone()));
         gen_.update_value(|g| *g += 1);
         let mine = gen_.get_value();
-        load.set(Load::Loading);
+        let had = kept(&site, &d);
+        // what shows stays when it's the same: a reconnect doesn't redraw the page
+        let set = move |to: Load| {
+            if load.try_with_untracked(|l| *l != to) == Some(true) {
+                load.set(to);
+            }
+        };
+        let seen = had.is_some();
+        set(had.map_or(Load::Loading, |r| Load::Ready(Some(r))));
         spawn_local(async move {
             let r = read(ctx, site, d).await;
             if gen_.try_get_value() == Some(mine) {
-                load.try_set(match r {
-                    Ok(r) => Load::Ready(r),
-                    Err(e) => Load::Failed(e),
-                });
+                match r {
+                    Ok(r) => set(Load::Ready(r)),
+                    Err(_) if seen => {}
+                    Err(e) => set(Load::Failed(e)),
+                }
             }
         });
     };
@@ -599,7 +675,13 @@ pub(super) fn DayPage(home: HomeCtx, day: Signal<String>) -> impl IntoView {
                 <button class="secondary sq" aria-label="Next day" disabled=last on:click=move |_| step(false)>"›"</button>
             </div>
             {move || match load.get() {
-                Load::Loading => view! { <p class="hint rc-wait">"Loading the recap…"</p> }.into_any(),
+                Load::Loading => view! {
+                    <div class="rc-wait" role="status" aria-label="Loading the recap…">
+                        <i class="sk sk-line"></i>
+                        <div class="dayfilm"><div class="screen sk"></div></div>
+                        <div class="moments">{waiting_pics(4)}</div>
+                    </div>
+                }.into_any(),
                 Load::Failed(e) => view! {
                     <div class="notice warn"><div class="text"><p class="l1">"Couldn't load this day."</p>" "<p class="l2">{e}</p></div>
                     <button class="quiet" on:click=move |_| fetch()>"Try again"</button></div>
@@ -670,7 +752,7 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
         line.set(Some(("Getting the recap…".into(), false)));
         spawn_local(async move {
             let got = async {
-                let c = ctx.client.get_untracked().ok_or("disconnected")?;
+                let c = ctx.client_soon().await.ok_or("disconnected")?;
                 let bytes = c.fetch(&hash.get_value()).await?;
                 let u = blob_url(&bytes, "video/mp4").ok_or("the file couldn't be made")?;
                 Ok::<_, String>((u, util::file(&bytes, &name.get_value(), "video/mp4")))

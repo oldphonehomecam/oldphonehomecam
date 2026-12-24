@@ -188,6 +188,9 @@ pub async fn fetch_method(method: &str, url: &str, json_body: Option<&str>) -> R
         init.set_headers(&h);
     }
     let r: web_sys::Response = wait(window().fetch_with_str_and_init(url, &init)).await?;
+    if method != "GET" {
+        crate::net::forget_me();
+    }
     let text = wait_any(r.text().map_err(msg)?).await?.as_string().unwrap_or_default();
     Ok((r.status(), text))
 }

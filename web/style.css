@@ -67,7 +67,7 @@ h1:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .banner .text { flex: 1; min-width: 0; }
 .banner .l2 { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .banner .actions { display: flex; gap: var(--sp-2); margin: calc(var(--sp-2) * -1) 0; }
-main { max-width: 64rem; margin: 0 auto; padding: 0 var(--sp-4) var(--sp-7); }
+main, #boot { max-width: 64rem; margin: 0 auto; padding: 0 var(--sp-4) var(--sp-7); }
 
 /* buttons */
 button, a.button {
@@ -456,6 +456,13 @@ main > h1 + .note, main > .note { margin: var(--sp-2) 0; }
 .recap-card h2 { margin: 0; }
 button.rc-pic { position: relative; width: 9.5rem; aspect-ratio: 16 / 9; border-radius: var(--r-md); overflow: hidden; background: #000; }
 .rc-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.collage { display: block; width: 100%; height: 100%; }
+.recap-card span.rc-pic.sk { width: 9.5rem; aspect-ratio: 16 / 9; border-radius: var(--r-md); }
+.recap-card .sk-line, .rc-wait .sk-line { display: block; width: 70%; height: 16px; border-radius: var(--r-sm); }
+.recap-card .sk-line.short { width: 50%; height: 14px; margin-top: var(--sp-2); }
+.recap-card .sk-btn { width: 10rem; height: max(var(--tap), 2.25rem); border-radius: var(--r-md); }
+.dayfilm .screen.sk, .rc-pic.sk { background: var(--surface-2); }
+.rc-wait .moments { margin-top: var(--sp-5); }
 .rc-pic .go { position: absolute; inset: 0; margin: auto; width: 2.25rem; height: 2.25rem; display: grid; place-items: center; padding-inline-start: 2px; border-radius: var(--r-full); background: rgb(0 0 0 / .6); color: #fff; }
 .rc-pic .len { position: absolute; inset-inline-end: var(--sp-1); bottom: var(--sp-1); padding: 0 var(--sp-1); border-radius: var(--r-sm); background: rgb(0 0 0 / .6); color: #fff; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .rc-head { min-width: 0; }
@@ -487,6 +494,7 @@ button.rc-pic { position: relative; width: 9.5rem; aspect-ratio: 16 / 9; border-
 .rc-hour .moments { grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: var(--sp-2); }
 .moment { display: flex; flex-direction: column; align-items: stretch; min-height: 0; padding: 0; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; text-align: left; font-weight: 400; }
 .moment .pic { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: var(--surface-2); }
+.moment .pic.sk { display: block; }
 .moment .pic img { position: absolute; max-width: none; }
 .moment .label { display: block; padding: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dayrecap { padding-top: var(--sp-3); }
@@ -525,6 +533,8 @@ button.rc-pic { position: relative; width: 9.5rem; aspect-ratio: 16 / 9; border-
 .topbar .nav-link:hover { text-decoration: underline; }
 .acc-page { max-width: 42rem; margin: 0 auto; }
 .acc-section { margin-top: var(--sp-5); }
+.acc-wait .sk { height: 11rem; margin-top: var(--sp-5); border-radius: var(--r-lg); }
+.acc-wait .sk + .sk { height: 7rem; }
 .acc-section h2 { margin-top: 0; }
 .acc-email { font-size: var(--fs-lg); margin-bottom: var(--sp-1); display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .meter-row { margin-top: var(--sp-4); }

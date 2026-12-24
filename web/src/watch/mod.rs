@@ -11,7 +11,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
 use proto::{Action, Health, Ms, Query, SiteInfo};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use wasm_bindgen::{JsCast, JsValue};
 
 mod cam;
@@ -23,8 +23,9 @@ mod settings;
 mod time;
 mod view;
 
+use crate::cache;
 use crate::client::Client;
-use crate::net::Link;
+use crate::net::{self, Link};
 use crate::util::{self, Res};
 use crate::{Banner, Frame, OwnerCtl, Tone};
 
@@ -55,8 +56,8 @@ pub(super) struct Pics {
     by_hash: StoredValue<HashMap<String, String>, LocalStorage>,
     /// newest still hash per camera id (so superseded card blob URLs can be revoked cleanly)
     latest_hash: StoredValue<HashMap<String, String>, LocalStorage>,
-    /// by camera id
-    pub latest: RwSignal<HashMap<String, String>>,
+    /// by camera id: its URL and when it was taken
+    pub latest: RwSignal<HashMap<String, (String, Ms)>>,
 }
 
 impl Pics {
@@ -81,13 +82,13 @@ impl Pics {
     }
 
     /// Record a camera's latest still URL and revoke any superseded still URL for that camera.
-    pub(super) fn replace_latest(self, cam_id: &str, hash: &str, url: &str) {
+    pub(super) fn replace_latest(self, cam_id: &str, hash: &str, url: &str, at: Ms) {
         let old_hash = self.latest_hash.try_update_value(|m| {
             let prev = m.insert(cam_id.to_string(), hash.to_string());
             prev.filter(|p| p != hash)
         });
         self.latest.try_update(|m| {
-            m.insert(cam_id.to_string(), url.to_string());
+            m.insert(cam_id.to_string(), (url.to_string(), at));
         });
         if let Some(Some(prev_h)) = old_hash {
             let still_used = self.latest_hash.try_with_value(|m| m.values().any(|v| v == &prev_h)).unwrap_or(false);
@@ -97,8 +98,10 @@ impl Pics {
         }
     }
 
-    /// Revoke all object URLs held by this session (called on `/watch` unmount).
-    pub(super) fn revoke_all(self) {
+    /// Let every picture go (on log-out).
+    fn revoke_all(self) {
+        self.latest.try_update(HashMap::clear);
+        self.latest_hash.try_update_value(HashMap::clear);
         if let Some(map) = self.by_hash.try_update_value(std::mem::take) {
             for (_, u) in map {
                 let _ = web_sys::Url::revoke_object_url(&u);
@@ -145,7 +148,7 @@ impl AccountInfo {
 }
 
 /// Server-reported home topology metadata from `GET /api/homes`.
-#[derive(Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
 pub(super) struct HomeMeta {
     pub id: String,
     #[serde(default)]
@@ -208,6 +211,10 @@ pub(super) struct Ctx {
     pub quota_hit: RwSignal<bool>,
     /// the page's connection is up; when it isn't, what shows is the last we saw
     pub connected: RwSignal<bool>,
+    /// the page is opening: its first connection is on its way, and what shows is from last time
+    pub starting: RwSignal<bool>,
+    /// the list was read on this connection (not kept from before)
+    pub fresh: RwSignal<bool>,
     pub sites: RwSignal<Vec<SiteInfo>>,
     /// the list was read at least once
     pub loaded: RwSignal<bool>,
@@ -230,23 +237,68 @@ impl Ctx {
         !self.lan.get() && self.account.with(AccountInfo::is_read_only)
     }
 
-    /// Read the homes and cameras again (and Cloud home topology metadata); false if that failed.
+    /// Read the homes and cameras again, and Cloud's word on each home, at the same time; false
+    /// if that failed.
     pub(super) async fn reload(self) -> bool {
         let Some(c) = self.client.get_untracked() else { return false };
-        let Ok(mut list) = c.query::<Vec<SiteInfo>>(Query::Sites).await else { return false };
+        let lan = self.lan.get_untracked();
+        let metas = async { if lan { None } else { util::fetch_text("/api/homes", None).await.ok() } };
+        let (list, metas) = futures::future::join(c.sites(), metas).await;
+        let Ok(mut list) = list else { return false };
         list.sort_by_key(|s| s.name.to_lowercase());
-        if !self.lan.get_untracked()
-            && let Ok(text) = util::fetch_text("/api/homes", None).await
-            && let Ok(rows) = serde_json::from_str::<Vec<HomeMeta>>(&text)
-        {
-            let map: HashMap<String, HomeMeta> = rows.into_iter().map(|r| (r.id.clone(), r)).collect();
-            self.home_meta.try_set(map);
+        cache::put("sites", &list);
+        if let Some(rows) = metas.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
+            // whole: the Account page shows them too
+            cache::put("homes", &rows);
+            self.home_meta.try_set(home_metas(rows));
         }
         self.sites.try_set(list);
         self.listed_at.try_set(util::now_ms());
         self.listed.try_update(|n| *n += 1);
         self.loaded.try_set(true);
+        self.fresh.try_set(true);
         true
+    }
+
+    /// What this browser saw last time, until the server answers.
+    fn restore(self) {
+        let (Some((_, me)), Some((at, sites))) = (cache::get::<serde_json::Value>("me"), cache::get::<Vec<SiteInfo>>("sites")) else { return };
+        if sites.is_empty() {
+            return;
+        }
+        let lan = me["lan"].as_bool().unwrap_or(false);
+        self.lan.set(lan);
+        self.owner.set(!lan);
+        self.account.set(AccountInfo::from_me(&me));
+        if let Some((_, rows)) = cache::get("homes") {
+            self.home_meta.set(home_metas(rows));
+        }
+        self.sites.set(sites);
+        self.listed_at.set(at);
+        self.loaded.set(true);
+    }
+
+    /// Logged out: nothing of the homes stays, here or kept for next time.
+    fn forget(self) {
+        cache::clear();
+        self.loaded.try_set(false);
+        self.fresh.try_set(false);
+        self.sites.try_set(vec![]);
+        self.home_meta.try_set(HashMap::new());
+        self.pics.revoke_all();
+    }
+
+    /// The session, waiting for it while the page opens.
+    pub(super) async fn client_soon(self) -> Option<Rc<Client>> {
+        loop {
+            if let Some(c) = self.client.try_get_untracked().flatten() {
+                return Some(c);
+            }
+            if self.starting.try_get_untracked() != Some(true) {
+                return None;
+            }
+            util::sleep(50).await;
+        }
     }
 
     pub(super) fn refresh(self) {
@@ -260,6 +312,12 @@ impl Ctx {
         self.now.track();
         time::ago(ms, tz)
     }
+}
+
+/// `GET /api/homes`, by home.
+fn home_metas(rows: serde_json::Value) -> HashMap<String, HomeMeta> {
+    let rows: Vec<HomeMeta> = serde_json::from_value(rows).unwrap_or_default();
+    rows.into_iter().map(|r| (r.id.clone(), r)).collect()
 }
 
 /// One home as its parts see it: its listing (kept current) and its health.
@@ -439,64 +497,163 @@ enum ConnectErr {
     Other { lan: Option<bool>, msg: String },
 }
 
-/// Connect to whoever serves this page: check `/api/me` first so Cloud `free` plan renders the
-/// dedicated gate without ever opening `/ws/view`, then open `/ws/view`.
-async fn connect() -> Result<(Rc<Client>, bool, AccountInfo), ConnectErr> {
-    let me = util::fetch_text("/api/me", None).await.map_err(|msg| ConnectErr::Other { lan: None, msg })?;
-    let me: serde_json::Value = serde_json::from_str(&me).map_err(|e| ConnectErr::Other { lan: None, msg: e.to_string() })?;
+/// Connect to whoever serves this page. `/api/me` says first whether this browser may watch: a
+/// Cloud `free` plan gets its own page without ever opening `/ws/view`. One that watched before
+/// (`known`) most likely still may: it opens both at once.
+async fn connect(known: bool) -> Result<(Rc<Client>, bool, AccountInfo), ConnectErr> {
+    let open = async || {
+        let (link, inc) = Link::server().await?;
+        Client::start(link, inc, "").await
+    };
+    let (me, early) = if known {
+        let (me, c) = futures::future::join(net::me(), open()).await;
+        (me, Some(c))
+    } else {
+        (net::me().await, None)
+    };
+    let me = me.map_err(|msg| ConnectErr::Other { lan: None, msg })?;
     let lan = me["lan"].as_bool().unwrap_or(false);
     let authed = me["owner"].as_bool().unwrap_or(false) || me["authenticated"].as_bool().unwrap_or(false);
-    if !lan && !authed {
-        return Err(ConnectErr::NeedLogin);
-    }
     let account = AccountInfo::from_me(&me);
-    if !lan && (account.plan == "free" || !account.watch_enabled) {
-        return Err(ConnectErr::FreePlan(account));
+    let refused = if !lan && !authed {
+        Some(ConnectErr::NeedLogin)
+    } else if !lan && (account.plan == "free" || !account.watch_enabled) {
+        Some(ConnectErr::FreePlan(account.clone()))
+    } else {
+        None
+    };
+    if let Some(e) = refused {
+        if let Some(Ok(c)) = early {
+            c.close();
+        }
+        return Err(e);
     }
-    let (link, inc) = Link::server().await.map_err(|msg| ConnectErr::Other { lan: Some(lan), msg })?;
-    let client = Client::start(link, inc, "").await.map_err(|msg| ConnectErr::Other { lan: Some(lan), msg })?;
+    // somebody else's homes were kept here
+    if cache::get::<serde_json::Value>("me").is_some_and(|(_, was)| was["uid"] != me["uid"]) {
+        cache::clear();
+    }
+    cache::put("me", &me);
+    let client = match early {
+        Some(c) => c,
+        None => open().await,
+    };
+    let client = client.map_err(|msg| ConnectErr::Other { lan: Some(lan), msg })?;
     Ok((client, lan, account))
+}
+
+/// The page's connection and what it brought, for the app's whole life: leaving `/watch` for
+/// Account and coming back finds it as it was.
+#[derive(Clone, Copy)]
+pub struct Session {
+    ctx: Ctx,
+    conn: Connection,
+    /// `/watch` opened and left, so far
+    turns: StoredValue<u32>,
+}
+
+/// left this long, the connection closes
+const AWAY_MS: i32 = 120_000;
+
+impl Session {
+    pub fn new(frame: Frame) -> Self {
+        cache::prune();
+        let ctx = Ctx {
+            client: RwSignal::new_local(None),
+            pics: Pics::new(),
+            frame,
+            owner: RwSignal::new(false),
+            lan: RwSignal::new(false),
+            account: RwSignal::new(AccountInfo::default()),
+            home_meta: RwSignal::new(HashMap::new()),
+            quota_hit: RwSignal::new(false),
+            connected: RwSignal::new(false),
+            starting: RwSignal::new(false),
+            fresh: RwSignal::new(false),
+            sites: RwSignal::new(vec![]),
+            loaded: RwSignal::new(false),
+            listed: RwSignal::new(0),
+            listed_at: RwSignal::new(0),
+            connects: RwSignal::new(0),
+            vis_tick: RwSignal::new(0),
+            now: RwSignal::new(util::now_ms()),
+            drafts: RwSignal::new(HashMap::new()),
+        };
+        let conn = Connection {
+            ctx,
+            need_login: RwSignal::new(false),
+            free_gate: RwSignal::new(false),
+            generation: StoredValue::new(0),
+            lan_page: StoredValue::new(None),
+            open_panel: StoredValue::new(None),
+            why: RwSignal::new(None),
+            shown: StoredValue::new(false),
+        };
+        Self { ctx, conn, turns: StoredValue::new(0) }
+    }
+
+    /// `/watch` opens: with the connection it left, or a new one behind what was last seen.
+    fn enter(self) {
+        self.turns.update_value(|n| *n += 1);
+        self.conn.shown.set_value(true);
+        self.ctx.now.set(util::now_ms());
+        if self.ctx.connected.get_untracked() {
+            if util::now_ms() - self.ctx.listed_at.get_untracked() >= 10_000 {
+                self.ctx.refresh();
+            }
+            return;
+        }
+        // logged in on another page meanwhile, maybe: the server says
+        self.conn.need_login.set(false);
+        self.conn.free_gate.set(false);
+        if !self.ctx.loaded.get_untracked() {
+            self.ctx.restore();
+        }
+        self.conn.start();
+    }
+
+    fn leave(self) {
+        self.turns.update_value(|n| *n += 1);
+        self.conn.shown.set_value(false);
+        self.conn.open_panel.set_value(None);
+        self.conn.why.set(None);
+        self.ctx.frame.banner.set(None);
+        let mine = self.turns.get_value();
+        spawn_local(async move {
+            util::sleep(AWAY_MS).await;
+            if self.turns.get_value() == mine {
+                self.conn.stop();
+            }
+        });
+    }
+
+    /// Logged out on another page.
+    pub fn signed_out(self) {
+        self.conn.stop();
+        self.ctx.owner.set(false);
+        self.ctx.forget();
+    }
 }
 
 #[component]
 #[allow(clippy::too_many_lines, reason = "top-level watch overview orchestrates signals, routing, and modals")]
 pub fn Watch() -> impl IntoView {
     let frame = expect_context::<Frame>();
-    let ctx = Ctx {
-        client: RwSignal::new_local(None),
-        pics: Pics::new(),
-        frame,
-        owner: RwSignal::new(false),
-        lan: RwSignal::new(false),
-        account: RwSignal::new(AccountInfo::default()),
-        home_meta: RwSignal::new(HashMap::new()),
-        quota_hit: RwSignal::new(false),
-        connected: RwSignal::new(false),
-        sites: RwSignal::new(vec![]),
-        loaded: RwSignal::new(false),
-        listed: RwSignal::new(0),
-        listed_at: RwSignal::new(0),
-        connects: RwSignal::new(0),
-        vis_tick: RwSignal::new(0),
-        now: RwSignal::new(util::now_ms()),
-        drafts: RwSignal::new(HashMap::new()),
-    };
+    let session = expect_context::<Session>();
+    let Session { ctx, conn, .. } = session;
+    let (need_login, free_gate) = (conn.need_login, conn.free_gate);
     provide_context(ctx);
     let recaps = Recaps::new();
     provide_context(recaps);
     // the Day page shown, by home: a new day keeps the page, another home makes a new one
     let recap_home = Memo::new(move |_| recaps.open.with(|o| o.as_ref().map(|o| o.0.site.with(|s| s.id.clone()))));
     let recap_day = Signal::derive(move || recaps.open.with(|o| o.as_ref().map_or_default(|o| o.1.clone())));
-    let need_login = RwSignal::new(false);
-    let free_gate = RwSignal::new(false);
     // the first connection is taking a while
     let slow = RwSignal::new(false);
     let active_site = RwSignal::new(String::new());
     // (site_id, site_name, opener_selector)
     let add_modal = RwSignal::new(Option::<(String, String, String)>::None);
 
-    let conn = Connection { ctx, need_login, free_gate, generation: StoredValue::new(0), lan_page: StoredValue::new(None), open_panel: StoredValue::new(None), why: RwSignal::new(None) };
-    conn.start();
+    session.enter();
     spawn_local(async move {
         util::sleep(1000).await;
         slow.try_set(true);
@@ -542,6 +699,11 @@ pub fn Watch() -> impl IntoView {
                         active_site.set(q);
                         return;
                     }
+                    if !ctx.fresh.get() {
+                        // the list kept from last time may lack it: the new one says
+                        url_site_applied.set_value(false);
+                        return;
+                    }
                     let first = list[0].id.clone();
                     util::local_set("hc_last_site", &first);
                     replace_url(&format!("/watch?site={first}{}", hash()));
@@ -568,10 +730,8 @@ pub fn Watch() -> impl IntoView {
     let panel = owner_control(ctx, &conn);
     on_cleanup(move || {
         vis_listener.remove();
-        frame.banner.set(None);
         ticker.set_value(None);
-        conn.stop();
-        ctx.pics.revoke_all();
+        session.leave();
         if let Some(d) = util::window().document() {
             d.set_title("Old Phone Home Cam");
         }
@@ -1018,9 +1178,8 @@ fn owner_control(ctx: Ctx, conn: &Connection) -> RwSignal<bool> {
                     replace_url("/watch");
                     conn.why.set(Some("You logged out."));
                     ctx.owner.set(false);
-                    ctx.loaded.set(false);
                     free_gate.set(false);
-                    ctx.sites.set(vec![]);
+                    ctx.forget();
                     need_login.set(true);
                     frame.banner.set(None);
                     frame.say("Logged out.", false);
@@ -1155,6 +1314,8 @@ impl Screen {
                 None
             });
             match found {
+                // the list kept from last time may lack it: the new one says
+                None if !ctx.fresh.get() => {}
                 Some((site_id, _, false)) => {
                     let cur = active_site.get_untracked();
                     if cur != "all" && cur != site_id {
@@ -1510,11 +1671,14 @@ struct Connection {
     open_panel: StoredValue<Option<Callback<()>>>,
     /// the notice over the login page: why it shows (none on a first visit)
     why: RwSignal<Option<&'static str>>,
+    /// `/watch` is the page shown: its banner may show
+    shown: StoredValue<bool>,
 }
 
 impl Connection {
     fn start(self) {
         self.generation.update_value(|g| *g += 1);
+        self.ctx.starting.set(!self.ctx.connected.get_untracked());
         spawn_local(self.run(self.generation.get_value()));
     }
 
@@ -1525,6 +1689,8 @@ impl Connection {
         }
         self.ctx.client.try_set(None);
         self.ctx.connected.try_set(false);
+        self.ctx.starting.try_set(false);
+        self.ctx.fresh.try_set(false);
     }
 
     /// A new session in place of this one, quietly (what shows stays).
@@ -1537,7 +1703,9 @@ impl Connection {
     }
 
     fn banner(self, b: Option<Banner>) {
-        self.ctx.frame.banner.try_set(b);
+        if self.shown.get_value() {
+            self.ctx.frame.banner.try_set(b);
+        }
     }
 
     #[allow(clippy::too_many_lines, reason = "connection state machine with backoff and plan gating")]
@@ -1546,7 +1714,7 @@ impl Connection {
         let ctx = self.ctx;
         let (mut backoff, mut had_lan, mut lost) = (2_000, false, false);
         while current() {
-            match connect().await {
+            match connect(ctx.loaded.get_untracked()).await {
                 Ok((c, lan, account)) => {
                     if !current() {
                         c.close();
@@ -1563,6 +1731,7 @@ impl Connection {
                     self.free_gate.set(false);
                     ctx.client.set(Some(c.clone()));
                     ctx.connected.set(true);
+                    ctx.starting.set(false);
                     if ended {
                         let mut b = Banner::new(Tone::Info, "Your owner login has ended. Log in again to make changes.", "");
                         let ok = Callback::new(move |()| ctx.frame.banner.set(None));
@@ -1602,6 +1771,7 @@ impl Connection {
                     if current() {
                         lost = true;
                         ctx.connected.set(false);
+                        ctx.fresh.set(false);
                         self.banner(Some(Banner::new(Tone::Warn, "Connection lost. Reconnecting…", "")));
                     }
                 }
@@ -1610,8 +1780,8 @@ impl Connection {
                     ctx.lan.set(false);
                     ctx.owner.set(true);
                     ctx.account.set(account);
-                    ctx.loaded.set(false);
-                    ctx.sites.set(vec![]);
+                    ctx.starting.set(false);
+                    ctx.forget();
                     self.need_login.set(false);
                     self.free_gate.set(true);
                     return;
@@ -1624,8 +1794,8 @@ impl Connection {
                         ctx.frame.say(why, false);
                     }
                     // what showed is closed until the login (the address keeps the place)
-                    ctx.loaded.set(false);
-                    ctx.sites.set(vec![]);
+                    ctx.starting.set(false);
+                    ctx.forget();
                     self.free_gate.set(false);
                     self.need_login.set(true);
                     return;
@@ -1636,6 +1806,7 @@ impl Connection {
                     backoff = (backoff * 2).min(10_000);
                 }
                 Err(ConnectErr::Other { lan, msg: e }) => {
+                    ctx.starting.set(false);
                     self.need_login.set(false);
                     self.free_gate.set(false);
                     let lan = lan.or_else(|| self.lan_page.get_value()).unwrap_or(false);
