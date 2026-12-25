@@ -14,12 +14,13 @@ use proto::{Action, Camera, Kind, Ms, Period, Piece, Query, days_from_civil};
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::cam::cam_state;
+use super::playbar::{PlayBar, fill_screen};
 use super::settings::CamSettings;
 use super::time::{DAY, clock, day_label, hm, length, midnight, recap_file, stamp};
 use super::{Ctx, HomeCtx, blob_url, calm, focus, focus_soon, mq, notice, reason, replace_url, visible};
 use crate::cache;
 use crate::client::Client;
-use crate::player::{Player, mime_of};
+use crate::player::{FULL, Player, mime_of};
 use crate::util::{self, Res};
 
 /// A live segment waiting for the player: (is the init segment, its bytes).
@@ -117,8 +118,6 @@ struct V {
     frame: RwSignal<bool>,
     /// over 1 s without the first frame
     slow: RwSignal<bool>,
-    /// a past video waits for data, over 1 s
-    stalled: RwSignal<bool>,
     ended: RwSignal<bool>,
     note: RwSignal<Option<Note>>,
     /// the past video's length, s
@@ -231,6 +230,86 @@ fn parse_day(s: &str) -> Option<i64> {
     ((1..=12).contains(&m) && (1..=31).contains(&d)).then(|| days_from_civil(y, m, d))
 }
 
+/// a recording is fetched this far ahead of where it plays, s (less where it doesn't fit)
+const AHEAD: f64 = 60.0;
+
+/// How a recording's piece is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Got {
+    No,
+    /// fetched, and not seen in the player yet (or never: it doesn't play)
+    Sent,
+    Here,
+}
+
+/// A recording's pieces on its own clock, from 0:00.
+struct Clip {
+    /// from, to, s
+    at: Vec<(f64, f64)>,
+    got: Vec<Got>,
+    ahead: f64,
+}
+
+impl Clip {
+    fn new(chunks: &[Piece]) -> Self {
+        let zero = chunks.first().map_or(0, |c| c.t0);
+        let secs = |t: Ms| (t - zero) as f64 / 1000.0;
+        Self { at: chunks.iter().map(|c| (secs(c.t0), secs(c.t1))).collect(), got: (0..chunks.len()).map(|i| if i == 0 { Got::Sent } else { Got::No }).collect(), ahead: AHEAD }
+    }
+
+    fn secs(&self) -> f64 {
+        self.at.iter().map(|a| a.1).fold(1.0, f64::max)
+    }
+
+    /// The piece to fetch next, for a video at `now`: the one playing, then those up to `ahead`.
+    fn next(&mut self, now: f64, has: impl Fn(f64) -> bool) -> Option<usize> {
+        for (a, g) in self.at.iter().zip(&mut self.got) {
+            // one the browser let go is fetched again once it's near
+            *g = match (*g, has(f64::midpoint(a.0, a.1))) {
+                (_, true) => Got::Here,
+                (Got::Here, false) => Got::No,
+                (g, false) => g,
+            };
+        }
+        let here = self.at.iter().position(|a| now < a.1).unwrap_or(self.at.len() - 1);
+        let i = (here..self.at.len()).take_while(|&i| i == here || self.at[i].0 < now + self.ahead).find(|&i| self.got[i] == Got::No);
+        // the pieces' times are the camera's clock, only close to the video's: when the piece
+        // that should play now came and doesn't, it's in the one before
+        let before = here.checked_sub(1).filter(|&b| self.got[here] != Got::No && !has(now) && self.got[b] == Got::No);
+        let i = before.or(i)?;
+        self.got[i] = Got::Sent;
+        Some(i)
+    }
+
+    /// Put a piece in the player, letting others go when it's full.
+    async fn put(&mut self, pl: &Player, bytes: &[u8]) -> Res<()> {
+        let mut made_room = false;
+        loop {
+            match pl.append(bytes).await {
+                Err(e) if e == FULL && self.ahead > 4.0 => {
+                    // room was made, and it's still full: less ahead from now on
+                    if made_room {
+                        self.ahead /= 2.0;
+                    }
+                    pl.make_room(self.room_end(pl.now())).await;
+                    made_room = true;
+                }
+                r => return r,
+            }
+        }
+    }
+
+    /// Where the first piece past `ahead` starts: what stays is whole pieces.
+    fn room_end(&self, now: f64) -> f64 {
+        self.at.iter().map(|a| a.0).find(|&from| from >= now + self.ahead).unwrap_or(f64::INFINITY)
+    }
+
+    /// Its last piece can play.
+    fn end_is_here(&self, has: impl Fn(f64) -> bool) -> bool {
+        self.at.last().is_none_or(|a| has(f64::midpoint(a.0, a.1)))
+    }
+}
+
 impl V {
     fn tz(self) -> String {
         self.home.site.with_untracked(|s| s.tz.clone())
@@ -296,8 +375,7 @@ impl V {
             Mode::Idle => Some((self.blocked().unwrap_or_else(|| note("Pick a video below, or watch live.", "", false, "")), true)),
             Mode::Live => (!frame && slow).then(|| (note(format!("Connecting to {}…", self.name.get()), "", false, ""), true)),
             Mode::Past(_) if !frame => slow.then(|| (note("Loading the video…", "", false, ""), true)),
-            Mode::Past(_) => self.stalled.get().then(|| (note("Loading…", "", false, ""), false)),
-            Mode::Summary(_) => None,
+            Mode::Past(_) | Mode::Summary(_) => None,
         }
     }
 
@@ -336,7 +414,7 @@ impl V {
         self.player.set_value(None);
         self.confirm.set(false);
         self.note.set(None);
-        for s in [self.frame, self.slow, self.stalled, self.ended] {
+        for s in [self.frame, self.slow, self.ended] {
             s.set(false);
         }
         self.len.set(None);
@@ -492,6 +570,8 @@ impl V {
         if !again && self.mode.with_untracked(|m| matches!(m, Mode::Past(q) if q.id == p.id)) {
             return;
         }
+        // tried again (the connection came back): from where it was
+        let from = if again && self.frame.get_untracked() { self.video.get_untracked().map_or(0.0, |v| v.current_time()) } else { 0.0 };
         self.stop_live(false);
         let mine = self.reset(Mode::Past(p.clone()));
         let name = self.name.get_untracked();
@@ -505,7 +585,7 @@ impl V {
             }
         });
         spawn_local(async move {
-            let r = self.load_past(&p, mine).await;
+            let r = self.load_past(&p, mine, from).await;
             if self.epoch.try_get_value() == Some(mine)
                 && let Err(e) = r
             {
@@ -516,35 +596,55 @@ impl V {
         });
     }
 
-    /// Fetch a period's pieces into the player: the first piece, then its chunks as they come,
-    /// timed from 0:00.
-    async fn load_past(self, p: &Period, mine: u32) -> Res<()> {
+    /// Play a period from `from`: its first piece, then those around where it plays, wherever the
+    /// person goes in it, until something else is on the stage.
+    async fn load_past(self, p: &Period, mine: u32, from: f64) -> Res<()> {
         let (Some(c), Some(v)) = (self.ctx.client_soon().await, self.video.try_get_untracked().flatten()) else { return Err("disconnected".into()) };
         let pieces = self.pieces(&c, &p.id).await?;
         let (init, chunks) = pieces.split_first().ok_or("this period has no video")?;
-        if !p.open && !chunks.is_empty() {
-            let (t0, t1) = chunks.iter().fold((Ms::MAX, 0), |(a, b), x| (a.min(x.t0), b.max(x.t1)));
-            self.len.try_set(Some(((t1 - t0) / 1000).max(1)));
-        }
         let init = c.fetch(&init.hash).await?;
         let mime = mime_of(&init).or_else(|| p.codec.as_ref().map(|c| format!("video/mp4; codecs=\"{c}\""))).ok_or("unknown codec")?;
+        let current = move || self.epoch.try_get_value() == Some(mine);
+        let first = c.fetch(&chunks.first().ok_or("this period has no video")?.hash).await?;
+        if !current() {
+            return Ok(());
+        }
+        let mut clip = Clip::new(chunks);
+        if !p.open {
+            self.len.try_set(Some((clip.secs() as i64).max(1)));
+        }
         let pl = Rc::new(Player::open(&v, &mime).await?);
         pl.append(&init).await?;
-        for (i, ch) in chunks.iter().enumerate() {
-            let b = c.fetch(&ch.hash).await?;
-            if self.epoch.try_get_value() != Some(mine) {
-                return Ok(());
-            }
-            if i == 0 {
-                self.player.set_value(Some(pl.clone()));
-                pl.start_at_zero(&init, &b);
-            }
-            pl.append(&b).await?;
-            if i == 0 {
-                pl.seek_start();
-            }
+        self.player.set_value(Some(pl.clone()));
+        pl.start_at_zero(&init, &first);
+        pl.append(&first).await?;
+        pl.set_length(clip.secs()).await;
+        pl.seek_start();
+        if from > 0.0 {
+            pl.go(from);
         }
-        pl.finish();
+        while current() {
+            let now = pl.now();
+            if let Some(i) = clip.next(now, |t| pl.has(t)) {
+                let b = c.fetch(&chunks[i].hash).await?;
+                if current() {
+                    clip.put(&pl, &b).await?;
+                }
+                continue;
+            }
+            // nothing more to fetch for here: over a hole in the recording, if it's in one
+            // (it stops a hair before what it has ends)
+            if !pl.has(now + 0.15)
+                && now + 0.5 < clip.secs()
+                && let Some(t) = pl.next_after(now)
+            {
+                pl.go(t);
+            }
+            if clip.end_is_here(|t| pl.has(t)) && !pl.finished() {
+                pl.finish();
+            }
+            util::sleep(150).await;
+        }
         Ok(())
     }
 
@@ -992,7 +1092,6 @@ impl V {
             mode: RwSignal::new(Mode::Idle),
             frame: RwSignal::new(false),
             slow: RwSignal::new(false),
-            stalled: RwSignal::new(false),
             ended: RwSignal::new(false),
             note: RwSignal::new(None),
             len: RwSignal::new(None),
@@ -1272,7 +1371,6 @@ fn stage(v: V) -> impl IntoView {
         }
     };
     let playing = move |_| {
-        v.stalled.set(false);
         if v.frame.get_untracked() {
             return;
         }
@@ -1283,16 +1381,6 @@ fn stage(v: V) -> impl IntoView {
             _ => {}
         }
     };
-    let waiting = move |_| {
-        let e = v.epoch.get_value();
-        spawn_local(async move {
-            util::sleep(1000).await;
-            let still = v.video.try_get_untracked().flatten().is_some_and(|x| x.ready_state() < 3 && !x.paused());
-            if still && v.epoch.try_get_value() == Some(e) && v.frame.get_untracked() {
-                v.stalled.try_set(true);
-            }
-        });
-    };
     let ended = move |_| v.ended.set(v.mode.with_untracked(|m| matches!(m, Mode::Past(_))));
     // the videos before and after the one that ended (same day)
     let ends = move || {
@@ -1302,7 +1390,8 @@ fn stage(v: V) -> impl IntoView {
         let Mode::Past(p) = v.mode.get() else { return None };
         v.rows.with(|r| {
             let i = r.iter().position(|r| r.p.id == p.id)?;
-            Some((r.get(i + 1).cloned(), i.checked_sub(1).and_then(|j| r.get(j).cloned())))
+            let (earlier, later) = (r.get(i + 1).cloned(), i.checked_sub(1).and_then(|j| r.get(j).cloned()));
+            (earlier.is_some() || later.is_some()).then_some((earlier, later))
         })
     };
     let step = move |r: Row| {
@@ -1320,18 +1409,19 @@ fn stage(v: V) -> impl IntoView {
         });
     };
     let full = move |_| {
-        let (Some(s), Some(x)) = (v.stage.get_untracked(), v.video.get_untracked()) else { return };
-        if !util::call(&s, "requestFullscreen", &JsValue::UNDEFINED) {
-            util::call(&x, "webkitEnterFullscreen", &JsValue::UNDEFINED);
+        if let (Some(s), Some(x)) = (v.stage.get_untracked(), v.video.get_untracked()) {
+            fill_screen(&s, &x);
         }
     };
     view! {
         <div class="stage" node_ref=v.stage>
-            <video node_ref=v.video playsinline muted prop:controls=move || shows() && v.frame.get() && v.poster.with(|_| true)
-                on:playing=playing on:waiting=waiting on:ended=ended></video>
+            <video node_ref=v.video playsinline muted on:playing=playing on:ended=ended on:seeking=move |_| v.ended.set(false)></video>
             {move || (!v.frame.get()).then(|| poster().map(|u| view! { <img class="poster" src=u alt="" /> }))}
             <div class="dim" class:on=dim></div>
             {move || badge().map(|(live, t)| view! { <span class="pbadge" class:live=live>{t}</span> })}
+            <Show when=move || shows() && v.frame.get()>
+                <PlayBar video=v.video whole=v.stage len=Signal::derive(move || v.len.get().map(|s| s as f64)) quiet=Signal::derive(move || ends().is_some() || msg.with(Option::is_some)) />
+            </Show>
             {move || msg.get().map(|(n, _)| view! {
                 <div class="msg">
                     <p class="t">{n.title}</p>

@@ -78,8 +78,8 @@ day" (or "Picture of the day" when the video is gone).
 | Not connected | **Not connected** / Live starts again when the connection is back. (or "You can watch when the connection is back.") | "Not connected" | disabled |
 | Home offline (outside) | **The home is offline** / Live video waits until it's back. Videos kept on the server still play. | "The home is offline" | disabled |
 | Past video loading (message after 1 s) | **Loading the video…** on its picture | "Today, 15:02" | "Watch live" |
-| Playing | none; badge "Today 15:02"; native controls from 0:00 | "Today, 15:02 · 24 s video" ("· still recording") | "Watch live" |
-| Stalls over 1 s | **Loading…** (no dimming) | unchanged | |
+| Playing | none; badge "Today 15:02"; the controls (below), from 0:00 | "Today, 15:02 · 24 s video" ("· still recording") | "Watch live" |
+| Waits for video | a turning ring around play (no dimming) | unchanged | |
 | Ended | [‹ Earlier video] [Later video ›] (same day only) | unchanged | |
 | Day recap | none; badge "Day recap"; plays once, muted | "Sat 12 Dec · Day recap" / "· Picture of the day" | "Watch live" |
 | Deleted here / elsewhere | **Video deleted.** / **This video was deleted.** + Pick another video, or watch live. | "Not playing" | "Watch live" |
@@ -96,6 +96,14 @@ plays again when the connection is back. · **This browser can't play these vide
 latest Safari, Chrome, Edge or Firefox. · **This browser can't play this video** / Try another
 browser, or Save video and open it in a video player. · **Couldn't play this video** / <reason>. /
 [Try again].
+
+**Controls over a recording** (`playbar.rs`; the recap's player has them too): in the middle "back
+10 seconds", play or pause, "forward 10 seconds"; below, "1:03 / 5:00", full screen, and a line to
+tap or drag anywhere, lighter where the video is here already. Its length is known from the start,
+and a part that isn't here is fetched first when it's asked for; up to 60 s ahead are fetched, less
+where the browser holds less. They hide 3 s after the last touch while it plays, never while it
+stands still. A finger on the picture shows and hides them, twice at a side jumps 10 s; a mouse
+plays and pauses. Keys: Space or K, ← → 5 s, J L 10 s, Home, End, F.
 
 ## Behaviour
 

@@ -203,8 +203,8 @@ One player per screen, for live and past video.
 - **On-picture button**: `--tap` tall, radius `--r-sm`, `--fs-md` 600, white text, transparent bg,
   1 px `rgba(255,255,255,.7)` border; hover `rgba(255,255,255,.15)` fill. Icon-only ones (full
   screen) are 44 × 44 with `--scrim` bg and an `aria-label`.
-- Live never shows native controls (their time and scrub bar aren't "now"); past video does, from
-  0:00. A stopped or frozen live picture is always dimmed and loses its badge.
+- Live has no time line (it's "now"), only full screen; past video has the app's own controls
+  (02-camview), from 0:00. A stopped or frozen live picture is always dimmed and loses its badge.
 - **Now bar**: the line under the player: what it shows (left) and the live toggle (right, fixed
   place). It replaces any "status line"; there is no catch-all message line.
 

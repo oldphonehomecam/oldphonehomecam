@@ -9,6 +9,11 @@ use web_sys::{HtmlVideoElement, SourceBuffer};
 
 use crate::util::{self, Res, msg, sleep};
 
+/// what [`Player::append`] says when the browser holds no more video
+pub const FULL: &str = "no room for more video";
+/// when there's no room for more, this much stays behind the playhead, s
+const KEEP_BEHIND: f64 = 10.0;
+
 pub struct Player {
     video: HtmlVideoElement,
     ms: JsValue,
@@ -26,6 +31,11 @@ impl Drop for Player {
             let _ = web_sys::Url::revoke_object_url(u);
         }
     }
+}
+
+/// What a video or its buffer has: from, to, s.
+pub fn ranges(r: &web_sys::TimeRanges) -> Vec<(f64, f64)> {
+    (0..r.length()).filter_map(|i| Some((r.start(i).ok()?, r.end(i).ok()?))).collect()
 }
 
 /// The MIME type for a clip whose init segment is `init`.
@@ -69,20 +79,68 @@ impl Player {
     pub async fn append(&self, bytes: &[u8]) -> Res<()> {
         self.idle().await;
         let mut b = bytes.to_vec();
-        self.sb.append_buffer_with_u8_array(&mut b).map_err(msg)?;
+        if let Err(e) = self.sb.append_buffer_with_u8_array(&mut b) {
+            let full = e.dyn_ref::<web_sys::DomException>().is_some_and(|e| e.name() == "QuotaExceededError");
+            return Err(if full { FULL.into() } else { msg(e) });
+        }
         self.idle().await;
         Ok(())
     }
 
+    /// A long video doesn't fit whole: only what is around the playhead stays, up to `end`.
+    pub async fn make_room(&self, end: f64) {
+        self.remove(0.0, self.now() - KEEP_BEHIND).await;
+        self.remove(end, f64::INFINITY).await;
+    }
+
+    async fn remove(&self, from: f64, to: f64) {
+        if to > from {
+            let _ = self.sb.remove(from, to);
+            self.idle().await;
+        }
+    }
+
+    /// Say how long the clip is before all of it is here, so any part can be asked for.
+    pub async fn set_length(&self, secs: f64) {
+        self.idle().await;
+        util::set(&self.ms, "duration", secs);
+    }
+
+    /// Where the video is.
+    pub fn now(&self) -> f64 {
+        self.video.current_time()
+    }
+
+    pub fn go(&self, t: f64) {
+        self.video.set_current_time(t);
+    }
+
+    /// `t` can play now.
+    pub fn has(&self, t: f64) -> bool {
+        self.ranges().iter().any(|r| r.0 <= t && t < r.1)
+    }
+
+    /// The first moment after `t` that can play, when `t` can't.
+    pub fn next_after(&self, t: f64) -> Option<f64> {
+        self.ranges().iter().map(|r| r.0).find(|&s| s > t)
+    }
+
+    fn ranges(&self) -> Vec<(f64, f64)> {
+        self.sb.buffered().map_or_default(|r| ranges(&r))
+    }
+
+    /// Told that all of it is here ([`Self::finish`]); more may still come after a jump back.
+    pub fn finished(&self) -> bool {
+        util::get(&self.ms, "readyState").as_string().as_deref() == Some("ended")
+    }
+
     /// Start of what is buffered (clips keep the camera's media time).
     pub fn start(&self) -> Option<f64> {
-        let r = self.sb.buffered().ok()?;
-        (r.length() > 0).then(|| r.start(0).ok()).flatten()
+        self.ranges().first().map(|r| r.0)
     }
 
     pub fn end(&self) -> Option<f64> {
-        let r = self.sb.buffered().ok()?;
-        (r.length() > 0).then(|| r.end(r.length() - 1).ok()).flatten()
+        self.ranges().last().map(|r| r.1)
     }
 
     /// Live: play a little behind the newest frame (by about what one append adds, so playback

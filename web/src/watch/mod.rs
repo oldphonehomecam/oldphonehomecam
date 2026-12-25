@@ -18,6 +18,7 @@ mod cam;
 mod health;
 mod login;
 mod pair;
+mod playbar;
 mod recap;
 mod settings;
 mod time;

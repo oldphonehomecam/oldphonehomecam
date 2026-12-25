@@ -290,6 +290,40 @@ dl.facts dd { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
 .stage .msg.ends button { margin: 0; }
 button.onpic, a.button.onpic { background: transparent; color: #fff; border: 1px solid rgba(255, 255, 255, .7); }
 button.fs { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44px; padding: 0; background: var(--scrim); color: #fff; border: 0; }
+/* the controls over a recording (playbar.rs) */
+.vc { position: absolute; inset: 0; color: #fff; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.vc-pic { position: absolute; inset: 0; touch-action: manipulation; }
+.vc::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgb(0 0 0 / .25), rgb(0 0 0 / .1) 45%, rgb(0 0 0 / .75)); }
+.vc::before, .vc-mid, .vc-bar { opacity: 0; transition: opacity .15s; }
+.vc.on::before, .vc.on .vc-mid, .vc.on .vc-bar { opacity: 1; }
+.vc:not(.on) .vc-mid, .vc:not(.on) .vc-bar { pointer-events: none; }
+.vc button { min-height: 0; padding: 0; display: grid; place-items: center; background: none; border: 0; color: #fff; }
+.vc-mid { position: absolute; inset: 0 0 24px; display: flex; align-items: center; justify-content: center; gap: clamp(20px, 9%, 72px); pointer-events: none; }
+.vc.on .vc-mid button { pointer-events: auto; }
+.vc-mid button { width: 48px; height: 48px; border-radius: var(--r-full); background: rgb(0 0 0 / .45); }
+.vc-mid button svg { width: 30px; height: 30px; }
+.vc-mid button.play { width: 60px; height: 60px; }
+.vc-mid button.play svg { width: 36px; height: 36px; }
+.vc-mid button.play { position: relative; }
+.vc-mid button.play.waits::after { content: ""; position: absolute; inset: -4px; border: 3px solid rgb(255 255 255 / .25); border-top-color: #fff; border-radius: var(--r-full); animation: turn .9s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+.vc-bar { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 0 var(--sp-3); }
+.vc-time { font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.vc-bar button { width: 44px; height: 36px; margin-inline-end: -10px; }
+.vc-bar button svg { width: 20px; height: 20px; }
+.vc-line { grid-column: 1 / -1; position: relative; height: 28px; cursor: pointer; touch-action: none; border-radius: var(--r-sm); }
+.vc-line .track { position: absolute; inset: 9px 0 auto; height: 4px; border-radius: var(--r-full); overflow: hidden; background: rgb(255 255 255 / .3); }
+.vc-line .track i { position: absolute; top: 0; bottom: 0; }
+.vc-line .here { background: rgb(255 255 255 / .4); }
+.vc-line .done { left: 0; background: #7cb0ff; }
+.vc-line .knob { position: absolute; top: 11px; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: var(--r-full); background: #7cb0ff; }
+.vc-line.held .knob, .vc-line:hover .knob { transform: scale(1.35); }
+.vc-jumped { position: absolute; top: 50%; left: 12%; transform: translateY(-50%); padding: var(--sp-1) var(--sp-3); border-radius: var(--r-full); background: var(--scrim); font-size: var(--fs-sm); font-weight: 600; pointer-events: none; }
+.vc-jumped.right { left: auto; right: 12%; }
+.vc :focus-visible { outline-color: #fff; }
+:is(.stage, .screen):fullscreen { width: 100vw; height: 100vh; max-width: none; aspect-ratio: auto; border-radius: 0; }
+.dayfilm .screen:fullscreen video { object-fit: contain; }
+@media (prefers-reduced-motion: reduce) { .vc::before, .vc-mid, .vc-bar { transition: none; } .vc-mid button.play.waits::after { animation: none; } }
 .nowbar { min-height: 52px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) 0; background: var(--bg); }
 .nowbar button { flex: none; }
 .nowtext { flex: 1 1 auto; min-width: 0; }
@@ -484,7 +518,7 @@ button.rc-pic { position: relative; width: 9.5rem; aspect-ratio: 16 / 9; border-
 .rc-actions .hint { margin: 0; flex: 1 1 10rem; overflow-wrap: anywhere; }
 .rc-actions .hint.bad { color: var(--danger); }
 .dayfilm { margin-top: var(--sp-4); max-width: 48rem; }
-.dayfilm .screen { aspect-ratio: 16 / 9; border-radius: var(--r-lg); overflow: hidden; background: #000; }
+.dayfilm .screen { position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-lg); overflow: hidden; background: #000; }
 .dayfilm video { display: block; width: 100%; height: 100%; }
 .dayfilm .poster { position: relative; display: block; width: 100%; height: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: #000; overflow: hidden; }
 .dayfilm .poster img { width: 100%; height: 100%; object-fit: cover; opacity: .85; }

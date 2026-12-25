@@ -7,6 +7,7 @@ use leptos::task::spawn_local;
 use proto::{CameraDay, DayRecap, DayVideo, Moment, Ms, Period, Query, days_from_civil};
 use wasm_bindgen::{JsCast, JsValue};
 
+use super::playbar::PlayBar;
 use super::time::{DAY, day_label, hm, length, midnight, stamp};
 use super::view::{middle, want_video};
 use super::{Ctx, HomeCtx, blob_url, focus_soon, hash, history_go, push_url, replace_url};
@@ -794,12 +795,16 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
         start(Then::Play);
     }
     let len = clock(v.secs);
+    let (video, screen, secs) = (NodeRef::<leptos::html::Video>::new(), NodeRef::<leptos::html::Div>::new(), f64::from(v.secs));
     view! {
         <div class="dayfilm">
-            <div class="screen">
+            <div class="screen" node_ref=screen>
                 {move || match url.get().filter(|_| playing.get()) {
                     // no sound in it: muted lets it start by itself
-                    Some(u) => view! { <video src=u controls=true autoplay=true muted=true playsinline=true aria-label="The day's recap"></video> }.into_any(),
+                    Some(u) => view! {
+                        <video node_ref=video src=u autoplay=true muted=true playsinline=true aria-label="The day's recap"></video>
+                        <PlayBar video=video whole=screen len=Signal::stored(Some(secs)) quiet=Signal::stored(false) />
+                    }.into_any(),
                     None => view! {
                         <button class="poster" on:click=move |_| start(Then::Play) disabled=move || busy.get() aria-label=format!("Play the recap, {len}")>
                             {poster.get_value().map(|h| view! { <Collage hash=h /> })}
