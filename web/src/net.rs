@@ -72,18 +72,33 @@ fn handlers(tx: UnboundedSender<In>) -> (util::Handler, util::Handler) {
 impl Link {
     /// Connect a camera: on a LAN agent page, uses `/ws/view`; on the cloud server, connects
     /// directly to `/ws/camera?site=<site>`.
+    /// When the home computer behind this page doesn't take it, another one of the home may be in
+    /// charge.
     pub async fn camera(site: &str) -> Res<(Self, Incoming)> {
-        if served_by_agent().await { Self::ws("/ws/view").await } else { Self::ws(&format!("/ws/camera?site={site}")).await }
+        let others = util::others();
+        let at_home = served_by_agent().await;
+        let path = if at_home || !others.is_empty() { "/ws/view".to_string() } else { format!("/ws/camera?site={site}") };
+        let mut r = Self::ws(&ws_url(&path)).await;
+        for u in others.iter().filter_map(|u| u.strip_prefix("http")) {
+            if r.is_ok() {
+                break;
+            }
+            r = Self::ws(&format!("ws{u}{path}")).await;
+        }
+        if at_home && r.is_ok() {
+            learn_others().await;
+        }
+        r
     }
 
     /// Connect to the server's viewer socket (needs the owner's session cookie), or, on a page
     /// the agent serves, to the agent.
     pub async fn server() -> Res<(Self, Incoming)> {
-        Self::ws("/ws/view").await
+        Self::ws(&ws_url("/ws/view")).await
     }
 
-    async fn ws(path: &str) -> Res<(Self, Incoming)> {
-        let ws = WebSocket::new(&ws_url(path)).map_err(msg)?;
+    async fn ws(url: &str) -> Res<(Self, Incoming)> {
+        let ws = WebSocket::new(url).map_err(msg)?;
         ws.set_binary_type(BinaryType::Arraybuffer);
         let (tx, rx) = unbounded();
         let (on_msg, on_close) = handlers(tx);
@@ -124,6 +139,14 @@ impl Link {
     pub fn buffered(&self) -> u32 {
         self.ws.buffered_amount()
     }
+}
+
+/// Ask this home computer about the others, for when it's off.
+async fn learn_others() {
+    let Ok(t) = util::fetch_text("/api/computers", None).await else { return };
+    let v: serde_json::Value = serde_json::from_str(&t).unwrap_or_default();
+    let urls: Vec<String> = serde_json::from_value(v["urls"].clone()).unwrap_or_default();
+    util::keep_others(urls.iter());
 }
 
 /// `/api/me` answers for this long: the parts of a page that opens ask once between them

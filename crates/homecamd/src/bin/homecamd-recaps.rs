@@ -56,6 +56,11 @@ fn main() {
             let (store, site) = (open(&need_env("STORE_DIR", USAGE)), need_env("SITE", USAGE));
             eprintln!("homecamd-recaps: day recaps for site {site}");
             loop {
+                // in a home with several computers, the one in charge makes them
+                if store.lock().expect("store lock").get("in_charge").ok().flatten().as_deref() == Some("0") {
+                    std::thread::sleep(Duration::from_secs(60));
+                    continue;
+                }
                 // the home's time zone as the agent keeps it, else this machine's
                 let tz = store.lock().expect("store lock").get("site_tz").ok().flatten().unwrap_or_default();
                 if let Err(e) = recaps::run_once(&store, &site, &zone(&tz), jiff::Timestamp::now()) {

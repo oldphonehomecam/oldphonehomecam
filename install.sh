@@ -13,6 +13,8 @@
 #   --store DIR       where to keep the video (default ~/Videos/homecam)
 #   --webcam NAME|no  use this computer's webcam as a camera named NAME (default no)
 #   ./install.sh password   set or change the owner password (typed by the person, hidden)
+#   --join            a home that has a home computer already: this one joins it as a spare, which
+#                     keeps a copy of everything and takes over when the main one is off
 # AGENT_HTTP / AGENT_HTTPS in the environment pick other ports (defaults 0.0.0.0:8766 / :8767).
 # NAMES_SERVER picks who gives the home's page its name and real certificate (default ours; set
 # it empty for none: browser cameras then accept a warning once).
@@ -23,11 +25,12 @@ ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/homecam"
 ENV_FILE="$CONF/homecam.env"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-service=1 auto=0 only="" name="" store="" webcam=""
+service=1 auto=0 only="" name="" store="" webcam="" join=0
 while (($#)); do
   case $1 in
     --no-service) service=0 ;;
     --check) only=check ;;
+    --join) join=1 ;;
     password) only=password ;;
     --name | --store | --webcam)
       [[ $# -ge 2 ]] || { echo "$1 needs a value"; exit 2; }
@@ -89,6 +92,12 @@ elif ((service)) && systemctl --user is-enabled -q homecam-agent.service 2>/dev/
   update=1 # set up before install.sh wrote settings: this checkout's homecam.env
 fi
 
+if ((update && join)); then
+  # one that was turned away or taken out asks again
+  grep -q '^JOIN=' "$ENV_FILE" || { echo "This computer has a home of its own already ($ENV_FILE). To make it a spare of another one, set it up again without that file and with a new video folder."; exit 1; }
+  "$ROOT/bin/homecamd" agent rejoin
+fi
+
 # --- 2. the tools
 step "Checking the tools"
 missing=()
@@ -117,7 +126,13 @@ echo "All there."
 if ((!update)); then
   step "About this home"
   cam_name=""
-  if ((auto)); then
+  if ((!auto && !join)); then
+    [[ $(ask "Does your home have a home computer already, and this one is to be its spare? (y/n)" "n") == [yY]* ]] && join=1
+  fi
+  if ((join)); then
+    name=$(hostname) store=${store:-$HOME/Videos/homecam} cam_name=$webcam
+    if ((!auto)); then store=$(ask "Where to keep its copy of the video" "$store"); fi
+  elif ((auto)); then
     name=${name:-Home} store=${store:-$HOME/Videos/homecam} cam_name=$webcam
   else
     name=$(ask "Name this home, as the family will see it" "Home")
@@ -134,7 +149,11 @@ if ((!update)); then
     echo "No webcam found (/dev/video0). Run this again without the webcam."
     exit 1
   fi
-  echo "Home: $name. Video in: $store.${cam_name:+ Webcam: $cam_name.}"
+  if ((join)); then
+    echo "This computer: $name. Its copy of the video in: $store.${cam_name:+ Webcam: $cam_name.}"
+  else
+    echo "Home: $name. Video in: $store.${cam_name:+ Webcam: $cam_name.}"
+  fi
   http="${AGENT_HTTP:-0.0.0.0:8766}" https="${AGENT_HTTPS:-0.0.0.0:8767}"
   for p in "${http##*:}" "${https##*:}"; do
     if ss -ltn 2>/dev/null | grep -q ":$p\b"; then
@@ -143,7 +162,7 @@ if ((!update)); then
       exit 1
     fi
   done
-  if ((!auto)); then
+  if ((!auto && !join)); then
     echo
     ask_password
   fi
@@ -190,11 +209,37 @@ echo "Built."
 
 # --- 5. a new home: its settings, name and owner
 if ((!update)); then
+  if ((join)); then
+    step "Looking for your home on this Wi-Fi"
+    mapfile -t homes < <("$ROOT/target/release/homecamd-agent" find)
+    if ((${#homes[@]} == 0)); then
+      echo "No home found. Check that its computer is on, on this Wi-Fi, and up to date (./install.sh there),"
+      echo "and that the firewalls let the network find it (UDP port 5353). Then run this again."
+      exit 1
+    fi
+    pick=0
+    if ((${#homes[@]} > 1)); then
+      for i in "${!homes[@]}"; do printf '  %s. %s\n' "$((i + 1))" "$(cut -f3 <<<"${homes[i]}") ($(cut -f2 <<<"${homes[i]}"))"; done
+      ((auto)) && { echo "More than one home here: run this without --name, --store and --webcam to pick one."; exit 1; }
+      n=$(ask "Which one" "1")
+      [[ $n =~ ^[0-9]+$ ]] && ((n >= 1 && n <= ${#homes[@]})) || { echo "No such home."; exit 1; }
+      pick=$((n - 1))
+    fi
+    IFS=$'\t' read -r site _ home <<<"${homes[pick]}"
+    echo "Found $home."
+  else
+    # its own id: two homes on one Wi-Fi are never taken for one
+    site="home-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+  fi
   mkdir -p "$CONF" && chmod 700 "$CONF"
   {
     echo "# This home's settings, written by install.sh. bin/homecamd reads them."
     echo "STORE_DIR=\"$store\""
-    echo "SITE=home"
+    echo "SITE=$site"
+    if ((join)); then
+      echo "# this computer is one of several in its home: it joins the one of that id on this Wi-Fi"
+      echo "JOIN=1"
+    fi
     echo "# the home's page on the Wi-Fi: plain HTTP to watch, HTTPS for cameras too"
     echo "AGENT_HTTP=$http"
     echo "AGENT_HTTPS=$https"
@@ -208,8 +253,8 @@ if ((!update)); then
       echo "SIZE=1280x720"
     fi
   } >"$ENV_FILE"
-  "$ROOT/bin/homecamd" agent name "$name"
-  if ((!auto)); then
+  ((join)) || "$ROOT/bin/homecamd" agent name "$name"
+  if ((!auto && !join)); then
     printf '%s\n' "$pw" | "$ROOT/bin/homecamd" agent password 2>/dev/null
     unset pw
     echo "Owner password set."
@@ -265,12 +310,39 @@ set -a
 set +a
 ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
 addr="http://${ip:-$(hostname)}:${AGENT_HTTP##*:}/"
+# a spare asks to join: the owner lets it in on the home's page, by the code this one shows
+how_to_let_in() {
+  local code="" log="the agent's log says (journalctl --user -u homecam-agent)"
+  for _ in $(seq 60); do
+    ((service)) || break
+    code=$(curl -s "http://127.0.0.1:${AGENT_HTTP##*:}/api/status" | sed -n 's/.*"joining":{"code":"\([0-9]*\)".*/\1/p')
+    [[ -n $code ]] && break
+    sleep 1
+  done
+  cat <<END
+This computer asks to join the home. Now, on a phone or laptop:
+
+  1. Open the home's page and log in as the owner.
+  2. It says "$(hostname) wants to join as another home computer".
+  3. Let it in only if it shows this code: ${code:-$log}
+
+Then it copies everything the home has, and takes over whenever the main computer is off.
+END
+}
 step "Done"
+if ((update && join)); then
+  how_to_let_in
+  exit 0
+fi
 if ((update)); then
   echo "Updated. The home's page: $addr"
   exit 0
 fi
 ((service)) || echo "Start the agent with: $ROOT/bin/homecamd agent"
+if ((join)); then
+  how_to_let_in
+  exit 0
+fi
 cat <<END
 "$name" is ready. On a phone or laptop on this Wi-Fi, open:
 

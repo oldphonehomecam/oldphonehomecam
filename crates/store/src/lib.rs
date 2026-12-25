@@ -94,6 +94,8 @@ pub mod clock {
 /// Periods on disk: `<out>/YYYY-MM-DD/HH-MM-SS_to_HH-MM-SS_<n>s.jpg` plus `<out>/YYYY-MM-DD/index.csv`.
 #[cfg(feature = "db")]
 pub mod db;
+#[cfg(feature = "db")]
+pub mod peers;
 
 pub mod index {
     use super::clock::{fmt_day, fmt_time};

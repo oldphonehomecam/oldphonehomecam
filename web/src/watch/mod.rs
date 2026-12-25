@@ -16,6 +16,7 @@ use wasm_bindgen::{JsCast, JsValue};
 
 mod account;
 mod cam;
+mod computers;
 mod health;
 mod login;
 mod pair;
@@ -36,6 +37,7 @@ use crate::{Banner, Frame, OwnerCtl, Tone};
 pub use self::prefs::SettingsPage;
 
 use self::cam::CamTile;
+use self::computers::ComputerAsks;
 use self::health::{Bell, NotificationDrawer, Notifications};
 use self::login::{LoginPage, OwnerPanel};
 use self::pair::AddCameraModal;
@@ -426,6 +428,9 @@ impl HomeCtx {
         spawn_local(async move {
             match c.query::<Health>(Query::Health { site }).await {
                 Ok(h) => {
+                    if ctx.lan.get_untracked() {
+                        util::keep_others(h.computers.iter().flat_map(|c| &c.urls));
+                    }
                     self.health.try_set(Some(h));
                     self.check_failed.try_set(false);
                 }
@@ -575,6 +580,22 @@ pub(crate) fn focus_soon(sel: impl Into<String>) {
     });
 }
 
+/// This page at another of the home's computers.
+fn go_to(url: &str) {
+    let l = util::window().location();
+    let rest = format!("{}{}{}", l.pathname().unwrap_or_default(), l.search().unwrap_or_default(), l.hash().unwrap_or_default());
+    let _ = l.replace(&format!("{}{rest}", url.trim_end_matches('/')));
+}
+
+/// The computer behind this page is off: does another one of the home answer? Then there.
+async fn try_others() {
+    for u in util::others() {
+        if util::reachable(&u).await {
+            return go_to(&u);
+        }
+    }
+}
+
 enum ConnectErr {
     NeedLogin,
     FreePlan(AccountInfo),
@@ -595,7 +616,13 @@ async fn connect(known: bool) -> Result<(Rc<Client>, bool, AccountInfo), Connect
     } else {
         (net::me().await, None)
     };
-    let me = me.map_err(|msg| ConnectErr::Other { lan: None, msg })?;
+    let me = me.map_err(|msg| {
+        // another computer of the home is in charge: its page says where
+        if let Some(there) = serde_json::from_str::<serde_json::Value>(&msg).ok().and_then(|v| v["moved"].as_str().map(String::from)) {
+            go_to(&there);
+        }
+        ConnectErr::Other { lan: None, msg }
+    })?;
     let lan = me["lan"].as_bool().unwrap_or(false);
     let authed = me["owner"].as_bool().unwrap_or(false) || me["authenticated"].as_bool().unwrap_or(false);
     let account = AccountInfo::from_me(&me);
@@ -1416,6 +1443,7 @@ fn Home(
                     <button class="secondary" on:click=review>"Review"</button>
                 </div>
             })}
+            <ComputerAsks home=home />
             <PlaceQuestions home=home />
             <Show when=move || has_cams.get()>
                 // the recap above is yesterday: this is where now starts
@@ -1667,6 +1695,9 @@ impl Connection {
                         Banner::new(Tone::Warn, "Can't reach the server right now. Trying again…", "Check your internet. This page updates by itself.")
                     }));
                     util::sleep(backoff).await;
+                    if lan && lost {
+                        try_others().await;
+                    }
                     backoff = (backoff * 2).min(if lan { 10_000 } else { 30_000 });
                 }
             }

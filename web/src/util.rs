@@ -177,6 +177,22 @@ pub async fn reachable(url: &str) -> bool {
     }
 }
 
+/// On the home Wi-Fi: the pages of the home's other computers, for when this page's one is off.
+const OTHERS: &str = "hc_computers";
+
+/// Remember those a browser may go to from here (as secure as this page).
+pub fn keep_others<'a>(urls: impl Iterator<Item = &'a String>) {
+    let here = window().location();
+    let (origin, scheme) = (here.origin().unwrap_or_default(), here.protocol().unwrap_or_default());
+    let mut urls: Vec<&String> = urls.filter(|u| u.starts_with(&format!("{scheme}//")) && **u != origin).collect();
+    urls.dedup();
+    local_set(OTHERS, &serde_json::to_string(&urls).unwrap_or_default());
+}
+
+pub fn others() -> Vec<String> {
+    local_get(OTHERS).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
 /// `fetch` with an explicit HTTP method and optional JSON body; errors only when no answer came.
 pub async fn fetch_method(method: &str, url: &str, json_body: Option<&str>) -> Res<(u16, String)> {
     let init = web_sys::RequestInit::new();

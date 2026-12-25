@@ -202,6 +202,7 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     let camcore::Found { site, name: home, .. } = camcore::discover(&c.agent)?;
     eprintln!("homecamd-camera: {} for {home} ({site}); camera {}", c.name, camcore::camera_id(&c.dir)?);
     let cam = Arc::new(Camera::start(&c.dir, &c.agent, &site, &c.name)?);
+    let mut asked = None::<Instant>;
     let enc = encoder(&c.ffmpeg);
     let clock = Instant::now();
     let now_us = || clock.elapsed().as_micros() as i64;
@@ -209,6 +210,13 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     let mut retry_at = Instant::now();
     let mut said = String::new();
     while !stop.load(Ordering::Relaxed) {
+        // in a home with several computers another one may take over: then it sends there
+        if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
+            asked = Some(Instant::now());
+            if let Ok(others) = camcore::computers(&c.agent) {
+                cam.set_agent(&std::iter::once(c.agent.clone()).chain(others).collect::<Vec<_>>().join(" "));
+            }
+        }
         let s = status(&cam);
         let line = format!("{} · {} periods · waiting to send: {}", s["link"].as_str().unwrap_or(""), s["periods"], s["outbox"][0]);
         if line != said {

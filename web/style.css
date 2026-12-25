@@ -633,6 +633,7 @@ label.set-row { cursor: pointer; }
 .place-ask .actions, .new-place .actions { margin-top: 0; }
 .new-place { display: grid; gap: var(--sp-3); }
 .cs-place { display: grid; gap: var(--sp-3); }
+.notice .code { font-size: var(--fs-lg); letter-spacing: .12em; font-variant-numeric: tabular-nums; }
 
 /* Free Plan Gate (R1-Q1) */
 .free-gate { max-width: 32rem; padding: var(--sp-5); }

@@ -7,15 +7,20 @@
 //! - `files`: the home's video files as they are on disk, on the home network
 //! - `link`: the link to the server
 //! - `names`: the home's name, for a real certificate on its HTTPS page
+//! - `mdns`: what it says and hears on the home network
+//! - `peers`: the home's other computers, when it has several: one is in charge
 //! - `session`: one browser session's messages, and the home-network check
 
 mod agent;
 mod files;
 mod lan;
 mod link;
+mod mdns;
 mod names;
+mod peers;
 pub mod session;
 
+use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -25,6 +30,8 @@ use store::db::{safe_id, Store};
 use tokio::sync::Notify;
 
 use self::agent::Agent;
+pub use self::mdns::{find, Found};
+pub use self::peers::{leads, Join, Standing, Times};
 use crate::common::{auth, now_ms};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -55,6 +62,8 @@ pub struct Config {
     pub public: Option<String>,
     /// the ACME directory for that certificate (Let's Encrypt), and an extra root for tests
     pub acme: (String, Option<PathBuf>),
+    pub join: Join,
+    pub times: Times,
 }
 
 pub async fn run(cfg: Config) -> Result<(), Error> {
@@ -64,9 +73,16 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     // read again for every session (DHCP renewals, Wi-Fi reconnects); this is the fallback
     let lan_ip = session::lan_ip().unwrap_or_else(|| IpAddr::from([127, 0, 0, 1]));
     store::db::claim_folder(&cfg.store, &cfg.site)?;
+    let own = cfg.https.map(|_| crate::common::acme::self_signed(&cfg.store, lan_ip)).transpose()?;
+    let store = Store::open_with(&cfg.store, cfg.index.as_deref())?;
+    // the only computer of its home is in charge from the start
+    let alone = peers::alone(&store, cfg.join != Join::Own);
+    let peers = peers::Peers::new(&cfg.store, cfg.https.map(|a| a.port()), cfg.join, cfg.times, alone, cfg.server.is_some())?;
+    // its own link; else what the home's other computers gave it
+    let server = cfg.server.clone().or_else(|| peers::server_link(&cfg.store));
     let agent = Arc::new(Agent {
         site: cfg.site.clone(),
-        store: Mutex::new(Store::open_with(&cfg.store, cfg.index.as_deref())?),
+        store: Mutex::new(store),
         lan_ip,
         cameras: Mutex::default(),
         power: Mutex::default(),
@@ -79,7 +95,8 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         health_changed: Notify::new(),
         limiter: auth::Limiter::default(),
         started: now_ms(),
-        has_server: cfg.server.is_some(),
+        server: Mutex::new(server),
+        peers,
         serves: (cfg.http, cfg.https),
         public: cfg.public.clone(),
         named: Mutex::default(),
@@ -102,54 +119,53 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         let app = app.clone();
         tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await });
     }
-    if let Some(addr) = cfg.https {
-        let own = crate::common::acme::self_signed(&cfg.store, lan_ip)?;
+    let mut naming = None;
+    if let (Some(addr), Some(own)) = (cfg.https, own) {
         let by_name = Arc::new(names::ByName { own, named: Arc::default(), suffix: std::sync::RwLock::default() });
         let listener = tokio::net::TcpListener::bind(addr).await?;
         match &cfg.names {
             Some(server) => {
                 eprintln!("homecamd: web app for the LAN on https://{addr} (by the home's name: a real certificate)");
                 let ca = names::Ca { directory: cfg.acme.0.clone(), root: cfg.acme.1.clone() };
-                tokio::spawn(names::keep(agent.clone(), server.clone(), cfg.ca.clone(), ca, cfg.store.clone(), by_name.clone()));
+                naming = Some((server.clone(), ca, by_name.clone()));
             }
             None => eprintln!("homecamd: web app for the LAN on https://{addr} (self-signed: browsers warn once; NAMES_SERVER gives a real certificate)"),
         }
         tokio::spawn(crate::common::acme::serve_tls(listener, crate::common::acme::server_config(by_name), app));
     }
-    // phones on the home Wi-Fi find it without typing an address
-    let _announced = cfg.http.and_then(|addr| announce(&agent, lan_ip, addr.port(), cfg.https.map(|a| a.port())));
-    let Some((server, token)) = cfg.server else {
+    if !agent.has_server() {
         eprintln!("homecamd: no SERVER_URL: serving the LAN only");
+    }
+    let https = cfg.https.map(|a| a.port());
+    // phones on the home Wi-Fi find it without typing an address
+    let announced = while_in_charge(&agent, || async {
+        let Some(http) = cfg.http else { return };
+        let several = agent.several();
+        let _said = mdns::announce_home(&agent.site, &agent.site_name(), several.as_deref(), agent.lan_ip(), http, https);
         std::future::pending::<()>().await;
-        return Ok(());
-    };
-    link::keep_linked(agent, server, token, cfg.ca).await
+    });
+    let named = while_in_charge(&agent, || async {
+        let Some((server, ca, by_name)) = &naming else { return };
+        names::keep(agent.clone(), server.clone(), cfg.ca.clone(), ca.clone(), cfg.store.clone(), by_name.clone()).await;
+    });
+    let linked = while_in_charge(&agent, || async {
+        let Some((server, token)) = agent.server.lock().expect("server lock").clone() else { return };
+        if let Err(e) = link::keep_linked(agent.clone(), server, token, cfg.ca.clone()).await {
+            eprintln!("homecamd: server link: {e}");
+        }
+    });
+    tokio::join!(peers::run(agent.clone()), announced, named, linked);
+    Ok(())
 }
 
-/// Say on the home network that this home is here (mDNS, `_homecam._tcp`): its name, and its
-/// page's ports. Lives as long as what it returns.
-fn announce(agent: &Agent, ip: IpAddr, http: u16, https: Option<u16>) -> Option<mdns_sd::ServiceDaemon> {
-    if ip.is_loopback() {
-        return None;
-    }
-    let name = agent.site_name();
-    let mut txt = std::collections::HashMap::from([("site".to_string(), agent.site.clone()), ("name".to_string(), name.clone())]);
-    if let Some(p) = https {
-        txt.insert("https".into(), p.to_string());
-    }
-    let host = format!("homecam-{}.local.", agent.site);
-    let shown = mdns_sd::ServiceDaemon::new().and_then(|d| {
-        d.register(mdns_sd::ServiceInfo::new("_homecam._tcp.local.", &name, &host, ip, http, txt)?)?;
-        Ok(d)
-    });
-    match shown {
-        Ok(d) => {
-            eprintln!("homecamd: announced on the home network as {name:?} (mDNS _homecam._tcp)");
-            Some(d)
-        }
-        Err(e) => {
-            eprintln!("homecamd: can't announce on the home network (phones need its address typed): {e}");
-            None
+/// Run `job` whenever this computer is in charge of the home, and stop it when it isn't.
+async fn while_in_charge<F: Future<Output = ()>>(agent: &Agent, mut job: impl FnMut() -> F) {
+    let mut charge = agent.peers.charge.subscribe();
+    while charge.wait_for(|c| *c).await.is_ok() {
+        tokio::select! {
+            // a job that ended is done until the next time
+            () = async { job().await; std::future::pending().await } => {}
+            _ = charge.wait_for(|c| !*c) => {}
         }
     }
 }

@@ -30,6 +30,8 @@ pub struct Home {
     pub cameras: u64,
     pub online: u64,
     pub waiting: u64,
+    /// this computer keeps a copy; another one of the home is in charge
+    pub spare: bool,
 }
 
 pub struct Sign {
@@ -63,6 +65,9 @@ impl Sign {
     /// The home in one line.
     fn home_line(&self) -> String {
         let Some(h) = &self.state.home else { return "The home's page doesn't answer on this computer.".into() };
+        if h.spare {
+            return format!("{} · spare computer", h.name);
+        }
         let cams = match (h.online, h.cameras) {
             (_, 0) => "no cameras yet".to_string(),
             (1, 1) => "1 camera online".into(),
@@ -183,7 +188,7 @@ async fn home(port: u16) -> Option<Home> {
             return None;
         }
         let v: serde_json::Value = serde_json::from_str(body).ok()?;
-        Some(Home { name: v["name"].as_str()?.to_string(), cameras: v["cameras"].as_u64()?, online: v["online"].as_u64()?, waiting: v["waiting"].as_u64()? })
+        Some(Home { name: v["name"].as_str()?.to_string(), cameras: v["cameras"].as_u64()?, online: v["online"].as_u64()?, waiting: v["waiting"].as_u64()?, spare: v["in_charge"] == false })
     };
     tokio::time::timeout(Duration::from_secs(2), get).await.ok().flatten()
 }
@@ -270,7 +275,7 @@ mod tests {
     }
 
     fn flat(online: u64, cameras: u64, waiting: u64) -> Home {
-        Home { name: "Our flat".into(), cameras, online, waiting }
+        Home { name: "Our flat".into(), cameras, online, waiting, spare: false }
     }
 
     #[test]

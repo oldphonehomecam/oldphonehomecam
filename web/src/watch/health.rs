@@ -75,6 +75,16 @@ pub(super) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
             "Nothing to do unless this number keeps growing; then check the home's internet.",
         );
     }
+    // with several computers: one that is off, while the home goes on
+    for c in h.computers.iter().filter(|c| h.agent_online && c.code.is_none() && !c.online) {
+        let since = format!("{}.", ago_or_never(ctx, c.seen, tz));
+        if c.main {
+            let who = h.computers.iter().find(|c| c.in_charge).map_or_else(|| "Another one".to_string(), |c| c.name.clone());
+            add(false, format!("The main computer, {}, is off", c.name), format!("{since} {who} took over."), "Turn it on again: it catches up and goes on by itself.");
+        } else {
+            add(false, format!("The spare computer, {}, is off", c.name), format!("{since} Without it, nothing takes over if the main one stops."), "Check that it's on and on the home Wi-Fi.");
+        }
+    }
     let home_up = hosted_only || (h.agent_online && hybrid_online == 0);
     // waiting to join, or retired by the owner and gone: nothing to check
     for c in h.cameras.iter().filter(|c| !c.pending && (c.online || !c.retired)) {
@@ -90,6 +100,11 @@ pub(super) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
         }
     }
     v
+}
+
+/// "Last heard 3 h ago", or that it wasn't yet.
+pub(super) fn ago_or_never(ctx: Ctx, seen: i64, tz: &str) -> String {
+    if seen > 0 { format!("Last heard {}", ctx.ago(seen, tz)) } else { "Not heard yet".into() }
 }
 
 /// A camera's state in More details: "Online · battery 54%, saving power", "Offline · seen 3 h

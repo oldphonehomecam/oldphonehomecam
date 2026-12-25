@@ -10,8 +10,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::extract::ws::{Message as WsMsg, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, State};
-use axum::http::HeaderMap;
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::Router;
 use bytes::Bytes;
@@ -35,8 +37,11 @@ pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
         .route("/files/", get(super::files::files))
         .route("/files/{*path}", get(super::files::files))
         // no_owner: no owner password yet (set on the home computer), so any camera here joins
+        .route("/ws/peer", get(super::peers::answer))
+        // where the home's cameras may send, the computer in charge first
+        .route("/api/computers", get(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!({ "in_charge": a.in_charge(), "urls": a.all_urls() })) }))
         .route("/api/me", get(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!({ "owner": false, "lan": true, "no_owner": a.get("owner").is_none() })) }))
-        .route("/api/status", get(|State(a): State<Arc<Agent>>| async move { axum::Json(status(&a.site_info())) }))
+        .route("/api/status", get(|State(a): State<Arc<Agent>>| async move { axum::Json(status(&a)) }))
         .route(
             "/api/discover",
             post(|State(a): State<Arc<Agent>>| async move {
@@ -46,21 +51,58 @@ pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
     if let Some(dir) = web {
         app = app.fallback_service(crate::common::web_app(&dir));
     }
-    app.with_state(agent)
+    app.layer(axum::middleware::from_fn_with_state(agent.clone(), elsewhere)).with_state(agent)
 }
 
+/// While another computer is in charge of the home, this one's pages are there: browsers are sent
+/// on, and cameras are turned away, so that they try the next address they know.
+async fn elsewhere(State(agent): State<Arc<Agent>>, r: Request, next: Next) -> Response {
+    let path = r.uri().path();
+    if agent.in_charge() || matches!(path, "/ws/peer" | "/api/computers" | "/api/status" | "/api/discover") {
+        return next.run(r).await;
+    }
+    let port = r.headers().get(header::HOST).and_then(|h| h.to_str().ok()).and_then(|h| h.rsplit_once(':')).and_then(|(_, p)| p.parse::<u16>().ok());
+    let https = agent.serves.1.is_some_and(|a| Some(a.port()) == port);
+    let Some(there) = agent.boss_url(https) else {
+        // the one in charge just went, and this one takes over; or this one just started
+        let text = if path.starts_with("/api/") || path.starts_with("/ws/") { "no computer of the home is in charge yet" } else { WAIT };
+        return (StatusCode::SERVICE_UNAVAILABLE, [(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::REFRESH, "3")], text).into_response();
+    };
+    if path == "/api/me" {
+        // a page that is open already goes there by itself
+        return (StatusCode::MISDIRECTED_REQUEST, axum::Json(serde_json::json!({ "moved": there }))).into_response();
+    }
+    if path.starts_with("/api/") || path.starts_with("/ws/") {
+        return (StatusCode::SERVICE_UNAVAILABLE, "another computer of the home is in charge").into_response();
+    }
+    let rest = r.uri().path_and_query().map_or("/", |p| p.as_str());
+    Redirect::temporary(&format!("{there}{rest}")).into_response()
+}
+
+/// The page meanwhile: it loads again by itself.
+const WAIT: &str = r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>One moment · Old Phone Home Cam</title>
+<style>:root{color-scheme:light dark}body{font:1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:20vh auto 0;padding:0 1rem}h1{font-size:1.4rem}</style>
+<h1>One moment…</h1><p>The home's main computer isn't answering. This one takes over in less than a minute, and this page then opens by itself. The cameras go on recording.</p></html>"#;
+
 /// The home in a few numbers, for the sign on the home computer's bar (`homecamd-tray`).
-fn status(s: &proto::SiteInfo) -> serde_json::Value {
+fn status(a: &Agent) -> serde_json::Value {
+    let s = a.site_info();
+    let joining = a.joining().map(|j| match j {
+        Ok(code) => serde_json::json!({ "code": code }),
+        Err(why) => serde_json::json!({ "why": why }),
+    });
     let live = s.cameras.iter().filter(|c| !c.pending && !c.settings.retired);
     serde_json::json!({
         "name": s.name,
         "cameras": live.clone().count(),
         "online": live.filter(|c| c.online).count(),
         "waiting": s.cameras.iter().filter(|c| c.pending).count(),
+        "in_charge": a.in_charge(),
+        "joining": joining,
     })
 }
 
-async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> axum::response::Response {
+async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
     let peer = browser(agent.public.is_some(), peer, &headers);
     ws.on_upgrade(move |sock| async move {
         let (mut sink, mut stream) = sock.split();
@@ -75,11 +117,19 @@ async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<So
                     Out::Binary(b) => WsMsg::Binary(b),
                 };
                 if sink.send(m).await.is_err() {
-                    break;
+                    return;
                 }
             }
+            // a proper goodbye: a camera then comes back in 2 s, where a cut line makes it wait 10
+            let _ = sink.send(WsMsg::Close(None)).await;
         });
-        while let Some(Ok(m)) = stream.next().await {
+        // until the browser goes, or this end is done (another computer takes over)
+        loop {
+            let m = tokio::select! {
+                m = stream.next() => m,
+                () = in_tx.closed() => break,
+            };
+            let Some(Ok(m)) = m else { break };
             let m = match m {
                 WsMsg::Text(t) => In::Text(t.to_string()),
                 WsMsg::Binary(b) => In::Binary(b),
@@ -92,7 +142,10 @@ async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<So
         }
         drop(in_tx);
         let _ = session.await;
-        writer.abort();
+        let stop = writer.abort_handle();
+        if tokio::time::timeout(Duration::from_secs(1), writer).await.is_err() {
+            stop.abort();
+        }
     })
 }
 
@@ -113,7 +166,13 @@ async fn serve(agent: Arc<Agent>, mut s: Session) {
     let Some(In::Open { peer }) = s.rx.recv().await else { return };
     let lan = peer.ip().is_loopback() || session::same_network(agent.lan_ip(), peer.ip());
     let mut c = Conn { agent, tx: s.tx, peer, lan, role: None, device: String::new(), owner: false, challenge: None, inbox: Inbox::default(), watching: HashMap::new() };
-    while let Some(m) = s.rx.recv().await {
+    let mut charge = c.agent.peers.charge.subscribe();
+    loop {
+        let m = tokio::select! {
+            m = s.rx.recv() => m,
+            _ = charge.wait_for(|c| !*c) => None,
+        };
+        let Some(m) = m else { break };
         let go_on = match m {
             In::Open { .. } => true,
             In::Text(t) => c.text(&t).await,

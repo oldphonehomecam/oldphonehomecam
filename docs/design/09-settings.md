@@ -44,6 +44,12 @@ linked home computer gets it at once. "Log out others" does the same without a n
 **Home computer.** "Connected.", "Offline." or "None. Cameras record straight to the cloud."; opens
 to "Make a setup token", shown once, with a warning when it replaces a linked computer's.
 
+**Home computers** (only with several; one row each, under Video kept). Name; line: "Main computer" /
+"Main computer, not in charge now" / "In charge while the main one is away" / "Spare", then "copy up to
+date" or "copying, 243 to go", and its free space; off: "Offline · Last heard 3 h ago". A spare's
+row opens to "Make it the main computer" and "Take it out" (danger-secondary), and says that it keeps its
+videos. The main one can't be taken out: another is made the main first.
+
 **Place** (in a camera's settings, with several homes): "This camera is in" and the homes, or
 "Another place…", which asks its name. Its videos move with it. Only for cameras that record to the
 cloud: a home computer's cameras are on its Wi-Fi. A home without a home computer goes away when its

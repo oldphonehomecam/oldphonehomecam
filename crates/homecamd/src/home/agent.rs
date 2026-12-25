@@ -46,7 +46,10 @@ pub(super) struct Agent {
     pub(super) limiter: auth::Limiter,
     /// UTC ms
     pub(super) started: Ms,
-    pub(super) has_server: bool,
+    /// the server it is linked to while it is in charge, and the token
+    pub(super) server: Mutex<Option<(String, String)>>,
+    /// the home's other computers
+    pub(super) peers: super::peers::Peers,
     /// where it serves the app on the LAN: plain HTTP, HTTPS
     pub(super) serves: (Option<SocketAddr>, Option<SocketAddr>),
     /// its address outside the home network (`Config::public`)
@@ -139,6 +142,10 @@ impl Agent {
         true
     }
 
+    pub(super) fn has_server(&self) -> bool {
+        self.server.lock().expect("server lock").is_some()
+    }
+
     /// This machine's address on the home network now.
     pub(super) fn lan_ip(&self) -> IpAddr {
         session::lan_ip().unwrap_or(self.lan_ip)
@@ -154,11 +161,12 @@ impl Agent {
             c.pending = !approved(&st, &c.id);
         }
         drop(st);
-        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep(), server: self.has_server }
+        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep(), server: self.has_server() }
     }
 
     /// How the home is doing (the health page).
     pub(super) fn health(&self) -> Health {
+        let computers = self.computers();
         let cams = self.site_info().cameras;
         let power = self.power.lock().expect("power lock").clone();
         let st = self.store.lock().expect("store lock");
@@ -183,10 +191,11 @@ impl Agent {
             agent_started: self.started,
             disk: crate::common::floor::disk(&st, &self.site),
             server_disk: None,
-            server_linked: self.has_server.then(|| self.link.lock().expect("link lock").is_some()),
-            unsent: if self.has_server { st.unforwarded_count().unwrap_or(0) } else { 0 },
+            server_linked: self.has_server().then(|| self.link.lock().expect("link lock").is_some()),
+            unsent: if self.has_server() { st.unforwarded_count().unwrap_or(0) } else { 0 },
             cameras,
             lan: self.lan_urls(),
+            computers,
         }
     }
 
@@ -345,7 +354,7 @@ impl Agent {
         let r = match action {
             Action::Login { .. } | Action::Resume { .. } => Ok(()),
             Action::SetKeep { keep, .. } => {
-                if !keep.places.somewhere(self.has_server) {
+                if !keep.places.somewhere(self.has_server()) {
                     return Err("tick at least one place to keep the video".into());
                 }
                 let r = self.store.lock().expect("store lock").set("keep", &serde_json::to_string(&keep).expect("keep serializes"));
@@ -353,7 +362,7 @@ impl Agent {
                 r
             }
             Action::SetCamera { camera, name, settings } => {
-                if settings.keep.is_some_and(|p| !p.somewhere(self.has_server)) {
+                if settings.keep.is_some_and(|p| !p.somewhere(self.has_server())) {
                     return Err("tick at least one place to keep this camera's video".into());
                 }
                 let r = self.store.lock().expect("store lock").upsert_camera(&self.site, &camera, &name, Some(&settings), None).map(|_| ());
@@ -390,6 +399,7 @@ impl Agent {
                 r
             }
             Action::ApproveCamera { camera } => self.store.lock().expect("store lock").set(&approved_key(&camera), "1"),
+            Action::Computer { computer, what, .. } => return self.act_on_computer(&computer, what),
             Action::DeletePeriod { camera, period, .. } => {
                 let r = self.forget(&camera, &period, true).await;
                 self.announce_cameras().await;

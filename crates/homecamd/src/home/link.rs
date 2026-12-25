@@ -166,6 +166,7 @@ impl Link<'_> {
                     self.inflight.remove(h);
                 }
                 let _ = agent.store.lock().expect("store lock").mark_forwarded(&hashes);
+                agent.tell_sent(&hashes);
                 agent.forward.notify_one();
             }
             Msg::Watch { camera, on, .. } => self.watch(camera, on).await,

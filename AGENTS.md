@@ -143,6 +143,22 @@ Then tell the person what to do next:
 4. Keep this computer on and plugged in; the cameras keep recording through Wi-Fi drops and send
    it all when it's back.
 
+### A second computer, as a spare
+
+If they have another always-on Linux computer, it can keep a copy of everything and take over when
+this one is off. On that computer, same Wi-Fi, after steps 1 to 3 there:
+
+```sh
+./install.sh --join --store ~/Videos/homecam
+```
+
+The main one must be on, up to date (`git pull && ./install.sh`) and have its owner password (step 5). Give
+the person the code it prints: the home's page says that computer wants to join, and they let it in
+if the codes match. Never approve it for them.
+
+- **"No home found":** the main computer is off or older, or a firewall blocks UDP port 5353.
+- **It was turned away or taken out,** and should ask again: `./install.sh --join` once more.
+
 ### Later
 
 - **Update:** `git pull && ./install.sh` (asks nothing; restarts what runs).

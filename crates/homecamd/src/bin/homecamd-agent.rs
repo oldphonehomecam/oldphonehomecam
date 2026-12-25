@@ -12,6 +12,10 @@ const USAGE: &str = "usage:
       set the owner password on an agent without a server (reads it from stdin; STORE_DIR)
   homecamd-agent name <name>
       name the home, as its pages show it, on an agent without a server (STORE_DIR)
+  homecamd-agent find
+      the homes announced on this network: one line each, id, address and name, tab-separated
+  homecamd-agent rejoin
+      ask the home's owner again, on a computer that was turned away or taken out (STORE_DIR)
   homecamd-agent
       the site's store on the LAN. Environment: STORE_DIR (the home folder), INDEX_FILE
       (optional: the index elsewhere, needed when STORE_DIR is a network share), SITE,
@@ -24,6 +28,9 @@ const USAGE: &str = "usage:
       (optional, https://host behind a reverse proxy with a real certificate: cameras that
       joined through the server try it first, e.g. a home on a server rather than at home; the
       proxy must set X-Forwarded-For, which then says who connects).
+      JOIN=1 joins the home SITE of this network as another of its computers, once its owner lets
+      it in (or JOIN=<ip>:<port>, its HTTPS page); COMPUTER_NAME is this computer's name there
+      (default: its host name).
       Day recaps are `homecamd-recaps`, next to it.";
 
 fn main() {
@@ -47,6 +54,16 @@ fn main() {
             st.set("site_name", name).unwrap_or_else(|e| die(&e.to_string()));
             eprintln!("homecamd-agent: this home is now named {name:?}");
         }
+        Some("rejoin") => {
+            let mut st = open_store(&PathBuf::from(need_env("STORE_DIR", USAGE)));
+            st.delete_key("out").unwrap_or_else(|e| die(&e.to_string()));
+            eprintln!("homecamd-agent: asks to join again once restarted");
+        }
+        Some("find") => {
+            for h in home::find(std::time::Duration::from_secs(4)).unwrap_or_else(|e| die(&e)) {
+                println!("{}\t{}\t{}", h.site, h.at, h.name);
+            }
+        }
         None => {
             let addr = |k: &str| opt_env(k).map(|v| v.parse().unwrap_or_else(|e| die(&format!("{k}: {e}"))));
             let cfg = home::Config {
@@ -61,6 +78,12 @@ fn main() {
                 names: opt_env("NAMES_SERVER"),
                 public: opt_env("PUBLIC_URL"),
                 acme: (opt_env("ACME_DIRECTORY").unwrap_or_else(|| instant_acme::LetsEncrypt::Production.url().to_string()), opt_env("ACME_ROOT").map(PathBuf::from)),
+                join: match opt_env("JOIN").as_deref() {
+                    None => home::Join::Own,
+                    Some("1") => home::Join::Found,
+                    Some(at) => home::Join::At(at.parse().unwrap_or_else(|e| die(&format!("JOIN: {e}")))),
+                },
+                times: home::Times::default(),
             };
             if let Err(e) = runtime().block_on(home::run(cfg)) {
                 die(&e.to_string());

@@ -31,6 +31,9 @@ cd oldphonehomecam
 Then open the address it prints on a phone on the same Wi-Fi. Update later with
 `git pull && ./install.sh`.
 
+**A second computer** can keep a copy of everything and take over when the first one is off: run
+`./install.sh --join` on it.
+
 ## How it's built
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): principles, parts, limits, and how it works.

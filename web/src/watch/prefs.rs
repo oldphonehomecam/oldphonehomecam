@@ -11,6 +11,7 @@ use wasm_bindgen::JsCast;
 
 use super::account::{AccountPart, DataPart, LogOut};
 use super::cam::cam_state;
+use super::computers::ComputerRows;
 use super::login::{LoginPage, OwnerPanel};
 use super::settings::{CamSettings, Gone, VideoKept};
 use super::{AccountInfo, Connection, Ctx, Dot, HomeCtx, Session, address, focus_soon, greet_after_login, history_go, notice, push_url, reason, replace_url};
@@ -57,7 +58,13 @@ impl Op {
 
 /// A row that opens to its form: what it is, how it is set now, and what the form does (`verb`).
 #[component]
-pub(super) fn Fold(title: &'static str, #[prop(into)] line: Signal<String>, #[prop(default = "Change")] verb: &'static str, open: RwSignal<bool>, children: ChildrenFn) -> impl IntoView {
+pub(super) fn Fold(
+    #[prop(into)] title: Signal<String>,
+    #[prop(into)] line: Signal<String>,
+    #[prop(default = "Change")] verb: &'static str,
+    open: RwSignal<bool>,
+    children: ChildrenFn,
+) -> impl IntoView {
     let children = StoredValue::new(children);
     let id = StoredValue::new(format!("set-{}", util::random_id(6)));
     view! {
@@ -300,6 +307,7 @@ fn HomePart(id: String, screen: CamScreen, news: News) -> impl IntoView {
                 <h2>{move || site.with(|s| s.name.clone())}</h2>
                 <Show when=move || !ctx.lan.get()><NameRow home=home /></Show>
                 <VideoKept home=home />
+                <ComputerRows home=home />
                 <Show when=move || !ctx.lan.get()>
                     <RecapRow home=home />
                     <ComputerRow home=home />

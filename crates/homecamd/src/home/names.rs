@@ -68,6 +68,7 @@ impl ResolvesServerCert for ByName {
 }
 
 /// Where the ACME CA is: Let's Encrypt, or `ACME_DIRECTORY` (with `ACME_ROOT`) for tests.
+#[derive(Clone)]
 pub struct Ca {
     pub directory: String,
     pub root: Option<PathBuf>,

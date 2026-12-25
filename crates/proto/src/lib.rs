@@ -11,6 +11,8 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+pub mod peer;
+
 /// Protocol version, sent in [`Msg::Hello`].
 pub const VERSION: u32 = 1;
 /// Largest binary frame payload: safe for data channels in every browser.
@@ -504,6 +506,34 @@ pub struct Health {
     /// browsers at home watch and record
     #[serde(default)]
     pub lan: Vec<String>,
+    /// the home's computers, the main one first; none while it has one
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub computers: Vec<ComputerHealth>,
+}
+
+/// One of a home's computers.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct ComputerHealth {
+    pub id: String,
+    pub name: String,
+    /// in charge whenever it's on
+    pub main: bool,
+    /// in charge now
+    pub in_charge: bool,
+    pub online: bool,
+    /// asks to join: the owner compares this code with the one it shows
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// last heard of, UTC ms
+    pub seen: Ms,
+    /// recordings the one in charge still has to copy to it
+    #[serde(default)]
+    pub behind: u64,
+    #[serde(default)]
+    pub disk: Disk,
+    /// its pages on the home network
+    #[serde(default)]
+    pub urls: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
@@ -614,6 +644,20 @@ pub enum Action {
         site: String,
         keep: Keep,
     },
+    /// let another computer into the home, let it go, or make it the main one
+    Computer {
+        site: String,
+        computer: String,
+        what: ComputerAct,
+    },
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum ComputerAct {
+    Approve,
+    Remove,
+    Main,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

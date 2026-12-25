@@ -147,10 +147,29 @@ pub struct Found {
 
 /// The home an agent serves.
 pub fn discover(agent: &str) -> Result<Found, String> {
+    let list = ask(agent, "POST /api/discover", "{}")?;
+    let first = &list[0];
+    // by name only: by address it is self-signed, which the camera refuses
+    let secure = first["secure"].as_str().filter(|u| endpoint(u).is_ok_and(|e| e.tls.as_deref().is_some_and(|h| h.parse::<std::net::IpAddr>().is_err())));
+    match (first["id"].as_str(), first["name"].as_str()) {
+        (Some(id), Some(name)) => Ok(Found { site: id.into(), name: name.into(), secure: secure.map(Into::into) }),
+        _ => Err("this address is not a homecam agent".into()),
+    }
+}
+
+/// The plain pages of the home's computers that agent knows of, the one in charge first; none
+/// while the home has one computer.
+pub fn computers(agent: &str) -> Result<Vec<String>, String> {
+    let v = ask(agent, "GET /api/computers", "")?;
+    Ok(v["urls"].as_array().map_or_default(|a| a.iter().filter_map(|u| u.as_str()).filter(|u| u.starts_with("http://")).map(String::from).collect()))
+}
+
+/// Ask an agent (`what`: the method and path), and its JSON answer.
+fn ask(agent: &str, what: &str, body: &str) -> Result<serde_json::Value, String> {
     let e = endpoint(agent)?;
     let mut s = connect(&e)?;
-    let hp = &e.hp;
-    write!(s, "POST /api/discover HTTP/1.1\r\nHost: {hp}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}").map_err(|e| e.to_string())?;
+    let (hp, len) = (&e.hp, body.len());
+    write!(s, "{what} HTTP/1.1\r\nHost: {hp}\r\nContent-Type: application/json\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{body}").map_err(|e| e.to_string())?;
     let mut resp = vec![];
     // a TLS server may close without close_notify; what was read is the answer
     if let Err(err) = s.read_to_end(&mut resp) {
@@ -163,14 +182,7 @@ pub fn discover(agent: &str) -> Result<Found, String> {
     if !head.starts_with("HTTP/1.1 200") {
         return Err(format!("the agent answered {}", head.lines().next().unwrap_or("")));
     }
-    let list: serde_json::Value = serde_json::from_str(body.trim()).map_err(|_| "this address is not a homecam agent")?;
-    let first = &list[0];
-    // by name only: by address it is self-signed, which the camera refuses
-    let secure = first["secure"].as_str().filter(|u| endpoint(u).is_ok_and(|e| e.tls.as_deref().is_some_and(|h| h.parse::<std::net::IpAddr>().is_err())));
-    match (first["id"].as_str(), first["name"].as_str()) {
-        (Some(id), Some(name)) => Ok(Found { site: id.into(), name: name.into(), secure: secure.map(Into::into) }),
-        _ => Err("this address is not a homecam agent".into()),
-    }
+    serde_json::from_str(body.trim()).map_err(|_| "this address is not a homecam agent".to_string())
 }
 
 fn send(ws: &mut WebSocket<Stream>, m: &Msg) -> Result<(), String> {

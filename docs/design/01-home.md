@@ -30,6 +30,7 @@ One column, top to bottom:
 | h1: the home's name (wraps, never cut), and the bell | everyone |
 | Page notice: "<name> was removed." / "<name> is in <place> now." / "That camera isn't in this home any more." (SYSTEM §16) | after those events |
 | Waiting notice: "Porch wants to join." / "Only approve a camera you just set up." + "Review" | owner, when a camera waits |
+| Computer notice: "Office PC wants to join as another home computer." / "Let it in only if it shows the code **4821**." + "Let it in" and "No" | owner, when one asks |
 | Place question (below) | owner, for a cloud camera just added from another Wi-Fi |
 | h2 "Cameras", how many are online under it, and "+" (owner: "Add camera", the only place for it) | everyone, with a camera |
 | Camera grid: approved online, approved offline (and retired), then waiting; each by name, case ignored | everyone |
@@ -117,6 +118,8 @@ starts with "From the home's last report, 14:02 (12 min ago)."
 | home disk full / almost full | "Space at home is full" / "…is almost full" | "The oldest video is being deleted to make room." / "<x> GB free." | "Keep video at home for fewer days in Settings, under Video kept, or free up space on the home computer." |
 | server disk full / almost full | "Space on the server is full" / "…is almost full" | same | "Keep video on the server for fewer days in Settings, under Video kept." |
 | home not linked | "The home can't reach the server" | "Video waits at home and is sent when the link is back." | "Check the home's internet." |
+| main computer of several off | "The main computer, <name>, is off" | "Last heard <ago>. <name> took over." | "Turn it on again: it catches up and goes on by itself." |
+| spare computer off | "The spare computer, <name>, is off" | "Last heard <ago>. Without it, nothing takes over if the main one stops." | "Check that it's on and on the home Wi-Fi." |
 | pieces waiting | "<N> videos still to send to the server" | "The home sends them as fast as its internet allows." | "Nothing to do unless this number keeps growing; then check the home's internet." |
 | camera offline | "<name> is offline" | "Last seen <ago>." (+ " Battery was <n>%.") | "Check that it's on, plugged in, and has the camera page or app open." |
 | battery low | "<name>'s battery is low (<n>%)" | "It stops recording when the battery runs out." | "Plug it in." |
@@ -178,6 +181,7 @@ the list is re-read at once.
 | Lost | warn: "Connection lost. Reconnecting…" | stale |
 | Lost, retry fails | home Wi-Fi danger: "The home computer isn't answering. Trying again…" / "Check that it's on. This page updates by itself when it's back."; outside: as the first failure | stale |
 | Back | ok: "Connected again." for 3 s | fresh |
+| Home Wi-Fi, and another of the home's computers answers | goes to its page; until it has taken over, that says "One moment…" and opens by itself | — |
 
 **Stale**: everything stays in place; card statuses become "○ Not known right now"; the bell loses its
 count and its drawer starts "Not connected" / "Showing what we saw 5 min ago."; owner buttons disabled with their reason; cards still open.

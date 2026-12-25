@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
 pub struct Store {
     root: PathBuf,
-    db: Connection,
+    pub(crate) db: Connection,
 }
 
 fn kind_of(s: &str) -> Kind {
@@ -91,7 +91,7 @@ fn record(p: &Piece, bytes: &[u8]) -> Option<(Period, String)> {
     Some((rec, json))
 }
 
-fn row_piece(r: &rusqlite::Row<'_>) -> rusqlite::Result<Piece> {
+pub(crate) fn row_piece(r: &rusqlite::Row<'_>) -> rusqlite::Result<Piece> {
     Ok(Piece {
         hash: r.get(0)?,
         site: r.get(1)?,
@@ -107,7 +107,7 @@ fn row_piece(r: &rusqlite::Row<'_>) -> rusqlite::Result<Piece> {
 }
 
 /// A held piece (bytes on the camera) has an empty path.
-const PIECE_COLS: &str = "hash, site, camera, kind, t0, t1, period, seq, size, path = ''";
+pub(crate) const PIECE_COLS: &str = "hash, site, camera, kind, t0, t1, period, seq, size, path = ''";
 
 /// Site and camera ids become folder names: keep them to a safe alphabet.
 pub fn safe_id(s: &str) -> bool {

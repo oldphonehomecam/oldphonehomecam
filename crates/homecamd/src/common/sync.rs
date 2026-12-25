@@ -49,6 +49,11 @@ impl Inbox {
         (want, ack)
     }
 
+    /// Is this piece on its way here?
+    pub fn waits_for(&self, hash: &str) -> bool {
+        self.offered.contains_key(hash)
+    }
+
     /// A binary frame of an offered piece. Returns the hash once the piece is stored.
     pub fn frame(&mut self, store: &Mutex<Store>, h: &Bin, payload: &[u8]) -> Result<Option<String>, String> {
         let Some(size) = self.offered.get(&h.id).map(|p| p.size) else { return Err(format!("piece {} was not offered", h.id)) };

@@ -92,7 +92,8 @@ Rules:
   `camera/`, `recaps/`. Shared code is in `common/`, and a role never uses another role's folder.
 - Recaps never slow recording: their own process, low priority, capped threads. If they crash, the
   agent goes on.
-- A **site** is one home: one agent and its cameras. One server serves many sites, and every
+- A **site** is one home: its agent (or several, one in charge: see Several home computers) and its
+  cameras. One server serves many sites, and every
   record carries its site id.
 - **Our server is optional and ours.** A home works without it, on the home Wi-Fi only.
   - It is paid: outside watching, an off-site copy, and later notifications, many homes in one
@@ -240,6 +241,52 @@ forwards its recording stream, frame by frame, as fragmented MP4:
 - through the agent to viewers at home;
 - through the server to viewers outside.
 
+## Several home computers
+
+A home needs one. With another one on the same Wi-Fi, that one keeps a copy of everything and takes
+over when the main one is off (`crates/homecamd/src/home/peers.rs`). With one computer nothing of
+this runs, and no page speaks of it.
+
+**Joining.** `./install.sh --join` finds the home on the Wi-Fi and asks. Both computers show the same
+4 digits; the owner lets it in on the home's page by comparing them. The digits come from both keys
+and a number from each, one of them committed to before the other is known, so that something in
+between can't make them match. New homes have their own id (`home-1a2b3c4d`), so two homes on one
+Wi-Fi are never taken for one.
+
+**In charge.** One computer is: the main one (the first, until the owner chooses another in Settings),
+else the one that joined first. It does all a home's only computer does: it announces the home, takes
+the cameras and viewers, links to our server and builds the recaps. The others send browsers on to
+it and turn cameras away.
+- They say they're alive every 5 s. After 30 s of silence the next one takes over. A restart or an
+  update is shorter than that and changes nothing.
+- One that comes back gets what it missed first, then takes over again.
+- Cut off from each other, both are in charge and both record. That is harmless: when they meet, the
+  recordings merge. So two are enough, and nothing needs a majority.
+
+**The copy** goes both ways over one connection (`/ws/peer`, TLS; the later one connects):
+- *Recordings:* the usual exchange (have, want, stored). Pieces are named by their content, so the
+  same one twice is one. What happens now goes first, then the past, newest first. A computer with
+  less space keeps the newest, by the same disk floor.
+- *Settings,* with the time each changed: the newest wins. Approvals, the owner's password check,
+  logins, deletes, what recaps were built from, and cameras' names and settings.
+- *What opens the home:* the link to our server and the home's name with its certificate, into files
+  only that user reads. The one in charge sends them.
+- Certificates are self-signed, so each signs the one it sees with its own key: something in between
+  has another certificate, and fails.
+
+**Cameras** need no new approval. A phone tries the addresses it knows and, after 20 s, looks for the
+home by its id on the Wi-Fi: it's with the spare about when that takes over, having recorded
+into itself meanwhile. A browser camera learns the other computers' addresses from its own; over
+HTTPS that works when the home has its name's certificate, which is for all of them.
+
+**Taken out** by the owner, a computer forgets everything that opens the home and keeps the videos it
+has. One that is off learns it when it connects again. If it may be in the wrong hands, change the
+owner's password, and with our server make a new setup token.
+
+Measured on a pretend network with real programs (2026-12-25): power cut to the spare in charge 26 s,
+the phone back in the same moment; the main one back in charge 1 to 3 s after it started, up to 10 s
+after a hard stop.
+
 ## Storage
 
 - **Layout:** files under `<root>/<site>/<camera>/YYYY/MM/DD/`, named in UTC.
@@ -333,6 +380,7 @@ time-lapse of its pictures.
 | What fails | What happens |
 |---|---|
 | The agent is down (off, crashed, stolen) | Cameras record into their outboxes and deliver when it returns. The server has what was forwarded before. A stolen home computer takes its video with it (the storage is the owner's to protect). |
+| The main one of several home computers is down | After 30 s a spare takes over with a copy of everything; the main one catches up when it returns. |
 | The internet is down | Recording and watching at home go on. Outside watching waits; the agent queues for the server. |
 | The camera's Wi-Fi drops | It records into its outbox and catches up within seconds of coming back. |
 | Another app takes the phone's camera | The app and its notification say "Camera paused"; it records again when the camera is free. |
