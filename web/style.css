@@ -176,7 +176,6 @@ label.check { display: flex; align-items: center; gap: var(--sp-2); min-height: 
 
 /* home overview */
 .home + .home { margin-top: var(--sp-7); border-top: 1px solid var(--border); }
-.home h2.home-name { margin-top: var(--sp-5); }
 .fold { background: var(--surface); border-radius: var(--r-lg); }
 button.fold-head { width: 100%; padding: var(--sp-4); border-radius: var(--r-lg); display: grid; column-gap: var(--sp-3); align-items: start; }
 .fold .fold-head { grid-template-columns: 1fr auto; }
@@ -628,24 +627,17 @@ label.set-row { cursor: pointer; }
 /* embedded Android LAN strip */
 .wifi-pill { display: inline-flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
 
-/* multi-home switcher (R1-Q2) */
-.home-switcher { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-4) 0 var(--sp-3); }
-.home-switcher .pill {
-  background: var(--surface); color: var(--text); border: 1px solid var(--border);
-  border-radius: var(--r-full); padding: 0 var(--sp-3); font-size: var(--fs-sm); font-weight: 600;
-  max-width: 14rem;
-}
-.home-switcher .pill.active { border: 2px solid var(--accent); background: var(--surface); color: var(--text); }
-.home-switcher .pill .dot { width: 8px; height: 8px; }
-.home-switcher .pill-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-switcher-select { margin: var(--sp-4) 0 var(--sp-3); }
-.home-switcher-select select { width: 100%; max-width: 24rem; }
+/* which place a camera is in: the question, and its setting */
+.place-ask .new-place, .place-ask .field-error { flex: 1 1 100%; }
+.place-ask .field-error:empty { display: none; }
+.place-ask .actions, .new-place .actions { margin-top: 0; }
+.new-place { display: grid; gap: var(--sp-3); }
+.cs-place { display: grid; gap: var(--sp-3); }
 
-/* Free Plan Gate & Zero-Home Cloud Onboarding (R1-Q1, R1-Q2) */
-.free-gate, .first-home { max-width: 32rem; padding: var(--sp-5); }
-.free-gate p + .actions, .first-home p + form { margin-top: var(--sp-3); }
+/* Free Plan Gate (R1-Q1) */
+.free-gate { max-width: 32rem; padding: var(--sp-5); }
+.free-gate p + .actions { margin-top: var(--sp-3); }
 .free-gate .free-note { margin-top: var(--sp-4); }
-.first-home .link-guide { margin-top: var(--sp-2); }
 
 /* focused modal dialogs: Add Camera / Live QR & Unsaved Changes Guard (R1-Q3, R2-Q2) */
 .modal-backdrop {

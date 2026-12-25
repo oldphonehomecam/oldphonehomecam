@@ -75,6 +75,22 @@ fn kind_of(s: &str) -> Kind {
     Kind::parse(s).unwrap_or(Kind::Chunk)
 }
 
+/// The video's record a period piece carries, and its JSON. It is of the piece's own home and
+/// camera, which whoever let the piece in has checked, whatever the record says: a camera moved to
+/// another home still names its old one, and none may write into a home it isn't in.
+fn record(p: &Piece, bytes: &[u8]) -> Option<(Period, String)> {
+    if p.kind != Kind::Period {
+        return None;
+    }
+    let rec: Period = serde_json::from_slice(bytes).ok()?;
+    if rec.site == p.site && rec.camera == p.camera {
+        return Some((rec, String::from_utf8_lossy(bytes).into_owned()));
+    }
+    let rec = Period { site: p.site.clone(), camera: p.camera.clone(), ..rec };
+    let json = serde_json::to_string(&rec).ok()?;
+    Some((rec, json))
+}
+
 fn row_piece(r: &rusqlite::Row<'_>) -> rusqlite::Result<Piece> {
     Ok(Piece {
         hash: r.get(0)?,
@@ -158,10 +174,8 @@ impl Store {
         fs::write(&tmp, bytes)?;
         fs::rename(&tmp, &path)?;
         self.index(p, &rel.to_string_lossy(), bytes)?;
-        if p.kind == Kind::Period {
-            if let Ok(rec) = serde_json::from_slice::<Period>(bytes) {
-                self.prune_clip(&rec)?;
-            }
+        if let Some((rec, _)) = record(p, bytes) {
+            self.prune_clip(&rec)?;
         }
         if p.kind.is_recap() {
             // a rebuild replaces the day's older recap
@@ -214,15 +228,13 @@ impl Store {
             "INSERT OR IGNORE INTO pieces (hash, site, camera, kind, t0, t1, period, seq, size, path) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
             params![p.hash, p.site, p.camera, p.kind.name(), p.t0, p.t1, p.period, p.seq, p.size as i64, rel],
         )?;
-        if p.kind == Kind::Period {
-            if let Ok(rec) = serde_json::from_slice::<Period>(bytes) {
-                tx.execute(
-                    "INSERT INTO periods (site, camera, id, rev, start, end, json) VALUES (?1,?2,?3,?4,?5,?6,?7)
-                     ON CONFLICT (site, camera, id) DO UPDATE SET rev = excluded.rev, start = excluded.start, end = excluded.end, json = excluded.json
-                     WHERE excluded.rev >= periods.rev",
-                    params![rec.site, rec.camera, rec.id, rec.rev, rec.start, rec.end, String::from_utf8_lossy(bytes)],
-                )?;
-            }
+        if let Some((rec, json)) = record(p, bytes) {
+            tx.execute(
+                "INSERT INTO periods (site, camera, id, rev, start, end, json) VALUES (?1,?2,?3,?4,?5,?6,?7)
+                 ON CONFLICT (site, camera, id) DO UPDATE SET rev = excluded.rev, start = excluded.start, end = excluded.end, json = excluded.json
+                 WHERE excluded.rev >= periods.rev",
+                params![rec.site, rec.camera, rec.id, rec.rev, rec.start, rec.end, json],
+            )?;
         }
         tx.commit()?;
         Ok(())
@@ -563,6 +575,17 @@ mod tests {
             height: 720,
             clip_end: None,
         }
+    }
+
+    #[test]
+    fn a_record_is_filed_under_the_home_its_piece_was_let_into() {
+        let mut s = Store::open(&tmp("record-home")).unwrap();
+        let rec = serde_json::to_vec(&period("p1000", 1000, 6000, 0, None)).unwrap();
+        // the record inside says home/kitchen
+        s.put(&Piece::new("beach", "porch", Kind::Period, 1000, 6000, Some("p1000"), 0, &rec), &rec).unwrap();
+        assert_eq!(s.periods("home", "kitchen", 0, Ms::MAX).unwrap(), [] as [Period; 0], "not into another home");
+        let [p] = &s.periods("beach", "porch", 0, Ms::MAX).unwrap()[..] else { panic!("one record") };
+        assert_eq!((p.site.as_str(), p.camera.as_str(), p.start), ("beach", "porch", 1000));
     }
 
     fn put_period(s: &mut Store, start: Ms, tag: u8) -> Vec<Piece> {

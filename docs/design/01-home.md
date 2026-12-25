@@ -28,8 +28,9 @@ One column, top to bottom:
 | Banner slot (connection problems only) | everyone, when not connected |
 | Owner log-in panel (opened from the top bar) | home Wi-Fi viewer |
 | h1: the home's name (wraps, never cut), and the bell | everyone |
-| Page notice: "<name> was removed." / "That camera isn't in this home any more." (SYSTEM §16) | after those events |
+| Page notice: "<name> was removed." / "<name> is in <place> now." / "That camera isn't in this home any more." (SYSTEM §16) | after those events |
 | Waiting notice: "Porch wants to join." / "Only approve a camera you just set up." + "Review" | owner, when a camera waits |
+| Place question (below) | owner, for a cloud camera just added from another Wi-Fi |
 | h2 "Cameras", how many are online under it, and "+" (owner: "Add camera", the only place for it) | everyone, with a camera |
 | Camera grid: approved online, approved offline (and retired), then waiting; each by name, case ignored | everyone |
 
@@ -37,9 +38,23 @@ Top bar right: outside logged out: nothing (the login is the page); home Wi-Fi v
 "Owner log in"; owner: "Settings" ([09-settings.md](09-settings.md)), which has "Log out" (in the
 Android app, a cloud home's is its own tab).
 
-Several homes: one h1 "Your homes", then per home an h2 with its name and its own bell,
-notice and grid, sorted by name. `document.title` = "<home name> · Old Phone Home Cam" ("Your homes
-· Old Phone Home Cam"; "Old Phone Home Cam" before the name is known).
+`document.title` = "<home name> · Old Phone Home Cam" ("Your cameras · Old Phone Home Cam" with
+none or several).
+
+**Several homes** are not the usual case. With one, nothing on any page is about homes: no switch,
+no "add a home", no "delete this home"; only its name, as the title. A home is one place, one Wi-Fi.
+With several: h1 "Your cameras", then per home an h2 with its name and its own bell, notices, how
+many are online, "+" and grid, the one the account had first on top. All on one page, so no camera
+is hidden behind a switch; `?site=<home>` (the daily email's link) scrolls down to that home.
+
+**The place question.** The server can't see a Wi-Fi's name, but it sees that a camera just added
+comes from another internet connection than the rest of its home. That may also be a phone on mobile
+data, so it asks, once, for a day at most: "Garage is on another Wi-Fi than your other cameras." /
+"Is it in another place?" + "No, same place" and "Yes, another place", which asks "What do you call
+that place?" and makes that home. When the account has a home on that same Wi-Fi: "It's on the same
+Wi-Fi as Beach house. Is it there?" + "Yes, in Beach house". It shows in the "Add a camera" window
+after pairing and on this page. The camera moves with its videos and is back online in about 2 s. A
+wrong answer is put right in the camera's settings, under Place ([09-settings.md](09-settings.md)).
 
 Grid: phone `repeat(auto-fit, minmax(10.5rem, 1fr))`; from 40rem `repeat(auto-fill, minmax(16rem,
 1fr))`. No paging or filter: a home has a handful of cameras.
@@ -169,8 +184,10 @@ count and its drawer starts "Not connected" / "Showing what we saw 5 min ago."; 
 
 ## Empty cases
 
-- No home on the account: under "Your homes", a panel "No home linked yet" / "Install Old Phone Home Cam on
-  a computer at home and link it to this server. Its cameras will show here."
+- Nothing on the account yet: "Add your first camera" with "Add camera" (it makes the home behind it,
+  named "Home", and opens the pairing window), and a fold "Have a home computer?". An account that
+  can't: "No cameras yet" / "Install Old Phone Home Cam on a computer at home and link it to this
+  server. Its cameras will show here."
 - A home with no cameras: a panel "No cameras yet" / "Turn an old phone or
   laptop into a camera: open this app on it, at home, and choose “Use this device as a camera”." +
   secondary "Use this device as a camera" (→ `/camera`). Once there is a camera, a line under the

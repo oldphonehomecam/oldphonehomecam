@@ -488,6 +488,16 @@ fn cloud_camera_login(reload: Callback<()>) -> impl IntoView {
     }
 }
 
+/// The other places this device may be in: the one shown was found by its Wi-Fi, or picked.
+fn elsewhere(site: &str, homes: Vec<Found>) -> Option<impl IntoView + use<>> {
+    let others: Vec<_> = homes.into_iter().filter(|h| h.id != site).collect();
+    (!others.is_empty()).then(|| {
+        view! {
+            <p class="hint">"Somewhere else? "{others.into_iter().map(|h| view! { <a rel="external" href=format!("/camera?site={}", h.id)>{h.name}</a>" " }).collect_view()}</p>
+        }
+    })
+}
+
 #[component]
 pub fn CameraPage() -> impl IntoView {
     let found = crate::use_site();
@@ -552,14 +562,17 @@ pub fn CameraPage() -> impl IntoView {
         <div class="cam-page">
             <h1 id="cam-h1" tabindex="-1">{move || if c.on.get() { c.name.get().trim().to_string() } else { "Use this device as a camera".into() }}</h1>
             {move || match (c.site.get(), searched.get()) {
-                (Some(s), _) => view! { <p class="lead">"For " {s.name}</p> }.into_any(),
+                (Some(s), _) => view! {
+                    <p class="lead">"For " {s.name}</p>
+                    {(!lan.get() && !c.on.get()).then(|| elsewhere(&s.id, homes.get()))}
+                }.into_any(),
                 (None, false) => view! { <p class="lead">"Looking for your home…"</p> }.into_any(),
                 (None, true) if !lan.get() && !signed_in.get() => cloud_camera_login(reload).into_any(),
                 (None, true) if !lan.get() && homes.get().len() > 1 => {
                     let list = homes.get();
                     view! {
                         <div class="empty">
-                            <h2>"Choose a home"</h2>
+                            <h2>"Where is this device?"</h2>
                             <ul class="jobs">
                                 {list.into_iter().map(|h| view! {
                                     <li><a class="job" href=format!("/camera?site={}", h.id)><span class="t">{h.name}</span></a></li>
@@ -570,8 +583,8 @@ pub fn CameraPage() -> impl IntoView {
                 }
                 (None, true) if !lan.get() => view! {
                     <div class="empty">
-                        <h2>"No home on this account yet"</h2>
-                        <p>"Create a home on your account (or upgrade your plan) before adding a cloud camera."</p>
+                        <h2>"Add your first camera from the cameras page"</h2>
+                        <p>"Open "<a href="/watch">"your cameras"</a>" and choose “Add camera”; it offers this device too."</p>
                     </div>
                 }.into_any(),
                 (None, true) => view! {

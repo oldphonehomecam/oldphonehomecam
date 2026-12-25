@@ -9,11 +9,11 @@ use leptos_router::hooks::use_navigate;
 use proto::{Between, Camera};
 use wasm_bindgen::JsCast;
 
-use super::account::{AccountPart, AddHome, DataPart, LogOut};
+use super::account::{AccountPart, DataPart, LogOut};
 use super::cam::cam_state;
 use super::login::{LoginPage, OwnerPanel};
-use super::settings::{CamSettings, VideoKept};
-use super::{AccountInfo, Connection, Ctx, Dot, HomeCtx, HomeSwitcher, Session, address, focus_soon, greet_after_login, history_go, notice, push_url, reason, replace_url};
+use super::settings::{CamSettings, Gone, VideoKept};
+use super::{AccountInfo, Connection, Ctx, Dot, HomeCtx, Session, address, focus_soon, greet_after_login, history_go, notice, push_url, reason, replace_url};
 use crate::start::set_title;
 use crate::util::{self, Res};
 use crate::{cache, net};
@@ -90,11 +90,11 @@ fn zone_words(tz: &str) -> String {
 }
 
 #[component]
-pub(super) fn Zones(id: &'static str, value: RwSignal<String>) -> impl IntoView {
+fn Zones(#[prop(into)] id: String, value: RwSignal<String>) -> impl IntoView {
     let now = value.get_untracked();
     view! {
         <div class="field">
-            <label for=id>"Time zone"</label>
+            <label for=id.clone()>"Time zone"</label>
             <select id=id on:change=move |e| value.set(event_target_value(&e))>
                 {zones(&now).into_iter().map(|z| view! { <option value=z.clone() selected=z == now>{zone_words(&z)}</option> }).collect_view()}
             </select>
@@ -188,27 +188,19 @@ pub fn SettingsPage() -> impl IntoView {
     let screen = CamScreen::new();
     on_cleanup(move || session.leave());
 
-    // the home shown: the address's, else the last one watched, else the first
-    let pick = RwSignal::new(util::param("site").or_else(|| util::local_get("hc_last_site")).unwrap_or_default());
-    let shown = Memo::new(move |_| ctx.sites.with(|v| pick.with(|p| v.iter().find(|s| s.id == *p)).or_else(|| v.first()).map(|s| s.id.clone())));
-    let active = RwSignal::new(String::new());
-    Effect::new(move |_| active.set(shown.get().unwrap_or_default()));
+    let homes = Memo::new(move |_| ctx.sites.with(|v| v.iter().map(|s| s.id.clone()).collect::<Vec<_>>()));
     let news: News = RwSignal::new(None);
     let deleted = RwSignal::new(Option::<String>::None);
 
-    // a camera's settings asked for by the address: its home shows; gone, the page says so
+    // a camera's settings asked for by the address: its home shows them; gone, the page says so
     Effect::new(move |_| {
         let Some(id) = screen.open.get() else { return };
-        let home = ctx.sites.with(|v| v.iter().find(|s| s.cameras.iter().any(|c| c.id == id && !c.pending)).map(|s| s.id.clone()));
-        match home {
-            Some(h) if shown.get_untracked().as_ref() != Some(&h) => pick.set(h),
-            None if ctx.fresh.get() => {
-                screen.back();
-                if news.with_untracked(Option::is_none) {
-                    news.set(Some(("info", "That camera isn't in this home any more.".into(), String::new())));
-                }
+        let there = ctx.sites.with(|v| v.iter().flat_map(|s| &s.cameras).any(|c| c.id == id && !c.pending));
+        if !there && ctx.fresh.get() {
+            screen.back();
+            if news.with_untracked(Option::is_none) {
+                news.set(Some(("info", "That camera isn't here any more.".into(), String::new())));
             }
-            _ => {}
         }
     });
 
@@ -234,22 +226,6 @@ pub fn SettingsPage() -> impl IntoView {
 
     let navigate = StoredValue::new(use_navigate());
     let to_cameras = move || navigate.with_value(|n| n("/watch", NavigateOptions::default()));
-    let switch = Callback::new(move |id: String| {
-        frame.guard(move || {
-            news.set(None);
-            pick.set(id.clone());
-        });
-    });
-    let created = Callback::new(move |(id, name): (String, String)| {
-        spawn_local(async move {
-            ctx.reload().await;
-            // its page, for its first camera
-            navigate.with_value(|n| n(&format!("/watch?site={id}"), NavigateOptions::default()));
-            frame.say(format!("{name} created."), false);
-            focus_soon("#page-title");
-        });
-    });
-
     view! {
         {move || deleted.get().map(|t| notice("ok", "Your account was deleted.".into(), t, None))}
         <Show when=move || conn.need_login.get()>
@@ -269,17 +245,16 @@ pub fn SettingsPage() -> impl IntoView {
                 <Show when=move || locked.get() && ctx.connected.get()>
                     <OwnerPanel on_done=Callback::new(move |()| { ctx.owner.set(true); frame.say("Logged in as the owner.", false); focus_soon("#page-title"); }) on_cancel=Callback::new(move |()| to_cameras()) />
                 </Show>
-                <Show when=move || main.get() && ctx.sites.with(|v| v.len() > 1)>
-                    <HomeSwitcher active=active on_select=switch all=false />
-                </Show>
             </div>
             <Show when=move || main.get()>
-                <For each=move || shown.get() key=Clone::clone let:id>
+                <For each=move || homes.get() key=Clone::clone let:id>
                     <HomePart id=id screen=screen news=news />
                 </For>
                 <div style:display=list>
+                    <Show when=move || no_homes.get()>
+                        <section class="set-part"><h2>"Cameras"</h2><p class="hint">"No cameras yet. "<a href="/watch">"Add the first one"</a></p></section>
+                    </Show>
                     {move || cloud.get().then(|| view! {
-                        {move || view! { <AddHome first=no_homes.get() on_created=created /> }}
                         <AccountPart conn=conn />
                         <DataPart conn=conn deleted=deleted />
                     })}
@@ -296,6 +271,8 @@ fn HomePart(id: String, screen: CamScreen, news: News) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let home = HomeCtx::follow(ctx, id);
     let site = home.site;
+    // with one home, there is no other to tell it from, or to go back to without it
+    let several = Memo::new(move |_| ctx.sites.with(|v| v.len() > 1));
     let cams = Memo::new(move |_| {
         site.with(|s| {
             let mut v = s.cameras.clone();
@@ -303,9 +280,9 @@ fn HomePart(id: String, screen: CamScreen, news: News) -> impl IntoView {
             v
         })
     });
-    let removed = Callback::new(move |name: String| {
-        ctx.frame.say(format!("{name} removed."), false);
-        news.set(Some(("ok", format!("{name} was removed."), "To bring it back, approve it again when it asks to join.".into())));
+    let gone = Callback::new(move |g: Gone| {
+        ctx.frame.say(g.said(), false);
+        news.set(Some(g.notice()));
         screen.back();
         ctx.refresh();
     });
@@ -315,7 +292,7 @@ fn HomePart(id: String, screen: CamScreen, news: News) -> impl IntoView {
         let cam = Memo::new(move |was: Option<&Option<Camera>>| cams.with(|v| v.iter().find(|c| c.id == id).cloned()).or_else(|| was.cloned().flatten()));
         let name = Memo::new(move |_| cam.with(|c| c.as_ref().map_or_default(|c| c.name.clone())));
         Effect::new(move |_| set_title(&format!("{} settings · Old Phone Home Cam", name.get())));
-        view! { <CamSettings home=home cam=cam name=name back=Callback::new(move |()| screen.back()) back_to="Settings" removed=removed /> }
+        view! { <CamSettings home=home cam=cam name=name back=Callback::new(move |()| screen.back()) back_to="Settings" gone=gone /> }
     };
     view! {
         <div style:display=move || if screen.open.with(Option::is_some) { "none" } else { "" }>
@@ -326,11 +303,11 @@ fn HomePart(id: String, screen: CamScreen, news: News) -> impl IntoView {
                 <Show when=move || !ctx.lan.get()>
                     <RecapRow home=home />
                     <ComputerRow home=home />
-                    <DeleteRow home=home />
+                    <Show when=move || several.get()><DeleteRow home=home /></Show>
                 </Show>
             </section>
             <section class="set-part">
-                <h2>"Cameras"</h2>
+                <h2>{move || if several.get() { format!("Cameras in {}", site.with(|s| s.name.clone())) } else { "Cameras".into() }}</h2>
                 <Show when=move || cams.with(Vec::is_empty)><p class="hint">"No cameras yet. "<a href=move || cameras_url(home)>"Add the first one"</a></p></Show>
                 <ul class="set-cams">
                     {move || cams.get().into_iter().map(|c| view! { <li>{cam_row(home, ctx, &c, screen)}</li> }).collect_view()}
@@ -391,6 +368,7 @@ fn NameRow(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let (open, op) = (RwSignal::new(false), Op::new());
     let (name, tz) = (RwSignal::new(String::new()), RwSignal::new(String::new()));
+    let field = StoredValue::new(home.site.with_untracked(|s| format!("home-name-{}", s.id)));
     // closed, the form follows what is saved: each opening starts from it
     Effect::new(move |_| {
         if !open.get() {
@@ -404,8 +382,8 @@ fn NameRow(home: HomeCtx) -> impl IntoView {
         e.prevent_default();
         let n = name.get_untracked().trim().to_string();
         if n.is_empty() {
-            op.err.set("⚠ Type a name for the home.".into());
-            return focus_soon("#home-name");
+            op.err.set("⚠ Type a name.".into());
+            return focus_soon(format!("#{}", field.get_value()));
         }
         let (url, body) = (home_url(home, ""), serde_json::json!({ "name": n, "tz": tz.get_untracked() }).to_string());
         op.run("save it", async move { util::fetch_method("PATCH", &url, Some(&body)).await }, move |_| {
@@ -421,10 +399,10 @@ fn NameRow(home: HomeCtx) -> impl IntoView {
         <Fold title="Name and time zone" line=line open=open>
             <form novalidate on:submit=submit>
                 <div class="field">
-                    <label for="home-name">"Home name"</label>
-                    <input id="home-name" type="text" maxlength="64" prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e)) />
+                    <label for=field.get_value()>"Name"</label>
+                    <input id=field.get_value() type="text" maxlength="64" prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e)) />
                 </div>
-                <Zones id="home-tz" value=tz />
+                <Zones id=home.site.with_untracked(|s| format!("home-tz-{}", s.id)) value=tz />
                 <p class="hint">"Video times and the daily recap follow the home's time zone."</p>
                 {op.error()}
                 <div class="actions">

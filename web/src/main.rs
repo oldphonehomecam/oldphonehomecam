@@ -33,6 +33,9 @@ pub struct Found {
     /// resolve (a router that blocks public names pointing to home addresses)
     #[serde(default)]
     pub secure_ip: Option<String>,
+    /// one of its devices is on this device's network now (our server says so)
+    #[serde(default)]
+    pub here: bool,
 }
 
 /// The home whose agent serves this page (none on the server's page).
@@ -53,7 +56,7 @@ pub async fn discover() -> util::Res<Vec<Found>> {
 /// Which home a page is about.
 #[derive(Clone, Copy)]
 struct Sites {
-    /// `?site=` (a link or QR), else the only one found here
+    /// `?site=` (a link or QR), else the only one found, or the only one on this Wi-Fi
     site: ReadSignal<Option<Found>>,
     /// the homes found (local LAN agent, or the signed-in account's homes on the cloud server)
     found: ReadSignal<Vec<Found>>,
@@ -68,7 +71,7 @@ struct Sites {
 }
 
 fn use_site() -> Sites {
-    let (site, set_site) = signal(util::param("site").map(|id| Found { name: id.clone(), id, secure: None, secure_ip: None }));
+    let (site, set_site) = signal(util::param("site").map(|id| Found { name: id.clone(), id, secure: None, secure_ip: None, here: false }));
     let (found, set_found) = signal(Vec::<Found>::new());
     let (searched, set_searched) = signal(false);
     let (lan, set_lan) = signal(false);
@@ -90,8 +93,9 @@ fn use_site() -> Sites {
                 if let Some(f) = list.iter().find(|f| f.id == s.id) {
                     set_site.set(Some(f.clone()));
                 }
-            } else if list.len() == 1 {
-                set_site.set(list.first().cloned());
+            } else {
+                let mut here = list.iter().filter(|f| f.here || list.len() == 1);
+                set_site.set(here.next().filter(|_| here.next().is_none()).cloned());
             }
             set_found.set(list);
             set_searched.set(true);

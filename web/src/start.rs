@@ -37,7 +37,7 @@ pub fn Start() -> impl IntoView {
         <div class="start-page">
             {move || match (home(), searched.get(), lan.get(), signed_in.get()) {
                 (Some(f), _, true, _) => at_home(&f).into_any(),
-                (Some(_), _, false, true) => at_cloud(&found.get()).into_any(),
+                (Some(_), _, false, true) | (None, true, false, true) => at_cloud(&found.get()).into_any(),
                 (None, false, _, _) => view! { <h1>"Old Phone Home Cam"</h1><p class="lead">"Looking for your home…"</p> }.into_any(),
                 _ => outside().into_any(),
             }}
@@ -45,47 +45,33 @@ pub fn Start() -> impl IntoView {
     }
 }
 
-/// Signed in on the cloud server: show the user's home(s) with both Watch and Camera actions.
+/// Signed in on our server: watching, this device as a camera, and settings.
 fn at_cloud(homes: &[Found]) -> impl IntoView {
-    let list = StoredValue::new(homes.to_vec());
-    let multi = homes.len() > 1;
-    let selected = RwSignal::new(homes.first().map_or_else(String::new, |f| f.id.clone()));
-    let current = move || list.with_value(|v| v.iter().find(|f| f.id == selected.get()).or_else(|| v.first()).cloned());
-    let title = move || current().map_or_else(|| "Your homes".into(), |f| f.name);
-    let watch_href = move || current().map_or_else(|| "/watch".into(), |f| format!("/watch?site={}", f.id));
-    let cam_href = move || current().map_or_else(|| "/camera".into(), |f| format!("/camera?site={}", f.id));
-    let options = homes.to_vec();
+    // several: every camera is on one page, and the camera page finds out where this device is
+    let (title, site) = match homes {
+        [one] => (one.name.clone(), format!("?site={}", one.id)),
+        _ => ("Your cameras".into(), String::new()),
+    };
     view! {
         <h1>{title}</h1>
         <p class="lead">"Signed in to your cloud account."</p>
-        {multi.then(move || view! {
-            <div class="field">
-                <label for="home-pick">"Home"</label>
-                <select id="home-pick" on:change=move |e| selected.set(event_target_value(&e))>
-                    {options.into_iter().map(|f| {
-                        let id = f.id.clone();
-                        view! { <option value=id>{f.name}</option> }
-                    }).collect_view()}
-                </select>
-            </div>
-        })}
         <ul class="jobs">
             <li>
-                <a class="job" href=watch_href>
+                <a class="job" href=format!("/watch{site}")>
                     <span class="t">"Watch the cameras"</span>
                     <span>"Live, and the day's videos."</span>
                 </a>
             </li>
             <li>
-                <a class="job" href=cam_href>
+                <a class="job" href=format!("/camera{site}")>
                     <span class="t">"Use this device as a camera"</span>
-                    <span>"Record what this phone or computer sees, straight to your cloud home."</span>
+                    <span>"Record what this phone or computer sees, straight to the cloud."</span>
                 </a>
             </li>
             <li>
                 <a class="job" href="/settings">
                     <span class="t">"Settings"</span>
-                    <span>"Your homes, cameras, password and plan."</span>
+                    <span>"Your cameras, password and plan."</span>
                 </a>
             </li>
         </ul>

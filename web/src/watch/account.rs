@@ -1,10 +1,10 @@
 //! The account's part of Settings: the plan and what it has used, the password, the other
-//! devices, another home, and the person's own data.
+//! devices, and the person's own data.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-use super::prefs::{Fold, Op, Zones};
+use super::prefs::{Fold, Op};
 use super::time::gb;
 use super::{Connection, Ctx, focus_soon, reason};
 use crate::util;
@@ -208,53 +208,6 @@ fn OtherDevices() -> impl IntoView {
     }
 }
 
-/// "Add another home" (`first`: there is none yet, so its form is open).
-#[component]
-pub(super) fn AddHome(first: bool, on_created: Callback<(String, String)>) -> impl IntoView {
-    let ctx = expect_context::<Ctx>();
-    let (name, tz) = (RwSignal::new(String::new()), RwSignal::new(util::browser_tz()));
-    let op = Op::new();
-    let allowed = Memo::new(move |_| ctx.account.with(|a| a.cloud_enabled) && !ctx.is_read_only());
-    let open = RwSignal::new(first && allowed.get_untracked());
-    let submit = move |e: leptos::ev::SubmitEvent| {
-        e.prevent_default();
-        let n = name.get_untracked().trim().to_string();
-        if n.is_empty() {
-            op.err.set("⚠ Type a name for the home.".into());
-            return focus_soon("#add-home-name");
-        }
-        let body = serde_json::json!({ "name": n, "tz": tz.get_untracked(), "mode": "hosted" }).to_string();
-        op.run("create the home", async move { util::fetch_method("POST", "/api/homes", Some(&body)).await }, move |body| {
-            let id = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["id"].as_str().map(String::from)).unwrap_or_default();
-            name.set(String::new());
-            open.set(false);
-            on_created.run((id, n));
-        });
-    };
-    let title = if first { "Add a home" } else { "Add another home" };
-    view! {
-        <Fold title=title line="With its own cameras, videos and daily recap." verb="Add" open=open>
-            <form novalidate on:submit=submit>
-                {move || (!allowed.get()).then(|| view! {
-                    <p class="hint">{util::or_in_app("Your plan doesn't include cloud homes.", "This account can't create cloud homes.")}</p>
-                })}
-                <fieldset class="all" disabled=move || !allowed.get() || op.busy.get()>
-                    <div class="field">
-                        <label for="add-home-name">"Home name"</label>
-                        <input id="add-home-name" type="text" maxlength="64" placeholder="e.g. Apartment, Office, Cabin"
-                            prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e)) />
-                    </div>
-                    <Zones id="add-home-tz" value=tz />
-                    {op.error()}
-                    <div class="actions">
-                        <button type="submit" aria-busy=move || op.busy.get().to_string()>{move || if op.busy.get() { "Creating…" } else { "Create home" }}</button>
-                    </div>
-                </fieldset>
-            </form>
-        </Fold>
-    }
-}
-
 /// A copy of the person's data, the policies, and deleting it all.
 #[component]
 pub(super) fn DataPart(conn: Connection, deleted: RwSignal<Option<String>>) -> impl IntoView {
@@ -282,14 +235,14 @@ pub(super) fn DataPart(conn: Connection, deleted: RwSignal<Option<String>>) -> i
             <div class="set-row">
                 <span class="text">
                     <span class="title">"Download my data"</span>
-                    <span class="sub">"Your account, plan, usage and homes, as one file. Videos are downloaded from each camera."</span>
+                    <span class="sub">"Your account, plan, usage and cameras, as one file. Videos are downloaded from each camera."</span>
                     {export.error()}
                 </span>
                 <button type="button" class="secondary" disabled=export.busy aria-busy=move || export.busy.get().to_string() on:click=download>
                     {move || if export.busy.get() { "Downloading…" } else { "Download" }}
                 </button>
             </div>
-            <Fold title="Delete my account" line="With every home and recording in it." verb="Delete" open=open>
+            <Fold title="Delete my account" line="With every camera and recording in it." verb="Delete" open=open>
                 <form novalidate on:submit=submit>
                     <p><strong>"Delete the account, all its homes and all their recordings? It can't be undone."</strong></p>
                     <div class="field">

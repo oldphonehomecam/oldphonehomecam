@@ -4,12 +4,39 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use proto::{Action, Between, Camera, CameraSettings, Keep, Places, Stand};
 
+use super::place::PlaceSetting;
 use super::{Ctx, HomeCtx, focus_soon, plan_link, reason};
 use crate::client::Client;
 use crate::util;
 
 pub(super) fn read_only_why() -> &'static str {
     util::or_in_app("Renew plan to change settings.", "This account is read-only for now: settings can't change.")
+}
+
+/// Why a camera's settings close: it isn't in this home any more.
+pub(super) enum Gone {
+    /// its name
+    Removed(String),
+    /// its name, and the home it is in now
+    Moved(String, String),
+}
+
+impl Gone {
+    /// For a screen reader.
+    pub(super) fn said(&self) -> String {
+        match self {
+            Self::Removed(name) => format!("{name} removed."),
+            Self::Moved(name, to) => format!("{name} is in {to} now."),
+        }
+    }
+
+    /// The notice on the page behind: tone, line 1, line 2.
+    pub(super) fn notice(&self) -> (&'static str, String, String) {
+        match self {
+            Self::Removed(name) => ("ok", format!("{name} was removed."), "To bring it back, approve it again when it asks to join.".into()),
+            Self::Moved(name, to) => ("ok", format!("{name} is in {to} now."), "With all its videos. It's back online in a moment.".into()),
+        }
+    }
 }
 
 /// A camera's settings as typed in its form (numbers as text, checked on Save).
@@ -276,14 +303,7 @@ impl Form {
 /// A camera's settings screen (owner): its form, and removing it. `back_to`: where Back goes, if
 /// not to the camera.
 #[component]
-pub(super) fn CamSettings(
-    home: HomeCtx,
-    cam: Memo<Option<Camera>>,
-    name: Memo<String>,
-    back: Callback<()>,
-    #[prop(optional)] back_to: Option<&'static str>,
-    removed: Callback<String>,
-) -> impl IntoView {
+pub(super) fn CamSettings(home: HomeCtx, cam: Memo<Option<Camera>>, name: Memo<String>, back: Callback<()>, #[prop(optional)] back_to: Option<&'static str>, gone: Callback<Gone>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let f = Form::new(ctx, home, cam);
     let dirty = Memo::new(move |_| f.dirty());
@@ -321,7 +341,8 @@ pub(super) fn CamSettings(
                     </div>
                 </fieldset>
             </form>
-            <RemoveCam f=f name=name removed=removed />
+            <PlaceSetting home=home cam=cam moved=gone />
+            <RemoveCam f=f name=name gone=gone />
         </section>
     }
 }
@@ -433,7 +454,7 @@ fn where_fields(f: &Form) -> impl IntoView + use<> {
 
 /// Where a camera can be removed: a button, then its confirm.
 #[component]
-fn RemoveCam(f: Form, name: Memo<String>, removed: Callback<String>) -> impl IntoView {
+fn RemoveCam(f: Form, name: Memo<String>, gone: Callback<Gone>) -> impl IntoView {
     let ctx = f.ctx;
     // idle, asking, removing
     let stage = RwSignal::new(0u8);
@@ -449,7 +470,7 @@ fn RemoveCam(f: Form, name: Memo<String>, removed: Callback<String>) -> impl Int
                     ctx.drafts.update(|d| {
                         d.remove(&id);
                     });
-                    removed.run(n);
+                    gone.run(Gone::Removed(n));
                 }
                 Err(e) => {
                     stage.try_set(1);

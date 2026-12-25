@@ -29,6 +29,8 @@ in `/api/discover` (`secure`); the server tells no home.
   "On the home Wi-Fi, open Old Phone Home Cam at the home computer's address to watch without logging in, or
   to use this device as a camera. The owner sees that address in the home's details, under Open
   at home."
+- **Signed in on the server**: h1 the home's name ("Your cameras" with none or several); three cards:
+  "Watch the cameras", "Use this device as a camera", "Settings" / "Your cameras, password and plan."
 - **While asking**: h1 "Old Phone Home Cam", lead "Looking for your home…".
 
 ## Accessibility

@@ -8,7 +8,8 @@ use leptos::task::spawn_local;
 use leptos_router::components::A;
 use serde::Deserialize;
 
-use super::{Ctx, focus_soon, visible};
+use super::place::PlaceQuestions;
+use super::{Ctx, HomeCtx, focus_soon, visible};
 use crate::util;
 
 #[derive(Deserialize, Clone, Debug)]
@@ -58,7 +59,6 @@ pub(super) fn AddCameraModal(site_id: String, site_name: String, on_close: Callb
     let ctx = expect_context::<Ctx>();
     let is_lan = ctx.lan.get_untracked();
     let site_id_sv = StoredValue::new(site_id.clone());
-    let site_name_sv = StoredValue::new(site_name.clone());
 
     let snapshot = move || -> HashSet<String> {
         let sid = site_id_sv.get_value();
@@ -174,6 +174,8 @@ pub(super) fn AddCameraModal(site_id: String, site_name: String, on_close: Callb
         {
             ctx.frame.say(format!("{name} paired."), false);
             state.set(QrState::Paired { id, name });
+            // what the server asks about it comes with the homes, read beside this list
+            ctx.refresh();
             focus_soon("#qr-done");
         }
     });
@@ -185,13 +187,15 @@ pub(super) fn AddCameraModal(site_id: String, site_name: String, on_close: Callb
             close_plain();
         }
     };
+    let several = ctx.sites.with_untracked(|v| v.len() > 1);
+    let home = HomeCtx::follow(ctx, site_id.clone());
     let cam_href = if is_lan { "/camera".to_string() } else { format!("/camera?site={site_id}") };
 
     view! {
         <div class="modal-backdrop" on:click=move |_| close_plain() on:keydown=keys>
             <div class="modal add-cam-modal" role="dialog" aria-modal="true" aria-labelledby="add-cam-title" on:click=|e| e.stop_propagation()>
                 <div class="modal-head">
-                    <h2 id="add-cam-title">"Add a camera to " {site_name}</h2>
+                    <h2 id="add-cam-title">{if several { format!("Add a camera to {site_name}") } else { "Add a camera".into() }}</h2>
                     <button type="button" id="add-cam-close" class="quiet" on:click=move |_| close_plain()>"Close"</button>
                 </div>
                 <div class="modal-body">
@@ -269,11 +273,12 @@ pub(super) fn AddCameraModal(site_id: String, site_name: String, on_close: Callb
                                     }.into_any()
                                 }
                                 QrState::Paired { id, name } => {
-                                    let home_name = site_name_sv.get_value();
+                                    let paired = id.clone();
                                     view! {
                                         <div class="qr-paired" role="status">
                                             <p class="paired-head"><i class="dot ok" aria-hidden="true"></i>"✓ " {name} " paired"</p>
-                                            <p class="hint">"It's now listed in " {home_name} " and will start sending pictures shortly."</p>
+                                            <p class="hint">"It's listed now, and its first picture comes in a moment."</p>
+                                            <PlaceQuestions home=home only=paired />
                                             <div class="actions">
                                                 <button type="button" id="qr-done" on:click=move |_| on_close.run(Some(id.clone()))>"Done"</button>
                                                 <button type="button" class="secondary" on:click=move |_| {

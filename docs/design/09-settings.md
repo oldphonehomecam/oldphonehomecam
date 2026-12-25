@@ -18,14 +18,13 @@ kept).
 
 ## Layout
 
-"‹ Cameras" (not in the Android app's cloud tab: it has tabs), h1 "Settings", then the home pills
-when there are several (without "All homes"; opens on the last one watched).
+"‹ Cameras" (not in the Android app's cloud tab: it has tabs), h1 "Settings". With several
+homes, the first two parts come once per home, under its name ("Cameras in <home>").
 
 | Part (h2) | Rows | Where |
 |---|---|---|
-| the home's name | Name and time zone · Video kept · Daily recap by email · Home computer · Delete this home | cloud; on the home Wi-Fi only Video kept |
+| the home's name | Name and time zone · Video kept · Daily recap by email · Home computer · with several homes, Delete this home | cloud; on the home Wi-Fi only Video kept |
 | Cameras | one per camera: dot, name, "Offline · seen 3 h ago" in red when it is, "1080p · 15 frames a second", then › to its settings; none is added here (the home page's "+" does): with none, "No cameras yet. Add the first one" goes there; "Waiting to join" + "Review" (to the home page: approved with its picture) | everywhere |
-| (none) | Add another home | cloud |
 | Account | email, plan, what it used; Password · Other devices ("Log out others") · This device ("Log out") | cloud; on the home Wi-Fi "Owner" with only This device |
 | Your data | Download my data · Delete my account; links to the privacy policy and the terms | cloud |
 
@@ -45,7 +44,11 @@ linked home computer gets it at once. "Log out others" does the same without a n
 **Home computer.** "Connected.", "Offline." or "None. Cameras record straight to the cloud."; opens
 to "Make a setup token", shown once, with a warning when it replaces a linked computer's.
 
-**Add another home**: once created, its page opens, where its first camera is added.
+**Place** (in a camera's settings, with several homes): "This camera is in" and the homes, or
+"Another place…", which asks its name. Its videos move with it. Only for cameras that record to the
+cloud: a home computer's cameras are on its Wi-Fi. A home without a home computer goes away when its
+last camera moves out and nothing is left in it. There is no "add a home": another place starts with
+a camera in it ([01-home.md](01-home.md), the place question).
 
 **Deleting** a home: the row opens to the sentence that names it, "Delete home" and "Cancel". The
 account: also type DELETE.

@@ -19,7 +19,9 @@ and see at a glance whether it is recording; stop it in one tap. Follows [SYSTEM
 
 One column, `max-width: 32rem`, centered:
 
-1. h1: "Use this device as a camera" (off) or the camera's name (on); line "For <home>".
+1. h1: "Use this device as a camera" (off) or the camera's name (on); line "For <home>"; with several homes the one on
+   this device's Wi-Fi, and "Somewhere else?" with the others (none or more than one there: "Where is
+   this device?" and the homes).
 2. The picture (SYSTEM §12 stage, `contain`, mirrored for the front lens): badge "Not recording"
    (off) / "● On" / "● Recording" (on; `--live` dot), "Someone is watching" top-right while live;
    messages on the picture; "Switch to front camera" / "Switch to back camera" (on-picture

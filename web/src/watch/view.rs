@@ -15,7 +15,7 @@ use wasm_bindgen::{JsCast, JsValue};
 
 use super::cam::cam_state;
 use super::playbar::{PlayBar, fill_screen};
-use super::settings::CamSettings;
+use super::settings::{CamSettings, Gone};
 use super::time::{DAY, clock, day_label, hm, length, midnight, recap_file, stamp};
 use super::{Ctx, HomeCtx, blob_url, calm, focus, focus_soon, mq, notice, reason, replace_url, visible};
 use crate::cache;
@@ -98,8 +98,8 @@ pub(super) struct Nav {
     pub back: Callback<()>,
     pub open_settings: Callback<()>,
     pub close_settings: Callback<()>,
-    /// the camera was removed (its name)
-    pub removed: Callback<String>,
+    /// the camera was removed, or moved to another home
+    pub gone: Callback<Gone>,
 }
 
 /// The view's state; its methods are what its controls do.
@@ -1175,7 +1175,7 @@ fn view_of(v: V, nav: Nav, body: NodeRef<leptos::html::Div>, block: NodeRef<lept
             </div>
         </section>
         <Show when=move || nav.settings.get() && ctx.owner.get()>
-            <CamSettings home=home cam=cam name=name back=nav.close_settings removed=nav.removed />
+            <CamSettings home=home cam=cam name=name back=nav.close_settings gone=nav.gone />
         </Show>
     }
 }

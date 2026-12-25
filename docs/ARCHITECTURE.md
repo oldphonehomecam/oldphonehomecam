@@ -292,7 +292,11 @@ forwards its recording stream, frame by frame, as fragmented MP4:
     through the server) gets in, through the home's public address; there is no waiting list.
   - Removing a camera, even one still waiting, stops it with "The owner removed this camera from
     the home." It stays out: its reconnects are refused. Started again by a person, it asks again.
-- **Grouping:** a home is one agent and its cameras, one list by name. No rooms or tags.
+- **Grouping:** a home is one place, one Wi-Fi: its agent and its cameras, one list by name. No
+  rooms or tags. Cameras that record to our server without an agent are in the home they were paired
+  with; the server asks the owner once about one that comes from another internet connection than the
+  rest ([design/01-home.md](design/01-home.md), the place question), and moves it with its videos.
+  Pages say nothing about homes while there is only one.
 - **Our server is trusted:** it sees plain video, for the homes that keep video there.
 
 ## Watching
