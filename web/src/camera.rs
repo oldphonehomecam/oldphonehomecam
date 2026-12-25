@@ -592,12 +592,24 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, mut 
                 Step::Nothing => {}
             }
         }
+        unlinked(&me, status).await;
+    }
+    status.conn.set(Conn::Off);
+}
+
+/// A link ended: no live video, and a moment before the next one, unless the camera stopped (a
+/// server that restarts is back by then; trying too early costs `uploader`'s 10 s).
+async fn unlinked(me: &Shared, status: Status) {
+    let stopped = {
         let mut st = me.borrow_mut();
         st.rec.out.link = None;
         st.rec.set_live(false);
-        status.live.set(false);
+        st.stopped
+    };
+    status.live.set(false);
+    if !stopped {
+        sleep(1_500).await;
     }
-    status.conn.set(Conn::Off);
 }
 
 /// Send what the agent wants: offered now, or a kept clip someone is watching.
