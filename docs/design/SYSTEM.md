@@ -10,7 +10,7 @@ Unicode, small inline SVG.
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | `--bg` | `#ffffff` | `#121418` | page |
-| `--surface` | `#f5f6f8` | `#1b1e24` | status card, panels, notices, empty states |
+| `--surface` | `#f5f6f8` | `#1b1e24` | panels, notices, empty states |
 | `--surface-2` | `#e9ecf0` | `#272b33` | picture placeholder, skeletons |
 | `--card` | `#ffffff` | `#1b1e24` | camera cards |
 | `--text` | `#1b1f24` | `#e7e9ec` | body text, names |
@@ -21,9 +21,9 @@ Unicode, small inline SVG.
 | `--on-accent` | `#ffffff` | `#0b1526` | text on `--accent` fill |
 | `--ok` / `--ok-dot` / `--ok-bg` | `#1b7a3d` / `#2c9a52` / `#e7f5ec` | `#5ccf86` / `#4cc27a` / `#15291d` | good state |
 | `--warn` / `--warn-dot` / `--warn-bg` | `#8f5200` / `#d08200` / `#fff3dc` | `#f2b452` / `#e9a43a` / `#2e2312` | needs a look, waiting |
-| `--danger` / `--danger-bg` | `#b3261e` / `#fdecea` | `#ff8b82` / `#33191a` | errors, offline home, delete |
+| `--danger` / `--danger-bg` | `#b3261e` / `#fdecea` | `#ff8b82` / `#33191a` | errors, offline home or camera, delete |
 | `--on-danger` | `#ffffff` | `#0b1526` | text on `--danger` fill |
-| `--off` | `#7d8794` | `#8a939f` | offline / unknown dot |
+| `--off` | `#7d8794` | `#8a939f` | retired / unknown dot |
 | `--focus` | `#1d5fb4` | `#7cb0ff` | focus ring |
 | `--scrim` | `rgba(0,0,0,.65)` | same | badge on a picture (white text) |
 | `--live` | `#e5332a` | same | the dot of "● Live", on the scrim or next to text |
@@ -56,7 +56,7 @@ sizes.
 - Page: `main` max width `64rem`, centered, side padding `--sp-4` (16 px) at every width; top bar
   inner row uses the same width and padding so its edges line up with the content.
 - Radii: `--r-sm 6px` (buttons, inputs, picture badges), `--r-md 10px`
-  (cards), `--r-lg 14px` (status card, panels, empty states), `--r-full 999px` (dots, badges).
+  (cards), `--r-lg 14px` (panels, empty states), `--r-full 999px` (dots, badges).
 - Touch: `--tap 44px` on `(pointer: coarse)`, `36px` otherwise. Every button, link-button, fold
   summary and checkbox row is at least `--tap` tall and wide. Gap between adjacent targets at
   least `--sp-2`.
@@ -103,7 +103,7 @@ not-allowed`, and a visible text nearby says why (never disabled without a reaso
 - Camera card: `--card`, 1 px `--border`, radius `--r-md`, overflow hidden. Picture 16:9 on top,
   text below with padding `--sp-3`. Whole card is one `<button>` when it opens something. Hover:
   border `--border-strong`.
-- Panel (status card, notices, forms, empty states): `--surface`, radius `--r-lg`, padding
+- Panel (notifications, notices, forms, empty states): `--surface`, radius `--r-lg`, padding
   `--sp-4`, no border, except a notice, which has a 4 px left edge in its status color.
 - Fold: a panel or row whose header is a `<button aria-expanded>` (not `<details>`, so state is
   kept by the app). Header right side shows "Details ▾" / "Hide ▴" in quiet style.
@@ -116,8 +116,8 @@ Status is always **dot plus words**; color never carries meaning alone.
 |---|---|---|---|
 | ok | filled `--ok-dot` | `--ok` | "Online", "All good" |
 | warn | filled `--warn-dot` | `--warn` | "1 thing to check", "Waiting to join" |
-| danger | filled `--danger` | `--danger` | "The home is offline" |
-| off | filled `--off` | `--text-muted` | "Offline · seen 3 h ago" |
+| danger | filled `--danger` | `--danger` | "The home is offline", "Offline · seen 3 h ago" |
+| off | filled `--off` | `--text-muted` | "Retired" |
 | unknown | 2 px ring `--off`, empty inside | `--text-muted` | "Not known right now" |
 
 Badge: pill, radius `--r-full`, `--fs-sm` 600, padding `2px var(--sp-2)`, bg `--<state>-bg`,

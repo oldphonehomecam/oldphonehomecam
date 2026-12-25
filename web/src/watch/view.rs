@@ -1153,7 +1153,7 @@ fn view_of(v: V, nav: Nav, body: NodeRef<leptos::html::Div>, block: NodeRef<lept
                 <div class="r2">
                     <h1 id="cam-title" tabindex="-1">{name}</h1>
                     {move || state.get().map(|(dot, words, _)| view! {
-                        <span class="cv-state" class:ok=dot == super::Dot::Ok><i class=dot.class() aria-hidden="true"></i>{words}</span>
+                        <span class="cv-state" class:ok=dot == super::Dot::Ok class:danger=dot == super::Dot::Danger><i class=dot.class() aria-hidden="true"></i>{words}</span>
                     })}
                 </div>
             </div>

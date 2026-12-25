@@ -83,9 +83,9 @@ fn at_cloud(homes: &[Found]) -> impl IntoView {
                 </a>
             </li>
             <li>
-                <a class="job" href="/account">
-                    <span class="t">"Account & homes"</span>
-                    <span>"Plan, storage usage, add or manage homes, and data export."</span>
+                <a class="job" href="/settings">
+                    <span class="t">"Settings"</span>
+                    <span>"Your homes, cameras, password and plan."</span>
                 </a>
             </li>
         </ul>

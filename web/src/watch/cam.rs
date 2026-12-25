@@ -24,9 +24,9 @@ pub(super) fn cam_state(ctx: Ctx, home: HomeCtx, c: &Camera) -> (Dot, String, St
         (Dot::Off, "Retired".into(), "retired".into())
     } else if c.seen > 0 && !home.offline() {
         let a = ctx.ago(c.seen, &home.tz());
-        (Dot::Off, format!("Offline · seen {a}"), format!("offline, seen {a}"))
+        (Dot::Danger, format!("Offline · seen {a}"), format!("offline, seen {a}"))
     } else {
-        (Dot::Off, "Offline".into(), "offline".into())
+        (Dot::Danger, "Offline".into(), "offline".into())
     }
 }
 
@@ -155,6 +155,21 @@ fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callba
     });
     // just approved: the camera comes back on its next try
     let state = Memo::new(move |_| cam.with(|c| if added.get() && !c.online && ctx.connected.get() { (Dot::Unknown, "Joining…".into(), "joining".into()) } else { cam_state(ctx, home, c) }));
+    let off = Memo::new(move |_| state.with(|s| s.0 == Dot::Danger));
+    // under the name: "Offline" is on the picture, so this says since when, or why
+    let line = move || {
+        if !off.get() {
+            return state.with(|s| s.1.clone());
+        }
+        let seen = cam.with(|c| c.seen);
+        if home.offline() {
+            "The home is offline".into()
+        } else if seen > 0 {
+            format!("Last seen {}", ctx.ago(seen, &home.tz()))
+        } else {
+            "Not seen yet".into()
+        }
+    };
     let id = cam.with_untracked(|c| c.id.clone());
     // no picture: none today from a camera that has sent some, or none ever
     let never = {
@@ -182,18 +197,31 @@ fn CamCard(home: HomeCtx, cam: Memo<Camera>, added: RwSignal<bool>, open: Callba
     let name = move || cam.with(|c| c.name.clone());
     let pick = move |_| open.run((home, cam.with_untracked(|c| c.id.clone())));
     view! {
-        <button class="bare cam" data-cam=id title=name aria-label=move || format!("{}, {}", name(), state.with(|s| s.2.clone())) on:click=pick>
+        <button class="bare cam" class:offline=off data-cam=id title=name aria-label=move || format!("{}, {}", name(), state.with(|s| s.2.clone())) on:click=pick>
             <span class="pic" class:sk=move || pic.with(|p| *p == Pic::Loading)>
                 <Show when=move || shown.get()>
                     <img src=url alt="" on:error=move |_| pic.set(Pic::Failed) />
                 </Show>
-                {move || placeholder().map(|(t, is_quota)| view! { <span class:pic-quota=is_quota>{t}</span> })}
-                {age}
+                {move || if off.get() {
+                    view! {
+                        <span class="off-cover">
+                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M9.5 5.5h6l2 2.5H21v10M18 19H3V8h3.5M9.6 10.6a3.5 3.5 0 0 0 4.8 4.8M3 3l18 18"></path>
+                            </svg>
+                            "Offline"
+                        </span>
+                    }.into_any()
+                } else {
+                    view! {
+                        {placeholder().map(|(t, is_quota)| view! { <span class:pic-quota=is_quota>{t}</span> })}
+                        {age()}
+                    }.into_any()
+                }}
             </span>
             <span class="name">{name}</span>
-            <span class="state" class:ok=move || state.with(|s| s.0 == Dot::Ok)>
+            <span class="state" class:ok=move || state.with(|s| s.0 == Dot::Ok) class:danger=off>
                 <i class=move || state.with(|s| s.0.class()) aria-hidden="true"></i>
-                {move || state.with(|s| s.1.clone())}
+                {line}
             </span>
             <Show when=move || added.get()>
                 <span class="added">"✓ Added."</span>

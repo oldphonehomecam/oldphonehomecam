@@ -1,21 +1,21 @@
-//! How the home is doing: the status card and its details.
+//! How the home is doing: the bell beside its name, and the notifications it opens.
 
 use leptos::prelude::*;
 use proto::{Disk, Health};
+use wasm_bindgen::JsCast;
 
 use super::time::{gb, hm, short_day};
-use super::{Ctx, Dot, HomeCtx};
+use super::{Ctx, Dot, HomeCtx, history_go, push_url};
+use crate::util;
 
-/// Something that needs a look, in words: what, more about it, what to do, and the short form
-/// for the status card's second line.
+/// Something that needs a look, in words: what, more about it, what to do.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(super) struct Problem {
-    /// the home computer is offline (the one problem in the danger color)
-    pub home_offline: bool,
+    /// the home or a camera is offline: shown in red
+    pub danger: bool,
     pub headline: String,
     pub detail: String,
     pub todo: &'static str,
-    pub short: String,
 }
 
 fn cloud_cams_phrase(k: usize) -> String {
@@ -29,22 +29,22 @@ pub(super) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
     let hosted_only = home.is_hosted_only(ctx);
     let hybrid_online = home.hybrid_offline_cloud_cams(ctx);
     let lan = ctx.lan.get();
-    let mut add = |headline: String, detail: String, todo: &'static str, short: String| v.push(Problem { home_offline: false, headline, detail, todo, short });
+    let mut add = |danger: bool, headline: String, detail: String, todo: &'static str| v.push(Problem { danger, headline, detail, todo });
     if !hosted_only {
         if hybrid_online > 0 {
             let cams = cloud_cams_phrase(hybrid_online);
             add(
+                false,
                 "Home computer is offline".into(),
                 format!("Last heard {} ({}). {cams} still online.", ctx.ago(h.at, tz), hm(h.at, tz)),
                 "Check that the home computer is on and has internet. Cloud cameras keep recording meanwhile.",
-                format!("{cams} still online · last heard {}", ctx.ago(h.at, tz)),
             );
         } else if !h.agent_online {
             add(
+                true,
                 "The home is offline".into(),
                 format!("Last heard {} ({}).", ctx.ago(h.at, tz), hm(h.at, tz)),
                 "Check that the home computer is on and has internet. Cameras show again when it's back.",
-                String::new(),
             );
         }
     }
@@ -52,27 +52,27 @@ pub(super) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
     for (d, is_home) in disks {
         let Some(d) = d.filter(|d| d.total > 0) else { continue };
         let (title_full, title_almost, todo) = if is_home {
-            ("Space at home is full", "Space at home is almost full", "Keep video at home for fewer days in Video kept, or free up space on the home computer.")
+            ("Space at home is full", "Space at home is almost full", "Keep video at home for fewer days in Settings, under Video kept, or free up space on the home computer.")
         } else if lan {
-            ("Space on the server is full", "Space on the server is almost full", "Keep video on the server for fewer days in Video kept.")
+            ("Space on the server is full", "Space on the server is almost full", "Keep video on the server for fewer days in Settings, under Video kept.")
         } else {
-            ("Cloud storage is full", "Cloud storage is almost full", "Keep video in the cloud for fewer days in Video kept.")
+            ("Cloud storage is full", "Cloud storage is almost full", "Keep video in the cloud for fewer days in Settings, under Video kept.")
         };
         if d.free < d.floor {
-            add(title_full.into(), "The oldest video is being deleted to make room.".into(), todo, "Deleting the oldest video".into());
+            add(false, title_full.into(), "The oldest video is being deleted to make room.".into(), todo);
         } else if d.free < d.floor + d.total / 20 {
-            add(title_almost.into(), format!("{} free.", gb(d.free)), todo, format!("{} free", gb(d.free)));
+            add(false, title_almost.into(), format!("{} free.", gb(d.free)), todo);
         }
     }
     if !hosted_only && h.agent_online && hybrid_online == 0 && h.server_linked == Some(false) {
-        add("The home can't reach the server".into(), "Video waits at home and is sent when the link is back.".into(), "Check the home's internet.", "Video waits at home".into());
+        add(false, "The home can't reach the server".into(), "Video waits at home and is sent when the link is back.".into(), "Check the home's internet.");
     }
     if !hosted_only && h.unsent > 500 {
         add(
+            false,
             format!("{} videos still to send to the server", h.unsent),
             "The home sends them as fast as its internet allows.".into(),
             "Nothing to do unless this number keeps growing; then check the home's internet.",
-            "Sending".into(),
         );
     }
     let home_up = hosted_only || (h.agent_online && hybrid_online == 0);
@@ -80,22 +80,14 @@ pub(super) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
     for c in h.cameras.iter().filter(|c| !c.pending && (c.online || !c.retired)) {
         let p = c.power.unwrap_or_default();
         if !c.online && home_up {
-            let (detail, short) = if c.seen > 0 {
-                let ago = ctx.ago(c.seen, tz);
-                (format!("Last seen {ago}."), format!("Seen {ago}"))
-            } else {
-                ("It hasn't connected yet.".into(), "Not seen yet".into())
-            };
+            let detail = if c.seen > 0 { format!("Last seen {}.", ctx.ago(c.seen, tz)) } else { "It hasn't connected yet.".into() };
             let battery = p.battery.map_or_default(|b| format!(" Battery was {b}%."));
-            add(format!("{} is offline", c.name), detail + &battery, "Check that it's on, plugged in, and has the camera page or app open.", short);
+            add(true, format!("{} is offline", c.name), detail + &battery, "Check that it's on, plugged in, and has the camera page or app open.");
         } else if c.online && p.low() {
-            add(format!("{}'s battery is low ({}%)", c.name, p.battery.unwrap_or(0)), "It stops recording when the battery runs out.".into(), "Plug it in.", "Plug it in".into());
+            add(false, format!("{}'s battery is low ({}%)", c.name, p.battery.unwrap_or(0)), "It stops recording when the battery runs out.".into(), "Plug it in.");
         } else if c.online && p.hot {
-            add(format!("{} is hot", c.name), "It records at lower quality to cool down.".into(), "Move it out of the sun or away from heat.", "Recording at lower quality".into());
+            add(false, format!("{} is hot", c.name), "It records at lower quality to cool down.".into(), "Move it out of the sun or away from heat.");
         }
-    }
-    if let Some(p) = v.first_mut().filter(|_| !hosted_only && hybrid_online == 0 && !h.agent_online) {
-        p.home_offline = true;
     }
     v
 }
@@ -134,133 +126,157 @@ fn space(d: &Disk, tz: &str) -> (String, String) {
     (format!("{} free of {}", gb(d.free), gb(d.total)), format!("Keeps {} free.{since}", gb(d.floor)))
 }
 
-/// The home's status in one line and a sentence (opens to the details). The first matching
-/// rule wins: not connected, not known yet, couldn't check, home offline, problems, all good.
-#[component]
-pub(super) fn StatusCard(home: HomeCtx, several: Memo<bool>) -> impl IntoView {
-    let ctx = expect_context::<Ctx>();
-    let open = RwSignal::new(false);
-    let more = RwSignal::new(false);
-    // the cameras that should be online, and those that are (from the list)
-    let counts = move || {
-        home.site.with(|s| {
-            let live: Vec<_> = s.cameras.iter().filter(|c| !c.pending && !c.settings.retired).collect();
-            (live.iter().filter(|c| c.online).count(), live.len(), s.cameras.iter().filter(|c| c.pending).count())
-        })
-    };
-    let online_line = move || match counts() {
-        (_, 0, 0) => "No cameras yet".to_string(),
-        (_, 0, 1) => "1 camera waiting to join".into(),
-        (_, 0, w) => format!("{w} cameras waiting to join"),
-        (1, 1, _) => "1 camera online".into(),
-        (k, n, _) if k == n => format!("{n} cameras online"),
-        (k, n, _) => format!("{k} of {n} cameras online"),
-    };
-    let checked = move |h: &Health| {
-        let mut s = if home.checking.get() { "checking…".to_string() } else { format!("checked {}", ctx.ago(h.at, &home.tz())) };
-        if home.check_failed.get() {
-            s.push_str(" · last check failed");
+/// The home's notifications: what needs a look now (nothing is kept once it's solved), and the
+/// drawer that lists it, opened by the [`Bell`].
+#[derive(Clone, Copy)]
+pub(super) struct Notifications {
+    home: HomeCtx,
+    list: Memo<Vec<Problem>>,
+    open: RwSignal<bool>,
+}
+
+impl Notifications {
+    pub(super) fn new(ctx: Ctx, home: HomeCtx) -> Self {
+        let list = Memo::new(move |_| home.health.with(|h| h.as_ref().map_or_default(|h| problems(ctx, home, h, &home.tz()))));
+        let open = RwSignal::new(false);
+        // the phone's back gesture closes the drawer and stays on the page
+        let popped = window_event_listener(leptos::ev::popstate, move |_| open.set(false));
+        on_cleanup(move || popped.remove());
+        Self { home, list, open }
+    }
+
+    fn show(self, ctx: Ctx) {
+        push_url(&util::window().location().href().unwrap_or_default());
+        self.open.set(true);
+        self.home.load_health(ctx);
+    }
+
+    /// From the drawer itself: its history entry goes too.
+    fn close(self) {
+        if self.open.get_untracked() {
+            self.open.set(false);
+            history_go(-1);
         }
-        s
-    };
-    // (dot, headline, second line, the headline in the danger color, "Try now")
-    let summary = move || -> (Dot, String, String, bool, bool) {
-        if !ctx.connected.get() {
-            let headline = if ctx.starting.get() { "Checking…" } else { "Not connected" };
-            return (Dot::Unknown, headline.into(), format!("Showing what we saw {}.", ctx.ago(ctx.listed_at.get(), &home.tz())), false, false);
-        }
-        let Some(h) = home.health.get() else {
-            return if home.check_failed.get() {
-                (Dot::Unknown, "Couldn't check the home".into(), "Cameras below may still work. Trying again in a minute.".into(), false, true)
-            } else {
-                let line = if counts().1 == 0 { String::new() } else { online_line() };
-                (Dot::Unknown, "Checking…".into(), line, false, false)
-            };
-        };
-        let tz = home.tz();
-        let hosted_only = home.is_hosted_only(ctx);
-        let hybrid_online = home.hybrid_offline_cloud_cams(ctx);
-        if !hosted_only && hybrid_online > 0 {
-            return (Dot::Warn, "Home computer is offline".into(), format!("{} still online · last heard {}", cloud_cams_phrase(hybrid_online), ctx.ago(h.at, &tz)), false, false);
-        }
-        let list = problems(ctx, home, &h, &tz);
-        match list.as_slice() {
-            _ if !hosted_only && !h.agent_online => (Dot::Danger, "The home is offline".into(), format!("Last heard {} · cameras show again when it's back", ctx.ago(h.at, &tz)), true, false),
-            [] => (Dot::Ok, "All good".into(), format!("{} · {}", online_line(), checked(&h)), false, false),
-            [p] => (Dot::Warn, p.headline.clone(), format!("{} · {}", p.short, checked(&h)), false, false),
-            [p, rest @ ..] => (Dot::Warn, format!("{} things to check", rest.len() + 1), format!("{} and {} more · {}", p.headline, rest.len(), checked(&h)), false, false),
-        }
-    };
-    let summary = Memo::new(move |_| summary());
-    let toggle = move |_| {
-        open.update(|o| *o = !*o);
-        if open.get_untracked() {
-            home.load_health(ctx);
-        }
-    };
-    let details_id = move || format!("status-{}", home.site.with(|s| s.id.clone()));
-    view! {
-        <Show when=move || !several.get()>
-            <h2 class="sr">"Home status"</h2>
-        </Show>
-        <div class="status-card">
-            <button class="bare fold-head" aria-expanded=move || open.get().to_string() aria-controls=details_id on:click=toggle>
-                <i class=move || summary.with(|s| s.0.class()) aria-hidden="true"></i>
-                <span class="text">
-                    <span class="headline" class:danger=move || summary.with(|s| s.3)>{move || summary.with(|s| s.1.clone())}</span>
-                    <span class="sub">{move || summary.with(|s| s.2.clone())}</span>
-                </span>
-                <span class="fold-hint">{move || if open.get() { "Hide ▴" } else { "Details ▾" }}</span>
-            </button>
-            <Show when=move || summary.with(|s| s.4)>
-                <div class="try"><button class="quiet" on:click=move |_| home.load_health(ctx)>"Try now"</button></div>
-            </Show>
-            <Show when=move || open.get()>
-                <StatusDetails home=home id=details_id() more=more />
-            </Show>
-        </div>
     }
 }
 
-/// Inside the open status card: what to check and what to do, then More details.
+/// The bell beside the home's name, with how many things need a look.
 #[component]
-fn StatusDetails(home: HomeCtx, id: String, more: RwSignal<bool>) -> impl IntoView {
+pub(super) fn Bell(n: Notifications) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let list = move || {
-        home.health.with(|h| h.as_ref().map(|h| problems(ctx, home, h, &home.tz()))).map(|list| {
-            if list.is_empty() {
-                return view! { <p class="hint">"Nothing to check."</p> }.into_any();
-            }
-            view! {
-                <ul class="problems">{list.into_iter().map(|p| view! {
-                    <li class="problem">
-                        <i class=if p.home_offline { Dot::Danger.class() } else { Dot::Warn.class() } aria-hidden="true"></i>
-                        <div>
-                            <p class="h">{p.headline}</p>
-                            <p class="d">{p.detail}</p>
-                            <p class="t">{p.todo}</p>
-                        </div>
-                    </li>
-                }).collect_view()}</ul>
-            }
-            .into_any()
-        })
+    // what was seen before the connection went isn't news
+    let count = Memo::new(move |_| if ctx.connected.get() { n.list.with(Vec::len) } else { 0 });
+    let label = move || match n.list.with(|l| l.first().map(|p| p.headline.clone())) {
+        Some(first) if count.get() > 1 => format!("Notifications: {first} and {} more", count.get() - 1),
+        Some(first) if count.get() == 1 => format!("Notifications: {first}"),
+        _ => "Notifications".into(),
     };
     view! {
-        <div class="details" id=id>
-            <Show when=move || !ctx.connected.get()>
-                <p class="hint strong">{move || format!("What we saw {}.", ctx.ago(ctx.listed_at.get(), &home.tz()))}</p>
-            </Show>
-            {list}
-            <Show when=move || home.health.with(Option::is_some)>
-                <button class="quiet fold-btn" aria-expanded=move || more.get().to_string() on:click=move |_| more.update(|m| *m = !*m)>
-                    {move || if more.get() { "More details ▴" } else { "More details ▾" }}
-                </button>
-                <Show when=move || more.get()>
-                    {move || home.health.get().map(|h| view! { <MoreDetails home=home h=h tz=home.tz() /> })}
+        <button type="button" class="icon-btn bell" title="Notifications" aria-label=label aria-haspopup="dialog" on:click=move |_| n.show(ctx)>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10M10 20a2.2 2.2 0 0 0 4 0"></path>
+            </svg>
+            {move || (count.get() > 0).then(|| view! {
+                <span class="count" class:danger=move || n.list.with(|l| l.iter().any(|p| p.danger)) aria-hidden="true">{count}</span>
+            })}
+        </button>
+    }
+}
+
+/// What the bell opens: each thing to check and what to do, or that all is well (or not known);
+/// then More details. A drawer from the right, over the page: the browser's own modal dialog, which
+/// keeps the focus in it and gives it back to the bell.
+#[component]
+pub(super) fn NotificationDrawer(n: Notifications) -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    let home = n.home;
+    let more = RwSignal::new(false);
+    let dialog = NodeRef::<leptos::html::Dialog>::new();
+    Effect::new(move |_| {
+        let open = n.open.get();
+        let Some(d) = dialog.get() else { return };
+        if open && !d.open() {
+            let _ = d.show_modal();
+        } else if !open && d.open() {
+            d.close();
+        }
+    });
+    // on the page beside it: the dialog itself, not something in it
+    let beside = move |e: leptos::ev::MouseEvent| {
+        if e.target().and_then(|t| t.dyn_into::<web_sys::HtmlDialogElement>().ok()).is_some() {
+            n.close();
+        }
+    };
+    let title_id = StoredValue::new(format!("notifications-{}", home.site.with_untracked(|s| s.id.clone())));
+    // how current the list is, when that isn't simply "checked just now": (dot, headline, line, "Try now")
+    let state = move || -> Option<(Dot, &'static str, String, bool)> {
+        if !ctx.connected.get() {
+            let headline = if ctx.starting.get() { "Checking…" } else { "Not connected" };
+            return Some((Dot::Unknown, headline, format!("Showing what we saw {}.", ctx.ago(ctx.listed_at.get(), &home.tz())), false));
+        }
+        if home.health.with(Option::is_none) {
+            return Some(if home.check_failed.get() {
+                (Dot::Unknown, "Couldn't check the home", "The cameras may still work. Trying again in a minute.".into(), true)
+            } else {
+                (Dot::Unknown, "Checking…", String::new(), false)
+            });
+        }
+        n.list.with(Vec::is_empty).then(|| (Dot::Ok, "All good", "Nothing to check.".into(), false))
+    };
+    let state = Memo::new(move |_| state());
+    let checked = move || {
+        // with the home offline, "Last heard" says it
+        let at = home.health.with(|h| h.as_ref().map(|h| h.at)).filter(|_| ctx.connected.get() && !home.offline())?;
+        let ago = if home.checking.get() { "Checking…".to_string() } else { format!("Checked {}.", ctx.ago(at, &home.tz())) };
+        Some(if home.check_failed.get() { format!("{ago} The last check failed.") } else { ago })
+    };
+    let problem = |p: Problem| {
+        view! {
+            <li class="problem">
+                <i class=if p.danger { Dot::Danger.class() } else { Dot::Warn.class() } aria-hidden="true"></i>
+                <div>
+                    <p class="h" class:danger=p.danger>{p.headline}</p>
+                    <p class="d">{p.detail}</p>
+                    <p class="t">{p.todo}</p>
+                </div>
+            </li>
+        }
+    };
+    view! {
+        <dialog class="side" node_ref=dialog aria-labelledby=title_id.get_value() on:click=beside on:cancel=move |e: web_sys::Event| { e.prevent_default(); n.close(); } on:close=move |_| n.close()>
+            <Show when=move || n.open.get()>
+            <div class="side-body">
+                <div class="head">
+                    <h2 id=title_id.get_value()>"Notifications"</h2>
+                    <button type="button" class="icon-btn" title="Close" aria-label="Close" on:click=move |_| n.close()>
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+                    </button>
+                </div>
+                <p class="hint">{move || ctx.sites.with(|v| v.len() > 1).then(|| format!("{}. ", home.site.with(|s| s.name.clone())))}{checked}</p>
+                {move || state.get().map(|(dot, headline, line, again)| view! {
+                    <div class="problem">
+                        <i class=dot.class() aria-hidden="true"></i>
+                        <div>
+                            <p class="h">{headline}</p>
+                            <p class="t">{line}</p>
+                            {again.then(|| view! { <button type="button" class="quiet fold-btn" on:click=move |_| home.load_health(ctx)>"Try now"</button> })}
+                        </div>
+                    </div>
+                })}
+                <Show when=move || !n.list.with(Vec::is_empty)>
+                    <ul class="problems">{move || n.list.get().into_iter().map(problem).collect_view()}</ul>
                 </Show>
+                <Show when=move || home.health.with(Option::is_some)>
+                    <button type="button" class="quiet fold-btn" aria-expanded=move || more.get().to_string() on:click=move |_| more.update(|m| *m = !*m)>
+                        {move || if more.get() { "More details ▴" } else { "More details ▾" }}
+                    </button>
+                    <Show when=move || more.get()>
+                        {move || home.health.get().map(|h| view! { <MoreDetails home=home h=h tz=home.tz() /> })}
+                    </Show>
+                </Show>
+            </div>
             </Show>
-        </div>
+        </dialog>
     }
 }
 
@@ -331,7 +347,6 @@ fn MoreDetails(home: HomeCtx, h: Health, tz: String) -> impl IntoView {
                     }
                 }).collect_view()}
             </ul>
-            <p class="hint">{let tz = tz.clone(); move || format!("Checked {}.", ctx.ago(at, &tz))}</p>
         </div>
     }
 }

@@ -219,7 +219,7 @@ class MainActivity : AppCompatActivity() {
     private fun bottomBar(): View {
         navWatch = navButton("Watch") { selectTab(Tab.Watch) }
         navCamera = navButton("Camera") { selectTab(Tab.Camera) }
-        navAccount = navButton("Account") { selectTab(Tab.Account) }
+        navAccount = navButton("Settings") { selectTab(Tab.Account) }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(ui.surface)
@@ -341,7 +341,7 @@ class MainActivity : AppCompatActivity() {
         if (tab == Tab.Camera) return
         val next = when {
             path == "/watch" -> Tab.Watch
-            path == "/account" -> Tab.Account
+            path == "/account" || path == "/settings" -> if (mode == Mode.Cloud) Tab.Account else return
             else -> return
         }
         if (tab != next) {
@@ -530,7 +530,7 @@ class MainActivity : AppCompatActivity() {
         cloudBox = ui.column().apply {
             background = ui.round(ui.surface, 14)
             setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
-            addView(ui.text("Scan QR code from Watch or Account on your other device.", 14f, ui.muted))
+            addView(ui.text("Scan the QR code from Watch or Settings on your other device.", 14f, ui.muted))
             addView(scanQrBtn, ui.gap(top = 12))
             addView(cancelScanBtn, ui.gap(top = 8))
             addView(passBox, ui.gap(top = 16))
@@ -794,7 +794,7 @@ class MainActivity : AppCompatActivity() {
 
         if (!previewOn || boundForQr != scanningQr) showPreview()
         badge.visibility = if (previewOn && msg.visibility == View.GONE) View.VISIBLE else View.GONE
-        badge.text = if (scanningQr) "Point at the QR code on Watch or Account" else "Not recording"
+        badge.text = if (scanningQr) "Point at the QR code on Watch or in Settings" else "Not recording"
         badge.setCompoundDrawablesRelative(null, null, null, null)
         lens.visibility = if (previewOn && lenses > 1 && msg.visibility == View.GONE) View.VISIBLE else View.GONE
         lens.text = if (prefs.getBoolean("front", false)) "Switch to back camera" else "Switch to front camera"

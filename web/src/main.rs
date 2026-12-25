@@ -1,7 +1,6 @@
 //! The homecam web app: pick a home (found on this network, or from a link), then use this
 //! device as one of its cameras, or watch.
 
-mod account;
 mod cache;
 mod camera;
 mod campage;
@@ -109,8 +108,8 @@ pub enum OwnerCtl {
     None,
     /// "Owner log in", its panel open or not
     LogIn { open: bool },
-    /// "Owner" and "Log out" (busy: logging out)
-    Owner { busy: bool },
+    /// the owner's here: "Settings", where "Log out" is
+    Owner,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -269,20 +268,15 @@ fn TopBar(frame: Frame) -> impl IntoView {
                     }.into_any()
                 }}
                 <div class="owner-ctl">
-                    <Show when=move || !frame.embedded && frame.cloud_signed_in.get()>
-                        <A href="/account" attr:class="nav-link" on:click=nav_guarded("/account")>"Account"</A>
+                    // the app has its own tab for the account's, but none on the home Wi-Fi
+                    <Show when=move || if frame.lan.get() { frame.owner.get() == OwnerCtl::Owner } else { !frame.embedded && frame.cloud_signed_in.get() }>
+                        <A href="/settings" attr:class="nav-link" on:click=nav_guarded("/settings")>"Settings"</A>
                     </Show>
                     {move || match frame.owner.get() {
-                    OwnerCtl::None => None,
+                    OwnerCtl::None | OwnerCtl::Owner => None,
                     OwnerCtl::LogIn { open } => Some(view! {
                         <button id="owner-btn" class="quiet" aria-expanded=if open { "true" } else { "false" } on:click=click>"Owner log in"</button>
-                    }.into_any()),
-                    OwnerCtl::Owner { busy } => Some(view! {
-                        <span class="who">"Owner"</span>
-                        <button id="owner-btn" class="quiet" disabled=busy aria-busy=if busy { "true" } else { "false" } on:click=click>
-                            {if busy { "Logging out…" } else { "Log out" }}
-                        </button>
-                    }.into_any()),
+                    }),
                 }}</div>
             </div></header>
         </Show>
@@ -332,7 +326,7 @@ fn main() {
             assertive: RwSignal::new(String::new()),
         };
         provide_context(frame);
-        // here, not in a page: going to Account and back keeps the connection and what it brought
+        // here, not in a page: going to Settings and back keeps the connection and what it brought
         provide_context(watch::Session::new(frame));
         let unload = window_event_listener_untyped("beforeunload", move |e| {
             if frame.is_dirty() {
@@ -358,7 +352,9 @@ fn main() {
                         <Route path=path!("/") view=start::Start/>
                         <Route path=path!("/camera") view=campage::CameraPage/>
                         <Route path=path!("/watch") view=watch::Watch/>
-                        <Route path=path!("/account") view=account::AccountPage/>
+                        <Route path=path!("/settings") view=watch::SettingsPage/>
+                        // what the Android app's tab opens, and older links
+                        <Route path=path!("/account") view=watch::SettingsPage/>
                     </Routes>
                 </main>
                 <UnsavedDialog frame=frame />

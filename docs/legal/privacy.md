@@ -79,7 +79,7 @@ straight to my server). Either way, my server keeps:
 - **pictures:** one a minute while nothing moves, and one for each video;
 - **video records:** when each video started and ended, and which camera took it;
 - **day recaps:** a picture of the day's moments and a video of up to 45 seconds. The daily summary
-  email has that picture in it, never the video. You can turn the email off on your account page
+  email has that picture in it, never the video. You can turn the email off in Settings
   or with the link in it. Deleting a video can't take its picture back from an email already sent.
 
 If you keep a copy of your own home, it sends my server the pictures, records and recaps even

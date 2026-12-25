@@ -31,7 +31,7 @@ features = [
   "IdbTransactionMode", "IdbRequest", "IdbOpenDbRequest", "MediaStreamTrackProcessor", "MediaStreamTrackProcessorInit",
   "ReadableStream", "ReadableStreamDefaultReader", "VisibilityState", "PageTransitionEvent",
   "Blob", "BlobPropertyBag", "BinaryType", "CanvasRenderingContext2d", "CodecState", "Crypto",
-  "console", "Document", "DomException", "DomRect", "DomTokenList", "Element", "FocusOptions", "HtmlElement", "MediaQueryList", "Node",
+  "console", "Document", "DomException", "DomRect", "DomTokenList", "Element", "FocusOptions", "HtmlDialogElement", "HtmlElement", "MediaQueryList", "Node",
   "ScrollBehavior", "ScrollIntoViewOptions", "ScrollLogicalPosition", "EncodedVideoChunk", "EncodedVideoChunkMetadata", "EncodedVideoChunkType",
   "File", "FileSystemDirectoryHandle", "FileSystemFileHandle", "FileSystemGetDirectoryOptions",
   "FileSystemGetFileOptions", "FileSystemRemoveOptions", "FileSystemWritableFileStream",

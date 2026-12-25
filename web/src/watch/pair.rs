@@ -6,10 +6,32 @@ use std::collections::HashSet;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
+use serde::Deserialize;
 
 use super::{Ctx, focus_soon, visible};
-use crate::account::{QrPair, qr_path};
 use crate::util;
+
+#[derive(Deserialize, Clone, Debug)]
+struct QrPair {
+    #[serde(default)]
+    expires_at: u64,
+    qr_size: usize,
+    qr_rows: Vec<String>,
+}
+
+/// The code's dark squares, as one path.
+fn qr_path(rows: &[String]) -> String {
+    use std::fmt::Write as _;
+    let mut d = String::new();
+    for (y, row) in rows.iter().enumerate() {
+        for (x, ch) in row.bytes().enumerate() {
+            if ch == b'1' {
+                let _ = write!(d, "M{x},{y}h1v1h-1z");
+            }
+        }
+    }
+    d
+}
 
 #[derive(Clone, Debug)]
 enum QrState {
@@ -268,7 +290,7 @@ pub(super) fn AddCameraModal(site_id: String, site_name: String, on_close: Callb
                                         <div class="actions">
                                             {if forbidden {
                                                 // not said in the Android app (`util::in_app`)
-                                                (!util::in_app()).then(|| view! { <A href="/account" attr:class="button" on:click=move |_| close_plain()>"Upgrade plan"</A> }).into_any()
+                                                (!util::in_app()).then(|| view! { <A href="/settings" attr:class="button" on:click=move |_| close_plain()>"Upgrade plan"</A> }).into_any()
                                             } else {
                                                 view! {
                                                     <button type="button" id="qr-refresh" disabled=move || refreshing.get()

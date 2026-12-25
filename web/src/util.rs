@@ -307,6 +307,11 @@ pub fn in_app() -> bool {
     !bridge.is_undefined() && !bridge.is_null()
 }
 
+/// Settings: in the Android app by the address its own tab opens, so that tab lights up.
+pub fn settings_url() -> &'static str {
+    or_in_app("/settings", "/account")
+}
+
 /// What to say in a browser, and what in the Android app ([`in_app`]).
 pub fn or_in_app(browser: &'static str, app: &'static str) -> &'static str {
     if in_app() { app } else { browser }

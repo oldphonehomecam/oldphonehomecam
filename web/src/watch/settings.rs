@@ -8,7 +8,7 @@ use super::{Ctx, HomeCtx, focus_soon, plan_link, reason};
 use crate::client::Client;
 use crate::util;
 
-fn read_only_why() -> &'static str {
+pub(super) fn read_only_why() -> &'static str {
     util::or_in_app("Renew plan to change settings.", "This account is read-only for now: settings can't change.")
 }
 
@@ -273,9 +273,17 @@ impl Form {
     }
 }
 
-/// A camera's settings screen (owner): its form, and removing it.
+/// A camera's settings screen (owner): its form, and removing it. `back_to`: where Back goes, if
+/// not to the camera.
 #[component]
-pub(super) fn CamSettings(home: HomeCtx, cam: Memo<Option<Camera>>, name: Memo<String>, back: Callback<()>, removed: Callback<String>) -> impl IntoView {
+pub(super) fn CamSettings(
+    home: HomeCtx,
+    cam: Memo<Option<Camera>>,
+    name: Memo<String>,
+    back: Callback<()>,
+    #[prop(optional)] back_to: Option<&'static str>,
+    removed: Callback<String>,
+) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let f = Form::new(ctx, home, cam);
     let dirty = Memo::new(move |_| f.dirty());
@@ -284,7 +292,7 @@ pub(super) fn CamSettings(home: HomeCtx, cam: Memo<Option<Camera>>, name: Memo<S
     let parts = (video_fields(&f), between_fields(&f), where_fields(&f));
     view! {
         <section class="camsettings">
-            <button class="quiet back" on:click=move |_| back.run(())>{move || format!("‹ {}", name.get())}</button>
+            <button class="quiet back" on:click=move |_| back.run(())>{move || back_to.map_or_else(|| format!("‹ {}", name.get()), |b| format!("‹ {b}"))}</button>
             <h1 id="cs-title" tabindex="-1">{move || format!("{} settings", name.get())}<Show when=move || dirty.get()>" "<span class="badge warn">"Not saved"</span></Show></h1>
             <form class="panel cs-form" novalidate on:submit=move |ev: leptos::ev::SubmitEvent| { ev.prevent_default(); f.save(); }>
                 <fieldset class="all" disabled=move || f.saving.get()>
@@ -826,7 +834,7 @@ pub(super) fn VideoKept(home: HomeCtx) -> impl IntoView {
                     <span class="l1">{move || places_line(f.saved.get().places, f.has_server.get(), f.hosted_only.get(), !ctx.lan.get())}</span>
                     <span class="sub">{move || format!("{}{}", limits_line(&f.saved.get(), f.has_server.get(), f.hosted_only.get(), !ctx.lan.get()), plan_note())}</span>
                 </span>
-                <span class="fold-hint">{move || if open.get() { "Hide ▴" } else { "Details ▾" }}</span>
+                <span class="fold-hint">{move || if open.get() { "Hide ▴" } else { "Change ▾" }}</span>
             </button>
             <Show when=move || open.get()>
                 <KeepFormView f=f />

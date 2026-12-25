@@ -18,6 +18,7 @@ What the web app's screens should be, kept as small as possible:
 | Login | `/watch` from outside, logged out | [03-login.md](03-login.md) |
 | Camera page | `/camera`: this device as a camera | [04-camera.md](04-camera.md) |
 | Start page | `/`: the home and its two jobs, or the way in | [05-start.md](05-start.md) |
+| Settings | `/settings`: the home, its cameras, the account | [09-settings.md](09-settings.md) |
 | Android app | the app's one screen: this phone as a camera | [06-android.md](06-android.md) |
 | Landing page | oldphonehomecam.com: the pitch, free and cloud | [07-landing.md](07-landing.md) |
 | Play Store page | the Android app's Google Play listing and console forms | [08-play-store.md](08-play-store.md) |

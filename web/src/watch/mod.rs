@@ -14,11 +14,13 @@ use proto::{Action, Health, Ms, Query, SiteInfo};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::{JsCast, JsValue};
 
+mod account;
 mod cam;
 mod health;
 mod login;
 mod pair;
 mod playbar;
+mod prefs;
 mod recap;
 mod settings;
 mod time;
@@ -30,12 +32,14 @@ use crate::net::{self, Link};
 use crate::util::{self, Res};
 use crate::{Banner, Frame, OwnerCtl, Tone};
 
+pub use self::prefs::SettingsPage;
+
 use self::cam::CamTile;
-use self::health::StatusCard;
+use self::health::{Bell, NotificationDrawer, Notifications};
 use self::login::{LoginPage, OwnerPanel};
 use self::pair::AddCameraModal;
 use self::recap::{DayPage, RecapCard, Recaps};
-use self::settings::{CamDraft, VideoKept};
+use self::settings::CamDraft;
 use self::view::{CamView, Nav};
 
 const READ_ONLY_GRACE_SECS: u64 = 30 * 86_400;
@@ -120,10 +124,17 @@ pub(super) struct AccountInfo {
     pub retention_days: u32,
     pub storage_bytes: u64,
     pub read_only_since: Option<u64>,
+    pub email: String,
+    pub storage_used: u64,
+    /// watched and downloaded this month, and the most the plan allows
+    pub egress_used: u64,
+    pub egress_bytes: u64,
+    /// the server can change this account's password
+    pub has_password: bool,
 }
 
 impl AccountInfo {
-    fn from_me(me: &serde_json::Value) -> Self {
+    pub(super) fn from_me(me: &serde_json::Value) -> Self {
         let plan = me["plan"].as_str().unwrap_or("").to_string();
         let limits = &me["limits"];
         let watch_enabled = limits["watch_enabled"].as_bool().unwrap_or(true);
@@ -131,7 +142,20 @@ impl AccountInfo {
         let retention_days = limits["retention_days"].as_u64().unwrap_or(0) as u32;
         let storage_bytes = limits["storage_bytes"].as_u64().unwrap_or(0);
         let read_only_since = me["read_only_since"].as_u64();
-        Self { plan, watch_enabled, cloud_enabled, retention_days, storage_bytes, read_only_since }
+        let usage = |k: &str| me["usage"][k].as_u64().unwrap_or(0);
+        Self {
+            plan,
+            watch_enabled,
+            cloud_enabled,
+            retention_days,
+            storage_bytes,
+            read_only_since,
+            email: me["email"].as_str().unwrap_or_default().into(),
+            storage_used: usage("storage_bytes"),
+            egress_used: usage("egress_bytes"),
+            egress_bytes: limits["egress_bytes"].as_u64().unwrap_or(0),
+            has_password: me["has_password"].as_bool().unwrap_or(false),
+        }
     }
 
     pub(super) fn is_read_only(&self) -> bool {
@@ -160,6 +184,11 @@ pub(super) struct HomeMeta {
     pub agent_connected: bool,
     #[serde(default)]
     pub direct_cameras_online: usize,
+    /// where its daily recap is emailed; none when the server sends none
+    #[serde(default)]
+    pub recap_email: Option<String>,
+    #[serde(default)]
+    pub recap_email_on: bool,
 }
 
 impl HomeMeta {
@@ -249,7 +278,6 @@ impl Ctx {
         list.sort_by_key(|s| s.name.to_lowercase());
         cache::put("sites", &list);
         if let Some(rows) = metas.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
-            // whole: the Account page shows them too
             cache::put("homes", &rows);
             self.home_meta.try_set(home_metas(rows));
         }
@@ -333,6 +361,40 @@ pub(super) struct HomeCtx {
 }
 
 impl HomeCtx {
+    /// The home `id` of the list, its health read on each connect, on coming back to the page,
+    /// then every minute while the page is in view.
+    pub(super) fn follow(ctx: Ctx, id: String) -> Self {
+        let first = ctx.sites.with_untracked(|v| v.iter().find(|s| s.id == id).cloned()).unwrap_or_else(|| SiteInfo {
+            id: id.clone(),
+            name: String::new(),
+            tz: String::new(),
+            cameras: vec![],
+            codecs: vec![],
+            keep: proto::Keep::default(),
+            server: false,
+        });
+        let site = Memo::new(move |prev: Option<&SiteInfo>| ctx.sites.with(|v| v.iter().find(|s| s.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| first.clone()));
+        let home = Self { site, health: RwSignal::new(None), checking: RwSignal::new(false), check_failed: RwSignal::new(false) };
+        Effect::new(move |_| {
+            ctx.connects.track();
+            home.load_health(ctx);
+        });
+        Effect::new(move |_| {
+            let ticks = ctx.vis_tick.get();
+            if ticks > 0 && visible() {
+                home.load_health(ctx);
+            }
+        });
+        let timer = util::Interval::new(60_000, move || {
+            if visible() {
+                home.load_health(ctx);
+            }
+        });
+        let timer = StoredValue::new_local(Some(timer));
+        on_cleanup(move || timer.set_value(None));
+        home
+    }
+
     pub(super) fn load_health(self, ctx: Ctx) {
         let Some(c) = ctx.client.get_untracked() else { return };
         if !ctx.connected.get_untracked() {
@@ -542,13 +604,14 @@ async fn connect(known: bool) -> Result<(Rc<Client>, bool, AccountInfo), Connect
     Ok((client, lan, account))
 }
 
-/// The page's connection and what it brought, for the app's whole life: leaving `/watch` for
-/// Account and coming back finds it as it was.
+/// The page's connection and what it brought, for the app's whole life: `/watch` and Settings
+/// share it, and going from one to the other finds it as it was.
 #[derive(Clone, Copy)]
 pub struct Session {
     ctx: Ctx,
     conn: Connection,
-    /// `/watch` opened and left, so far
+    /// pages that use it now (two for a moment, when one replaces the other), and changes of that
+    pages: StoredValue<u32>,
     turns: StoredValue<u32>,
 }
 
@@ -589,11 +652,12 @@ impl Session {
             why: RwSignal::new(None),
             shown: StoredValue::new(false),
         };
-        Self { ctx, conn, turns: StoredValue::new(0) }
+        Self { ctx, conn, pages: StoredValue::new(0), turns: StoredValue::new(0) }
     }
 
-    /// `/watch` opens: with the connection it left, or a new one behind what was last seen.
+    /// A page opens: with the connection the last one left, or a new one behind what was last seen.
     fn enter(self) {
+        self.pages.update_value(|n| *n += 1);
         self.turns.update_value(|n| *n += 1);
         self.conn.shown.set_value(true);
         self.ctx.now.set(util::now_ms());
@@ -613,9 +677,12 @@ impl Session {
     }
 
     fn leave(self) {
+        self.pages.update_value(|n| *n = n.saturating_sub(1));
+        if self.pages.get_value() > 0 {
+            return;
+        }
         self.turns.update_value(|n| *n += 1);
         self.conn.shown.set_value(false);
-        self.conn.open_panel.set_value(None);
         self.conn.why.set(None);
         self.ctx.frame.banner.set(None);
         let mine = self.turns.get_value();
@@ -625,13 +692,6 @@ impl Session {
                 self.conn.stop();
             }
         });
-    }
-
-    /// Logged out on another page.
-    pub fn signed_out(self) {
-        self.conn.stop();
-        self.ctx.owner.set(false);
-        self.ctx.forget();
     }
 }
 
@@ -732,6 +792,7 @@ pub fn Watch() -> impl IntoView {
     on_cleanup(move || {
         vis_listener.remove();
         ticker.set_value(None);
+        conn.open_panel.set_value(None);
         session.leave();
         if let Some(d) = util::window().document() {
             d.set_title("Old Phone Home Cam");
@@ -883,7 +944,7 @@ fn FreePlanGate() -> impl IntoView {
                 <h2>"Watch remotely without running a home computer"</h2>
                 <p>"Tired of setting up a home computer and managing backups yourself? A Basic or Plus plan handles cloud storage, off-site backups, and remote viewing from anywhere—just scan a QR code and go."</p>
                 <div class="actions">
-                    <A href="/account" attr:class="button">"See Cloud plans"</A>
+                    <A href="/settings" attr:class="button">"See Cloud plans"</A>
                 </div>
                 <p class="hint free-note">"Prefer to self-host? Local home Wi-Fi viewing on your own computer is always free—no cloud plan required."</p>
             </div>
@@ -894,7 +955,7 @@ fn FreePlanGate() -> impl IntoView {
 
 /// A link to the plans, where they may be spoken of ([`util::in_app`]).
 pub(super) fn plan_link(label: &'static str, class: &'static str) -> Option<impl IntoView> {
-    (!util::in_app()).then(|| view! { <A href="/account" attr:class=class>{label}</A> })
+    (!util::in_app()).then(|| view! { <A href="/settings" attr:class=class>{label}</A> })
 }
 
 /// Calm ReadOnly grace banner at top of `/watch` (R1-Q1).
@@ -983,7 +1044,7 @@ fn ZeroHomesPanel(on_created: Callback<(String, String)>) -> impl IntoView {
             view! {
                 <div class="empty">
                     <h1 id="page-title" tabindex="-1">"No homes yet"</h1>
-                    <p>{util::or_in_app("Renew your plan on Account to create a home and pair cameras.", "This account is read-only for now: it can't create a home or pair cameras.")}</p>
+                    <p>{util::or_in_app("Renew your plan to create a home and pair cameras.", "This account is read-only for now: it can't create a home or pair cameras.")}</p>
                     <div class="actions">{plan_link("Renew plan", "button")}</div>
                 </div>
             }
@@ -1016,7 +1077,7 @@ fn ZeroHomesPanel(on_created: Callback<(String, String)>) -> impl IntoView {
                             {move || if link_open.get() { "Have a home computer? Link a self-hosted home instead ▴" } else { "Have a home computer? Link a self-hosted home instead ▾" }}
                         </button>
                         <Show when=move || link_open.get()>
-                            <p class="hint link-guide">"Install Old Phone Home Cam on a computer at home, then create a linked home and copy its setup token on "<A href="/account">"Account"</A>"."</p>
+                            <p class="hint link-guide">"Install Old Phone Home Cam on a computer at home and create the home here. Then make its setup token in "<A href=util::settings_url()>"Settings"</A>", under Home computer."</p>
                         </Show>
                     </div>
                 </section>
@@ -1048,12 +1109,19 @@ fn site_quick_status(ctx: Ctx, site: &SiteInfo) -> (Dot, &'static str) {
             return (Dot::Warn, "Home computer offline");
         }
     }
-    if site.cameras.iter().any(|c| c.pending || (!c.online && !c.settings.retired)) { (Dot::Warn, "Needs a look") } else { (Dot::Ok, "All good") }
+    if site.cameras.iter().any(|c| !c.pending && !c.online && !c.settings.retired) {
+        (Dot::Danger, "Camera offline")
+    } else if site.cameras.iter().any(|c| c.pending) {
+        (Dot::Warn, "Needs a look")
+    } else {
+        (Dot::Ok, "All good")
+    }
 }
 
-/// Multi-home switcher: pills for 2–4 homes, accessible `<select>` for 5+, plus "All homes" (R1-Q2).
+/// Multi-home switcher: pills for 2–4 homes, accessible `<select>` for 5+, plus "All homes" where
+/// they can show together (R1-Q2).
 #[component]
-fn HomeSwitcher(active: RwSignal<String>, on_select: Callback<String>) -> impl IntoView {
+pub(super) fn HomeSwitcher(active: RwSignal<String>, on_select: Callback<String>, #[prop(default = true)] all: bool) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     move || {
         let list = ctx.sites.get();
@@ -1067,7 +1135,7 @@ fn HomeSwitcher(active: RwSignal<String>, on_select: Callback<String>) -> impl I
                             let id = s.id.clone();
                             view! { <option value=id>{format!("{} — {label}", s.name)}</option> }
                         }).collect_view()}
-                        <option value="all">"All homes"</option>
+                        {all.then(|| view! { <option value="all">"All homes"</option> })}
                     </select>
                 </div>
             }
@@ -1091,14 +1159,16 @@ fn HomeSwitcher(active: RwSignal<String>, on_select: Callback<String>) -> impl I
                             </button>
                         }
                     }).collect_view()}
-                    {let is_all = move || active.get() == "all";
-                    view! {
-                        <button type="button" class="pill" class:active=is_all
-                            aria-current=move || if is_all() { Some("page") } else { None }
-                            on:click=move |_| on_select.run("all".into())>
-                            <span class="pill-label">"All homes"</span>
-                        </button>
-                    }}
+                    {all.then(|| {
+                        let is_all = move || active.get() == "all";
+                        view! {
+                            <button type="button" class="pill" class:active=is_all
+                                aria-current=move || if is_all() { Some("page") } else { None }
+                                on:click=move |_| on_select.run("all".into())>
+                                <span class="pill-label">"All homes"</span>
+                            </button>
+                        }
+                    })}
                 </nav>
             }
             .into_any()
@@ -1134,19 +1204,18 @@ fn greet_after_login(ctx: Ctx, conn: &Connection) -> Callback<()> {
     })
 }
 
-/// The top bar's owner control: "Owner log in" opens the log-in panel (its state is returned),
-/// "Log out" ends the owner's session.
+/// The top bar's owner control: "Owner log in" opens the log-in panel (its state is returned); the
+/// owner's is "Settings".
 fn owner_control(ctx: Ctx, conn: &Connection) -> RwSignal<bool> {
     let conn = *conn;
     let (frame, need_login, free_gate) = (ctx.frame, conn.need_login, conn.free_gate);
     let panel = RwSignal::new(false);
-    let logging_out = RwSignal::new(false);
     Effect::new(move |_| {
         let ready = ctx.loaded.get() || free_gate.get();
         let ctl = if need_login.get() || !ready {
             OwnerCtl::None
         } else if ctx.owner.get() {
-            OwnerCtl::Owner { busy: logging_out.get() }
+            OwnerCtl::Owner
         } else if ctx.lan.get() {
             OwnerCtl::LogIn { open: panel.get() }
         } else {
@@ -1158,46 +1227,10 @@ fn owner_control(ctx: Ctx, conn: &Connection) -> RwSignal<bool> {
             frame.cloud_signed_in.set(!ctx.lan.get() && ctx.owner.get() && !need_login.get());
         }
     });
-    let do_log_out = move || {
-        if ctx.lan.get_untracked() {
-            if let Some(c) = ctx.client.get_untracked() {
-                util::local_set(&lan_session_key(&c), "");
-            }
-            ctx.owner.set(false);
-            frame.say("Logged out.", false);
-            focus_soon("#owner-btn");
-            // a new session, without the owner's
-            conn.restart();
-            return;
-        }
-        logging_out.set(true);
-        spawn_local(async move {
-            match util::fetch_text("/api/logout", Some("{}")).await {
-                Ok(_) => {
-                    conn.stop();
-                    // logging out is leaving: the next login starts at the homes
-                    replace_url("/watch");
-                    conn.why.set(Some("You logged out."));
-                    ctx.owner.set(false);
-                    free_gate.set(false);
-                    ctx.forget();
-                    need_login.set(true);
-                    frame.banner.set(None);
-                    frame.say("Logged out.", false);
-                }
-                Err(e) => frame.banner.set(Some(Banner::new(Tone::Danger, format!("⚠ Couldn't log out: {}. Try again.", reason(&e)), ""))),
-            }
-            logging_out.try_set(false);
-        });
-    };
     frame.owner_click.set(Some(Callback::new(move |()| {
-        if ctx.owner.get_untracked() {
-            frame.guard(do_log_out);
-        } else {
-            panel.update(|o| *o = !*o);
-            if panel.get_untracked() {
-                util::window().scroll_to_with_x_and_y(0.0, 0.0);
-            }
+        panel.update(|o| *o = !*o);
+        if panel.get_untracked() {
+            util::window().scroll_to_with_x_and_y(0.0, 0.0);
         }
     })));
     // "Your owner login has ended": its Log in opens the panel
@@ -1480,7 +1513,7 @@ fn Skeleton(connecting: Signal<bool>) -> impl IntoView {
     }
 }
 
-/// One home: its name, its status, a camera waiting to join, the cameras, the owner's settings.
+/// One home: its name, its status, a camera waiting to join, the cameras.
 #[component]
 fn Home(
     site: SiteInfo,
@@ -1491,11 +1524,11 @@ fn Home(
     on_add_cam: Callback<(String, String, String)>,
 ) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let id = site.id.clone();
+    let id = site.id;
     let add_btn_id = StoredValue::new(format!("add-cam-{id}"));
     let hero_btn_id = StoredValue::new(format!("add-cam-hero-{id}"));
-    let site = Memo::new(move |prev: Option<&SiteInfo>| ctx.sites.with(|v| v.iter().find(|s| s.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| site.clone()));
-    let home = HomeCtx { site, health: RwSignal::new(None), checking: RwSignal::new(false), check_failed: RwSignal::new(false) };
+    let home = HomeCtx::follow(ctx, id);
+    let site = home.site;
     // a camera of this home the address asked for opens
     Effect::new(move |_| {
         let Some(w) = wanted.get() else { return };
@@ -1504,24 +1537,6 @@ fn Home(
             show.run((home, w));
         }
     });
-    // health: on each connect, on return to visible, then every minute while the page is in view
-    Effect::new(move |_| {
-        ctx.connects.track();
-        home.load_health(ctx);
-    });
-    Effect::new(move |_| {
-        let ticks = ctx.vis_tick.get();
-        if ticks > 0 && visible() {
-            home.load_health(ctx);
-        }
-    });
-    let timer = util::Interval::new(60_000, move || {
-        if visible() {
-            home.load_health(ctx);
-        }
-    });
-    let timer = StoredValue::new_local(Some(timer));
-    on_cleanup(move || timer.set_value(None));
 
     // approved cameras online, then offline (by name), then the ones waiting to join
     let order = Memo::new(move |_| {
@@ -1533,6 +1548,24 @@ fn Home(
     });
     let waiting = Memo::new(move |_| site.with(|s| s.cameras.iter().filter(|c| c.pending).map(|c| c.name.clone()).collect::<Vec<_>>()));
     let has_cams = Memo::new(move |_| site.with(|s| !s.cameras.is_empty()));
+    let notifications = Notifications::new(ctx, home);
+    // "3 of 4 online. Tap one to watch it live."
+    let online = move || {
+        let (up, all) = site.with(|s| {
+            let kept = || s.cameras.iter().filter(|c| !c.pending && !c.settings.retired);
+            (kept().filter(|c| c.online).count(), kept().count())
+        });
+        let tap = "Tap one to watch it live.";
+        match (up, all) {
+            (_, 0) => String::new(),
+            _ if !ctx.connected.get() => tap.into(),
+            _ if home.offline() => "The home is offline. Live video waits until it's back.".into(),
+            (0, 1) => "Offline. Tap it to see its videos.".into(),
+            (0, _) => "All offline. Tap one to see its videos.".into(),
+            (up, all) if up == all => format!("All online. {tap}"),
+            (up, all) => format!("{up} of {all} online. {tap}"),
+        }
+    };
     let section = NodeRef::<leptos::html::Section>::new();
     let review = move |_| {
         let Some(s) = section.get_untracked() else { return };
@@ -1552,7 +1585,7 @@ fn Home(
 
     let cloud_paid = move || !ctx.lan.get() && ctx.owner.get() && !ctx.is_read_only();
     let cam_href = move || format!("/camera?site={}", site.with(|s| s.id.clone()));
-    let open_header_modal = move |_| {
+    let open_add_modal = move |_| {
         let (sid, sname) = site.with_untracked(|s| (s.id.clone(), s.name.clone()));
         on_add_cam.run((sid, sname, format!("#{}", add_btn_id.get_value())));
     };
@@ -1569,23 +1602,9 @@ fn Home(
                 } else {
                     view! { <h1 id="page-title" tabindex="-1">{move || site.with(|s| s.name.clone())}</h1> }.into_any()
                 }}
-                // Single + Add camera button in Home Bar when >= 1 camera (removed when 0 so empty-state CTA is undisputed)
-                <Show when=move || has_cams.get() && ctx.owner.get()>
-                    {move || if ctx.is_read_only() {
-                        view! {
-                            <div class="add-cam-ro">
-                                <button type="button" class="secondary" disabled>"+ Add camera"</button>
-                                <span class="hint">{util::or_in_app("Renew plan to add cameras. ", "This account is read-only for now.")}{plan_link("Renew plan", "")}</span>
-                            </div>
-                        }.into_any()
-                    } else {
-                        view! {
-                            <button type="button" id=add_btn_id.get_value() class="secondary" on:click=open_header_modal>"+ Add camera"</button>
-                        }.into_any()
-                    }}
-                </Show>
+                <Bell n=notifications />
             </div>
-            <StatusCard home=home several=several />
+            <NotificationDrawer n=notifications />
             <RecapCard home=home />
             {move || (ctx.owner.get() && !waiting.with(Vec::is_empty)).then(|| view! {
                 <div class="notice warn">
@@ -1603,9 +1622,20 @@ fn Home(
             <Show when=move || has_cams.get()>
                 // the recap above is yesterday: this is where now starts
                 <div class="cams-head">
-                    {move || if several.get() { view! { <h3>"Cameras"</h3> }.into_any() } else { view! { <h2>"Cameras"</h2> }.into_any() }}
-                    <p class="hint">"Tap one to watch it live."</p>
+                    <div>
+                        {move || if several.get() { view! { <h3>"Cameras"</h3> }.into_any() } else { view! { <h2>"Cameras"</h2> }.into_any() }}
+                        <p class="hint">{online}</p>
+                    </div>
+                    // with none yet, the button is in the empty page below
+                    <Show when=move || ctx.owner.get()>
+                        <button type="button" id=add_btn_id.get_value() class="icon-btn framed" title="Add camera" aria-label="Add camera" disabled=move || ctx.is_read_only() on:click=open_add_modal>
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+                        </button>
+                    </Show>
                 </div>
+                <Show when=move || ctx.owner.get() && ctx.is_read_only()>
+                    <p class="hint">{util::or_in_app("Renew plan to add cameras. ", "This account is read-only for now: it can't add cameras.")}{plan_link("Renew plan", "")}</p>
+                </Show>
                 <div class="cams">
                     <For each=move || order.get() key=Clone::clone let:id>
                         <CamTile home=home id=id open=open />
@@ -1617,7 +1647,7 @@ fn Home(
                     {move || if ctx.is_read_only() {
                         view! {
                             <h2>"No cameras in this home"</h2>
-                            <p>{util::or_in_app("Renew your plan on Account to pair cameras.", "This account is read-only for now: it can't pair cameras.")}</p>
+                            <p>{util::or_in_app("Renew your plan to pair cameras.", "This account is read-only for now: it can't pair cameras.")}</p>
                             <div class="actions">{plan_link("Renew plan", "button secondary")}</div>
                         }.into_any()
                     } else if cloud_paid() {
@@ -1644,16 +1674,6 @@ fn Home(
             <Show when=move || ctx.lan.get()>
                 <p class="files-link hint">"The videos as files, as the home computer keeps them: "<a href="/files/" target="_blank">"open the video folder"</a>"."</p>
             </Show>
-            <Show when=move || ctx.owner.get()>
-                <div class="home-settings">
-                    {move || if several.get() {
-                        view! { <h3>"Home settings"</h3> }.into_any()
-                    } else {
-                        view! { <h2>"Home settings"</h2> }.into_any()
-                    }}
-                    <VideoKept home=home />
-                </div>
-            </Show>
         </section>
     }
 }
@@ -1672,7 +1692,7 @@ struct Connection {
     open_panel: StoredValue<Option<Callback<()>>>,
     /// the notice over the login page: why it shows (none on a first visit)
     why: RwSignal<Option<&'static str>>,
-    /// `/watch` is the page shown: its banner may show
+    /// a page of the homes shows (`/watch`, Settings): its banner may too
     shown: StoredValue<bool>,
 }
 
@@ -1692,6 +1712,35 @@ impl Connection {
         self.ctx.connected.try_set(false);
         self.ctx.starting.try_set(false);
         self.ctx.fresh.try_set(false);
+    }
+
+    /// The account's login here is over: nothing of it stays, and the login page says `why`.
+    fn signed_out(self, why: Option<&'static str>) {
+        self.stop();
+        self.why.set(why);
+        self.ctx.owner.set(false);
+        self.free_gate.set(false);
+        self.ctx.forget();
+        self.need_login.set(true);
+        self.ctx.frame.banner.set(None);
+    }
+
+    /// Log out: of the account, or of the owner's things on the home's own page.
+    async fn log_out(self) -> Res<()> {
+        let ctx = self.ctx;
+        if ctx.lan.get_untracked() {
+            if let Some(c) = ctx.client.get_untracked() {
+                util::local_set(&lan_session_key(&c), "");
+            }
+            ctx.owner.set(false);
+            // a new session, without the owner's
+            self.restart();
+        } else {
+            util::fetch_text("/api/logout", Some("{}")).await?;
+            self.signed_out(Some("You logged out."));
+        }
+        ctx.frame.say("Logged out.", false);
+        Ok(())
     }
 
     /// A new session in place of this one, quietly (what shows stays).
