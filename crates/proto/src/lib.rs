@@ -817,6 +817,11 @@ pub enum Msg {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         hour12: bool,
     },
+    /// agent -> camera: the certificates (SHA-256) of the home's computers. Sent after `Welcome` and
+    /// when one joins or goes: a camera sends to these only
+    Home {
+        certificates: Vec<String>,
+    },
     /// "I have these pieces"; the receiver answers with Want
     Have {
         pieces: Vec<Piece>,

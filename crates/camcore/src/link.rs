@@ -14,6 +14,7 @@ use proto::{Msg, Piece, Role};
 use tungstenite::{Message, WebSocket};
 
 use crate::native::LiveTx;
+use crate::trust::{provider, Known, Pinned};
 use crate::uplink::{Step, Uplink};
 use crate::voice::Voice;
 use crate::Shared;
@@ -32,6 +33,10 @@ struct Endpoint {
 }
 
 impl Endpoint {
+    fn host(&self) -> &str {
+        self.hp.rsplit_once(':').map_or(&self.hp, |(h, _)| h)
+    }
+
     fn url(&self, path: &str) -> String {
         format!("{}://{}{path}", if self.tls.is_some() { "wss" } else { "ws" }, self.authority)
     }
@@ -103,15 +108,13 @@ impl Write for Stream {
     }
 }
 
-/// The TLS settings, made once: the public roots (Let's Encrypt signs the homes' names). ring,
-/// like the home computer (aws-lc-rs would add post-quantum key exchange but a C build).
-#[allow(deprecated)]
+/// The TLS settings, made once: the public roots (Let's Encrypt signs the homes' names).
 fn tls_config() -> Arc<rustls::ClientConfig> {
     static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
     CONFIG
         .get_or_init(|| {
             let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
-            let config = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            let config = rustls::ClientConfig::builder_with_provider(provider())
                 .with_safe_default_protocol_versions()
                 .expect("ring supports the default TLS versions")
                 .with_root_certificates(roots)
@@ -121,7 +124,8 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
         .clone()
 }
 
-fn connect(e: &Endpoint) -> Result<Stream, String> {
+/// `home`: it must be one of these computers; else its certificate must carry its name.
+fn connect(e: &Endpoint, home: Option<&Arc<Pinned>>) -> Result<Stream, String> {
     let hp = &e.hp;
     let addr = hp.to_socket_addrs().map_err(|err| format!("{hp}: {err}"))?.next().ok_or_else(|| format!("{hp}: no address"))?;
     let s = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).map_err(|err| format!("{hp}: {err}"))?;
@@ -129,7 +133,7 @@ fn connect(e: &Endpoint) -> Result<Stream, String> {
     s.set_write_timeout(Some(Duration::from_secs(20))).ok();
     let Some(name) = &e.tls else { return Ok(Stream::Plain(s)) };
     let server = rustls::pki_types::ServerName::try_from(name.clone()).map_err(|err| format!("{name}: {err}"))?;
-    let conn = rustls::ClientConnection::new(tls_config(), server).map_err(|err| format!("{name}: {err}"))?;
+    let conn = rustls::ClientConnection::new(home.map_or_else(tls_config, Pinned::config), server).map_err(|err| format!("{name}: {err}"))?;
     let mut tls = rustls::StreamOwned::new(conn, s);
     // the handshake now, so a wrong certificate fails here, clearly
     while tls.conn.is_handshaking() {
@@ -144,6 +148,53 @@ pub struct Found {
     pub name: String,
     /// its secure address by name (`https://<name>:port`, a real certificate), when it has one
     pub secure: Option<String>,
+}
+
+/// Is it plain HTTP over a network? (To this same machine there is nothing to listen in on.)
+fn in_the_open(e: &Endpoint) -> bool {
+    let host = e.host();
+    let here = host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    e.tls.is_none() && e.path == "/ws/view" && !here
+}
+
+/// The port of the secure page of the computer at `agent`, if it has one.
+fn secure_port(agent: &str) -> Result<Option<u16>, String> {
+    let list = ask(agent, "POST /api/discover", "{}")?;
+    Ok(list[0]["secure_ip"].as_str().and_then(|u| u.rsplit_once(':')?.1.parse().ok()))
+}
+
+/// Connect to one of the home's addresses: with encryption wherever the home can. Also what this
+/// camera remembers of the home once it's let in, when that's new.
+fn reach(sh: &Shared, agent: &str, site: &str) -> Result<(Endpoint, Stream, Option<Known>), String> {
+    let e = endpoint(agent)?;
+    if !in_the_open(&e) {
+        let s = connect(&e, None)?;
+        return Ok((e, s, None));
+    }
+    let host = e.host().to_string();
+    let to = |port: u16| Endpoint { hp: format!("{host}:{port}"), authority: format!("{host}:{port}"), tls: Some(host.clone()), path: e.path.clone() };
+    if let Some(known) = Known::load(&sh.dir, site) {
+        let home = Pinned::new(known.certificates.clone());
+        let first = connect(&to(known.port), Some(&home));
+        // it may serve it on another port now
+        let moved = || secure_port(agent).ok().flatten().filter(|p| *p != known.port);
+        let (port, stream) = match first {
+            Ok(s) => (known.port, s),
+            Err(why) => match moved() {
+                Some(p) => (p, connect(&to(p), Some(&home))?),
+                None => return Err(why),
+            },
+        };
+        return Ok((to(port), stream, (port != known.port).then_some(Known { port, ..known })));
+    }
+    // not let in yet: the computer there may be too old to have a secure page
+    let any = Pinned::new(vec![]);
+    if let Some((port, s)) = secure_port(agent)?.and_then(|p| Some((p, connect(&to(p), Some(&any)).ok()?))) {
+        let seen = any.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        return Ok((to(port), s, Some(Known { certificates: vec![seen], port })));
+    }
+    let s = connect(&e, None)?;
+    Ok((e, s, None))
 }
 
 /// The home an agent serves.
@@ -168,7 +219,7 @@ pub fn computers(agent: &str) -> Result<Vec<String>, String> {
 /// Ask an agent (`what`: the method and path), and its JSON answer.
 fn ask(agent: &str, what: &str, body: &str) -> Result<serde_json::Value, String> {
     let e = endpoint(agent)?;
-    let mut s = connect(&e)?;
+    let mut s = connect(&e, None)?;
     let (hp, len) = (&e.hp, body.len());
     write!(s, "{what} HTTP/1.1\r\nHost: {hp}\r\nContent-Type: application/json\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{body}").map_err(|e| e.to_string())?;
     let mut resp = vec![];
@@ -231,21 +282,21 @@ pub fn run(sh: &Arc<Shared>) {
 
 /// One connection: Ok(seconds to wait before the next).
 fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
-    let e = endpoint(agent)?;
-    let stream = connect(&e)?;
-    let (mut ws, _) = tungstenite::client(e.url(&e.path).as_str(), stream).map_err(|e| e.to_string())?;
-    ws.get_ref().tcp().set_read_timeout(Some(Duration::from_millis(100))).ok();
     let (camera, site) = {
         let r = sh.rec();
         (r.camera.clone(), r.site.clone())
     };
+    let (e, stream, mut news) = reach(sh, agent, &site)?;
+    let encrypted = e.tls.is_some();
+    let (mut ws, _) = tungstenite::client(e.url(&e.path).as_str(), stream).map_err(|e| e.to_string())?;
+    ws.get_ref().tcp().set_read_timeout(Some(Duration::from_millis(100))).ok();
     let fresh = sh.fresh.swap(false, Ordering::Relaxed);
     send(
         &mut ws,
         &Msg::Hello {
             role: Role::Camera,
             version: 2,
-            site,
+            site: site.clone(),
             camera: Some(camera),
             name: Some(sh.name.clone()),
             codecs: vec!["avc1".into()],
@@ -299,11 +350,18 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
             Step::Prove(nonce) => send(&mut ws, &Msg::Proof { sig: sh.key.sign(&nonce)? })?,
             Step::Welcome { site_name, settings, .. } => {
                 sh.set_link(&format!("connected to {site_name}"));
+                sh.encrypted.store(encrypted, Ordering::Relaxed);
+                // the owner let it in: this computer is its home
+                if let Some(k) = news.take() {
+                    k.save(&sh.dir, &site).map_err(|e| format!("can't remember the home: {e}"))?;
+                }
                 if let Some(s) = settings {
                     sh.rec().settings = s;
                     let _ = std::fs::write(sh.dir.join("settings.json"), serde_json::to_vec(&s).unwrap_or_default());
                 }
             }
+            // only the home itself says which its others are
+            Step::Home(certificates) => Known::learn(&sh.dir, &site, certificates),
             Step::Send(wanted) => send_wanted(sh, &mut ws, &mut up, wanted)?,
             Step::Done { pieces, prune } => sent(sh, pieces, prune),
             Step::Live(on) => {
@@ -385,6 +443,14 @@ mod tests {
         assert_eq!(cloud.tls.as_deref(), Some("api.oldphonehomecam.com"));
         assert!(endpoint("https://x/y").is_err());
         assert!(endpoint("").is_err());
+    }
+
+    #[test]
+    fn only_a_home_elsewhere_on_the_network_needs_encryption() {
+        let open = |a: &str| in_the_open(&endpoint(a).unwrap());
+        assert!(open("http://192.168.1.10:8766") && open("http://nas.local:8766"));
+        assert!(!open("http://127.0.0.1:8766") && !open("http://localhost:8766") && !open("https://192-168-1-4.x.example.com:8767"));
+        assert!(!open("https://api.oldphonehomecam.com/ws/camera?site=home"));
     }
 
     /// Against a real home's secure name: `HOME_SECURE=https://… cargo test -p camcore -- --ignored`

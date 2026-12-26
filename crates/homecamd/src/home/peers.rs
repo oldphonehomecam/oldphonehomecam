@@ -26,7 +26,7 @@ use bytes::Bytes;
 use camcore::DeviceKey;
 use futures_util::{SinkExt, StreamExt};
 use proto::peer::{code, signed, PeerMsg, Secrets, VERSION};
-use proto::{ComputerAct, ComputerHealth, Disk, Ms};
+use proto::{ComputerAct, ComputerHealth, Disk, Ms, Msg};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message as TMsg;
@@ -81,6 +81,9 @@ struct Computer {
     joined: Ms,
     /// where it answers, `<ip>:<port>`
     at: String,
+    /// SHA-256 of its certificate, as it says itself: the home's cameras send only to these
+    #[serde(default)]
+    certificate: String,
 }
 
 /// How a computer said it is.
@@ -217,6 +220,26 @@ impl Agent {
         self.serves.1.map(|a| SocketAddr::new(if a.ip().is_unspecified() { self.lan_ip() } else { a.ip() }, a.port()).to_string())
     }
 
+    /// The certificates of the home's computers, this one's first; none without a secure page.
+    pub(super) fn certificates(&self) -> Vec<String> {
+        let own = self.peers.certificate.clone();
+        let mut v: Vec<String> = records(self).into_iter().filter(|(id, _)| *id != self.peers.key.id).map(|(_, c)| c.certificate).filter(|c| !c.is_empty() && *c != own).collect();
+        v.sort_unstable();
+        std::iter::once(own).filter(|c| !c.is_empty()).chain(v).collect()
+    }
+
+    /// Tell the cameras here when the home's computers changed.
+    fn tell_cameras(&self, told: &mut Vec<String>) {
+        let now = self.certificates();
+        if *told != now {
+            let m = Msg::Home { certificates: now.clone() }.to_json();
+            for tx in self.cameras.lock().expect("cameras lock").values() {
+                let _ = tx.try_send(session::Out::Text(m.clone()));
+            }
+            *told = now;
+        }
+    }
+
     /// This computer's id, when the home has several.
     pub(super) fn several(&self) -> Option<String> {
         (records(self).len() > 1).then(|| self.peers.key.id.clone())
@@ -348,13 +371,13 @@ impl Agent {
         let mut st = self.store.lock().expect("store lock");
         st.track()?;
         if st.get(&format!("{RECORD}{}", me.key.id))?.is_none() {
-            let own = Computer { key: me.key.public.clone(), name: me.name.clone(), joined: self.started, at: self.answers_at().ok_or("no HTTPS page")? };
+            let own = Computer { key: me.key.public.clone(), name: me.name.clone(), joined: self.started, at: self.answers_at().ok_or("no HTTPS page")?, certificate: me.certificate.clone() };
             st.set(&format!("{RECORD}{}", me.key.id), &serde_json::to_string(&own)?)?;
         }
         if st.get("main")?.is_none() {
             st.set("main", &me.key.id)?;
         }
-        let c = Computer { key: key.into(), name: name.into(), joined: now_ms(), at: at.to_string() };
+        let c = Computer { key: key.into(), name: name.into(), joined: now_ms(), at: at.to_string(), certificate: String::new() };
         st.set(&format!("{RECORD}{id}"), &serde_json::to_string(&c)?)?;
         st.add_peer(id)?;
         drop(st);
@@ -441,6 +464,7 @@ pub(super) async fn run(agent: Arc<Agent>) {
     let me = &agent.peers;
     agent.follow_records();
     let mut mdns = None;
+    let mut told = agent.certificates();
     let mut tick = tokio::time::interval(Duration::from_secs(1).min(me.times.beat));
     loop {
         tick.tick().await;
@@ -454,6 +478,7 @@ pub(super) async fn run(agent: Arc<Agent>) {
             });
         }
         decide(&agent);
+        agent.tell_cameras(&mut told);
         dial(&agent, mdns.as_ref());
     }
 }
@@ -462,10 +487,10 @@ fn decide(agent: &Agent) {
     let me = &agent.peers;
     let known = records(agent);
     let out = agent.get("out").is_some();
-    // the others find it where it is now
+    // the others find it where it is now, and the cameras know it when it takes over
     if let (Some(own), Some(at)) = (known.get(&me.key.id), agent.answers_at()) {
-        if own.at != at {
-            let own = Computer { at, ..own.clone() };
+        if own.at != at || own.certificate != me.certificate {
+            let own = Computer { at, certificate: me.certificate.clone(), ..own.clone() };
             let _ = agent.store.lock().expect("store lock").set(&format!("{RECORD}{}", me.key.id), &serde_json::to_string(&own).expect("a record serializes"));
         }
     }
@@ -704,19 +729,15 @@ async fn answered(agent: &Arc<Agent>, mut w: Wire, ip: IpAddr) -> Result<(), Err
 /// Connect to a computer of this home at `at`: the one with `key`, or (joining) whoever is there.
 async fn connect(agent: &Arc<Agent>, at: SocketAddr, key: Option<&str>) -> Result<(), Error> {
     let me = &agent.peers;
-    let seen = Arc::new(Mutex::new(String::new()));
-    let tls = rustls::ClientConfig::builder_with_provider(crate::common::acme::provider())
-        .with_safe_default_protocol_versions()?
-        .dangerous()
-        .with_custom_certificate_verifier(Arc::new(Noted { seen: seen.clone(), provider: crate::common::acme::provider() }))
-        .with_no_client_auth();
-    let connector = tokio_tungstenite::Connector::Rustls(Arc::new(tls));
+    // any certificate: the key's signature over it is what counts, below
+    let home = camcore::Pinned::new(vec![]);
+    let connector = tokio_tungstenite::Connector::Rustls(home.config());
     let ask = tokio_tungstenite::connect_async_tls_with_config(format!("wss://{at}/ws/peer"), None, false, Some(connector));
     let (ws, _) = tokio::time::timeout(HELLO, ask).await.map_err(|_| "it doesn't answer")?.map_err(|e| match e {
         tokio_tungstenite::tungstenite::Error::Http(r) if r.status() == 404 => Error::from("its homecam is older than this one: update that computer first (./install.sh there)"),
         e => e.into(),
     })?;
-    let certificate = seen.lock().expect("seen lock").clone();
+    let certificate = home.seen.lock().expect("seen lock").clone();
     let mut w = wire(
         ws,
         |m| match m {
@@ -777,39 +798,6 @@ async fn connect(agent: &Arc<Agent>, at: SocketAddr, key: Option<&str>) -> Resul
     }
     talk(agent, &auth::camera_id(&theirs), w).await;
     Ok(())
-}
-
-/// Takes any certificate, and says which: the key's signature is what counts ([`connect`]).
-#[derive(Debug)]
-struct Noted {
-    seen: Arc<Mutex<String>>,
-    provider: Arc<rustls::crypto::CryptoProvider>,
-}
-
-impl rustls::client::danger::ServerCertVerifier for Noted {
-    fn verify_server_cert(
-        &self,
-        cert: &rustls::pki_types::CertificateDer<'_>,
-        _: &[rustls::pki_types::CertificateDer<'_>],
-        _: &rustls::pki_types::ServerName<'_>,
-        _: &[u8],
-        _: rustls::pki_types::UnixTime,
-    ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-        *self.seen.lock().expect("seen lock") = proto::hash(cert);
-        Ok(rustls::client::danger::ServerCertVerified::assertion())
-    }
-
-    fn verify_tls12_signature(&self, m: &[u8], c: &rustls::pki_types::CertificateDer<'_>, d: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls12_signature(m, c, d, &self.provider.signature_verification_algorithms)
-    }
-
-    fn verify_tls13_signature(&self, m: &[u8], c: &rustls::pki_types::CertificateDer<'_>, d: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-        rustls::crypto::verify_tls13_signature(m, c, d, &self.provider.signature_verification_algorithms)
-    }
-
-    fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
-    }
 }
 
 /// Two computers of the home, connected: until one hangs up or goes quiet.

@@ -76,7 +76,7 @@ Cameras:
 
 | Part | Its job | Runs on |
 |---|---|---|
-| **Android app** | A phone as a camera, with the screen on or off | Android 10 and later; sideloaded APK |
+| **Android app** | A phone as a camera, with the screen on or off | Android 8 and later; Google Play (testers) or the APK |
 | **Browser camera** | A laptop, a PC or an unsupported phone as a camera, while its page is open | Chrome (checked); Firefox, Safari and the others in the backlog |
 | **`homecamd-camera`** | A webcam on a Linux computer as a camera | Linux with ffmpeg |
 | **`homecamd-tray`** | Shows on the desktop bar that the webcam records, and stops it | A Linux desktop |
@@ -201,11 +201,22 @@ recap.
 - The sender deletes its copy only after the receiver acknowledges it.
 
 **Camera to home, on the home Wi-Fi only.** A camera talks only to its agent, over a WebSocket:
-- the Android app and `homecamd-camera` on plain `http://<home>:8766`;
+- the Android app and `homecamd-camera`, given `http://<home>:8766`, over TLS on port 8767 (below);
 - browser cameras on `https://<home>:8767`.
 
 Every connection proves the camera's key by signing a challenge. Video never crosses the internet
 on its way home.
+
+**Encrypted at home too** (`crates/camcore/src/trust.rs`). The Android app and `homecamd-camera` ask the
+address they were given where its secure page is, and send there. Its certificate is self-signed, so
+the camera remembers it (its SHA-256) once the owner lets the camera in. From then on:
+- it sends only to a computer with a certificate it knows, and never again without encryption:
+  something else at that address gets nothing, and the camera records into itself meanwhile;
+- the home says which certificates its other computers have (`Msg::Home`), so that a spare that takes
+  over is known before it's needed.
+
+What this doesn't stop: something that sits between the two the very first time. A home whose agent
+has no secure page (an old one) still gets plain HTTP. On the same machine nothing is encrypted.
 
 **Finding the home:**
 - The agent announces itself on the Wi-Fi (mDNS `_homecam._tcp`, with the home's name and id).

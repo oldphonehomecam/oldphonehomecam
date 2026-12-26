@@ -268,6 +268,11 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     soon("the main one knows it has all", async || main.health().await.computers.iter().all(|c| c.behind == 0)).await;
     let both = main.health().await.computers;
     assert_eq!(both.iter().map(|c| (c.main, c.in_charge, c.online, c.behind)).collect::<Vec<_>>(), [(true, true, true, 0), (false, false, true, 0)]);
+    soon("the main one knows the spare's certificate, for the cameras", async || {
+        let rows = main.store().get_prefix("computer:").unwrap();
+        rows.len() == 2 && rows.iter().all(|(_, c)| serde_json::from_str::<serde_json::Value>(c).unwrap()["certificate"].as_str().is_some_and(|h| h.len() == 64))
+    })
+    .await;
     soon("when the camera was last there", async || spare.store().cameras("home").unwrap()[0].seen > 0).await;
     // a browser that opens the spare's page is sent to the one in charge
     let (code, page) = spare.get("/watch?site=home").await;

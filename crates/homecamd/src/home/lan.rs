@@ -311,6 +311,10 @@ impl Conn {
         self.role = Some(Role::Camera);
         self.device = id;
         self.say(agent.welcome(self.owner, Some(settings))).await;
+        let certificates = agent.certificates();
+        if !certificates.is_empty() {
+            self.say(Msg::Home { certificates }).await;
+        }
         agent.send_hold(Some(&self.device)).await;
         for m in agent.recent_forgets(Some(&self.device)) {
             let _ = self.tx.send(Out::Text(m)).await;

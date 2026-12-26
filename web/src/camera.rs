@@ -594,7 +594,8 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
                     sleep(wait_s as i32 * 1000).await;
                     break;
                 }
-                Step::Nothing => {}
+                // the browser checks the page's certificate itself
+                Step::Home(_) | Step::Nothing => {}
             }
         }
         unlinked(&me, status).await;

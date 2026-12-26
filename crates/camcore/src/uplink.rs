@@ -47,6 +47,8 @@ pub enum Step<P> {
         volume: u8,
         pcm: Vec<i16>,
     },
+    /// the certificates of the home's computers: the camera sends to these only
+    Home(Vec<String>),
     /// the owner deleted this period: drop what is waiting or kept of it
     Forget(String),
     /// this camera was started again elsewhere: stop
@@ -140,6 +142,7 @@ impl<P: Pending> Uplink<P> {
                 self.hold = hold;
                 Step::Nothing
             }
+            Msg::Home { certificates } => Step::Home(certificates),
             Msg::Watch { on, .. } => Step::Live(on),
             Msg::Say { id, sound, volume } => proto::voice::decode(&sound).map_or(Step::Nothing, |pcm| Step::Say { id, volume, pcm }),
             Msg::Forget { period, .. } => {

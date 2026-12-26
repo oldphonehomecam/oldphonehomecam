@@ -79,6 +79,8 @@ pub(crate) struct Shared {
     pub(crate) fresh: AtomicBool,
     /// the link's state in words, and the outbox (pieces, bytes)
     pub(crate) link: Mutex<(String, usize, u64)>,
+    /// what it sends its home is encrypted (or never leaves this machine)
+    pub(crate) encrypted: AtomicBool,
     /// what the owner says, on its way to the speaker
     pub(crate) voice: Heard,
 }
@@ -140,6 +142,7 @@ impl Camera {
             stop: AtomicBool::new(false),
             fresh: AtomicBool::new(true),
             link: Mutex::new((String::new(), 0, 0)),
+            encrypted: AtomicBool::new(false),
             voice: Heard::new(talks),
         });
         sh.outbox_ready();
@@ -195,6 +198,7 @@ impl Camera {
         serde_json::json!({
             "camera": r.camera,
             "link": link,
+            "encrypted": self.sh.encrypted.load(Ordering::Relaxed),
             "recording": r.recording(),
             "live": r.live,
             "periods": r.periods,
