@@ -88,13 +88,39 @@ It has recorded my kitchen every day since December 2026, and it's free for anyo
 - **A camera never fails silently.** It's recording, or it says why not. Stopping it takes one
   tap.
 
-### 5. Cameras you can use
+### 5. Install it on what you have
 
-| Camera | How |
-|---|---|
-| An old Android phone (Android 10 and later) | The app. It records with the screen off, at full quality on the charger |
-| A laptop, a PC, an iPhone | A page in the browser, open while it records. A secure address, no warning to click through |
-| A webcam on the home computer | Built in |
+A home needs a home computer and at least one camera. Each device has its own page with the steps.
+
+*A card per device, in three groups: its name, what it gives you in a line, where it stands, and a
+link to its install page. The cards and the pages come from the same files
+(`content/install/*.md` in the site), so they can't disagree.*
+
+| Group | Device (page under `/install/`) | Where it stands |
+|---|---|---|
+| The home computer | A Linux computer (`home-computer`) | Works today |
+| | A Raspberry Pi (`raspberry-pi`) | Not tried yet |
+| | A second computer, as a spare (`spare-computer`) | Works today |
+| Cameras | An Android phone or tablet, Android 10 and later (`android`) | Private test |
+| | A laptop or PC, in Chrome or Edge (`laptop`) | Works today (checked in Chrome on Linux) |
+| | A webcam on the home computer (`webcam`) | Works today |
+| | An iPhone or iPad, iOS 26 and later (`iphone`) | Not tried yet |
+| To watch | Any phone, tablet or computer (`watch`) | Works today |
+
+"Works today" is only for what has been run. Something that should work but hasn't been tried says
+"Not tried yet", on its card and first thing on its page.
+
+**Coming next:** Android 8 and 9, and Amazon Fire tablets. Wi-Fi cameras with RTSP or ONVIF.
+Windows as the home computer.
+
+*Then a table, "What each kind of camera gives you": the app, the browser page and the webcam, by
+what it takes to install, the screen off, the Wi-Fi dropping, a restart, and what each is good for.*
+
+**Each install page,** in this order: what you get, what you need, the steps, how to check that it
+works, and what to do if something's wrong. Commands have a Copy button.
+
+*Why iOS 26: the camera page keeps its videos with `createWritable`, which Safari has since 26
+(MDN's compatibility data, checked 2026-12-26). Watching needs `ManagedMediaSource`, iOS 17.1.*
 
 ### 6. Set it up with your AI agent
 
@@ -170,14 +196,15 @@ Yes, two ways. Open the camera page in its browser and leave it open, or make th
 the home computer and use its webcam.
 
 **Does it work on an iPhone?**
-As a camera through the browser, with the page open and the screen on. There's no iPhone app yet.
-Any iPhone can watch.
+To watch, yes, from iOS 17.1. As a camera it needs iOS 26, with the page open and the screen on, and
+I haven't tried one yet. There's no iPhone app.
 
 **Which computer can be the home computer?**
-Linux, for now. Windows and Mac come later. Or skip it with the cloud.
+Linux, for now. Windows comes next. Or skip it with the cloud, when it opens.
 
 **Where's the Android app?**
-In a private test on Google Play. I'll link it here when it opens to everyone.
+In a private test on Google Play. I'll link it here when it opens to everyone. Until then, use the
+phone's browser.
 
 #### What it can do
 
