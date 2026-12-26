@@ -8,7 +8,7 @@ use proto::{CameraDay, DayRecap, DayVideo, Moment, Ms, Period, Query, days_from_
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::playbar::PlayBar;
-use super::time::{DAY, day_label, hm, length, midnight, recap_file, stamp};
+use super::time::{DAY, day_label, hm, length, midnight, recap_file, stamp, tick};
 use super::view::{middle, want_video};
 use super::{Ctx, HomeCtx, blob_url, focus_soon, hash, history_go, push_url, replace_url, saved};
 use crate::cache;
@@ -318,7 +318,7 @@ fn Strip(c: CameraDay, site: String, day: String, start: Ms, tz: String) -> impl
             }
         })
         .collect_view();
-    let ticks = (0..c.hours.len()).step_by(6).map(|h| view! { <span style=format!("left:{:.2}%", 100.0 * h as f64 / n as f64)>{hm(start + h as Ms * HOUR, &tz)}</span> }).collect_view();
+    let ticks = (0..c.hours.len()).step_by(6).map(|h| view! { <span style=format!("left:{:.2}%", 100.0 * h as f64 / n as f64)>{tick(start + h as Ms * HOUR, &tz)}</span> }).collect_view();
     let label = format!("{}, hour by hour", c.name);
     let parts = StoredValue::new((c, site, day, tz));
     view! {

@@ -25,7 +25,7 @@ homes, the first two parts come once per home, under its name ("Cameras in <home
 |---|---|---|
 | the home's name | Name and time zone · Video kept · Daily recap by email · Home computer · with several homes, Delete this home | cloud; on the home Wi-Fi only Video kept |
 | Cameras | one per camera: dot, name, "Offline · seen 3 h ago" in red when it is, "1080p · 15 frames a second", then › to its settings; none is added here (the home page's "+" does): with none, "No cameras yet. Add the first one" goes there; "Waiting to join" + "Review" (to the home page: approved with its picture) | everywhere |
-| Account | email, plan, what it used; Password · Other devices ("Log out others") · This device ("Log out") | cloud; on the home Wi-Fi "Owner" with only This device |
+| Account | email, plan, what it used; 12-hour clock · Password · Other devices ("Log out others") · This device ("Log out") | cloud; on the home Wi-Fi "Owner" with only This device |
 | Your data | Download my data · Delete my account; links to the privacy policy and the terms | cloud |
 
 Not logged in: the login page ([03-login.md](03-login.md)) in its place; on the home Wi-Fi, the
@@ -36,6 +36,13 @@ Not logged in: the login page ([03-login.md](03-login.md)) in its place; on the 
 **A camera's settings** open over the list with their own address (`/settings#camera=<id>`) and
 history entry; Back returns to the list, where it was, focus on that row. They are the same form as
 from the camera ([02-camview.md](02-camview.md)), whose Back goes to the camera.
+
+**12-hour clock** (a switch, off at first). Off: "Off. Times show as 14:05."; on: "Times show as 2:05 PM, in
+the daily recap too." One choice for the account: its pages, its home computers' own page and recaps, the
+recap video and its email. Pages already open elsewhere follow when they next read the homes. A time
+and its AM or PM never break over two lines (`proto::time_words`); a whole hour on a chart or over a
+list is short ("6 PM"). A home without an account keeps 24 hours. Pictures and videos already made
+keep the times drawn on them.
 
 **Password.** The one used now, and a new one (8 characters or more). Done: every other login ends
 and pages open there close; cameras keep recording (they prove themselves with their own key), and a

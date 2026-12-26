@@ -3,7 +3,8 @@
 use std::cell::RefCell;
 
 use js_sys::Intl::DateTimeFormat;
-use proto::{Ms, days_from_civil};
+use leptos::prelude::*;
+use proto::{Ms, clock_hour, days_from_civil, half, hour_words, time_words};
 use wasm_bindgen::JsCast;
 
 use crate::util;
@@ -13,6 +14,43 @@ pub(super) const DAY: Ms = 86_400_000;
 thread_local! {
     /// the last formatter made, by time zone (making one is slow, and a day's list asks often)
     static FORMAT: RefCell<Option<(String, DateTimeFormat)>> = const { RefCell::new(None) };
+    /// times as "2:05 PM", not "14:05"
+    static HOUR12: ArcRwSignal<bool> = ArcRwSignal::new(false);
+}
+
+/// Write times on this clock from now on: what shows one changes with it.
+pub(super) fn use_clock(hour12: bool) {
+    HOUR12.with(|s| {
+        if s.get_untracked() != hour12 {
+            s.set(hour12);
+        }
+    });
+}
+
+/// The clock times are written on. Followed where that's possible: many are written only once.
+fn hour12() -> bool {
+    HOUR12.with(|s| if leptos::reactive::graph::Observer::get().is_some() { s.get() } else { s.get_untracked() })
+}
+
+/// "14:05", "2:05 PM"
+fn words(h: i64, mi: i64) -> String {
+    time_words(h as u32, mi as u32, hour12())
+}
+
+/// An hour of the day: "14:00", "2 PM".
+pub(super) fn hour_label(h: usize) -> String {
+    hour_words(h as u32, hour12())
+}
+
+/// A whole hour on a chart, where there's little room: "18:00", "6 PM".
+pub(super) fn tick(ms: Ms, tz: &str) -> String {
+    let [_, _, _, h, mi, _] = clock(ms, tz);
+    if mi == 0 { hour_label(h as usize) } else { words(h, mi) }
+}
+
+/// Under the hours of a day: "00", "12 AM".
+pub(super) fn hour_short(h: usize) -> String {
+    if hour12() { hour_label(h) } else { format!("{h:02}") }
 }
 
 /// A formatter for the wall clock in `tz` (the browser's own if empty or unknown).
@@ -83,21 +121,21 @@ pub(super) fn ago(ms: Ms, tz: &str) -> String {
         3600..86_400 => format!("{} h ago", s / 3600),
         _ => {
             let c = clock(ms, tz);
-            format!("{}, {:02}:{:02}", day_words(c), c[3], c[4])
+            format!("{}, {}", day_words(c), words(c[3], c[4]))
         }
     }
 }
 
-/// The clock time: "14:02".
+/// The clock time: "14:02", "2:02 PM".
 pub(super) fn hm(ms: Ms, tz: &str) -> String {
     let [_, _, _, h, mi, _] = clock(ms, tz);
-    format!("{h:02}:{mi:02}")
+    words(h, mi)
 }
 
-/// The clock time with its seconds: "14:02:31".
+/// The clock time with its seconds: "14:02:31", "2:02:31 PM".
 pub(super) fn hms(ms: Ms, tz: &str) -> String {
     let [_, _, _, h, mi, s] = clock(ms, tz);
-    format!("{h:02}:{mi:02}:{s:02}")
+    if hour12() { format!("{}:{mi:02}:{s:02}\u{a0}{}", clock_hour(h as u32), half(h as u32)) } else { format!("{h:02}:{mi:02}:{s:02}") }
 }
 
 /// "Sun 13 Dec 2026", for what is read later.

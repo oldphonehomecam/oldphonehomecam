@@ -165,7 +165,7 @@ mod tests {
     }
 
     fn welcome() -> Msg {
-        Msg::Welcome { site: "home".into(), site_name: "Home".into(), tz: String::new(), owner: false, settings: None, codecs: vec![] }
+        Msg::Welcome { site: "home".into(), site_name: "Home".into(), tz: String::new(), owner: false, settings: None, codecs: vec![], hour12: false }
     }
 
     #[test]

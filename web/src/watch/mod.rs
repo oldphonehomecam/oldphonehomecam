@@ -137,6 +137,8 @@ pub(super) struct AccountInfo {
     pub egress_bytes: u64,
     /// the server can change this account's password
     pub has_password: bool,
+    /// times as "2:05 PM"; none: this server can't change it
+    pub hour12: Option<bool>,
 }
 
 impl AccountInfo {
@@ -161,6 +163,7 @@ impl AccountInfo {
             egress_used: usage("egress_bytes"),
             egress_bytes: limits["egress_bytes"].as_u64().unwrap_or(0),
             has_password: me["has_password"].as_bool().unwrap_or(false),
+            hour12: me["hour12"].as_bool(),
         }
     }
 
@@ -302,6 +305,7 @@ impl Ctx {
             cache::put("homes", &rows);
             self.home_meta.try_set(home_metas(rows));
         }
+        time::use_clock(list.first().is_some_and(|s| s.hour12));
         self.sites.try_set(list);
         self.listed_at.try_set(util::now_ms());
         self.listed.try_update(|n| *n += 1);
@@ -323,6 +327,7 @@ impl Ctx {
         if let Some((_, rows)) = cache::get("homes") {
             self.home_meta.set(home_metas(rows));
         }
+        time::use_clock(sites.first().is_some_and(|s| s.hour12));
         self.sites.set(sites);
         self.listed_at.set(at);
         self.loaded.set(true);
@@ -393,6 +398,7 @@ impl HomeCtx {
             codecs: vec![],
             keep: proto::Keep::default(),
             server: false,
+            hour12: false,
         });
         let site = Memo::new(move |prev: Option<&SiteInfo>| ctx.sites.with(|v| v.iter().find(|s| s.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| first.clone()));
         let home = Self { site, health: RwSignal::new(None), checking: RwSignal::new(false), check_failed: RwSignal::new(false) };

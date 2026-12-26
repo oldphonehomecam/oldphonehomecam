@@ -5,7 +5,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use super::prefs::{Fold, Op};
-use super::time::gb;
+use super::time::{gb, use_clock};
 use super::{Connection, Ctx, focus_soon, reason};
 use crate::util;
 
@@ -65,12 +65,49 @@ pub(super) fn AccountPart(conn: Connection) -> impl IntoView {
         <section class="set-part">
             <h2>"Account"</h2>
             <div class="panel">{head}</div>
+            <ClockRow />
             <Show when=move || has_password.get()>
                 <PasswordRow />
                 <OtherDevices />
             </Show>
             <LogOut conn=conn />
         </section>
+    }
+}
+
+/// How times are written, everywhere: here, on the home's own page, in the recap and its email.
+#[component]
+fn ClockRow() -> impl IntoView {
+    let ctx = expect_context::<Ctx>();
+    let op = Op::new();
+    let on = Memo::new(move |_| ctx.account.with(|a| a.hour12));
+    let switch = move |e: leptos::ev::Event| {
+        let want = event_target_checked(&e);
+        let body = serde_json::json!({ "hour12": want }).to_string();
+        op.run("change it", async move { util::fetch_method("PUT", "/api/me/clock", Some(&body)).await }, move |_| {
+            ctx.account.update(|a| a.hour12 = Some(want));
+            use_clock(want);
+            ctx.frame.say(if want { "12-hour clock on." } else { "12-hour clock off." }, false);
+            // what is kept for the next visit says so too
+            ctx.refresh();
+        });
+    };
+    // refused: the box goes back to what is saved
+    let checked = move || {
+        op.busy.track();
+        on.get() == Some(true)
+    };
+    view! {
+        <Show when=move || on.with(Option::is_some)>
+            <label class="set-row">
+                <span class="text">
+                    <span class="title">"12-hour clock"</span>
+                    <span class="sub">{move || if on.get() == Some(true) { "Times show as 2:05 PM, in the daily recap too." } else { "Off. Times show as 14:05." }}</span>
+                    {op.error()}
+                </span>
+                <input type="checkbox" role="switch" prop:checked=checked disabled=op.busy on:change=switch />
+            </label>
+        </Show>
     }
 }
 

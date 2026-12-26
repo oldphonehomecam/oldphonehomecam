@@ -32,6 +32,14 @@ pub fn zone(name: &str) -> TimeZone {
     TimeZone::get(name).unwrap_or_else(|_| TimeZone::system())
 }
 
+/// Set to 1 when the owner's account wants times as "2:05 PM" (the agent hears it from the server).
+pub const HOUR12: &str = "site_hour12";
+
+/// How this home's times are written.
+pub fn hour12(st: &Store) -> bool {
+    st.get(HOUR12).ok().flatten().is_some_and(|v| v == "1")
+}
+
 /// Where the recap of a camera's day keeps what it was built from.
 pub fn recap_key(camera: &str, date: jiff::civil::Date) -> String {
     format!("recap:{camera}:{date}")

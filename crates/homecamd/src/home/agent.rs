@@ -165,7 +165,7 @@ impl Agent {
             c.talks = c.online && self.voices.can(&c.id);
         }
         drop(st);
-        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep(), server: self.has_server() }
+        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep(), server: self.has_server(), hour12: self.hour12() }
     }
 
     /// How the home is doing (the health page).
@@ -242,9 +242,13 @@ impl Agent {
         self.get("site_tz").or_else(local_tz).unwrap_or_default()
     }
 
+    fn hour12(&self) -> bool {
+        marks::hour12(&self.store.lock().expect("store lock"))
+    }
+
     /// What a browser session hears once it is in.
     pub(super) fn welcome(&self, owner: bool, settings: Option<CameraSettings>) -> Msg {
-        Msg::Welcome { site: self.site.clone(), site_name: self.site_name(), tz: self.site_tz(), owner, settings, codecs: self.codecs() }
+        Msg::Welcome { site: self.site.clone(), site_name: self.site_name(), tz: self.site_tz(), owner, settings, codecs: self.codecs(), hour12: self.hour12() }
     }
 
     /// Codec families every viewer seen in the last 30 days can decode (H.264 if none known).
@@ -381,6 +385,7 @@ impl Agent {
                             owner: false,
                             settings: Some(settings),
                             codecs: self.codecs(),
+                            hour12: self.hour12(),
                         };
                         let _ = tx.send(Out::Text(w.to_json())).await;
                     }
@@ -459,11 +464,12 @@ impl Agent {
         let _ = st.set("owner", verifier);
     }
 
-    /// The home's name and timezone, as the server has them.
-    pub(super) fn set_site(&self, name: &str, tz: &str) {
+    /// The home's name, timezone and clock, as the server has them.
+    pub(super) fn set_site(&self, name: &str, tz: &str, hour12: bool) {
         let mut st = self.store.lock().expect("store lock");
         let _ = st.set("site_name", name);
         let _ = st.set("site_tz", tz);
+        let _ = st.set(marks::HOUR12, if hour12 { "1" } else { "0" });
     }
 }
 

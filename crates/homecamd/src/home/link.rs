@@ -153,7 +153,7 @@ impl Link<'_> {
         match msg {
             Msg::Hello { role: Role::Viewer, camera: Some(device), codecs, .. } if safe_id(&device) => agent.saw_viewer(&device, &codecs),
             Msg::Owner { verifier } => agent.set_owner(&verifier),
-            Msg::Welcome { site_name, tz, .. } => agent.set_site(&site_name, &tz),
+            Msg::Welcome { site_name, tz, hour12, .. } => agent.set_site(&site_name, &tz, hour12),
             Msg::Want { hashes } => self.send_pieces(hashes).await,
             Msg::Forget { camera, period } if safe_id(&camera) => {
                 if let Err(e) = agent.forget(&camera, &period, false).await {

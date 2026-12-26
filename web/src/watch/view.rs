@@ -17,7 +17,7 @@ use super::cam::cam_state;
 use super::playbar::{PlayBar, fill_screen};
 use super::settings::{CamSettings, Gone};
 use super::talk::Talk;
-use super::time::{DAY, clock, day_label, hm, length, midnight, recap_file, stamp};
+use super::time::{DAY, clock, day_label, hm, hms, hour_label, hour_short, length, midnight, recap_file, stamp};
 use super::{Ctx, HomeCtx, blob_url, calm, focus, focus_soon, mq, notice, reason, replace_url, saved, visible};
 use crate::cache;
 use crate::client::Client;
@@ -205,7 +205,7 @@ fn rows_of(mut v: Vec<Period>, tz: &str) -> Vec<Row> {
         .enumerate()
         .map(|(i, p)| {
             let k = c[i];
-            let time = if same(i, i + 1) || (i > 0 && same(i, i - 1)) { format!("{:02}:{:02}:{:02}", k[3], k[4], k[5]) } else { format!("{:02}:{:02}", k[3], k[4]) };
+            let time = if same(i, i + 1) || (i > 0 && same(i, i - 1)) { hms(p.start, tz) } else { hm(p.start, tz) };
             Row { p, hour: k[3].clamp(0, 23) as usize, time }
         })
         .collect()
@@ -1598,7 +1598,7 @@ fn hour_bar(v: V) -> impl IntoView {
         (0..24)
             .map(|h| {
                 if c[h] > 0 {
-                    let label = format!("{h:02}:00, {}", videos(c[h]).to_lowercase());
+                    let label = format!("{}, {}", hour_label(h), videos(c[h]).to_lowercase());
                     view! {
                         <button class="bare hb" id=format!("cv-hb{h}") data-h=h tabindex=move || tab_of(h) aria-label=label class:in=move || v.in_view.get() == Some(h)
                             on:click=move |e| pressed(e, h)>
@@ -1621,7 +1621,7 @@ fn hour_bar(v: V) -> impl IntoView {
             {cols}
             {move || now.get().map(|m| view! { <i class="nowline" style:left=format!("{:.2}%", m as f64 / 14.4)></i> })}
         </div>
-        <div class="hourlab" aria-hidden="true"><span>"00"</span><span>"06"</span><span>"12"</span><span>"18"</span></div>
+        <div class="hourlab" aria-hidden="true">{[0, 6, 12, 18].map(|h| view! { <span>{move || hour_short(h)}</span> })}</div>
     }
 }
 
@@ -1722,13 +1722,13 @@ fn Group(v: V, h: usize) -> impl IntoView {
     };
     view! {
         <section class="hour" id=format!("cv-h{h}") data-h=h>
-            <h3><span>{format!("{h:02}:00")}</span><span class="n">{move || videos(n()).to_lowercase()}</span></h3>
+            <h3><span>{move || hour_label(h)}</span><span class="n">{move || videos(n()).to_lowercase()}</span></h3>
             <ul class="rows">
                 <For each=shown key=|r| (r.p.id.clone(), r.p.rev, r.p.open) let:r>
                     <VRow v=v r=r />
                 </For>
             </ul>
-            {move || (n() > CAP && !open()).then(|| view! { <button class="quiet more" on:click=more>{format!("Show {} more from {h:02}:00", n() - CAP)}</button> })}
+            {move || (n() > CAP && !open()).then(|| view! { <button class="quiet more" on:click=more>{format!("Show {} more from {}", n() - CAP, hour_label(h))}</button> })}
         </section>
     }
 }

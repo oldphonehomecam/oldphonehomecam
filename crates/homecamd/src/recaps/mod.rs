@@ -59,8 +59,9 @@ impl Day {
         Timestamp::from_millisecond(ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(self.tz.clone())
     }
 
-    fn hhmm(&self, ms: Ms) -> String {
-        self.clock(ms).strftime("%H:%M").to_string()
+    fn hhmm(&self, ms: Ms, hour12: bool) -> String {
+        let t = self.clock(ms);
+        proto::time_words(t.hour().unsigned_abs().into(), t.minute().unsigned_abs().into(), hour12)
     }
 }
 
@@ -339,6 +340,7 @@ fn bytes(store: &Store, hash: &str) -> Result<Vec<u8>, Error> {
 /// Build one camera's recap of `day` in `work` (an empty folder). `None`: nothing to show.
 pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &Day, work: &Path) -> Result<Option<Built>, Error> {
     let date = day.clock(day.start).strftime("%a %d %b %Y").to_string();
+    let hour12 = marks::hour12(&store.lock().expect("store lock"));
     // read what is needed with the store locked, then draw without it
     let (moving, tiles, clips, stills) = {
         let st = store.lock().expect("store lock");
@@ -350,7 +352,7 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
             fs::write(work.join(&file), bytes(&st, p.picture.as_deref().unwrap_or_default())?)?;
             let aspect = if p.width > 0 && p.height > 0 { f64::from(p.width) / f64::from(p.height) } else { 16.0 / 9.0 };
             let secs = ((p.end - p.start) / 1000).max(1);
-            tiles.push(Tile { file, crop: crop(&p.boxes, aspect), label: format!("{}  ·  {secs} s", day.hhmm(p.start)) });
+            tiles.push(Tile { file, crop: crop(&p.boxes, aspect), label: format!("{}  ·  {secs} s", day.hhmm(p.start, hour12)) });
         }
         let mut best = chosen;
         best.sort_by(|a, b| score(b).total_cmp(&score(a)));
@@ -370,7 +372,7 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
             let peak_at = p.picture.as_deref().and_then(|h| st.piece(h).ok().flatten()).map_or(p.start, |x| x.t0);
             let file = format!("clip{}.mp4", clips.len());
             fs::write(work.join(&file), &mp4)?;
-            clips.push(Clip { file, frames, secs, peak_s: (peak_at - first.t0) as f64 / 1000.0, label: day.hhmm(p.start) });
+            clips.push(Clip { file, frames, secs, peak_s: (peak_at - first.t0) as f64 / 1000.0, label: day.hhmm(p.start, hour12) });
         }
         let stills = if moving.is_empty() { st.pieces(site, camera, Kind::Still, day.start, day.end)? } else { vec![] };
         let mut still_files = vec![];
@@ -400,11 +402,11 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
         return Ok(None);
     }
     // a quiet day: some of its stills, and all of them as a time-lapse
-    let tiles: Vec<Tile> = spread(&stills, MAX_TILES).into_iter().map(|(file, t)| Tile { file, crop: crop(&[], 16.0 / 9.0), label: day.hhmm(t) }).collect();
+    let tiles: Vec<Tile> = spread(&stills, MAX_TILES).into_iter().map(|(file, t)| Tile { file, crop: crop(&[], 16.0 / 9.0), label: day.hhmm(t, hour12) }).collect();
     let picture = picture(work, &fonts, &format!("{label}  ·  {date}"), "No movement this day", &per_hour, &tiles)?;
     let files: Vec<String> = stills.iter().map(|(f, _)| f.clone()).collect();
     let (from, to) = (stills.first().map_or(day.start, |s| s.1), stills.last().map_or(day.end, |s| s.1));
-    let video = timelapse(work, &fonts, &files, &format!("{}–{} time-lapse", day.hhmm(from), day.hhmm(to)))?;
+    let video = timelapse(work, &fonts, &files, &format!("{}–{} time-lapse", day.hhmm(from, hour12), day.hhmm(to, hour12)))?;
     Ok(Some(Built { picture, video: Some(video), summary: format!("quiet, {} stills", files.len()) }))
 }
 
@@ -594,6 +596,6 @@ mod tests {
         let tz = TimeZone::get("America/Sao_Paulo").unwrap();
         let d = Day::of(Date::constant(2026, 12, 10), &tz).unwrap();
         assert_eq!(d.end - d.start, 86_400_000);
-        assert_eq!(d.hhmm(d.start), "00:00");
+        assert_eq!((d.hhmm(d.start, false), d.hhmm(d.start, true)), ("00:00".into(), "12:00\u{a0}AM".into()));
     }
 }

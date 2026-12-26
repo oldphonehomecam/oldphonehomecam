@@ -615,6 +615,9 @@ pub struct SiteInfo {
     /// whether the home has a server (without one, video is kept on the cameras or at home)
     #[serde(default)]
     pub server: bool,
+    /// times as "2:05 PM", not "14:05": the account's choice
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hour12: bool,
 }
 
 /// Owner actions; refused unless the session is the owner's.
@@ -721,6 +724,9 @@ pub enum Msg {
         owner: bool,
         settings: Option<CameraSettings>,
         codecs: Vec<String>,
+        /// as [`SiteInfo::hour12`]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        hour12: bool,
     },
     /// "I have these pieces"; the receiver answers with Want
     Have {
@@ -934,6 +940,38 @@ pub fn unhex(s: &str) -> Option<Vec<u8>> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
 }
 
+/// A time of day: "14:05", or "2:05 PM" (which never breaks over two lines).
+pub fn time_words(hour: u32, minute: u32, hour12: bool) -> String {
+    if hour12 {
+        format!("{}:{minute:02}\u{a0}{}", clock_hour(hour), half(hour))
+    } else {
+        format!("{hour:02}:{minute:02}")
+    }
+}
+
+/// A whole hour, where there's little room: "14:00", or "2 PM".
+pub fn hour_words(hour: u32, hour12: bool) -> String {
+    if hour12 {
+        format!("{}\u{a0}{}", clock_hour(hour), half(hour))
+    } else {
+        format!("{hour:02}:00")
+    }
+}
+
+/// The hour on a 12-hour clock: midnight and noon are 12.
+pub const fn clock_hour(hour: u32) -> u32 {
+    (hour + 11) % 12 + 1
+}
+
+/// "AM" before noon.
+pub const fn half(hour: u32) -> &'static str {
+    if hour % 24 < 12 {
+        "AM"
+    } else {
+        "PM"
+    }
+}
+
 pub const fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = if y >= 0 { y } else { y - 399 } / 400;
@@ -994,6 +1032,20 @@ mod tests {
         let still = Piece::new("home", "kitchen", Kind::Still, 1_796_845_997_000, 1_796_845_997_000, None, 0, b"jpg");
         assert_eq!(Piece::parse_file_name("home", "kitchen", &still.day_path(), &still.file_name(), 3), Some(still));
         assert_eq!(Piece::parse_file_name("home", "kitchen", "2026/12/09", "garbage.m4s", 1), None);
+    }
+
+    #[test]
+    fn times_on_both_clocks() {
+        let both = |h, m| (time_words(h, m, false), time_words(h, m, true).replace('\u{a0}', " "));
+        let is = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(both(0, 5), is("00:05", "12:05 AM"));
+        assert_eq!(both(9, 0), is("09:00", "9:00 AM"));
+        assert_eq!(both(12, 0), is("12:00", "12:00 PM"));
+        assert_eq!(both(23, 59), is("23:59", "11:59 PM"));
+        assert_eq!((hour_words(0, true), hour_words(18, true), hour_words(6, false)), ("12\u{a0}AM".into(), "6\u{a0}PM".into(), "06:00".into()));
+        // programs from before don't know it, and don't say it
+        let old = r#"{"t":"welcome","site":"h","site_name":"Home","tz":"UTC","owner":false,"settings":null,"codecs":[]}"#;
+        assert!(matches!(Msg::from_json(old), Ok(m @ Msg::Welcome { hour12: false, .. }) if m.to_json() == old));
     }
 
     #[test]

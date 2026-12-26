@@ -14,6 +14,7 @@ use super::cam::cam_state;
 use super::computers::ComputerRows;
 use super::login::{LoginPage, OwnerPanel};
 use super::settings::{CamSettings, Gone, VideoKept};
+use super::time::hour_label;
 use super::{AccountInfo, Connection, Ctx, Dot, HomeCtx, Session, address, focus_soon, greet_after_login, history_go, notice, push_url, reason, replace_url};
 use crate::start::set_title;
 use crate::util::{self, Res};
@@ -453,7 +454,7 @@ fn RecapRow(home: HomeCtx) -> impl IntoView {
                 <label class="set-row">
                     <span class="text">
                         <span class="title">"Daily recap by email"</span>
-                        <span class="sub">{move || if on.get() { format!("At 8:00, to {to}. Quiet days send nothing.") } else { "Off.".to_string() }}</span>
+                        <span class="sub">{move || if on.get() { format!("At {}, to {to}. Quiet days send nothing.", hour_label(8)) } else { "Off.".to_string() }}</span>
                         {op.error()}
                     </span>
                     <input type="checkbox" role="switch" prop:checked=checked disabled=op.busy on:change=switch />

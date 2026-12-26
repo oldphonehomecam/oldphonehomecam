@@ -10,7 +10,7 @@ use rusqlite::{params, OptionalExtension};
 use crate::db::{row_piece, Result, Store, PIECE_COLS};
 
 /// The settings every computer of a home has alike: whole keys, and prefixes.
-const SHARED: [&str; 5] = ["owner", "site_name", "site_tz", "keep", "main"];
+const SHARED: [&str; 6] = ["owner", "site_name", "site_tz", "site_hour12", "keep", "main"];
 const SHARED_PREFIXES: [&str; 6] = ["camera_ok:", "removed:", "deleted:", "lan_session:", "recap:", "computer:"];
 
 /// The time now in SQL, UTC ms.
@@ -42,6 +42,7 @@ impl Store {
         let (set, del) = (note("'k:' || NEW.key", 0), note("'k:' || OLD.key", 1));
         let (cam_set, cam_del) = (note("'c:' || NEW.site || '/' || NEW.id", 0), note("'c:' || OLD.site || '/' || OLD.id", 1));
         let tx = self.db.transaction()?;
+        // the kv ones are made anew: they name what's shared, and a new version may share more
         tx.execute_batch(&format!(
             "CREATE TABLE IF NOT EXISTS changed (key TEXT PRIMARY KEY, at INTEGER NOT NULL, gone INTEGER NOT NULL, n INTEGER NOT NULL);
              CREATE INDEX IF NOT EXISTS changed_n ON changed (n);
@@ -49,9 +50,12 @@ impl Store {
              CREATE TABLE IF NOT EXISTS to_peer (n INTEGER PRIMARY KEY AUTOINCREMENT, peer TEXT NOT NULL, hash TEXT NOT NULL, UNIQUE (peer, hash));
              CREATE INDEX IF NOT EXISTS to_peer_next ON to_peer (peer, n);
              CREATE INDEX IF NOT EXISTS to_peer_hash ON to_peer (hash);
-             CREATE TRIGGER IF NOT EXISTS kv_new AFTER INSERT ON kv WHEN {new} BEGIN {set} END;
-             CREATE TRIGGER IF NOT EXISTS kv_set AFTER UPDATE ON kv WHEN NEW.value IS NOT OLD.value AND {new} BEGIN {set} END;
-             CREATE TRIGGER IF NOT EXISTS kv_del AFTER DELETE ON kv WHEN {old} BEGIN {del} END;
+             DROP TRIGGER IF EXISTS kv_new;
+             CREATE TRIGGER kv_new AFTER INSERT ON kv WHEN {new} BEGIN {set} END;
+             DROP TRIGGER IF EXISTS kv_set;
+             CREATE TRIGGER kv_set AFTER UPDATE ON kv WHEN NEW.value IS NOT OLD.value AND {new} BEGIN {set} END;
+             DROP TRIGGER IF EXISTS kv_del;
+             CREATE TRIGGER kv_del AFTER DELETE ON kv WHEN {old} BEGIN {del} END;
              CREATE TRIGGER IF NOT EXISTS camera_new AFTER INSERT ON cameras BEGIN {cam_set} END;
              CREATE TRIGGER IF NOT EXISTS camera_set AFTER UPDATE ON cameras WHEN NEW.name IS NOT OLD.name OR NEW.settings IS NOT OLD.settings BEGIN {cam_set} END;
              CREATE TRIGGER IF NOT EXISTS camera_del AFTER DELETE ON cameras BEGIN {cam_del} END;
@@ -252,6 +256,18 @@ mod tests {
         s.remove_peer("k-b").unwrap();
         put(&mut s, Kind::Chunk, 9950, b"after");
         assert_eq!(s.peer_lacks("k-b").unwrap(), 0);
+    }
+
+    #[test]
+    fn a_home_from_before_shares_what_a_new_version_does() {
+        let mut s = store("older");
+        s.track().unwrap();
+        // as an older version made it, sharing less
+        s.db.execute_batch("DROP TRIGGER kv_new; CREATE TRIGGER kv_new AFTER INSERT ON kv WHEN NEW.key IN ('owner') BEGIN SELECT 1; END;").unwrap();
+        s.track().unwrap();
+        s.set("site_hour12", "1").unwrap();
+        let noted: i64 = s.db.query_row("SELECT COUNT(*) FROM changed WHERE key = 'k:site_hour12' AND at > 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(noted, 1);
     }
 
     #[test]
