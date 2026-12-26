@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Makes a ready-made package for computers that shouldn't build it themselves, like a Raspberry Pi:
+#   bin/package [arm64|x86_64]...    into target/package (default: both)
+# The programs are built in a Debian 12 container, so they run on Raspberry Pi OS and Debian 12 or
+# later, Ubuntu 24.04 or later, and any system with glibc 2.36; the web app is built here.
+# Needs docker, and what web/build.sh needs.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+OUT="$ROOT/target/package"
+IMAGE=homecam-package
+(($#)) || set -- arm64 x86_64
+mkdir -p "$OUT/cargo"
+
+docker build -q -t "$IMAGE" - >/dev/null <<'END'
+FROM rust:1-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross && rm -rf /var/lib/apt/lists/*
+RUN rustup target add aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
+ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
+END
+
+work=$(mktemp -d "$OUT/work.XXXXXX")
+trap 'rm -rf "${work:?}"' EXIT
+"$ROOT/web/build.sh" "$work/web" >/dev/null
+
+commit=$(git -C "$ROOT" rev-parse --short HEAD)
+[[ -z $(git -C "$ROOT" status --porcelain) ]] || commit+="-changed"
+for name in "$@"; do
+  case $name in
+    arm64) arch=aarch64 ;;
+    x86_64) arch=x86_64 ;;
+    *) echo "Unknown computer: $name (arm64 or x86_64)" >&2; exit 2 ;;
+  esac
+  docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src:ro" -v "$OUT/cargo:/cargo" -w /src \
+    -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR=/cargo/target \
+    "$IMAGE" cargo build --release --locked --target "$arch-unknown-linux-gnu" -p homecamd -p see
+  # the same places as in a checkout: install.sh and bin/homecamd work the same in both
+  to="$work/$name/oldphonehomecam"
+  mkdir -p "$to/bin" "$to/target/release" "$to/web"
+  cp "$OUT/cargo/target/$arch-unknown-linux-gnu/release"/homecamd-{agent,camera,recaps,see,tray} "$to/target/release/"
+  cp -r "$work/web" "$to/web/dist"
+  cp -r "$ROOT/systemd" "$ROOT/install.sh" "$ROOT/LICENSE" "$to/"
+  cp "$ROOT/bin/homecamd" "$to/bin/"
+  printf 'arch=%s\ncommit=%s\n' "$arch" "$commit" >"$to/PREBUILT"
+  tar -C "$work/$name" --owner=0 --group=0 -czf "$OUT/oldphonehomecam-linux-$name.tar.gz" oldphonehomecam
+done
+(cd "$OUT" && sha256sum oldphonehomecam-linux-*.tar.gz | tee SHA256SUMS)

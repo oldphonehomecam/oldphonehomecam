@@ -5,14 +5,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use std::path::{Path, PathBuf};
 
-use homecamd::camera::{self, Config};
+use homecamd::camera::{self, Config, Input};
 use homecamd::common::cli::{die, need_env};
 use store::clock;
 
 const USAGE: &str = "usage:
   homecamd-camera        records and sends to the home's agent. Environment: AGENT_URL
-                         (http://host:port), CAM_NAME, INPUT_DEV (/dev/video0) and SIZE
-                         (1920x1080), or INPUT_ARGS (ffmpeg's input arguments, with SIZE);
+                         (http://host:port), CAM_NAME, INPUT_DEV (/dev/video0, or rpicam: a
+                         Raspberry Pi's own camera) and SIZE (1920x1080), or INPUT_ARGS
+                         (ffmpeg's input arguments, with SIZE); ENCODER=software (never the
+                         graphics chip's encoder);
                          SPEAKER=off (the owner can't talk through it);
                          CAMERA_DIR (key and outbox; default ~/.local/share/homecam/camera)
   homecamd-camera id     prints this camera's id (to approve it on the watch page)
@@ -43,8 +45,11 @@ fn main() {
             let parsed = size_arg.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
             let Some(size) = parsed else { die(&format!("SIZE {size_arg}: expected WIDTHxHEIGHT")) };
             let input = match env::var("INPUT_ARGS") {
-                Ok(a) => a.split_whitespace().map(String::from).collect(),
-                Err(_) => ["-f", "v4l2", "-input_format", "mjpeg", "-video_size", &size_arg, "-framerate", "30", "-i", &need("INPUT_DEV")].map(String::from).to_vec(),
+                Ok(a) => Input::Ffmpeg(a.split_whitespace().map(String::from).collect()),
+                Err(_) => match need("INPUT_DEV").as_str() {
+                    "rpicam" => Input::PiCamera,
+                    dev => Input::Ffmpeg(["-f", "v4l2", "-input_format", "mjpeg", "-video_size", &size_arg, "-framerate", "30", "-i", dev].map(String::from).to_vec()),
+                },
             };
             let c = Config {
                 agent: need("AGENT_URL"),

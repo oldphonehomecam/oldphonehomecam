@@ -4,6 +4,7 @@
 # app; run the agent (and the webcam) as systemd user services, with a sign on the desktop's bar
 # (homecam-tray: red while the webcam records); say which address to open.
 # Run it again to update: it rebuilds and restarts what runs, and asks nothing.
+# From a ready-made package (bin/package) it builds nothing, and needs only ffmpeg.
 #   --no-service      set up without systemd: run `bin/homecamd agent` yourself
 #   --check           only check the tools: what's missing, and exit 1 if anything is
 # For an AI agent, which can't answer questions (AGENTS.md): any of these sets the home up
@@ -11,7 +12,8 @@
 # password for the person:
 #   --name NAME       the home's name (default Home)
 #   --store DIR       where to keep the video (default ~/Videos/homecam)
-#   --webcam NAME|no  use this computer's webcam as a camera named NAME (default no)
+#   --webcam NAME|no  use this computer's webcam (or a Raspberry Pi's own camera) as a camera
+#                     named NAME (default no)
 #   ./install.sh password   set or change the owner password (typed by the person, hidden)
 #   --join            a home that has a home computer already: this one joins it as a spare, which
 #                     keeps a copy of everything and takes over when the main one is off
@@ -52,6 +54,15 @@ ask() { # ask <question> <default>: the answer, or the default
   printf '%s' "${a:-$2}"
 }
 have() { command -v "$1" >/dev/null; }
+# what the webcam program reads: a Raspberry Pi's own camera (its /dev/video* don't give pictures),
+# else the first webcam; nothing when there is none
+find_webcam() {
+  if have rpicam-hello && rpicam-hello --list-cameras 2>&1 | grep '^0 : ' >/dev/null; then
+    echo rpicam
+  elif [[ -e /dev/video0 ]]; then
+    echo /dev/video0
+  fi
+}
 ask_password() { # into $pw: typed twice, hidden
   echo "The owner password approves new cameras and changes settings. Keep it somewhere safe."
   while :; do
@@ -101,19 +112,39 @@ fi
 # --- 2. the tools
 step "Checking the tools"
 missing=()
-have cargo && have rustup || missing+=("Rust: https://rustup.rs")
-if have rustup && ! rustup target list --installed | grep -qx wasm32-unknown-unknown; then
-  missing+=("the wasm target: rustup target add wasm32-unknown-unknown")
+# a 64-bit Raspberry Pi can run a 32-bit system, whose kernel still says aarch64
+if [[ $(getconf LONG_BIT) != 64 ]]; then
+  echo "This system is 32-bit: Old Phone Home Cam needs a 64-bit one (on a Raspberry Pi: Raspberry Pi OS, 64-bit)."
+  exit 1
 fi
-want_wb=$(grep -A1 '^name = "wasm-bindgen"$' "$ROOT/web/Cargo.lock" | sed -n 's/^version = "\(.*\)"/\1/p')
-if ! have wasm-bindgen || [[ $(wasm-bindgen --version) != *" $want_wb"* ]]; then
-  missing+=("wasm-bindgen $want_wb: cargo install wasm-bindgen-cli --version $want_wb")
+prebuilt=0
+if [[ -f $ROOT/PREBUILT ]]; then
+  prebuilt=1
+  made_for=$(sed -n 's/^arch=//p' "$ROOT/PREBUILT")
+  if [[ $made_for != "$(uname -m)" ]]; then
+    echo "This package is for $made_for, and this computer is $(uname -m): get the other one."
+    exit 1
+  fi
 fi
-have wasm-opt || missing+=("wasm-opt: the binaryen package")
-have gzip || missing+=("gzip")
-have cc || missing+=("a C compiler (cc)")
-have git || missing+=("git")
-[[ -n $webcam ]] && ! have ffmpeg && missing+=("ffmpeg (for the webcam)")
+if ((!prebuilt)); then # what building needs, on top of what running does
+  have cargo && have rustup || missing+=("Rust: https://rustup.rs")
+  if have rustup && ! rustup target list --installed | grep -qx wasm32-unknown-unknown; then
+    missing+=("the wasm target: rustup target add wasm32-unknown-unknown")
+  fi
+  want_wb=$(grep -A1 '^name = "wasm-bindgen"$' "$ROOT/web/Cargo.lock" | sed -n 's/^version = "\(.*\)"/\1/p')
+  if ! have wasm-bindgen || [[ $(wasm-bindgen --version) != *" $want_wb"* ]]; then
+    missing+=("wasm-bindgen $want_wb: cargo install wasm-bindgen-cli --version $want_wb")
+  fi
+  have wasm-opt || missing+=("wasm-opt: the binaryen package")
+  have gzip || missing+=("gzip")
+  have cc || missing+=("a C compiler (cc)")
+  have git || missing+=("git")
+fi
+if ! have ffmpeg; then
+  missing+=("ffmpeg (for the recaps, and a webcam)")
+elif ! ffmpeg -hide_banner -encoders 2>/dev/null | grep libx264 >/dev/null; then
+  missing+=("an ffmpeg that can make H.264 (libx264); Fedora's own can't, RPM Fusion's can")
+fi
 if ((${#missing[@]})); then
   echo "Install these first, then run this again:"
   printf '  - %s\n' "${missing[@]}"
@@ -139,15 +170,14 @@ if ((!update)); then
     store=$(ask "Where to keep the video" "$HOME/Videos/homecam")
     webcam=$(ask "Use this computer's webcam as a camera too? It records while this computer is on (y/n)" "n")
     if [[ $webcam == [yY]* ]]; then
-      have ffmpeg || { echo "The webcam needs ffmpeg: install it, then run this again."; exit 1; }
       cam_name=$(ask "Name the webcam, by where it is" "Office")
     fi
   fi
   store="${store/#\~/$HOME}"
   if ((${#name} < 1 || ${#name} > 60)); then echo "Give the home a name of 1 to 60 characters."; exit 1; fi
-  if [[ -n $cam_name && ! -e /dev/video0 ]]; then
-    echo "No webcam found (/dev/video0). Run this again without the webcam."
-    exit 1
+  if [[ -n $cam_name ]]; then
+    cam_dev=$(find_webcam)
+    [[ -n $cam_dev ]] || { echo "No webcam found. Run this again without the webcam."; exit 1; }
   fi
   if ((join)); then
     echo "This computer: $name. Its copy of the video in: $store.${cam_name:+ Webcam: $cam_name.}"
@@ -202,10 +232,12 @@ if ((update)) && [[ -f $ENV_FILE ]] && ! grep -q '^NAMES_SERVER=' "$ENV_FILE"; t
 fi
 
 # --- 4. build
-step "Building (a few minutes the first time)"
-cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd -p see
-"$ROOT/web/build.sh" >/dev/null
-echo "Built."
+if ((!prebuilt)); then
+  step "Building (a few minutes the first time)"
+  cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd -p see
+  "$ROOT/web/build.sh" >/dev/null
+  echo "Built."
+fi
 
 # --- 5. a new home: its settings, name and owner
 if ((!update)); then
@@ -249,7 +281,7 @@ if ((!update)); then
     if [[ -n $cam_name ]]; then
       echo "# this computer's webcam (homecam-camera.service)"
       echo "CAM_NAME=\"$cam_name\""
-      echo "INPUT_DEV=/dev/video0"
+      echo "INPUT_DEV=$cam_dev"
       echo "SIZE=1280x720"
     fi
   } >"$ENV_FILE"
@@ -297,9 +329,15 @@ if ((service)); then
     ((desktop)) && units+=(homecam-tray.service)
     add_units "${units[@]}"
     ((desktop)) && pin_on_bar
-    if ! loginctl show-user "$USER" -p Linger 2>/dev/null | grep -q yes; then
-      echo "Keeping homecam running when you log out (loginctl enable-linger)."
-      loginctl enable-linger "$USER"
+  fi
+  # without this it stops when the person logs out, and nothing starts it after a restart
+  if ! loginctl show-user "$USER" -p Linger 2>/dev/null | grep yes >/dev/null; then
+    if loginctl enable-linger "$USER" 2>/dev/null; then
+      echo "It keeps running when you log out, and starts with the computer."
+    else
+      echo
+      echo "ONE MORE COMMAND, so it runs when you're logged out and starts with the computer:"
+      echo "    sudo loginctl enable-linger $USER"
     fi
   fi
 fi

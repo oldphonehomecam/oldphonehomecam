@@ -6,6 +6,9 @@
 //! which is both the detector's frame and the picture the recording asks for. Times come from
 //! frame counts, on one clock that keeps running when ffmpeg is restarted (a new size or rate,
 //! or ffmpeg dying).
+//!
+//! A Raspberry Pi's own camera isn't a device ffmpeg can read: `rpicam-vid` reads it and hands its
+//! frames to ffmpeg.
 
 pub mod image;
 pub mod mjpeg;
@@ -30,11 +33,31 @@ pub struct Config {
     pub name: String,
     /// the camera's key, settings and outbox
     pub dir: PathBuf,
-    /// ffmpeg's input arguments (e.g. `-f v4l2 -input_format mjpeg -video_size 1920x1080 -i /dev/video0`)
-    pub input: Vec<String>,
+    pub input: Input,
     /// the input's size
     pub size: (u32, u32),
     pub ffmpeg: String,
+}
+
+/// Where the pictures come from.
+pub enum Input {
+    /// ffmpeg's input arguments (e.g. `-f v4l2 -input_format mjpeg -video_size 1920x1080 -i /dev/video0`)
+    Ffmpeg(Vec<String>),
+    /// a Raspberry Pi's own camera, through `rpicam-vid`
+    PiCamera,
+}
+
+/// `rpicam-vid`'s arguments: plain frames on its output, until it's stopped.
+fn pi_camera((w, h): (u32, u32), fps: u32) -> Vec<String> {
+    let (w, h, fps) = (w.to_string(), h.to_string(), fps.to_string());
+    ["--nopreview", "--verbose=0", "--timeout", "0", "--codec", "yuv420", "--width", &w, "--height", &h, "--framerate", &fps, "--flush", "--output", "-"].map(String::from).to_vec()
+}
+
+/// ffmpeg's input arguments for those frames. Their times are when they come: the sensor's clock
+/// isn't this computer's, and the difference would add up over days.
+fn plain_frames((w, h): (u32, u32), fps: u32) -> Vec<String> {
+    let (size, fps) = (format!("{w}x{h}"), fps.to_string());
+    ["-use_wallclock_as_timestamps", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-video_size", &size, "-framerate", &fps, "-i", "pipe:0"].map(String::from).to_vec()
 }
 
 /// The H.264 encoder: ffmpeg's arguments before the input, the filter that hands frames to
@@ -45,9 +68,40 @@ struct Encoder {
     args: Vec<String>,
 }
 
-/// The Intel GPU's encoder where it works, else x264.
+/// Whether ffmpeg's `h264_v4l2m2m` (a Raspberry Pi 4's encoder, and older ones') makes what a recording
+/// needs: every frame, a keyframe every 2 s, and the headers with the first. Some systems list it
+/// and it fails, or never answers.
+fn v4l2_works(ffmpeg: &str) -> bool {
+    let out = Command::new("timeout")
+        .args(["15", ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=15"])
+        .args(["-frames:v", "60", "-vf", "format=yuv420p", "-c:v", "h264_v4l2m2m", "-b:v", "2500000", "-g", "30", "-bf", "0"])
+        .args(["-bsf:v", "h264_metadata=aud=insert", "-f", "h264", "pipe:1"])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output();
+    out.is_ok_and(|o| o.status.success() && whole(&o.stdout))
+}
+
+/// 60 frames at 15 a second, as `v4l2_works` asks for them.
+fn whole(stream: &[u8]) -> bool {
+    let (mut frames, mut keys, mut headed) = (0, 0, false);
+    AuSplitter::default().push(stream, |au| {
+        headed |= frames == 0 && has_nal(au, 7) && has_nal(au, 5);
+        keys += u32::from(has_nal(au, 5));
+        frames += 1;
+    });
+    // the splitter keeps the last one, which waits for a next
+    headed && keys >= 2 && frames >= 59
+}
+
+/// The Intel GPU's encoder or the Raspberry Pi's where it works, else x264 (`ENCODER=software`: always).
 fn encoder(ffmpeg: &str) -> Encoder {
     let s = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let plain = |args: &[&str]| Encoder { hw: vec![], upload: "format=yuv420p", args: s(args) };
+    let software = plain(&["-c:v", "libx264", "-preset", "veryfast", "-sc_threshold", "0"]);
+    if std::env::var("ENCODER").is_ok_and(|e| e == "software") {
+        return software;
+    }
     for e in std::fs::read_dir("/dev/dri").into_iter().flatten().flatten() {
         let node = e.file_name().to_string_lossy().into_owned();
         let intel = std::fs::read_to_string(format!("/sys/class/drm/{node}/device/vendor")).is_ok_and(|v| v.trim() == "0x8086");
@@ -67,7 +121,11 @@ fn encoder(ffmpeg: &str) -> Encoder {
             return Encoder { hw, upload: "format=nv12,hwupload", args: s(&["-c:v", "h264_vaapi"]) };
         }
     }
-    Encoder { hw: vec![], upload: "format=yuv420p", args: s(&["-c:v", "libx264", "-preset", "veryfast", "-sc_threshold", "0"]) }
+    // the Pi's encoder is this device; its other video devices are its camera and its scaler
+    if Path::new("/dev/video11").exists() && v4l2_works(ffmpeg) {
+        return plain(&["-c:v", "h264_v4l2m2m"]);
+    }
+    software
 }
 
 /// The encoded size for at most `max_h` lines: the input's shape, even numbers.
@@ -114,6 +172,8 @@ fn has_nal(au: &[u8], ty: u8) -> bool {
 /// One ffmpeg run at a (height, fps).
 struct Run {
     child: Child,
+    /// `rpicam-vid`, with a Pi's own camera
+    feeder: Option<Child>,
     readers: Vec<thread::JoinHandle<()>>,
     encode: (u32, u32),
 }
@@ -131,10 +191,24 @@ impl Run {
         }
         let rate = bitrate(h).to_string();
         let filter = format!("[0:v]split=2[v][p];[v]fps={fps},scale={w}:{h},{}[vo];[p]fps=2,scale='min(1920,iw)':-2:out_range=full,format=yuv420p[po]", enc.upload);
-        let mut child = Command::new(&c.ffmpeg)
+        let (mut feeder, stdin, input) = match &c.input {
+            Input::Ffmpeg(args) => (None, Stdio::null(), args.clone()),
+            Input::PiCamera => {
+                let mut f = Command::new("rpicam-vid")
+                    .args(pi_camera(c.size, fps))
+                    .env("LIBCAMERA_LOG_LEVELS", "*:WARN")
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::piped())
+                    .spawn()
+                    .map_err(|e| format!("cannot start rpicam-vid: {e}"))?;
+                let frames = f.stdout.take().ok_or("no rpicam-vid output")?;
+                (Some(f), frames.into(), plain_frames(c.size, fps))
+            }
+        };
+        let child = Command::new(&c.ffmpeg)
             .args(["-hide_banner", "-loglevel", "warning", "-nostdin"])
             .args(&enc.hw)
-            .args(&c.input)
+            .args(&input)
             .args(["-filter_complex", &filter])
             .args(["-map", "[vo]"])
             .args(&enc.args)
@@ -142,10 +216,16 @@ impl Run {
             .args(["-bsf:v", "h264_metadata=aud=insert", "-f", "h264", "pipe:1"])
             .args(["-map", "[po]", "-color_range", "pc", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "-y"])
             .arg(&fifo)
-            .stdin(Stdio::null())
+            .stdin(stdin)
             .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("cannot start {}: {e}", c.ffmpeg))?;
+            .spawn();
+        let mut child = match child {
+            Ok(child) => child,
+            Err(e) => {
+                feeder.iter_mut().for_each(end);
+                return Err(format!("cannot start {}: {e}", c.ffmpeg));
+            }
+        };
         let mut video = child.stdout.take().ok_or("no ffmpeg output")?;
         let v = cam.clone();
         let video_reader = thread::spawn(move || {
@@ -177,16 +257,21 @@ impl Run {
                 });
             }
         });
-        Ok(Self { child, readers: vec![video_reader, pictures], encode })
+        Ok(Self { child, feeder, readers: vec![video_reader, pictures], encode })
     }
 
     fn stop(mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        end(&mut self.child);
+        self.feeder.iter_mut().for_each(end);
         for r in self.readers.drain(..) {
             let _ = r.join();
         }
     }
+}
+
+fn end(p: &mut Child) {
+    let _ = p.kill();
+    let _ = p.wait();
 }
 
 fn status(cam: &Camera) -> serde_json::Value {
@@ -285,6 +370,28 @@ mod tests {
         assert_eq!(out_size((1920, 1080), 1080), (1920, 1080));
         assert_eq!(out_size((1280, 720), 1080), (1280, 720));
         assert_eq!(out_size((640, 480), 360), (480, 360));
+    }
+
+    /// `frames` access units, the ones in `keys` with a keyframe, the first with the headers.
+    fn stream(frames: usize, keys: &[usize], headers: bool) -> Vec<u8> {
+        let mut out = vec![];
+        for n in 0..=frames {
+            out.extend([0, 0, 0, 1, 9, 0xf0]);
+            if n == 0 && headers {
+                out.extend([0, 0, 1, 0x67, 1]);
+            }
+            out.extend([0, 0, 1, if keys.contains(&n) { 0x65 } else { 0x41 }, 1]);
+        }
+        out
+    }
+
+    #[test]
+    fn an_encoder_that_loses_something_is_not_used() {
+        assert!(whole(&stream(59, &[0, 30], true)));
+        assert!(!whole(&stream(59, &[0], true)), "one keyframe only");
+        assert!(!whole(&stream(59, &[0, 30], false)), "no headers");
+        assert!(!whole(&stream(40, &[0, 30], true)), "frames missing");
+        assert!(!whole(&[]));
     }
 
     #[test]

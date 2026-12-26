@@ -31,6 +31,7 @@ and hand them the few commands that need them. Speak plainly; they may not be a 
 
 ```sh
 uname -sm                            # Linux, x86_64 or aarch64
+getconf LONG_BIT                     # 64 (a 64-bit Raspberry Pi can run a 32-bit system)
 systemctl --user is-system-running   # anything but "offline": systemd user services work
 df -h ~                              # free space for the video
 ```
@@ -49,15 +50,19 @@ df -h ~                              # free space for the video
 - The video needs about **0.5 to 0.9 GB a day per camera**. It deletes the oldest video when
   free space falls below the larger of 10% of the disk and 20 GB, so it never fills the disk.
 - It should be a computer that stays on: an old laptop or a mini PC. It runs in 1 GB of memory,
-  but building it wants about 2 GB (or swap). ARM boards like a Raspberry Pi should work; they
-  aren't tested yet.
+  but building it wants about 2 GB (or swap); a ready-made package needs no building (see
+  [A ready-made package](#a-ready-made-package)).
+- **A Raspberry Pi** needs the 64-bit system. Keep the video on a USB disk: the home leaves 20 GB of
+  its disk free, so a 32 GB card holds almost nothing, and cards wear out. It was tried on an emulated
+  Pi, not on a real one yet: say so.
 
 ### 2. Ask the person, all at once
 
 1. **The home's name**, as the family will see it. Default: "Home".
 2. **Where to keep the video.** Default: `~/Videos/homecam`. A bigger disk or a mounted drive is
    fine; it must stay mounted.
-3. **This computer's own webcam as a camera too?** Only if it has one (`ls /dev/video0`); it then
+3. **This computer's own webcam as a camera too?** Only if it has one (`ls /dev/video0`, or on a
+   Raspberry Pi with its own camera, `rpicam-hello --list-cameras`); it then
    records whenever the computer is on. Default: no. If yes, its name, like "Office".
 
 Don't ask for the password here: step 5.
@@ -71,17 +76,16 @@ Don't ask for the password here: step 5.
 It lists what's missing; exit 0 means all there. In this order:
 
 1. **System packages first: the person runs it.** Rust's installer needs `curl` and a C
-   compiler, and without curl it fails silently. Pick their distribution (`cat /etc/os-release`);
-   add `ffmpeg` only if they want the webcam:
+   compiler, and without curl it fails silently. `ffmpeg` makes the recaps and reads a webcam. Pick
+   their distribution (`cat /etc/os-release`):
 
    | Distribution | Command |
    |---|---|
-   | Debian, Ubuntu, Raspberry Pi OS, Mint | `sudo apt update && sudo apt install -y build-essential pkg-config git curl gzip brotli binaryen` |
-   | Fedora | `sudo dnf install -y gcc make pkgconf-pkg-config git curl gzip brotli binaryen` |
-   | Arch, Manjaro, Omarchy | `sudo pacman -S --needed base-devel git curl gzip brotli binaryen` |
+   | Debian, Ubuntu, Raspberry Pi OS, Mint | `sudo apt update && sudo apt install -y build-essential pkg-config git curl gzip brotli binaryen ffmpeg` |
+   | Fedora | `sudo dnf install -y https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm && sudo dnf install -y --allowerasing gcc make pkgconf-pkg-config git curl gzip brotli binaryen ffmpeg` (Fedora's own ffmpeg can't make H.264; RPM Fusion's can) |
+   | Arch, Manjaro, Omarchy | `sudo pacman -S --needed base-devel git curl gzip brotli binaryen ffmpeg` |
 
-   Skip it if `--check` lists none of: a C compiler, git, wasm-opt, gzip (and ffmpeg for a
-   webcam).
+   Skip it if `--check` lists none of: a C compiler, git, wasm-opt, gzip, ffmpeg.
 2. **Rust**, if missing: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal`.
    Then check it worked: `~/.cargo/bin/rustup --version`. New login shells find it by
    themselves; in a shell that's already open, `export PATH="$HOME/.cargo/bin:$PATH"`.
@@ -158,6 +162,17 @@ if the codes match. Never approve it for them.
 
 - **"No home found":** the main computer is off or older, or a firewall blocks UDP port 5353.
 - **It was turned away or taken out,** and should ask again: `./install.sh --join` once more.
+
+### A ready-made package
+
+The [releases](https://github.com/oldphonehomecam/oldphonehomecam/releases) have the programs built:
+`oldphonehomecam-linux-arm64.tar.gz` (a Raspberry Pi) and `-x86_64.tar.gz` (a PC). Use it on a
+Raspberry Pi, and on any computer with less than 2 GB of memory. It runs on Raspberry Pi OS and Debian 12
+or later, and Ubuntu 24.04 or later.
+
+Unpacked, it has the same `install.sh`, which then builds nothing and needs only `ffmpeg`: skip the rest
+of step 3, and go on from step 4. Check the download against the release's `SHA256SUMS`. To update, unpack
+the new one over the old one and run `./install.sh`. `bin/package` makes them.
 
 ### Later
 

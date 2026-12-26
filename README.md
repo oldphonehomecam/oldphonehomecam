@@ -7,8 +7,8 @@ what moves. Your video stays in your house, on your own computer.
   10 seconds before it, and a picture a minute otherwise. About 0.5 to 0.9 GB a day per camera.
 - **Your video stays home:** one always-on Linux computer (the home computer) keeps it; you watch
   from any phone or computer on your Wi-Fi, live, the day's videos and a recap of each day.
-- **Cameras you have:** the Android app (Android 10+, records with the screen off), or any laptop,
-  PC or iPhone through the browser.
+- **Cameras you have:** the Android app (Android 10+, records with the screen off), or a laptop
+  or PC through the browser. [Every device, and how to install it](https://oldphonehomecam.com/install/).
 - **Nothing lost when the Wi-Fi drops,** and **recording is never hidden.**
 
 Website: https://oldphonehomecam.com
@@ -27,6 +27,9 @@ cd oldphonehomecam
 ./install.sh --check   # what's missing
 ./install.sh           # asks the home's name, where to keep the video, the owner password
 ```
+
+**Without building,** on a Raspberry Pi or a small computer: get the ready-made package from the
+[releases](https://github.com/oldphonehomecam/oldphonehomecam/releases), unpack it and run its `./install.sh`.
 
 Then open the address it prints on a phone on the same Wi-Fi. Update later with
 `git pull && ./install.sh`.

@@ -78,7 +78,7 @@ Cameras:
 |---|---|---|
 | **Android app** | A phone as a camera, with the screen on or off | Android 8 and later; Google Play (testers) or the APK |
 | **Browser camera** | A laptop, a PC or an unsupported phone as a camera, while its page is open | Chrome (checked); Firefox, Safari and the others in the backlog |
-| **`homecamd-camera`** | A webcam on a Linux computer as a camera | Linux with ffmpeg |
+| **`homecamd-camera`** | A webcam on a Linux computer, or a Raspberry Pi's own camera, as a camera | Linux with ffmpeg |
 | **`homecamd-tray`** | Shows on the desktop bar that the webcam records, and stops it | A Linux desktop |
 | **`homecamd-agent`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux computer |
 | **`homecamd-see`** | Says what moved, for cameras that have it on (see Recognising what moved) | Started by the agent, on its store |
@@ -188,6 +188,11 @@ no false alarms.
 **`homecamd-camera`** (Linux):
 - ffmpeg reads the webcam and gives H.264 (the GPU's encoder when it works, else x264) and 2 JPEGs
   a second for the detector and the pictures.
+- A Raspberry Pi's own camera (`INPUT_DEV=rpicam`) isn't a device ffmpeg can read: `rpicam-vid` reads
+  it and pipes plain frames to ffmpeg. Their times are when they arrive, since the sensor's clock
+  would drift from the computer's. Widths that are multiples of 128 (1280, 1920) have no padding.
+- A Pi 4's own encoder is used only if it passes a try at start: 60 frames, every one of them back,
+  with a keyframe every 2 s. A Pi 5 has none, and uses x264.
 - `camcore` does the rest.
 - `homecamd-tray` shows it on the desktop bar and stops it in one click.
 
