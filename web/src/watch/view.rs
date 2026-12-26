@@ -15,6 +15,7 @@ use wasm_bindgen::{JsCast, JsValue};
 
 use super::cam::cam_state;
 use super::playbar::{PlayBar, fill_screen};
+use super::recap::and;
 use super::settings::{CamSettings, Gone};
 use super::talk::Talk;
 use super::time::{DAY, clock, day_label, hm, hms, hour_label, hour_short, length, midnight, recap_file, stamp};
