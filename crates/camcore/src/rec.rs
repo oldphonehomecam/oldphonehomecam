@@ -379,6 +379,7 @@ impl<O: Out> Rec<O> {
             width,
             height,
             clip_end: None,
+            look: None,
         };
         self.record(&rec);
         self.out.open(Some(&rec));

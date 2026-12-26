@@ -197,7 +197,7 @@ fn doc() -> web_sys::Document {
 /// The day's periods with video, newest first, as rows.
 fn rows_of(mut v: Vec<Period>, tz: &str) -> Vec<Row> {
     // movement only (light changes and false starts keep no video)
-    v.retain(|p| p.open || p.kind == "motion" || p.kind == "large");
+    v.retain(|p| p.open || p.is_movement());
     v.sort_by_key(|p| std::cmp::Reverse(p.start));
     let c: Vec<[i64; 6]> = v.iter().map(|p| clock(p.start, tz)).collect();
     let same = |i: usize, j: usize| c.get(j).is_some_and(|x| x[3..5] == c[i][3..5]);
@@ -1795,6 +1795,7 @@ fn VRow(v: V, r: Row) -> impl IntoView {
         Memo::new(move |_| v.jobs.with(|j| j.get(&id).cloned().unwrap_or_default()))
     };
     let secs = ((p.end - p.start) / 1000).max(1);
+    let seen = seen_words(&p);
     let (open, large) = (p.open, p.kind == "large");
     // an open record: still recording, or cut short (the camera went away before closing it)
     let cut = {
@@ -1803,7 +1804,7 @@ fn VRow(v: V, r: Row) -> impl IntoView {
         move || m.get()
     };
     let label = {
-        let time = time.clone();
+        let (time, seen) = (time.clone(), seen.clone());
         move || {
             let what = if !open {
                 format!("{} of movement", length(secs, true))
@@ -1812,7 +1813,8 @@ fn VRow(v: V, r: Row) -> impl IntoView {
             } else {
                 "recording now".into()
             };
-            format!("{time}, {what}{}{}", if large { ", close to the camera" } else { "" }, if sel.get() { ", playing" } else { "" })
+            let seen = if seen.is_empty() { String::new() } else { format!("{seen}, ") };
+            format!("{time}, {seen}{what}{}{}", if large { ", close to the camera" } else { "" }, if sel.get() { ", playing" } else { "" })
         }
     };
     let play = {
@@ -1830,6 +1832,7 @@ fn VRow(v: V, r: Row) -> impl IntoView {
                 {pic}
                 <span class="txt">
                     <b>{time}<Show when=move || sel.get()><span class="playing">" · Playing"</span></Show></b>
+                    {(!seen.is_empty()).then(|| view! { <span class="l2 seen">{seen}</span> })}
                     {move || if !open {
                         view! { <span class="l2">{format!("{} of movement", length(secs, false))}</span> }.into_any()
                     } else if cut() {
@@ -1844,6 +1847,12 @@ fn VRow(v: V, r: Row) -> impl IntoView {
             {drawer}
         </li>
     }
+}
+
+/// What was recognised in a recording: "Pet", "Person and Pet"; empty: nothing, or nobody looked.
+fn seen_words(p: &Period) -> String {
+    let seen: Vec<String> = p.look.iter().flat_map(|l| &l.seen).map(|s| s.what.name().into()).collect();
+    and(&seen)
 }
 
 /// The playing row's actions: Save video, Share, Delete (the owner), or Delete's confirm.

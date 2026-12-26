@@ -48,7 +48,7 @@ Top to bottom (phone):
 
 **Row** (SYSTEM §14): picture with the movement boxes drawn on it (2 px white, thin dark outline),
 time ("22:41"; seconds only when two share a minute), "9 s of movement" / "Cut short" / ok badge
-"Recording now", optional neutral badge "Close to the camera". Selected: " · Playing", and the
+"Recording now", over it what was recognised, if anything was ("Pet", "Person and Pet"; [ARCHITECTURE](../ARCHITECTURE.md), Recognising what moved), optional neutral badge "Close to the camera". Selected: " · Playing", and the
 drawer:
 
 | Row | Drawer |
@@ -128,6 +128,9 @@ the Android app: "Hold to talk" (52 px high, a microphone). Down: "Opening the m
 "Cancel". Space, Enter and a screen reader's click do the same. At 30 s it is sent by itself; leaving
 the page forgets it. Failures under the button: "⚠ It wasn't played: the camera is offline." The
 camera's settings have "Your voice": Quiet, Normal or Loud, and "Play a test sound" (three notes).
+
+**Recognise what moves** (a check in the camera's settings, off at first; shown only when its home computer
+can). Its hint says what it does, where, and that it misses some.
 
 **Past video.** Tapping a row stops live, selects the row (it grows downward, no scroll) and plays
 from 0:00 (the first piece starts at 0, so the controls match the saved file). Newest request

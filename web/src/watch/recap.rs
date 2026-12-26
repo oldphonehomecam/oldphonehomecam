@@ -141,7 +141,7 @@ fn off_all_day(c: &CameraDay, r: &DayRecap) -> bool {
 }
 
 /// "a", "a and b", "a, b and c"
-fn and(words: &[String]) -> String {
+pub(super) fn and(words: &[String]) -> String {
     match words {
         [] => String::new(),
         [one] => one.clone(),
@@ -348,7 +348,7 @@ fn HourVideos(c: CameraDay, site: String, day: String, start: Ms, tz: String, ho
     let fetch = move || {
         // those the recap counts
         let counted = move |mut v: Vec<Period>| {
-            v.retain(|p| p.start >= start && !p.open && (p.kind == "motion" || p.kind == "large"));
+            v.retain(|p| p.start >= start && !p.open && p.is_movement());
             v.sort_by_key(|p| p.start);
             v
         };

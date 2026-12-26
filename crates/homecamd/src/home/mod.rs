@@ -9,6 +9,7 @@
 //! - `names`: the home's name, for a real certificate on its HTTPS page
 //! - `mdns`: what it says and hears on the home network
 //! - `peers`: the home's other computers, when it has several: one is in charge
+//! - `sight`: starts the program that recognises what moves, when a camera wants it
 //! - `session`: one browser session's messages, and the home-network check
 
 mod agent;
@@ -19,6 +20,7 @@ mod mdns;
 mod names;
 mod peers;
 pub mod session;
+mod sight;
 
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
@@ -156,7 +158,8 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
             eprintln!("homecamd: server link: {e}");
         }
     });
-    tokio::join!(peers::run(agent.clone()), announced, named, linked);
+    let looked = while_in_charge(&agent, || sight::keep_looking(&agent, cfg.index.as_deref()));
+    tokio::join!(peers::run(agent.clone()), announced, named, linked, looked);
     Ok(())
 }
 

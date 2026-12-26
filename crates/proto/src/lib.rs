@@ -194,9 +194,78 @@ pub struct Period {
     /// delete them when the closed record arrives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip_end: Option<Ms>,
+    /// what was recognised in its picture; none: nobody looked
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
+}
+
+/// What the home computer recognised in a recording's picture, where something moved
+/// ([`CameraSettings::recognise`]).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct Look {
+    /// the model that looked
+    pub by: String,
+    /// the surest first, one of each kind; empty: nothing it knows
+    pub seen: Vec<Seen>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug)]
+pub struct Seen {
+    pub what: What,
+    /// 0 to 1
+    pub sure: f32,
+    /// where, as fractions of the frame: x0, y0, x1, y1
+    pub area: [f32; 4],
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum What {
+    Person,
+    Pet,
+    Bird,
+    Vehicle,
+    /// a kind this version doesn't know
+    #[serde(other)]
+    Other,
+}
+
+impl What {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Person => "Person",
+            Self::Pet => "Pet",
+            Self::Bird => "Bird",
+            Self::Vehicle => "Vehicle",
+            Self::Other => "Something",
+        }
+    }
 }
 
 impl Period {
+    /// It moved, whatever it was (not only the light).
+    pub fn is_movement(&self) -> bool {
+        self.kind == "motion" || self.kind == "large"
+    }
+
+    /// Someone looked, and what moved isn't anything we know: a curtain, the light.
+    pub fn is_nothing(&self) -> bool {
+        self.look.as_ref().is_some_and(|l| l.seen.is_empty())
+    }
+
+    /// How much of a moment it is, to choose a day's best: how much moved and for how long. When
+    /// someone looked, what it was counts too: a cat before a blanket, and light over the whole
+    /// picture before nothing.
+    pub fn worth(&self) -> f64 {
+        const PLENTY: f64 = 60.0;
+        let moved = f64::from(self.peak_pct) * (1.0 + f64::from(self.moving_frames).ln_1p());
+        match self.look.as_ref().map(|l| l.seen.first()) {
+            None => moved,
+            Some(None) => moved.min(PLENTY) * 0.2,
+            Some(Some(s)) => moved * (1.0 + 2.0 * f64::from(s.sure)),
+        }
+    }
+
     pub fn id_for(start: Ms) -> String {
         format!("p{start}")
     }
@@ -226,6 +295,7 @@ impl Period {
             width: 0,
             height: 0,
             clip_end: None,
+            look: None,
         };
         if let (detect::Closed::Motion(_), Some(peak)) = (closed, &p.peak) {
             rec.peak_pct = peak.frac * 100.0;
@@ -275,6 +345,9 @@ pub struct CameraSettings {
     /// how loud the owner's voice plays on it, percent; none: [`voice::VOLUME`]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u8>,
+    /// the home computer says what moved: a person, a pet, a bird or a vehicle ([`Look`])
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recognise: bool,
 }
 
 /// How a camera stands, seen from behind it: up as made, or lying on a side.
@@ -291,7 +364,19 @@ pub enum Stand {
 
 impl Default for CameraSettings {
     fn default() -> Self {
-        Self { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None, retired: false, stands: None, voice: None }
+        Self {
+            between: Between::Pictures { every_s: 60 },
+            max_height: 1080,
+            fps: 15,
+            audio: false,
+            pre_roll_s: 10,
+            post_roll_s: 5,
+            keep: None,
+            retired: false,
+            stands: None,
+            voice: None,
+            recognise: false,
+        }
     }
 }
 
@@ -346,6 +431,7 @@ impl Keep {
 }
 
 /// A camera as the agent knows it.
+#[allow(clippy::struct_excessive_bools, reason = "each is a field of the message")]
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Camera {
     pub id: String,
@@ -362,6 +448,9 @@ pub struct Camera {
     /// it is online and can play what the owner says
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub talks: bool,
+    /// its home computer can recognise what moves ([`CameraSettings::recognise`])
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub recognises: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -1032,6 +1121,26 @@ mod tests {
         let still = Piece::new("home", "kitchen", Kind::Still, 1_796_845_997_000, 1_796_845_997_000, None, 0, b"jpg");
         assert_eq!(Piece::parse_file_name("home", "kitchen", &still.day_path(), &still.file_name(), 3), Some(still));
         assert_eq!(Piece::parse_file_name("home", "kitchen", "2026/12/09", "garbage.m4s", 1), None);
+    }
+
+    #[test]
+    fn what_was_seen_counts_and_older_records_stay_as_they_were() {
+        let old = r#"{"id":"p1","site":"h","camera":"c","start":1,"end":2,"open":false,"rev":1,"kind":"motion","peak_pct":5.0,"moving_frames":9,"boxes":[],"picture":null,"codec":null,"width":0,"height":0}"#;
+        let p: Period = serde_json::from_str(old).unwrap();
+        assert_eq!(serde_json::to_string(&p).unwrap(), old);
+        let with = |pct: f32, seen: &[(What, f32)]| Period {
+            peak_pct: pct,
+            look: Some(Look { by: "m".into(), seen: seen.iter().map(|&(what, sure)| Seen { what, sure, area: [0.0; 4] }).collect() }),
+            ..p.clone()
+        };
+        let (cat, blanket, light) = (with(5.0, &[(What::Pet, 0.6)]), with(9.0, &[]), with(95.0, &[]));
+        assert!(cat.worth() > p.worth() && p.worth() > blanket.worth());
+        assert!(cat.worth() > light.worth(), "{} {}", cat.worth(), light.worth());
+        assert!(light.is_nothing() && !cat.is_nothing() && !p.is_nothing());
+        assert!(with(20.0, &[(What::Pet, 0.6)]).worth() > with(2.0, &[(What::Pet, 0.9)]).worth(), "a cat's jump before one far away");
+        // a kind from a newer home computer
+        let s: Seen = serde_json::from_str(r#"{"what":"fox","sure":0.5,"area":[0,0,1,1]}"#).unwrap();
+        assert_eq!(s.what, What::Other);
     }
 
     #[test]

@@ -81,6 +81,7 @@ Cameras:
 | **`homecamd-camera`** | A webcam on a Linux computer as a camera | Linux with ffmpeg |
 | **`homecamd-tray`** | Shows on the desktop bar that the webcam records, and stops it | A Linux desktop |
 | **`homecamd-agent`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux computer |
+| **`homecamd-see`** | Says what moved, for cameras that have it on (see Recognising what moved) | Started by the agent, on its store |
 | **`homecamd-recaps`** | Each day's picture and 10 s video, at low priority | Next to the agent, on its store |
 | **`homecamd-server`** | Outside watching, an off-site copy, the owner's login, joining a camera from away; home names (DNS) so every home's page has a real certificate (free) | Our machine only; not installable by others |
 | **Web app** | Watching: cameras, videos, live view, recaps, health, settings; and the browser camera | Any browser; served by the agent and the server |
@@ -115,7 +116,7 @@ Rules:
 | Outbox | 2 GB per camera; past it, the oldest pieces go |
 | Store | Keeps everything until free space falls to the larger of 10% of the disk and 20 GB, then deletes the oldest video first |
 | Coming back | A camera reconnects within about 10 s of its home returning |
-| Detection | Finds movement, not what moved; about 1.5 s late (the 10 s before cover it). A screen or a TV in view records like movement |
+| Detection | Finds movement; what moved only with recognition on, and not every time; about 1.5 s late (the 10 s before cover it). A screen or a TV in view records like movement |
 | Home names | Let's Encrypt issues 50 certificates a week per registered domain: enough for few homes; many need the zone on the Public Suffix List |
 | Not supported | An iPhone, or any phone browser, recording with the screen off or in the background; a home without an always-on agent |
 
@@ -241,6 +242,34 @@ name. Our server gives every home one, free:
 forwards its recording stream, frame by frame, as fragmented MP4:
 - through the agent to viewers at home;
 - through the server to viewers outside.
+
+## Recognising what moved
+
+Off unless the owner turns it on, camera by camera ("Recognise what moves", `CameraSettings::recognise`).
+The home computer then says what moved: a **person**, a **pet**, a **bird** or a **vehicle**. It works as
+a pre-processor: the heavy part happens at home, and only the label travels. The picture goes nowhere for it.
+
+- **When:** a recording is finished and its picture is here. `homecamd-see` (`crates/see`) reads the
+  picture and writes the record again, one `rev` higher, with `look`: the model's name and what it saw,
+  how surely and where. That goes to the server like any record. Only recordings of the last day.
+- **How:** the detector's boxes say where something moved. Up to two parts of the picture, with room
+  around, go to the model at 640×640; what it finds counts only where something moved. That finds more
+  than the whole picture does (68 of 89 cats against 53), and someone asleep on the sofa isn't taken for the curtain.
+- **The model** is YOLO26n (10 MB, AGPL-3.0, 80 everyday things), run in Rust with RTen on one core. It's
+  fetched once, from Hugging Face, when a camera first wants it, and checked against a fixed hash;
+  `SEE_MODEL_URL` names another place. It's loaded while there is something to look at, then let go.
+- **Its own process,** at the lowest priority, without the agent's token: if it fails, the cameras stay
+  connected and the agent starts it again a minute later. It runs only on the computer in charge.
+- **What it costs:** about 0.2 s of one core a recording, 45 MB of memory while it looks.
+- **How right it is** (2026-12-26): in one home, on 116 pictures checked by eye, 70 of 89 cats and 6 of 8
+  people, and 4 of 19 with nothing in them named anyway. On 60 public pictures of each kind: people 54,
+  cats and dogs 49, birds 39, vehicles 39. It misses most in the dark. Cats and dogs are both "pet": it
+  mixes them up.
+- **What it's for:** choosing a day's best moments (`Period::worth`): what was recognised counts more, and
+  what moved without being anything it knows counts little. Recordings nobody looked at count as before.
+  Nothing is ever deleted or left out of the list because of it.
+
+Cameras that record straight to the server have no home computer to do this; the switch isn't shown.
 
 ## Talking through a camera
 
@@ -435,6 +464,7 @@ crates/proto      the contract: pieces and messages              native + wasm
 crates/detect     the detector and the grouping into videos      native + wasm
 crates/media      fragmented MP4: writing and reading            native + wasm
 crates/camcore    the recording core of every camera             native + Android + wasm
+crates/see        recognising what moved, and its program         native
 crates/store      time, pieces, index, retention                 native
 crates/homecamd   one program per role: agent, server, camera, recaps, tray
 android/          the Android camera app (Kotlin + camcore)

@@ -59,6 +59,7 @@ pub(super) struct CamDraft {
     stands: Option<Stand>,
     /// how loud the owner's voice plays on it
     voice: Option<u8>,
+    recognise: bool,
 }
 
 impl CamDraft {
@@ -83,6 +84,7 @@ impl CamDraft {
             retired: s.retired,
             stands: s.stands,
             voice: s.voice,
+            recognise: s.recognise,
         }
     }
 
@@ -111,7 +113,19 @@ impl CamDraft {
         let keep = self.own.then_some(self.places);
         Ok((
             name.to_string(),
-            CameraSettings { between, max_height: self.height, fps, audio: stored.audio, pre_roll_s: pre, post_roll_s: post, keep, retired: self.retired, stands: self.stands, voice: self.voice },
+            CameraSettings {
+                between,
+                max_height: self.height,
+                fps,
+                audio: stored.audio,
+                pre_roll_s: pre,
+                post_roll_s: post,
+                keep,
+                retired: self.retired,
+                stands: self.stands,
+                voice: self.voice,
+                recognise: self.recognise,
+            },
         ))
     }
 }
@@ -326,6 +340,10 @@ pub(super) fn CamSettings(home: HomeCtx, cam: Memo<Option<Camera>>, name: Memo<S
                     {parts}
                     <Show when=move || f.cam.with(|c| c.as_ref().is_some_and(|c| c.talks)) || f.saved.with(|d| d.voice.is_some())>
                         <VoiceFields site=Signal::derive(move || f.home.site.with(|s| s.id.clone())) id=f.id.get_value() volume=Signal::derive(move || f.draft.with(|d| d.voice)) set=Callback::new(move |v| f.edit(|d| d.voice = Some(v))) />
+                    </Show>
+                    <Show when=move || f.cam.with(|c| c.as_ref().is_some_and(|c| c.recognises)) || f.saved.with(|d| d.recognise)>
+                        <label class="check"><input type="checkbox" aria-describedby="cs-h8" prop:checked=move || f.draft.with(|d| d.recognise) on:change=move |e| { let on = event_target_checked(&e); f.edit(|d| d.recognise = on) } />"Recognise what moves"</label>
+                        <p class="hint indent" id="cs-h8">"Marks videos with Person, Pet, Bird or Vehicle, and picks better moments for the daily recap. Your home computer looks at each video's picture: it isn't sent anywhere for this. It misses some, mostly in the dark."</p>
                     </Show>
                     <label class="check"><input type="checkbox" aria-describedby="cs-h6" prop:checked=move || f.draft.with(|d| d.retired) on:change=move |e| { let on = event_target_checked(&e); f.edit(|d| d.retired = on) } />"Retired"</label>
                     <p class="hint indent" id="cs-h6">"It stays here with its videos and isn't counted as offline. For a camera you've put away."</p>

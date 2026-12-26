@@ -72,10 +72,6 @@ pub struct Built {
     pub summary: String,
 }
 
-fn score(p: &Period) -> f64 {
-    f64::from(p.peak_pct) * (1.0 + f64::from(p.moving_frames).ln_1p())
-}
-
 /// The `n` best periods, spread over the day, in time order.
 fn pick(moving: &[Period], n: usize) -> Vec<Period> {
     let mut left: Vec<&Period> = moving.iter().collect();
@@ -83,7 +79,7 @@ fn pick(moving: &[Period], n: usize) -> Vec<Period> {
     while !left.is_empty() && chosen.len() < n {
         let value = |p: &Period| {
             let near = chosen.iter().map(|c| (p.start - c.start).abs() as f64).fold(SPREAD_MS, f64::min);
-            score(p) * (0.25 + 0.75 * (near / SPREAD_MS).min(1.0))
+            p.worth() * (0.25 + 0.75 * (near / SPREAD_MS).min(1.0))
         };
         let best = (0..left.len()).max_by(|&a, &b| value(left[a]).total_cmp(&value(left[b]))).expect("left is not empty");
         chosen.push(left.remove(best));
@@ -317,7 +313,7 @@ impl Basis {
 /// floor, video first).
 fn moving(store: &Store, site: &str, camera: &str, day: &Day) -> Result<Vec<Period>, Error> {
     let mut v = store.periods(site, camera, day.start, day.end)?;
-    v.retain(|p| p.start >= day.start && !p.open && (p.kind == "motion" || p.kind == "large") && p.picture.as_deref().is_some_and(|h| store.has(h).unwrap_or(false)));
+    v.retain(|p| p.start >= day.start && !p.open && p.is_movement() && p.picture.as_deref().is_some_and(|h| store.has(h).unwrap_or(false)));
     Ok(v)
 }
 
@@ -355,7 +351,7 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
             tiles.push(Tile { file, crop: crop(&p.boxes, aspect), label: format!("{}  ·  {secs} s", day.hhmm(p.start, hour12)) });
         }
         let mut best = chosen;
-        best.sort_by(|a, b| score(b).total_cmp(&score(a)));
+        best.sort_by(|a, b| b.worth().total_cmp(&a.worth()));
         best.truncate(MAX_CLIPS);
         best.sort_by_key(|p| p.start);
         let mut clips = vec![];
@@ -583,6 +579,7 @@ mod tests {
             width: 0,
             height: 0,
             clip_end: None,
+            look: None,
         };
         // three strong periods within a minute, one weaker hours away: the far one makes the cut
         let v = vec![p(0, 10.0), p(20_000, 9.9), p(40_000, 9.8), p(4 * 3_600_000, 5.0)];

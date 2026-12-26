@@ -331,7 +331,16 @@ impl Store {
     pub fn cameras(&self, site: &str) -> Result<Vec<Camera>> {
         let mut st = self.db.prepare("SELECT id, name, settings, seen FROM cameras WHERE site = ?1 ORDER BY name")?;
         let rows = st.query_map([site], |r| {
-            Ok(Camera { id: r.get(0)?, name: r.get(1)?, settings: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(), seen: r.get(3)?, online: false, pending: false, talks: false })
+            Ok(Camera {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                settings: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(),
+                seen: r.get(3)?,
+                online: false,
+                pending: false,
+                talks: false,
+                recognises: false,
+            })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -350,7 +359,7 @@ impl Store {
              ON CONFLICT (site, id) DO UPDATE SET name = excluded.name, settings = excluded.settings, seen = excluded.seen",
             params![site, id, name, serde_json::to_string(&settings).expect("settings serialize"), seen],
         )?;
-        Ok(Camera { id: id.into(), name: name.into(), settings, seen, online: false, pending: false, talks: false })
+        Ok(Camera { id: id.into(), name: name.into(), settings, seen, online: false, pending: false, talks: false, recognises: false })
     }
 
     pub fn remove_camera(&mut self, site: &str, id: &str) -> Result<()> {
@@ -574,6 +583,7 @@ mod tests {
             width: 1280,
             height: 720,
             clip_end: None,
+            look: None,
         }
     }
 

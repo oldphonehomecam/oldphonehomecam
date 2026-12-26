@@ -203,7 +203,7 @@ fi
 
 # --- 4. build
 step "Building (a few minutes the first time)"
-cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd
+cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd -p see
 "$ROOT/web/build.sh" >/dev/null
 echo "Built."
 

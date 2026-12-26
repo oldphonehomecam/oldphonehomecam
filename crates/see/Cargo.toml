@@ -1,0 +1,23 @@
+[package]
+name = "see"
+description = "Recognises what moved (a person, a pet, a bird, a vehicle) on the home computer, with a small model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+homecamd = { path = "../homecamd" }
+proto = { path = "../proto" }
+store = { path = "../store", features = ["db"] }
+jpeg-decoder = { version = "0.3.2", default-features = false }
+libc = "0.2.191"
+rten = "0.28"
+rten-tensor = "0.28"
+serde_json = "1.0.157"
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+jpeg-encoder = "0.7.1"
+
+[lints]
+workspace = true

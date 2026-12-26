@@ -158,11 +158,13 @@ impl Agent {
         let online: Vec<String> = self.cameras.lock().expect("cameras lock").keys().cloned().collect();
         let st = self.store.lock().expect("store lock");
         let mut cameras = st.cameras(&self.site).unwrap_or_default();
+        let recognises = super::sight::program().is_some();
         // a camera is online while connected
         for c in &mut cameras {
             c.online = online.contains(&c.id);
             c.pending = !approved(&st, &c.id);
             c.talks = c.online && self.voices.can(&c.id);
+            c.recognises = recognises;
         }
         drop(st);
         SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep(), server: self.has_server(), hour12: self.hour12() }
