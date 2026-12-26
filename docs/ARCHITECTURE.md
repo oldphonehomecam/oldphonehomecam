@@ -109,7 +109,7 @@ Rules:
 
 | What | Limit |
 |---|---|
-| Agent | A 1 GB RAM Linux computer; under 100 MB per camera; recaps build one at a time, about 160 MB |
+| Agent | A 1 GB RAM Linux computer; under 100 MB per camera (a webcam or a Wi-Fi camera: about 160 MB); recaps build one at a time, about 160 MB |
 | Recording | 1080p at 15 fps by default; 10 s before and 5 s after movement; a video splits at 10 minutes |
 | Volume | About 0.5 to 0.9 GB a day per camera with the defaults (continuous video: 5.4) |
 | Phone | Full quality when plugged in; on battery or hot, 720p at 10 fps at most |
@@ -194,6 +194,26 @@ no false alarms.
   with a keyframe every 2 s. A Pi 5 has none, and uses x264.
 - `camcore` does the rest.
 - `homecamd-tray` shows it on the desktop bar and stops it in one click.
+
+**Ready-made Wi-Fi cameras and recorders** (`home/wifi.rs`, `home/onvif.rs`, `common/rtsp.rs`): the owner adds
+one on the home's page ([01-home.md](design/01-home.md)), and the home computer records it.
+- **Finding it:** the home computer asks the network (ONVIF's WS-Discovery), or the owner types an
+  address. ONVIF then says where the video is: for each picture the camera takes (a recorder has
+  several), the largest up to 1080 lines. Without ONVIF, the addresses most makers use are tried, or
+  the owner types a whole `rtsp://` address. Only addresses on a private network are asked.
+- **Recording it:** the agent keeps one `homecamd-camera` running per camera, with `WIFI_CAMERA` instead of
+  a webcam. To the home it's a camera like the others, with its own key.
+- **Its login** stays on that computer, in `<store>/wifi-cameras/<camera>/camera.json`, readable by the
+  home's user only. It never goes to our server or to the home's other computers: it travels in `Msg::Wifi`,
+  which only the home's own page takes, from the owner, at home. ffmpeg gets it on its input, since a
+  program's arguments are there for everyone on the computer to see, and what ffmpeg says is passed on
+  without it.
+- **When it gives no video:** the camera counts as offline, and its settings say why: the login was refused,
+  nothing answers, or it gives no video. It's tried again every 5 s; after a refused login every 5 minutes,
+  since cameras lock out who tries too often.
+- **Limits:** about 160 MB of memory and a tenth of a laptop's core per camera, since the video is decoded
+  and made again. Its microphone and its speaker aren't used. The computer it was added on records it: a spare
+  that takes over doesn't. A camera whose address changes has to be added again.
 
 ## Moving the bytes
 

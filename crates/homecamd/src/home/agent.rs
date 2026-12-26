@@ -59,6 +59,8 @@ pub(super) struct Agent {
     pub(super) public: Option<String>,
     /// the home's name (`<id>.<zone>`) and its certificate, once it has one (`names.rs`)
     pub(super) named: Mutex<Option<(String, Arc<crate::common::acme::Certs>)>>,
+    /// the ready-made cameras this computer records
+    pub(super) wifi: super::wifi::Wifi,
 }
 
 /// Who waits for a clip pulled from a camera.
@@ -159,9 +161,10 @@ impl Agent {
         let st = self.store.lock().expect("store lock");
         let mut cameras = st.cameras(&self.site).unwrap_or_default();
         let recognises = super::sight::program().is_some();
-        // a camera is online while connected
+        // a camera is online while connected; a Wi-Fi camera's recorder always is, so there it counts
+        // whether the camera gives video
         for c in &mut cameras {
-            c.online = online.contains(&c.id);
+            c.online = online.contains(&c.id) && self.wifi.trouble(&c.id).is_none();
             c.pending = !approved(&st, &c.id);
             c.talks = c.online && self.voices.can(&c.id);
             c.recognises = recognises;
@@ -396,6 +399,7 @@ impl Agent {
                 r
             }
             Action::RemoveCamera { camera } => {
+                self.wifi.remove(&camera).await;
                 let r = {
                     let mut st = self.store.lock().expect("store lock");
                     let _ = st.delete_key(&approved_key(&camera));

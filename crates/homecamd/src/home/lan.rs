@@ -18,7 +18,7 @@ use axum::routing::{get, post};
 use axum::Router;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
-use proto::{Action, Msg, Query, Role};
+use proto::{Action, Msg, Query, Role, WifiAct};
 use store::db::safe_id;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -247,6 +247,7 @@ impl Conn {
             (Msg::Query { id, query }, Some(Role::Viewer)) if can_watch => self.query(id, &query).await,
             (Msg::Watch { camera, on, .. }, Some(Role::Viewer)) if can_watch => self.watch(camera, on).await,
             (Msg::Do { id, action }, Some(_)) => self.act(id, action).await,
+            (Msg::Wifi { id, what }, Some(Role::Viewer)) => self.wifi(id, what).await,
             _ => {}
         }
         true
@@ -416,6 +417,26 @@ impl Conn {
             a => self.agent.act(a).await,
         };
         self.say(Msg::reply(id, r.map(|()| serde_json::Value::Null))).await;
+    }
+
+    /// The owner about Wi-Fi cameras: at home only, since it carries a camera's login. Looking takes
+    /// a while: the rest goes on meanwhile.
+    async fn wifi(&self, id: u32, what: WifiAct) {
+        let refused = if !self.owner {
+            Some("the owner password is needed for this")
+        } else if !self.lan {
+            Some("Wi-Fi cameras are added at home, on the home's Wi-Fi")
+        } else {
+            None
+        };
+        if let Some(why) = refused {
+            return self.say(Msg::reply(id, Err(why.into()))).await;
+        }
+        let (agent, tx) = (self.agent.clone(), self.tx.clone());
+        tokio::spawn(async move {
+            let r = super::wifi::act(&agent, what).await;
+            let _ = tx.send(Out::Text(Msg::reply(id, r).to_json())).await;
+        });
     }
 
     /// Check the owner password (slowly when wrong, and limited per address); the new session's

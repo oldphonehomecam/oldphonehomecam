@@ -57,7 +57,7 @@ fn parts(rel: &str) -> Option<Vec<String>> {
     Some(v)
 }
 
-fn percent_decode(s: &str) -> Option<String> {
+pub(super) fn percent_decode(s: &str) -> Option<String> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -84,7 +84,7 @@ fn camera_names(agent: &Agent) -> Vec<(String, String)> {
     agent.site_info().cameras.into_iter().map(|c| (c.id, c.name)).collect()
 }
 
-fn esc(s: &str) -> String {
+pub(super) fn esc(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 

@@ -9,6 +9,7 @@ use leptos_router::components::A;
 use serde::Deserialize;
 
 use super::place::PlaceQuestions;
+use super::wifi::AddWifi;
 use super::{Ctx, HomeCtx, focus_soon, visible};
 use crate::util;
 
@@ -189,6 +190,7 @@ pub(super) fn AddCameraModal(site_id: String, site_name: String, on_close: Callb
     };
     let several = ctx.sites.with_untracked(|v| v.len() > 1);
     let home = HomeCtx::follow(ctx, site_id.clone());
+    let wifi = RwSignal::new(false);
     let cam_href = if is_lan { "/camera".to_string() } else { format!("/camera?site={site_id}") };
 
     view! {
@@ -201,10 +203,22 @@ pub(super) fn AddCameraModal(site_id: String, site_name: String, on_close: Callb
                 <div class="modal-body">
                     {if is_lan {
                         view! {
-                            <p>"Open this page on your spare phone while connected to the same home Wi-Fi, then choose “Use this device as a camera”."</p>
-                            <div class="actions">
-                                <a class="button wide" href=cam_href on:click=move |_| close_plain()>"Use this device as a camera"</a>
-                            </div>
+                            <Show when=move || wifi.get() fallback=move || {
+                                let href = cam_href.clone();
+                                view! {
+                                    <p>"Open this page on your spare phone while connected to the same home Wi-Fi, then choose “Use this device as a camera”."</p>
+                                    <div class="actions">
+                                        <a class="button wide" href=href on:click=move |_| close_plain()>"Use this device as a camera"</a>
+                                    </div>
+                                    <hr class="modal-divider" />
+                                    <div class="modal-alt">
+                                        <p class="hint">"Have a Wi-Fi camera, or a recorder with cameras?"</p>
+                                        <button type="button" class="secondary" on:click=move |_| { wifi.set(true); focus_soon("#wifi-title"); }>"Add a Wi-Fi camera"</button>
+                                    </div>
+                                }
+                            }>
+                                <AddWifi on_close=on_close on_back=Callback::new(move |()| wifi.set(false)) />
+                            </Show>
                         }.into_any()
                     } else {
                         view! {

@@ -7,6 +7,7 @@ pub mod cli;
 pub mod floor;
 pub mod live;
 pub mod marks;
+pub mod rtsp;
 pub mod sync;
 pub mod voice;
 

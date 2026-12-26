@@ -10,6 +10,8 @@
 //! - `mdns`: what it says and hears on the home network
 //! - `peers`: the home's other computers, when it has several: one is in charge
 //! - `sight`: starts the program that recognises what moves, when a camera wants it
+//! - `wifi`: ready-made cameras on the network, which this computer records
+//! - `onvif`: how it finds those, and asks them where their video is
 //! - `session`: one browser session's messages, and the home-network check
 
 mod agent;
@@ -18,9 +20,11 @@ mod lan;
 mod link;
 mod mdns;
 mod names;
+mod onvif;
 mod peers;
 pub mod session;
 mod sight;
+mod wifi;
 
 use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
@@ -104,6 +108,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         serves: (cfg.http, cfg.https),
         public: cfg.public.clone(),
         named: Mutex::default(),
+        wifi: wifi::Wifi::load(&cfg.store),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
     // the disk floor: cameras' uploads fill it too, not only a recorder here
@@ -140,6 +145,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     if !agent.has_server() {
         eprintln!("homecamd: no SERVER_URL: serving the LAN only");
     }
+    wifi::start_all(&agent);
     let https = cfg.https.map(|a| a.port());
     // phones on the home Wi-Fi find it without typing an address
     let announced = while_in_charge(&agent, || async {

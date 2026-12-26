@@ -15,16 +15,19 @@ pub mod mjpeg;
 pub mod replay;
 pub mod speaker;
 
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use camcore::Camera;
+use proto::WifiTrouble;
 
+use crate::common::rtsp;
 use mjpeg::Splitter;
 
 pub struct Config {
@@ -45,6 +48,8 @@ pub enum Input {
     Ffmpeg(Vec<String>),
     /// a Raspberry Pi's own camera, through `rpicam-vid`
     PiCamera,
+    /// a ready-made camera on the network
+    Wifi(rtsp::Source),
 }
 
 /// `rpicam-vid`'s arguments: plain frames on its output, until it's stopped.
@@ -98,7 +103,7 @@ fn whole(stream: &[u8]) -> bool {
 fn encoder(ffmpeg: &str) -> Encoder {
     let s = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
     let plain = |args: &[&str]| Encoder { hw: vec![], upload: "format=yuv420p", args: s(args) };
-    let software = plain(&["-c:v", "libx264", "-preset", "veryfast", "-sc_threshold", "0"]);
+    let software = plain(&["-c:v", "libx264", "-preset", "veryfast", "-sc_threshold", "0", "-threads", "2"]);
     if std::env::var("ENCODER").is_ok_and(|e| e == "software") {
         return software;
     }
@@ -176,7 +181,17 @@ struct Run {
     feeder: Option<Child>,
     readers: Vec<thread::JoinHandle<()>>,
     encode: (u32, u32),
+    /// where the pictures come through
+    fifo: PathBuf,
+    started: Instant,
+    /// the last picture, and what ffmpeg said is wrong
+    seen: Arc<Mutex<(Option<Instant>, Option<WifiTrouble>)>>,
 }
+
+/// A camera on the network that gave no picture for this long gives none.
+const QUIET: Duration = Duration::from_secs(20);
+/// After a wrong login: cameras lock out who tries too often.
+const LOGIN_REST: Duration = Duration::from_secs(300);
 
 impl Run {
     fn start(c: &Config, enc: &Encoder, cam: &Arc<Camera>, encode: (u32, u32), t0_us: i64) -> Result<Self, String> {
@@ -193,6 +208,7 @@ impl Run {
         let filter = format!("[0:v]split=2[v][p];[v]fps={fps},scale={w}:{h},{}[vo];[p]fps=2,scale='min(1920,iw)':-2:out_range=full,format=yuv420p[po]", enc.upload);
         let (mut feeder, stdin, input) = match &c.input {
             Input::Ffmpeg(args) => (None, Stdio::null(), args.clone()),
+            Input::Wifi(_) => (None, Stdio::piped(), rtsp::ARGS.map(String::from).to_vec()),
             Input::PiCamera => {
                 let mut f = Command::new("rpicam-vid")
                     .args(pi_camera(c.size, fps))
@@ -205,19 +221,23 @@ impl Run {
                 (Some(f), frames.into(), plain_frames(c.size, fps))
             }
         };
+        // few threads: ffmpeg takes one per core and keeps pictures for each, 500 MB on a big computer
+        // where 160 do the same work
         let child = Command::new(&c.ffmpeg)
-            .args(["-hide_banner", "-loglevel", "warning", "-nostdin"])
+            .args(["-hide_banner", "-loglevel", "warning", "-nostdin", "-filter_complex_threads", "1"])
             .args(&enc.hw)
+            .args(["-threads", "1"])
             .args(&input)
             .args(["-filter_complex", &filter])
             .args(["-map", "[vo]"])
             .args(&enc.args)
             .args(["-b:v", &rate, "-maxrate", &rate, "-g", &(fps * 2).to_string(), "-bf", "0"])
             .args(["-bsf:v", "h264_metadata=aud=insert", "-f", "h264", "pipe:1"])
-            .args(["-map", "[po]", "-color_range", "pc", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "-y"])
+            .args(["-map", "[po]", "-color_range", "pc", "-threads", "1", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "-y"])
             .arg(&fifo)
             .stdin(stdin)
             .stdout(Stdio::piped())
+            .stderr(if matches!(c.input, Input::Wifi(_)) { Stdio::piped() } else { Stdio::inherit() })
             .spawn();
         let mut child = match child {
             Ok(child) => child,
@@ -226,6 +246,24 @@ impl Run {
                 return Err(format!("cannot start {}: {e}", c.ffmpeg));
             }
         };
+        let seen = Arc::new(Mutex::new((None, None)));
+        let mut readers = vec![];
+        if let Input::Wifi(source) = &c.input {
+            let list = rtsp::list(source)?;
+            // closed once written: ffmpeg then knows it's the whole list
+            child.stdin.take().ok_or("no ffmpeg input")?.write_all(list.as_bytes()).map_err(|e| format!("ffmpeg: {e}"))?;
+            let said = child.stderr.take().ok_or("no ffmpeg messages")?;
+            let (login, seen) = (source.login.clone(), seen.clone());
+            readers.push(thread::spawn(move || {
+                for line in BufReader::new(said).split(b'\n').map_while(Result::ok) {
+                    let line = String::from_utf8_lossy(&line);
+                    if let Some(t) = rtsp::trouble(&line) {
+                        seen.lock().expect("seen lock").1 = Some(t);
+                    }
+                    eprintln!("{}", rtsp::hide(&line, &login));
+                }
+            }));
+        }
         let mut video = child.stdout.take().ok_or("no ffmpeg output")?;
         let v = cam.clone();
         let video_reader = thread::spawn(move || {
@@ -241,31 +279,44 @@ impl Run {
                 });
             }
         });
-        let p = cam.clone();
-        let pictures = thread::spawn(move || {
+        readers.push(video_reader);
+        let (p, sees, pipe) = (cam.clone(), seen.clone(), fifo.clone());
+        readers.push(thread::spawn(move || {
             // blocks until ffmpeg opens it for writing
-            let Ok(mut f) = std::fs::File::open(&fifo) else { return };
+            let Ok(mut f) = std::fs::File::open(&pipe) else { return };
             let (mut split, mut buf, mut m) = (Splitter::new(), vec![0u8; 1 << 16], 0i64);
             while let Ok(k @ 1..) = f.read(&mut buf) {
                 split.push(&buf[..k], |jpeg| {
                     let t = t0_us + m * 500_000;
                     m += 1;
+                    *sees.lock().expect("seen lock") = (Some(Instant::now()), None);
                     let Ok(gray) = image::gray(jpeg) else { return };
                     for ask in p.gray(t, &gray, detect::W, detect::H, detect::W) {
                         p.jpeg(ask, jpeg.to_vec());
                     }
                 });
             }
-        });
-        Ok(Self { child, feeder, readers: vec![video_reader, pictures], encode })
+        }));
+        Ok(Self { child, feeder, readers, encode, fifo, started: Instant::now(), seen })
     }
 
     fn stop(mut self) {
         end(&mut self.child);
         self.feeder.iter_mut().for_each(end);
+        // an ffmpeg that failed before its first picture never opened the pipe, and its reader waits
+        // for that: this opens and closes it
+        let _ = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&self.fifo);
         for r in self.readers.drain(..) {
             let _ = r.join();
         }
+    }
+
+    /// Why a camera on the network gives no pictures: `None` while it does, or while it's too early
+    /// to say. `before`: what it was until now, unless ffmpeg knows better.
+    fn trouble(&self, dead: bool, before: Option<WifiTrouble>) -> Option<WifiTrouble> {
+        let (last, why) = *self.seen.lock().expect("seen lock");
+        let late = last.unwrap_or(self.started).elapsed() > QUIET;
+        (dead || late).then(|| why.or(before).unwrap_or(WifiTrouble::NoVideo))
     }
 }
 
@@ -301,6 +352,9 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     let mut run: Option<Run> = None;
     let mut retry_at = Instant::now();
     let mut said = String::new();
+    // a camera on the network: what's wrong with it, for the agent that runs this
+    let wifi = matches!(c.input, Input::Wifi(_));
+    let mut trouble = None;
     while !stop.load(Ordering::Relaxed) {
         // in a home with several computers another one may take over: then it sends there
         if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
@@ -317,12 +371,24 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
         }
         let want = encode_of(&s).unwrap_or((1080, 15));
         let recording = s["recording"].as_bool().unwrap_or(false);
-        let dead = run.as_mut().is_some_and(|r| !matches!(r.child.try_wait(), Ok(None)));
+        let mut dead = run.as_mut().is_some_and(|r| !matches!(r.child.try_wait(), Ok(None)));
+        if let Some(r) = run.as_ref().filter(|_| wifi) {
+            let now = Some(r.trouble(dead, trouble.flatten()));
+            // it's there again only once a picture came
+            let sure = now != Some(None) || r.seen.lock().expect("seen lock").0.is_some();
+            if sure && now != trouble {
+                trouble = now;
+                // an agent that is gone doesn't listen
+                let _ = writeln!(std::io::stdout(), "{}", serde_json::to_string(&now).expect("a word"));
+            }
+            dead |= now != Some(None);
+        }
         let change = run.as_ref().is_some_and(|r| r.encode != want) && !recording;
         if dead || change {
             if dead {
-                eprintln!("homecamd-camera: ffmpeg stopped; starting it again in 5 s");
-                retry_at = Instant::now() + Duration::from_secs(5);
+                let rest = if trouble == Some(Some(WifiTrouble::Login)) { LOGIN_REST } else { Duration::from_secs(5) };
+                eprintln!("homecamd-camera: ffmpeg stopped; starting it again in {} s", rest.as_secs());
+                retry_at = Instant::now() + rest;
             }
             if let Some(r) = run.take() {
                 r.stop();

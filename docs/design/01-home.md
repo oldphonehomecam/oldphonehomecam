@@ -171,6 +171,32 @@ A stored owner key that is refused: info banner
 (kept mounted, so folds and edits survive) comes back at the same scroll, focus on that card, and
 the list is re-read at once.
 
+## Add a Wi-Fi camera
+
+In the "Add a camera" window on the home's own page (owner; the server's page doesn't offer it, since a
+camera's login never leaves the home): "Have a Wi-Fi camera, or a recorder with cameras?" + "Add a Wi-Fi
+camera". One thing per step, each with "Back":
+
+1. **"Wi-Fi cameras at home"**: "Looking for cameras on your home Wi-Fi…" (3 s), then the ones that
+   answered, name and address, "Added already" ones off; none: "No camera answered. Some don't until ONVIF is
+   turned on in their own app. You can also type its address below." "Look again". Always: "Camera address",
+   "Next".
+2. **Its name or address**: "User name", "Password", "Show password", "Connect" ("Connecting…", up to half a
+   minute). The hint says it's the camera's own login, that some need one made in their app first, and that
+   it's kept on the home computer only. What was typed stays after an error.
+3. **"This is what it sees"**: its picture now, "Camera name", "Add camera". A recorder: "Which ones to
+   record", each with its picture, "Record it" and a name; "Add 3 cameras".
+4. "✓ Front door added", "Done". The owner added it, so there is nothing to approve.
+
+| It gives no video because | Words |
+|---|---|
+| the login was refused | "The camera refused this user name or password. Many cameras lock for a while after a few wrong tries." |
+| nothing answers | "Nothing answers at this address. Check that the camera is on, and on your home Wi-Fi." |
+| it answers without video | "The camera answers but gives no video. If its own app has a setting called RTSP or ONVIF, turn it on. Cameras that work only through their maker's cloud can't be added." |
+
+The same words are in the camera's settings, under "Wi-Fi camera" ("At 192.168.1.30. The home computer
+records it."), with "Change its login": a recorder's other cameras get the new one too.
+
 ## Connection states
 
 | State | Banner | Main |
@@ -194,7 +220,9 @@ count and its drawer starts "Not connected" / "Showing what we saw 5 min ago."; 
   server. Its cameras will show here."
 - A home with no cameras: a panel "No cameras yet" / "Turn an old phone or
   laptop into a camera: open this app on it, at home, and choose “Use this device as a camera”." +
-  secondary "Use this device as a camera" (→ `/camera`). Once there is a camera, a line under the
+  secondary "Use this device as a camera" (→ `/camera`). On the home's own page also "You can also add a
+  Wi-Fi camera you have." with "Add camera" for the owner, or "To add a Wi-Fi camera you have, log in as
+  the owner.". Once there is a camera, a line under the
   grid keeps the way: "To add a camera, open this app on that device, at home, and choose “Use this
   device as a camera”." (the link → `/camera`).
 - Every camera waits: no empty panel; the notice and waiting cards.

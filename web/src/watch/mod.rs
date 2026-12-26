@@ -29,6 +29,7 @@ mod settings;
 mod talk;
 mod time;
 mod view;
+mod wifi;
 
 use crate::cache;
 use crate::client::Client;
@@ -1498,7 +1499,12 @@ fn Home(
                         view! {
                             <h2>"No cameras yet"</h2>
                             <p>"Turn an old phone or laptop into a camera: open this app on it, at home, and choose “Use this device as a camera”."</p>
+                            // the home computer finds them on its own network
+                            {move || ctx.lan.get().then(|| if ctx.owner.get() { view! { <p>"You can also add a Wi-Fi camera you have."</p> } } else { view! { <p>"To add a Wi-Fi camera you have, log in as the owner."</p> } })}
                             <div class="actions">
+                                <Show when=move || ctx.lan.get() && ctx.owner.get()>
+                                    <button type="button" id=hero_btn_id.get_value() on:click=open_hero_modal>"Add camera"</button>
+                                </Show>
                                 <a class="button secondary" href="/camera">"Use this device as a camera"</a>
                             </div>
                         }.into_any()

@@ -201,7 +201,9 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(path)?;
-    f.write_all(bytes)
+    f.write_all(bytes)?;
+    // whole, also after a power cut
+    f.sync_all()
 }
 
 /// Serve `app` over TLS on `listener` (HTTP/2 and 1.1), with each request's peer address.

@@ -160,6 +160,11 @@ impl Client {
         self.request(|id| Msg::Do { id, action }).await
     }
 
+    /// About Wi-Fi cameras, at home.
+    pub async fn wifi<T: DeserializeOwned>(&self, what: proto::WifiAct) -> Res<T> {
+        serde_json::from_value(self.request(|id| Msg::Wifi { id, what }).await?).map_err(|e| e.to_string())
+    }
+
     /// The site this session's agent serves (empty through the server).
     pub fn site(&self) -> String {
         match &*self.welcome.borrow() {

@@ -768,6 +768,85 @@ pub enum ComputerAct {
     Main,
 }
 
+/// Ready-made cameras on the home's network (RTSP), which the home computer records itself. The
+/// owner asks at home only: their passwords stay on the home computer, so this isn't an [`Action`],
+/// which the server passes on.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[serde(tag = "w", rename_all = "snake_case")]
+pub enum WifiAct {
+    /// look for them on the network: a list of [`WifiFound`]
+    Find,
+    /// what a camera (or a recorder with several) shows with this login: [`WifiLook`]
+    Look { address: String, login: WifiLogin },
+    /// record this view from now on, as a camera of the home: its id. With `camera`, a new login
+    /// for one the home has.
+    Add { view: String, size: (u32, u32), login: WifiLogin, name: String, camera: Option<String> },
+    /// the ones the home has: a list of [`WifiCamera`]
+    List,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Default)]
+pub struct WifiLogin {
+    pub user: String,
+    pub password: String,
+}
+
+impl std::fmt::Debug for WifiLogin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "WifiLogin({}, …)", self.user)
+    }
+}
+
+/// A camera that answered on the network.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct WifiFound {
+    pub address: String,
+    /// what it calls itself; empty: nothing
+    pub name: String,
+    /// the home has it
+    pub added: bool,
+}
+
+/// Its pictures, or why there are none.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct WifiLook {
+    pub views: Vec<WifiView>,
+    pub trouble: Option<WifiTrouble>,
+}
+
+/// One picture a camera gives (a recorder gives one per camera on it).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct WifiView {
+    /// its video's address, without the login
+    pub view: String,
+    pub name: String,
+    pub size: (u32, u32),
+    /// what it sees now: a JPEG, base64
+    pub picture: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct WifiCamera {
+    pub camera: String,
+    pub address: String,
+    pub view: String,
+    pub size: (u32, u32),
+    pub user: String,
+    pub trouble: Option<WifiTrouble>,
+}
+
+/// Why a Wi-Fi camera gives no video.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum WifiTrouble {
+    /// the login is wrong
+    Login,
+    /// nothing answers at its address
+    Away,
+    /// it answers, and gives no video there
+    NoVideo,
+}
+
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum Msg {
@@ -854,6 +933,11 @@ pub enum Msg {
     Do {
         id: u32,
         action: Action,
+    },
+    /// the owner at home, about Wi-Fi cameras; answered with [`Msg::Reply`]
+    Wifi {
+        id: u32,
+        what: WifiAct,
     },
     Error {
         message: String,

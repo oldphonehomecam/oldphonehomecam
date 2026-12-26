@@ -364,6 +364,7 @@ pub(super) fn CamSettings(home: HomeCtx, cam: Memo<Option<Camera>>, name: Memo<S
                     </div>
                 </fieldset>
             </form>
+            <super::wifi::WifiSetting cam=cam />
             <PlaceSetting home=home cam=cam moved=gone />
             <RemoveCam f=f name=name gone=gone />
         </section>
