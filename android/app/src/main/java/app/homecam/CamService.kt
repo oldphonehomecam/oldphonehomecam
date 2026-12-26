@@ -12,6 +12,11 @@ import android.graphics.ImageFormat
 import android.graphics.Rect
 import android.graphics.YuvImage
 import android.hardware.display.DisplayManager
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.Image
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
@@ -21,6 +26,8 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
 import android.util.Size
 import android.view.Display
 import android.view.OrientationEventListener
@@ -77,6 +84,7 @@ class CamService : LifecycleService() {
     }
     @Volatile private var encode = Pair(0, 0)
     private var encoder: Encoder? = null
+    private var speaker: Speaker? = null
     private var nextFrameUs = 0L
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
@@ -125,6 +133,7 @@ class CamService : LifecycleService() {
             return START_NOT_STICKY
         }
         running = this
+        speaker = Speaker(handle, getSystemService(AUDIO_SERVICE) as AudioManager)
         // kept on disk: a camera that is "on" with no service was stopped by Android (an update,
         // a restart), and the screen and Restarted say so
         prefs.edit().putBoolean("on", true).putInt("boot", Restarted().bootCount(this)).remove("ended").apply()
@@ -355,6 +364,7 @@ class CamService : LifecycleService() {
         frames.execute {
             encoder?.stop()
             encoder = null
+            speaker?.stop()
             if (h != 0L) Native.stop(h)
         }
         frames.shutdown()
@@ -388,6 +398,61 @@ class CamService : LifecycleService() {
             .setContentIntent(open)
             .addAction(0, "Stop camera", stop)
             .build()
+    }
+}
+
+/** Plays what the owner says on the phone's own speaker, at the volume they chose: the phone's
+ *  media volume goes there while it plays, and back after (an old phone in a corner is often
+ *  turned all the way down). */
+private class Speaker(private val handle: Long, private val audio: AudioManager) {
+    @Volatile private var on = true
+    private val thread = Thread({
+        while (on) {
+            val v = Native.voice(handle) ?: continue
+            try {
+                play(v)
+            } catch (e: RuntimeException) {
+                Log.w("homecam", "voice", e)
+                Native.voiced(handle, "the phone couldn't play it")
+            }
+        }
+    }, "homecam-voice").apply { start() }
+
+    /** [v]: percent, then the samples. */
+    private fun play(v: ShortArray) {
+        val n = v.size - 1
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(n * 2)
+            .build()
+        val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val wanted = (audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC) * v[0] + 50) / 100
+        try {
+            check(track.write(v, 1, n) == n) { "not all of it fits" }
+            // not a headset someone left connected
+            track.preferredDevice = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, wanted, 0)
+            track.play()
+            Native.voiced(handle, "")
+            val until = SystemClock.elapsedRealtime() + n * 1000L / RATE + 1000
+            while (on && track.playbackHeadPosition < n && SystemClock.elapsedRealtime() < until) Thread.sleep(50)
+        } finally {
+            track.release()
+            // someone who changed it meanwhile keeps their choice
+            if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == wanted) audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+        }
+    }
+
+    /** Ends what plays; the core may stop after this. */
+    fun stop() {
+        on = false
+        thread.join()
+    }
+
+    private companion object {
+        const val RATE = 16_000
     }
 }
 

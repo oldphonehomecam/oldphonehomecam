@@ -13,7 +13,7 @@ fn main() {
     let (w, h, fps): (u32, u32, i64) = (w.parse().unwrap(), h.parse().unwrap(), fps.parse().unwrap());
     let camcore::Found { site, name, .. } = camcore::discover(agent).expect("discover");
     println!("home {name} ({site}); camera {}", camcore::camera_id(dir.as_ref()).unwrap());
-    let cam = camcore::Camera::start(dir.as_ref(), agent, &site, "Feed test").expect("start");
+    let cam = camcore::Camera::start(dir.as_ref(), agent, &site, "Feed test", false).expect("start");
     let video = std::fs::read(h264).unwrap();
     let gray = std::fs::read(gray).unwrap();
     // access units: split at access unit delimiters (NAL type 9)

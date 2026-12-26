@@ -1175,6 +1175,7 @@ dependencies = [
 name = "proto"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "detect",
  "serde",
  "serde_json",

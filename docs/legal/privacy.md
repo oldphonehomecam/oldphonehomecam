@@ -122,6 +122,9 @@ faster, it also keeps what you last saw in your browser's storage on your device
 email and plan, your homes' and cameras' names and settings, and lists of videos and recaps. No
 pictures or video. Logging out deletes it, and opening the app deletes what is over 7 days old.
 
+**Your voice.** When you talk through a camera, what you said goes from your browser to that camera
+and plays there. From outside your home it passes through my server. It isn't kept anywhere.
+
 **The camera page** keeps the camera's key, and video not yet sent, in your browser's storage on
 your device.
 

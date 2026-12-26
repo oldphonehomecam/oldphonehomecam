@@ -343,6 +343,13 @@ button.fs { position: absolute; right: 8px; bottom: 8px; width: 44px; height: 44
 .nowbar { min-height: 52px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-1) 0; background: var(--bg); }
 .nowbar button { flex: none; }
 .nowtext { flex: 1 1 auto; min-width: 0; }
+/* talk (talk.rs): held down, so no text selection, no scroll and no menu under the finger */
+.talk { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-1) 0 var(--sp-3); }
+.talk .hold { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-width: 15rem; min-height: 52px; font-variant-numeric: tabular-nums; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.talk .hold > * { pointer-events: none; }
+.talk .hold.on { background: var(--live); color: #fff; }
+.talk .hint { margin: 0; flex: 1 1 12rem; }
+.talk .hint.bad { color: var(--danger); }
 .nowtext .why { font-size: var(--fs-sm); color: var(--text-muted); }
 .now { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .now:has(b:empty) { color: var(--text-muted); }

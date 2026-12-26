@@ -26,6 +26,7 @@ mod prefs;
 mod recap;
 mod saved;
 mod settings;
+mod talk;
 mod time;
 mod view;
 

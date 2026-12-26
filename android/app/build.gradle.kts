@@ -18,8 +18,8 @@ android {
         applicationId = "com.oldphonehomecam.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6"
+        versionCode = 7
+        versionName = "0.7"
         // the CPU types the Rust core is built for (build-rust.sh); none other gets the app
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }

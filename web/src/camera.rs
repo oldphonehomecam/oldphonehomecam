@@ -27,6 +27,7 @@ use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, MediaS
 use crate::key::{self, DeviceKey};
 use crate::net::{In, Link};
 use crate::outbox::{Entry, Outbox};
+use crate::sound::Speaker;
 use crate::util::{self, Interval, Res, mono, msg, sleep, wait, wait_any};
 
 /// Where the camera stands with the home computer.
@@ -499,7 +500,7 @@ async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedRecei
 /// camera stops.
 /// `fresh`: a person started it (not turned back on after a reload): it may ask again to join a
 /// home whose owner removed it.
-async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, mut fresh: bool) {
+async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, speaker: Option<Rc<Speaker>>, mut fresh: bool) {
     let (site, camera, status, video) = {
         let st = me.borrow();
         (st.rec.site.clone(), st.rec.camera.clone(), st.status, st.video.clone())
@@ -507,9 +508,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, mut 
     let stopped = || me.borrow().stopped;
     let mut approving = false;
     while !stopped() {
-        if let Ok((ready, total)) = outbox.ready().await {
-            status.outbox.set((ready.len(), total));
-        }
+        count(&outbox, status).await;
         if !approving && status.conn.get_untracked() != Conn::Away {
             status.conn.set(Conn::Looking);
         }
@@ -524,20 +523,22 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, mut 
         };
         let link = Rc::new(link);
         let codecs = encodable(video.video_width(), video.video_height()).await;
-        let _ = link.send(&Msg::Hello { role: Role::Camera, version: 2, site: site.clone(), camera: Some(camera.clone()), name: Some(name.clone()), codecs, key: Some(key.public.clone()), fresh });
+        let _ = link.send(&Msg::Hello {
+            role: Role::Camera,
+            version: 2,
+            site: site.clone(),
+            camera: Some(camera.clone()),
+            name: Some(name.clone()),
+            codecs,
+            key: Some(key.public.clone()),
+            fresh,
+            talks: speaker.is_some(),
+        });
         fresh = false;
         let mut up = Uplink::<Entry>::new(mono());
         while !stopped() {
             if up.due(mono()) {
-                match outbox.ready().await {
-                    Ok((ready, total)) => {
-                        status.outbox.set((ready.len(), total));
-                        if let Some(have) = up.offer(ready, mono()) {
-                            let _ = link.send(&have);
-                        }
-                    }
-                    Err(e) => status.storage.set(Some(e)),
-                }
+                offer(&outbox, &link, &mut up, status).await;
             }
             let m = match select(Box::pin(inc.recv()), Box::pin(sleep(1000))).await {
                 Either::Left((m, _)) => m,
@@ -569,11 +570,15 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, mut 
                     me.borrow_mut().rec.set_live(on);
                     status.live.set(on);
                 }
+                Step::Say { id, volume, pcm } => {
+                    if let Some(s) = speaker.clone() {
+                        // waiting for the browser's word holds nothing else back
+                        wasm_bindgen_futures::spawn_local(speak(s, link.clone(), id, volume, pcm));
+                    }
+                }
                 Step::Forget(period) => {
                     let _ = outbox.forget(&period).await;
-                    if let Ok((ready, total)) = outbox.ready().await {
-                        status.outbox.set((ready.len(), total));
-                    }
+                    count(&outbox, status).await;
                 }
                 Step::Replaced => {
                     me.borrow_mut().fail(Why::Replaced);
@@ -595,6 +600,32 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, mut 
         unlinked(&me, status).await;
     }
     status.conn.set(Conn::Off);
+}
+
+/// Offer the agent what waits in the outbox.
+async fn offer(outbox: &Outbox, link: &Link, up: &mut Uplink<Entry>, status: Status) {
+    match outbox.ready().await {
+        Ok((ready, total)) => {
+            status.outbox.set((ready.len(), total));
+            if let Some(have) = up.offer(ready, mono()) {
+                let _ = link.send(&have);
+            }
+        }
+        Err(e) => status.storage.set(Some(e)),
+    }
+}
+
+/// Play what the owner says, and tell the home how that went.
+async fn speak(speaker: Rc<Speaker>, link: Rc<Link>, id: u32, volume: u8, pcm: Vec<i16>) {
+    let error = speaker.play(&pcm, volume).await.err();
+    let _ = link.send(&Msg::Said { id, error });
+}
+
+/// What waits in the outbox, for the page.
+async fn count(outbox: &Outbox, status: Status) {
+    if let Ok((ready, total)) = outbox.ready().await {
+        status.outbox.set((ready.len(), total));
+    }
 }
 
 /// A link ended: no live video, and a moment before the next one, unless the camera stopped (a
@@ -869,7 +900,7 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
         let _ = d.add_event_listener_with_callback("visibilitychange", on_visible.as_ref().unchecked_ref());
     }
     let sensors = Sensors::start(&me);
-    wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key, fresh));
+    wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key, Speaker::new(), fresh));
     guard.0 = None;
     Ok(Running { _tick: tick, _watchdog: watchdog, _sensors: sensors, stream, me, wake, on_visible, _on_ended: on_ended, release })
 }

@@ -14,6 +14,7 @@ use super::session::{self, Out};
 use crate::common::live::{Live, Watcher};
 use crate::common::marks::{self, approved, approved_key, removed_key};
 use crate::common::sync;
+use crate::common::voice::Voices;
 use crate::common::{auth, now_ms};
 
 /// kv prefix of LAN owner sessions (token hash -> expiry, unix seconds)
@@ -32,6 +33,8 @@ pub(super) struct Agent {
     /// online cameras: their session's sender, to tell them to stream live
     pub(super) cameras: Mutex<HashMap<String, mpsc::Sender<Out>>>,
     pub(super) lives: Mutex<HashMap<String, Arc<Live>>>,
+    /// what the owner says to them
+    pub(super) voices: Voices,
     /// what each phone camera last said about its battery and heat
     pub(super) power: Mutex<HashMap<String, Power>>,
     pub(super) link: Mutex<Option<mpsc::Sender<LinkOut>>>,
@@ -159,6 +162,7 @@ impl Agent {
         for c in &mut cameras {
             c.online = online.contains(&c.id);
             c.pending = !approved(&st, &c.id);
+            c.talks = c.online && self.voices.can(&c.id);
         }
         drop(st);
         SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep(), server: self.has_server() }
@@ -400,6 +404,7 @@ impl Agent {
             }
             Action::ApproveCamera { camera } => self.store.lock().expect("store lock").set(&approved_key(&camera), "1"),
             Action::Computer { computer, what, .. } => return self.act_on_computer(&computer, what),
+            Action::Say { camera, sound, volume, .. } => return self.say(&camera, sound, volume).await,
             Action::DeletePeriod { camera, period, .. } => {
                 let r = self.forget(&camera, &period, true).await;
                 self.announce_cameras().await;
@@ -408,6 +413,16 @@ impl Agent {
         };
         self.announce_cameras().await;
         r.map_err(|e| e.to_string())
+    }
+
+    /// Play what the owner says on a camera: done once it starts to play.
+    async fn say(&self, camera: &str, sound: String, volume: Option<u8>) -> Result<(), String> {
+        let tx = self.cameras.lock().expect("cameras lock").get(camera).cloned().ok_or("the camera is offline")?;
+        let own = self.store.lock().expect("store lock").camera(&self.site, camera).ok().flatten().and_then(|c| c.settings.voice);
+        let (msg, asked) = self.voices.ask(camera, sound, volume.or(own).unwrap_or(proto::voice::VOLUME))?;
+        // one that just went away: the wait ends by itself
+        let _ = tx.send(Out::Text(msg.to_json())).await;
+        self.voices.answer(asked).await
     }
 
     /// A watcher of a camera's live video; tells the camera to stream if it is the first.

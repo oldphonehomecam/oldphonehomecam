@@ -2,7 +2,7 @@
 //! (a pointer as a `long`); errors are thrown as `IllegalStateException`.
 
 use jni::objects::{JByteArray, JByteBuffer, JClass, JString};
-use jni::sys::{jboolean, jint, jlong, jlongArray, jstring, JNI_TRUE};
+use jni::sys::{jboolean, jint, jlong, jlongArray, jshortArray, jstring, JNI_TRUE};
 use jni::JNIEnv;
 
 use crate::Camera;
@@ -66,7 +66,7 @@ pub extern "system" fn Java_app_homecam_Native_cameraId(mut env: JNIEnv<'_>, _: 
 #[no_mangle]
 pub extern "system" fn Java_app_homecam_Native_start(mut env: JNIEnv<'_>, _: JClass<'_>, dir: JString<'_>, agent: JString<'_>, site: JString<'_>, name: JString<'_>) -> jlong {
     let (dir, agent, site, name) = (text(&mut env, &dir), text(&mut env, &agent), text(&mut env, &site), text(&mut env, &name));
-    match Camera::start(dir.as_ref(), &agent, &site, &name) {
+    match Camera::start(dir.as_ref(), &agent, &site, &name, true) {
         Ok(c) => Box::into_raw(Box::new(c)) as jlong,
         Err(e) => {
             throw(&mut env, &e);
@@ -145,6 +145,30 @@ pub extern "system" fn Java_app_homecam_Native_agents(mut env: JNIEnv<'_>, _: JC
 pub extern "system" fn Java_app_homecam_Native_turned(_: JNIEnv<'_>, _: JClass<'_>, h: jlong) {
     // SAFETY: see cam
     unsafe { cam(h) }.turned();
+}
+
+/// The next thing the owner says (see `Camera::voice`): the volume in percent, then the samples;
+/// null when nothing came for half a second.
+#[no_mangle]
+pub extern "system" fn Java_app_homecam_Native_voice(env: JNIEnv<'_>, _: JClass<'_>, h: jlong) -> jshortArray {
+    // SAFETY: see cam
+    let Some(v) = unsafe { cam(h) }.voice() else { return std::ptr::null_mut() };
+    let all: Vec<i16> = std::iter::once(i16::from(v.volume)).chain(v.pcm).collect();
+    match env.new_short_array(all.len() as i32) {
+        Ok(arr) => {
+            let _ = env.set_short_array_region(&arr, 0, &all);
+            arr.into_raw()
+        }
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// It plays now, or (`error` not empty) why it can't.
+#[no_mangle]
+pub extern "system" fn Java_app_homecam_Native_voiced(mut env: JNIEnv<'_>, _: JClass<'_>, h: jlong, error: JString<'_>) {
+    let error = text(&mut env, &error);
+    // SAFETY: see cam
+    unsafe { cam(h) }.voiced(Some(error).filter(|e| !e.is_empty()));
 }
 
 #[no_mangle]

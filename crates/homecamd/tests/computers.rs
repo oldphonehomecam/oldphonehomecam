@@ -92,7 +92,8 @@ impl Computer {
     /// A viewer logged in as the owner.
     async fn owner(&self) -> Ws {
         let mut ws = self.ws().await.expect("its page");
-        ws.say(&Msg::Hello { role: Role::Viewer, version: 1, site: String::new(), camera: Some("viewer".into()), name: None, codecs: vec!["avc1".into()], key: None, fresh: false }).await;
+        ws.say(&Msg::Hello { role: Role::Viewer, version: 1, site: String::new(), camera: Some("viewer".into()), name: None, codecs: vec!["avc1".into()], key: None, fresh: false, talks: false })
+            .await;
         assert!(matches!(ws.hear().await, Msg::Welcome { .. }));
         ws.act(Action::Login { password: "a long password".into() }).await.expect("the owner's password");
         ws
@@ -170,6 +171,7 @@ impl Phone {
             codecs: vec![],
             key: Some(self.key.public.clone()),
             fresh: false,
+            talks: false,
         })
         .await;
         let Msg::Challenge { nonce } = ws.hear().await else { panic!("a challenge") };

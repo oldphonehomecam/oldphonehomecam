@@ -196,6 +196,8 @@ struct Challenge {
     key: String,
     /// a person started it just now: if the owner removed it, it may ask to join again
     asks_again: bool,
+    /// it can play what the owner says
+    talks: bool,
 }
 
 struct Conn {
@@ -230,16 +232,18 @@ impl Conn {
         let Ok(msg) = Msg::from_json(t) else { return true };
         let can_watch = self.lan || self.owner;
         match (msg, self.role) {
-            (Msg::Hello { role, version, camera, name, codecs, key, fresh, .. }, None) if self.challenge.is_none() => {
+            (Msg::Hello { role, version, camera, name, codecs, key, fresh, talks, .. }, None) if self.challenge.is_none() => {
                 // before version 2 a camera didn't say when a person started it: a removal doesn't stick
                 let asks_again = fresh || version < 2;
-                return self.hello(role, camera.unwrap_or_default(), name, &codecs, key, asks_again).await;
+                let camera = Challenge { nonce: auth::token(), id: camera.unwrap_or_default(), label: name.unwrap_or_default(), key: key.unwrap_or_default(), asks_again, talks };
+                return self.hello(role, &codecs, camera).await;
             }
             (Msg::Proof { sig }, None) => return self.proof(&sig).await,
             (Msg::Have { pieces }, Some(Role::Camera)) => self.have(pieces).await,
             (Msg::Power(p), Some(Role::Camera)) => {
                 self.agent.power.lock().expect("power lock").insert(self.device.clone(), p);
             }
+            (Msg::Said { id, error }, Some(Role::Camera)) => self.agent.voices.said(&self.device, id, error),
             (Msg::Query { id, query }, Some(Role::Viewer)) if can_watch => self.query(id, &query).await,
             (Msg::Watch { camera, on, .. }, Some(Role::Viewer)) if can_watch => self.watch(camera, on).await,
             (Msg::Do { id, action }, Some(_)) => self.act(id, action).await,
@@ -249,30 +253,29 @@ impl Conn {
     }
 
     /// A viewer is in; a camera must first prove it holds its key.
-    async fn hello(&mut self, role: Role, id: String, name: Option<String>, codecs: &[String], key: Option<String>, asks_again: bool) -> bool {
-        if !safe_id(&id) {
+    async fn hello(&mut self, role: Role, codecs: &[String], c: Challenge) -> bool {
+        if !safe_id(&c.id) {
             return self.refuse("a device id (letters, digits, '-') is required").await;
         }
         if role == Role::Camera {
             // a camera is its key: prove it holds it
-            let Some(key) = key.filter(|k| auth::camera_id(k) == id) else {
+            if c.key.is_empty() || auth::camera_id(&c.key) != c.id {
                 return self.refuse("this camera page is out of date: reload it").await;
-            };
-            let nonce = auth::token();
-            self.challenge = Some(Challenge { nonce: nonce.clone(), id, label: name.unwrap_or_default(), key, asks_again });
-            self.say(Msg::Challenge { nonce }).await;
+            }
+            self.say(Msg::Challenge { nonce: c.nonce.clone() }).await;
+            self.challenge = Some(c);
             return true;
         }
-        self.agent.saw_viewer(&id, codecs);
+        self.agent.saw_viewer(&c.id, codecs);
         self.role = Some(role);
-        self.device = id;
+        self.device = c.id;
         self.say(self.agent.welcome(self.owner, None)).await;
         true
     }
 
     /// The camera's proof: in if approved (the newest session of a camera wins), else it waits.
     async fn proof(&mut self, sig: &str) -> bool {
-        let Some(Challenge { nonce, id, label, key, asks_again }) = self.challenge.take() else { return false };
+        let Some(Challenge { nonce, id, label, key, asks_again, talks }) = self.challenge.take() else { return false };
         if !auth::camera_proof_ok(&key, &nonce, sig) {
             return self.refuse("the camera's key did not check out").await;
         }
@@ -297,6 +300,7 @@ impl Conn {
             }
             return self.refuse("waiting for the owner to approve this camera").await;
         }
+        agent.voices.joined(&id, talks);
         // a reconnect, or another tab
         let old = agent.cameras.lock().expect("cameras lock").insert(id.clone(), self.tx.clone());
         if let Some(old) = old {
@@ -396,6 +400,15 @@ impl Conn {
                 }
             }
             _ if !self.owner => Err("the owner password is needed for this".to_string()),
+            // answered once the camera plays it: the rest goes on meanwhile
+            a @ Action::Say { .. } => {
+                let (agent, tx) = (self.agent.clone(), self.tx.clone());
+                tokio::spawn(async move {
+                    let r = agent.act(a).await;
+                    let _ = tx.send(Out::Text(Msg::reply(id, r.map(|()| serde_json::Value::Null)).to_json())).await;
+                });
+                return;
+            }
             a => self.agent.act(a).await,
         };
         self.say(Msg::reply(id, r.map(|()| serde_json::Value::Null))).await;

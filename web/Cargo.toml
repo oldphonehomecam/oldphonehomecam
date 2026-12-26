@@ -41,6 +41,8 @@ features = [
   "RequestInit", "Response", "SourceBuffer", "SourceBufferList", "TimeRanges", "Storage", "StorageEstimate", "StorageManager",
   "Url", "UrlSearchParams", "VideoDecoderConfig", "VideoEncoder", "VideoEncoderBitrateMode", "VideoEncoderConfig",
   "VideoEncoderEncodeOptions", "VideoEncoderInit", "VideoEncoderSupport", "VideoFrame", "VideoFrameInit",
+  "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState", "AudioDestinationNode", "AudioNode", "AudioParam",
+  "BaseAudioContext", "BlobEvent", "GainNode", "MediaRecorder", "OfflineAudioContext", "PointerEvent",
   "WakeLock", "WakeLockSentinel", "WakeLockType", "WebSocket", "Window",
 ]
 

@@ -36,6 +36,13 @@ object Native {
     @JvmStatic external fun turned(h: Long)
     @JvmStatic external fun power(h: Long, battery: Int, charging: Int, hot: Boolean)
 
+    /** The next thing the owner says: the volume in percent, then the samples (16 kHz, one
+     *  channel); null when nothing came for half a second. One plays at a time. */
+    @JvmStatic external fun voice(h: Long): ShortArray?
+
+    /** It plays now, or ([error] not empty) why it can't. */
+    @JvmStatic external fun voiced(h: Long, error: String)
+
     /** JSON: link, recording, live, periods, video, outbox [n, bytes], encode [height, fps], power, failed. */
     @JvmStatic external fun status(h: Long): String
 }

@@ -121,6 +121,14 @@ page hidden: stop; visible again: resume if it was live and still can. A connect
 resumes live, unless the person picked something else meanwhile. Full screen (live only) on the
 stage element; on iPhone the video's own full screen.
 
+**Talk.** Under the live video, for the owner, when the camera can play sound and the page isn't in
+the Android app: "Hold to talk" (52 px high, a microphone). Down: "Opening the microphone…", then red,
+"Let go to send · 0:02" and "Speak now." Up: "Sending…", "Playing…" with "Kitchen is playing it.", then
+"✓ Played on Kitchen." (4 s). Shorter than half a second is a tap: it goes on, "Tap to send · 0:02" with
+"Cancel". Space, Enter and a screen reader's click do the same. At 30 s it is sent by itself; leaving
+the page forgets it. Failures under the button: "⚠ It wasn't played: the camera is offline." The
+camera's settings have "Your voice": Quiet, Normal or Loud, and "Play a test sound" (three notes).
+
 **Past video.** Tapping a row stops live, selects the row (it grows downward, no scroll) and plays
 from 0:00 (the first piece starts at 0, so the controls match the saved file). Newest request
 wins. "Playing the 15:02 video." said. End buttons step to the next row down / up, across hours,

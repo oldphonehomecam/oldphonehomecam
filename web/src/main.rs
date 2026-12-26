@@ -9,6 +9,7 @@ mod key;
 mod net;
 mod outbox;
 mod player;
+mod sound;
 mod start;
 mod util;
 mod watch;

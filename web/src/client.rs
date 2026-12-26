@@ -58,7 +58,7 @@ impl Client {
             early: RefCell::default(),
             welcome: RefCell::default(),
         });
-        c.link.send(&Msg::Hello { role: Role::Viewer, version: 1, site: site.into(), camera: Some(util::device_id()), name: None, codecs: playable(), key: None, fresh: false })?;
+        c.link.send(&Msg::Hello { role: Role::Viewer, version: 1, site: site.into(), camera: Some(util::device_id()), name: None, codecs: playable(), key: None, fresh: false, talks: false })?;
         // everyone who watches wants the homes: no need to wait for the Welcome to ask
         *c.early.borrow_mut() = Some(c.ask(|id| Msg::Query { id, query: Query::Sites })?);
         // the first message is the Welcome (or an error)

@@ -41,6 +41,12 @@ pub enum Step<P> {
     },
     /// start or stop live video
     Live(bool),
+    /// play what the owner says, at `volume` percent, and answer with `Msg::Said` once it starts
+    Say {
+        id: u32,
+        volume: u8,
+        pcm: Vec<i16>,
+    },
     /// the owner deleted this period: drop what is waiting or kept of it
     Forget(String),
     /// this camera was started again elsewhere: stop
@@ -135,6 +141,7 @@ impl<P: Pending> Uplink<P> {
                 Step::Nothing
             }
             Msg::Watch { on, .. } => Step::Live(on),
+            Msg::Say { id, sound, volume } => proto::voice::decode(&sound).map_or(Step::Nothing, |pcm| Step::Say { id, volume, pcm }),
             Msg::Forget { period, .. } => {
                 self.inflight.retain(|_, p| p.piece().period.as_deref() != Some(period.as_str()));
                 Step::Forget(period)

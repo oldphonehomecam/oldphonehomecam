@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 pub mod peer;
+pub mod voice;
 
 /// Protocol version, sent in [`Msg::Hello`].
 pub const VERSION: u32 = 1;
@@ -271,6 +272,9 @@ pub struct CameraSettings {
     /// turns with the device (the Android app; a browser camera turns with its screen)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stands: Option<Stand>,
+    /// how loud the owner's voice plays on it, percent; none: [`voice::VOLUME`]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<u8>,
 }
 
 /// How a camera stands, seen from behind it: up as made, or lying on a side.
@@ -287,7 +291,7 @@ pub enum Stand {
 
 impl Default for CameraSettings {
     fn default() -> Self {
-        Self { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None, retired: false, stands: None }
+        Self { between: Between::Pictures { every_s: 60 }, max_height: 1080, fps: 15, audio: false, pre_roll_s: 10, post_roll_s: 5, keep: None, retired: false, stands: None, voice: None }
     }
 }
 
@@ -342,7 +346,7 @@ impl Keep {
 }
 
 /// A camera as the agent knows it.
-#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Camera {
     pub id: String,
     pub name: String,
@@ -355,6 +359,9 @@ pub struct Camera {
     /// a new camera waiting for the owner's approval
     #[serde(default)]
     pub pending: bool,
+    /// it is online and can play what the owner says
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub talks: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -650,6 +657,15 @@ pub enum Action {
         computer: String,
         what: ComputerAct,
     },
+    /// play this (see [`voice`]) on a camera; done once it starts to play. It's kept nowhere.
+    Say {
+        site: String,
+        camera: String,
+        sound: String,
+        /// percent; none: as the camera's settings say
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        volume: Option<u8>,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -683,6 +699,9 @@ pub enum Msg {
         /// removed may ask to join again (version 2 on; before, a removal didn't stick)
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         fresh: bool,
+        /// a camera that can play what the owner says ([`Msg::Say`])
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        talks: bool,
     },
     /// the agent asks a camera to sign this to prove it holds its key
     Challenge {
@@ -767,6 +786,18 @@ pub enum Msg {
     /// setting ticks Camera), or not (`None`). Sent after `Welcome` and when it changes.
     Hold {
         hold: Option<Hold>,
+    },
+    /// agent -> camera: play this now (see [`voice`]), at `volume` percent
+    Say {
+        id: u32,
+        sound: String,
+        volume: u8,
+    },
+    /// camera -> agent: `Say` `id` started to play, or why it can't
+    Said {
+        id: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        error: Option<String>,
     },
 }
 

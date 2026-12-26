@@ -32,6 +32,7 @@ use tokio::sync::Notify;
 use self::agent::Agent;
 pub use self::mdns::{find, Found};
 pub use self::peers::{leads, Join, Standing, Times};
+use crate::common::voice::Voices;
 use crate::common::{auth, now_ms};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -85,6 +86,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         store: Mutex::new(store),
         lan_ip,
         cameras: Mutex::default(),
+        voices: Voices::default(),
         power: Mutex::default(),
         lives: Mutex::default(),
         link: Mutex::default(),

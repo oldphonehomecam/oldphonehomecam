@@ -1,5 +1,5 @@
 # A webcam on this machine as a homecam camera (a user unit). Settings in
-# ~/.config/homecam/camera.env: AGENT_URL, CAM_NAME, INPUT_DEV, SIZE. Not installed on the
+# ~/.config/homecam/camera.env: AGENT_URL, CAM_NAME, INPUT_DEV, SIZE, SPEAKER=off. Not installed on the
 # kitchen laptop yet: the kitchen keeps its pinned recorder until the owner switches it.
 [Unit]
 Description=homecam: this machine's webcam as a camera (homecamd-camera)

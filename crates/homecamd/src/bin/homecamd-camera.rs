@@ -13,6 +13,7 @@ const USAGE: &str = "usage:
   homecamd-camera        records and sends to the home's agent. Environment: AGENT_URL
                          (http://host:port), CAM_NAME, INPUT_DEV (/dev/video0) and SIZE
                          (1920x1080), or INPUT_ARGS (ffmpeg's input arguments, with SIZE);
+                         SPEAKER=off (the owner can't talk through it);
                          CAMERA_DIR (key and outbox; default ~/.local/share/homecam/camera)
   homecamd-camera id     prints this camera's id (to approve it on the watch page)
   homecamd-camera replay [--from DATE] [--to DATE] <recordings dir> <out dir>

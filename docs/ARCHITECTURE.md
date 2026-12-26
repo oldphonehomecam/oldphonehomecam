@@ -139,7 +139,8 @@ How it records:
   - A browser camera uses VP9 or AV1 when it can encode it and every viewer of the home seen in
     the last 30 days can play it.
   - The Android app and `homecamd-camera` use H.264.
-- **Audio:** not recorded; the backlog has it.
+- **Audio:** not recorded, and no camera uses its microphone. The owner can talk through a camera
+  (see Talking through a camera).
 - **Formats:** fragmented MP4 (CMAF) in 2-second pieces, each starting with a keyframe, which plays
   in every browser through Media Source Extensions; JPEG for pictures.
 - **Which way is up:** the Android app turns what it records with the phone, from its motion sensor.
@@ -240,6 +241,25 @@ name. Our server gives every home one, free:
 forwards its recording stream, frame by frame, as fragmented MP4:
 - through the agent to viewers at home;
 - through the server to viewers outside.
+
+## Talking through a camera
+
+The owner holds a button under the live video, speaks and lets go; the camera plays it. One way, and
+nothing of it is kept anywhere.
+
+- **The message** (`crates/proto/src/voice.rs`): at most 30 s, one channel, 16 kHz, 8 bits a sample
+  (G.711 µ-law, about 16 KB a second), inside the owner action `Say`. Sent whole when the button
+  comes up: on a bad link it arrives later, not in pieces.
+- **Its way:** the page, our server when outside, the home computer (`Say` again, with a number), the
+  camera. The camera answers `Said` when it starts to play, or why it can't; 20 s without that is a
+  failure. Nothing else waits for the answer (`homecamd::common::voice`).
+- **Who:** the owner only. A camera says in its `Hello` whether it can (`talks`), so the button
+  doesn't show for older ones. One message plays at a time.
+- **Playing it:** a browser camera through Web Audio, once someone touched its page; the Android app
+  on the phone's own speaker, setting the media volume while it plays; Linux with `paplay` or
+  `aplay` (`SPEAKER=off` in `camera.env` turns it off).
+- **Recording it** needs an https page (browsers' rule). The Android app doesn't offer it: it has no
+  microphone permission.
 
 ## Several home computers
 

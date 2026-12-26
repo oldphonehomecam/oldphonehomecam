@@ -10,6 +10,7 @@
 pub mod image;
 pub mod mjpeg;
 pub mod replay;
+pub mod speaker;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -201,7 +202,13 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     std::fs::create_dir_all(&c.dir).map_err(|e| format!("{}: {e}", c.dir.display()))?;
     let camcore::Found { site, name: home, .. } = camcore::discover(&c.agent)?;
     eprintln!("homecamd-camera: {} for {home} ({site}); camera {}", c.name, camcore::camera_id(&c.dir)?);
-    let cam = Arc::new(Camera::start(&c.dir, &c.agent, &site, &c.name)?);
+    let speaker = speaker::find();
+    let cam = Arc::new(Camera::start(&c.dir, &c.agent, &site, &c.name, speaker.is_some())?);
+    let quiet = Arc::new(AtomicBool::new(false));
+    let voice = speaker.map(|s| {
+        let (cam, quiet) = (cam.clone(), quiet.clone());
+        thread::spawn(move || s.run(&cam, &quiet))
+    });
     let mut asked = None::<Instant>;
     let enc = encoder(&c.ffmpeg);
     let clock = Instant::now();
@@ -249,6 +256,10 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     }
     if let Some(r) = run.take() {
         r.stop();
+    }
+    quiet.store(true, Ordering::Relaxed);
+    if let Some(v) = voice {
+        let _ = v.join();
     }
     match Arc::try_unwrap(cam) {
         Ok(cam) => cam.stop(),

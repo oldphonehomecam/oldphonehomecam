@@ -3,7 +3,7 @@
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Camera, CameraSettings, Ms, Piece, Query};
+use proto::{Action, Camera, Ms, Piece, Query};
 
 use super::settings::cam_ref;
 use super::time::DAY;
@@ -35,14 +35,7 @@ pub(super) fn cam_state(ctx: Ctx, home: HomeCtx, c: &Camera) -> (Dot, String, St
 #[component]
 pub(super) fn CamTile(home: HomeCtx, id: String, open: Callback<Pick>) -> impl IntoView {
     let cam = Memo::new(move |prev: Option<&Camera>| {
-        home.site.with(|s| s.cameras.iter().find(|c| c.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| Camera {
-            id: id.clone(),
-            name: String::new(),
-            settings: CameraSettings::default(),
-            seen: 0,
-            online: false,
-            pending: false,
-        })
+        home.site.with(|s| s.cameras.iter().find(|c| c.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| Camera { id: id.clone(), ..Camera::default() })
     });
     let pending = Memo::new(move |_| cam.with(|c| c.pending));
     // "✓ Added." for a moment once approved

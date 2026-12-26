@@ -15,6 +15,7 @@ use tungstenite::{Message, WebSocket};
 
 use crate::native::LiveTx;
 use crate::uplink::{Step, Uplink};
+use crate::voice::Voice;
 use crate::Shared;
 
 /// An address of the home's agent (`http://host:port` or `https://<name>:port`), or a direct
@@ -239,7 +240,20 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
         (r.camera.clone(), r.site.clone())
     };
     let fresh = sh.fresh.swap(false, Ordering::Relaxed);
-    send(&mut ws, &Msg::Hello { role: Role::Camera, version: 2, site, camera: Some(camera), name: Some(sh.name.clone()), codecs: vec!["avc1".into()], key: Some(sh.key.public.clone()), fresh })?;
+    send(
+        &mut ws,
+        &Msg::Hello {
+            role: Role::Camera,
+            version: 2,
+            site,
+            camera: Some(camera),
+            name: Some(sh.name.clone()),
+            codecs: vec!["avc1".into()],
+            key: Some(sh.key.public.clone()),
+            fresh,
+            talks: sh.voice.talks,
+        },
+    )?;
     let (live_tx, live_rx) = channel::<Vec<u8>>();
     let live = LiveTx { tx: live_tx, queued: Arc::default() };
     let t0 = Instant::now();
@@ -255,6 +269,9 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
         while let Ok(f) = live_rx.try_recv() {
             live.queued.fetch_sub(f.len(), Ordering::Relaxed);
             ws.send(Message::Binary(f.into())).map_err(|e| e.to_string())?;
+        }
+        for said in sh.voice.answers() {
+            send(&mut ws, &said)?;
         }
         if up.welcomed() {
             let p = sh.rec().power;
@@ -294,20 +311,13 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
                 r.out.live = on.then(|| live.clone());
                 r.set_live(on);
             }
+            Step::Say { id, volume, pcm } => sh.voice.hear(id, Voice { volume, pcm }),
             Step::Forget(period) => {
                 sh.outbox.forget(&period);
                 sh.outbox_ready();
             }
-            Step::Replaced => {
-                sh.rec().out.failed = "stopped: this camera was started again somewhere else".into();
-                sh.stop.store(true, Ordering::Relaxed);
-                return Ok(0);
-            }
-            Step::Removed => {
-                sh.rec().out.failed = "stopped: the owner removed this camera".into();
-                sh.stop.store(true, Ordering::Relaxed);
-                return Ok(0);
-            }
+            Step::Replaced => return Ok(end(sh, "stopped: this camera was started again somewhere else")),
+            Step::Removed => return Ok(end(sh, "stopped: the owner removed this camera")),
             Step::Refused { status, wait_s, .. } => {
                 sh.set_link(&status);
                 return Ok(wait_s);
@@ -315,6 +325,13 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
             Step::Nothing => {}
         }
     }
+}
+
+/// The camera stops by itself: why, for its screen.
+fn end(sh: &Shared, why: &str) -> u64 {
+    sh.rec().out.failed = why.into();
+    sh.stop.store(true, Ordering::Relaxed);
+    0
 }
 
 /// Send what the agent wants: offered now, or a kept clip someone is watching.

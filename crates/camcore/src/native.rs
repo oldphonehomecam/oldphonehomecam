@@ -12,6 +12,7 @@ use std::sync::mpsc::Sender;
 use proto::{CameraSettings, Ms, Period, Piece, Power};
 
 use crate::rec::{self, Out};
+use crate::voice::{Heard, Voice};
 use crate::{key, link, outbox};
 
 /// Live frames waiting for the link, and how many bytes they are.
@@ -78,6 +79,8 @@ pub(crate) struct Shared {
     pub(crate) fresh: AtomicBool,
     /// the link's state in words, and the outbox (pieces, bytes)
     pub(crate) link: Mutex<(String, usize, u64)>,
+    /// what the owner says, on its way to the speaker
+    pub(crate) voice: Heard,
 }
 
 impl Shared {
@@ -116,7 +119,8 @@ pub fn camera_id(dir: &Path) -> Result<String, String> {
 impl Camera {
     /// Start recording into `dir` (the app's private folder) for home `site`, sending to the
     /// agent at `agent` (`http://host:port`, or several, space-separated: tried in turn).
-    pub fn start(dir: &Path, agent: &str, site: &str, name: &str) -> Result<Self, String> {
+    /// `talks`: it has a speaker, and a thread that plays what [`Camera::voice`] gives.
+    pub fn start(dir: &Path, agent: &str, site: &str, name: &str, talks: bool) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let key = key::DeviceKey::load(&dir.join("camera.key"))?;
         let settings: CameraSettings = std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -136,6 +140,7 @@ impl Camera {
             stop: AtomicBool::new(false),
             fresh: AtomicBool::new(true),
             link: Mutex::new((String::new(), 0, 0)),
+            voice: Heard::new(talks),
         });
         sh.outbox_ready();
         let s = sh.clone();
@@ -201,6 +206,17 @@ impl Camera {
             "stands": r.settings.stands,
         })
         .to_string()
+    }
+
+    /// The next thing the owner says, or nothing for up to half a second. Asking again also says
+    /// the last one is over: while one plays, others are refused.
+    pub fn voice(&self) -> Option<Voice> {
+        self.sh.voice.next(std::time::Duration::from_millis(500))
+    }
+
+    /// The one [`Camera::voice`] gave plays now, or why it can't.
+    pub fn voiced(&self, error: Option<String>) {
+        self.sh.voice.answer(error);
     }
 
     pub fn stop(mut self) {

@@ -114,7 +114,7 @@ mod tests {
     }
 
     fn cam(id: &str, keep: Option<Places>) -> Camera {
-        Camera { id: id.into(), name: id.into(), settings: CameraSettings { keep, ..Default::default() }, seen: 0, online: false, pending: false }
+        Camera { id: id.into(), name: id.into(), settings: CameraSettings { keep, ..Default::default() }, seen: 0, online: false, pending: false, talks: false }
     }
 
     #[test]

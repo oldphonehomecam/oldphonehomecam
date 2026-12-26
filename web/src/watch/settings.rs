@@ -5,6 +5,7 @@ use leptos::task::spawn_local;
 use proto::{Action, Between, Camera, CameraSettings, Keep, Places, Stand};
 
 use super::place::PlaceSetting;
+use super::talk::VoiceFields;
 use super::{Ctx, HomeCtx, focus_soon, plan_link, reason};
 use crate::client::Client;
 use crate::util;
@@ -56,6 +57,8 @@ pub(super) struct CamDraft {
     retired: bool,
     /// how it stands, if the owner fixed it
     stands: Option<Stand>,
+    /// how loud the owner's voice plays on it
+    voice: Option<u8>,
 }
 
 impl CamDraft {
@@ -79,6 +82,7 @@ impl CamDraft {
             places: s.keep.unwrap_or(home),
             retired: s.retired,
             stands: s.stands,
+            voice: s.voice,
         }
     }
 
@@ -105,7 +109,10 @@ impl CamDraft {
             return Err((5, "⚠ Pick at least one place."));
         }
         let keep = self.own.then_some(self.places);
-        Ok((name.to_string(), CameraSettings { between, max_height: self.height, fps, audio: stored.audio, pre_roll_s: pre, post_roll_s: post, keep, retired: self.retired, stands: self.stands }))
+        Ok((
+            name.to_string(),
+            CameraSettings { between, max_height: self.height, fps, audio: stored.audio, pre_roll_s: pre, post_roll_s: post, keep, retired: self.retired, stands: self.stands, voice: self.voice },
+        ))
     }
 }
 
@@ -133,12 +140,7 @@ impl Form {
     fn new(ctx: Ctx, home: HomeCtx, cam: Memo<Option<Camera>>) -> Self {
         let id = cam.with_untracked(|c| c.as_ref().map(|c| c.id.clone())).unwrap_or_default();
         let now = move || cam.with(|c| c.as_ref().map(|c| CamDraft::of(c, home.site.with(|s| s.keep.places))));
-        let blank = || {
-            CamDraft::of(
-                &Camera { id: id.clone(), name: String::new(), settings: CameraSettings::default(), seen: 0, online: false, pending: false },
-                Places { camera: false, home: true, server: true },
-            )
-        };
+        let blank = || CamDraft::of(&Camera { id: id.clone(), ..Camera::default() }, Places { camera: false, home: true, server: true });
         let saved = RwSignal::new(untrack(now).unwrap_or_else(blank));
         // edits not saved yet wait here while the page lives
         let draft = RwSignal::new(ctx.drafts.with_untracked(|d| d.get(&id).cloned()).unwrap_or_else(|| saved.get_untracked()));
@@ -322,6 +324,9 @@ pub(super) fn CamSettings(home: HomeCtx, cam: Memo<Option<Camera>>, name: Memo<S
                         {f.err(0)}
                     </div>
                     {parts}
+                    <Show when=move || f.cam.with(|c| c.as_ref().is_some_and(|c| c.talks)) || f.saved.with(|d| d.voice.is_some())>
+                        <VoiceFields site=Signal::derive(move || f.home.site.with(|s| s.id.clone())) id=f.id.get_value() volume=Signal::derive(move || f.draft.with(|d| d.voice)) set=Callback::new(move |v| f.edit(|d| d.voice = Some(v))) />
+                    </Show>
                     <label class="check"><input type="checkbox" aria-describedby="cs-h6" prop:checked=move || f.draft.with(|d| d.retired) on:change=move |e| { let on = event_target_checked(&e); f.edit(|d| d.retired = on) } />"Retired"</label>
                     <p class="hint indent" id="cs-h6">"It stays here with its videos and isn't counted as offline. For a camera you've put away."</p>
                     {move || f.blocked().map(|t| view! { <p class="hint cs-why">{t}</p> })}

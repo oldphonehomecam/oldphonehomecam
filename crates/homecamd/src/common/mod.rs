@@ -1,5 +1,5 @@
 //! Code more than one role uses: certificates and TLS, the owner's login, piece exchange,
-//! live fan-out, the disk floor, and what the home's programs leave each other in the store.
+//! live fan-out, the owner's voice messages, the disk floor, and what the home's programs leave each other in the store.
 
 pub mod acme;
 pub mod auth;
@@ -8,6 +8,7 @@ pub mod floor;
 pub mod live;
 pub mod marks;
 pub mod sync;
+pub mod voice;
 
 /// Wall-clock time, seconds since 1970.
 pub fn unix() -> u64 {

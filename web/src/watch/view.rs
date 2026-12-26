@@ -16,6 +16,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use super::cam::cam_state;
 use super::playbar::{PlayBar, fill_screen};
 use super::settings::{CamSettings, Gone};
+use super::talk::Talk;
 use super::time::{DAY, clock, day_label, hm, length, midnight, recap_file, stamp};
 use super::{Ctx, HomeCtx, blob_url, calm, focus, focus_soon, mq, notice, reason, replace_url, saved, visible};
 use crate::cache;
@@ -107,6 +108,8 @@ pub(super) struct Nav {
 struct V {
     ctx: Ctx,
     home: HomeCtx,
+    /// the home's id: its own, to stop live video with when the page goes and `home` before it
+    site: StoredValue<String>,
     id: StoredValue<String>,
     /// none once it was removed
     cam: Memo<Option<Camera>>,
@@ -320,7 +323,7 @@ impl V {
     }
 
     fn site(self) -> String {
-        self.home.site.with_untracked(|s| s.id.clone())
+        self.site.get_value()
     }
 
     /// An open video is still recording only while its camera is online and it is the newest
@@ -1095,6 +1098,7 @@ impl V {
         Self {
             ctx,
             home,
+            site: StoredValue::new(home.site.with_untracked(|s| s.id.clone())),
             id: StoredValue::new(id),
             cam,
             name,
@@ -1460,6 +1464,7 @@ fn stage(v: V) -> impl IntoView {
 fn now_bar(v: V) -> impl IntoView {
     let bar = Memo::new(move |_| v.now_bar());
     let live = move || v.mode.with(|m| *m == Mode::Live);
+    let talks = Memo::new(move |_| v.ctx.owner.get() && !util::in_app() && v.cam.with(|c| c.as_ref().is_some_and(|c| c.talks)));
     // why live can't start, when a video of the day hides the stage's own message about it
     let why = Memo::new(move |_| v.mode.with(|m| matches!(m, Mode::Past(_) | Mode::Summary(_))).then(|| v.blocked().map(|n| n.now)).flatten());
     view! {
@@ -1475,6 +1480,10 @@ fn now_bar(v: V) -> impl IntoView {
                 {move || if live() { "Stop live" } else { "Watch live" }}
             </button>
         </div>
+        // the app has no microphone (and says so in the store)
+        <Show when=move || live() && talks.get()>
+            <Talk site=v.site() id=v.id.get_value() name=v.name />
+        </Show>
     }
 }
 

@@ -20,6 +20,8 @@ mod link;
 mod native;
 #[cfg(feature = "native")]
 mod outbox;
+#[cfg(feature = "native")]
+mod voice;
 
 #[cfg(feature = "native")]
 pub use key::DeviceKey;
@@ -29,6 +31,8 @@ pub use link::{computers, discover, Found};
 pub(crate) use native::Shared;
 #[cfg(feature = "native")]
 pub use native::{camera_id, Camera};
+#[cfg(feature = "native")]
+pub use voice::Voice;
 
 #[cfg(all(feature = "native", target_os = "android"))]
 mod android;

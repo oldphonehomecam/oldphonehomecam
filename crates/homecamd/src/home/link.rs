@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, Stream, StreamExt};
-use proto::{Msg, Role};
+use proto::{Action, Msg, Role};
 use store::db::safe_id;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -178,8 +178,18 @@ impl Link<'_> {
                 }
             }
             Msg::Do { id, action } => {
-                let r = agent.act(action).await;
-                let _ = self.tx.send(LinkOut::Text(Msg::reply(id, r.map(|()| serde_json::Value::Null)).to_json())).await;
+                // answered once the camera plays it: the rest goes on meanwhile
+                let waits = matches!(action, Action::Say { .. });
+                let (agent, tx) = (agent.clone(), self.tx.clone());
+                let run = async move {
+                    let r = agent.act(action).await;
+                    let _ = tx.send(LinkOut::Text(Msg::reply(id, r.map(|()| serde_json::Value::Null)).to_json())).await;
+                };
+                if waits {
+                    tokio::spawn(run);
+                } else {
+                    run.await;
+                }
             }
             _ => {}
         }
