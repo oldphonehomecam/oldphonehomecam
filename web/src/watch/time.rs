@@ -63,10 +63,8 @@ pub(super) fn clock(ms: Ms, tz: &str) -> [i64; 6] {
 
 /// Midnight (in the home's timezone) of the day containing `ms`.
 pub(super) fn midnight(ms: Ms, tz: &str) -> Ms {
-    let [y, mo, d, h, mi, s] = clock(ms, tz);
-    let day = days_from_civil(y, mo, d) * DAY;
-    let offset = day + (h * 3600 + mi * 60 + s) * 1000 - (ms - ms.rem_euclid(1000));
-    day - offset
+    let c = clock(ms, tz);
+    wall([c[0], c[1], c[2], 0, 0, 0]) - offset(c, ms)
 }
 
 /// `2026-12-05` (`with_time`: `2026-12-05-09-24`), for file names.
@@ -94,6 +92,37 @@ pub(super) fn ago(ms: Ms, tz: &str) -> String {
 pub(super) fn hm(ms: Ms, tz: &str) -> String {
     let [_, _, _, h, mi, _] = clock(ms, tz);
     format!("{h:02}:{mi:02}")
+}
+
+/// The clock time with its seconds: "14:02:31".
+pub(super) fn hms(ms: Ms, tz: &str) -> String {
+    let [_, _, _, h, mi, s] = clock(ms, tz);
+    format!("{h:02}:{mi:02}:{s:02}")
+}
+
+/// "Sun 13 Dec 2026", for what is read later.
+pub(super) fn full_day(ms: Ms, tz: &str) -> String {
+    let c = clock(ms, tz);
+    format!("{} {}", day_words(c), c[0])
+}
+
+/// The home's date and time with its distance from UTC: `2026-12-21T20:15:03-0300`.
+pub(super) fn iso(ms: Ms, tz: &str) -> String {
+    let c = clock(ms, tz);
+    let [y, mo, d, h, mi, s] = c;
+    let min = offset(c, ms) / 60_000;
+    let (sign, min) = (if min < 0 { '-' } else { '+' }, min.abs());
+    format!("{y}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}{sign}{:02}{:02}", min / 60, min % 60)
+}
+
+/// A [`clock`] reading as if it were UTC, ms.
+const fn wall([y, mo, d, h, mi, s]: [i64; 6]) -> Ms {
+    days_from_civil(y, mo, d) * DAY + (h * 3600 + mi * 60 + s) * 1000
+}
+
+/// How far ahead of UTC the clock that read `c` at `ms` is, ms.
+const fn offset(c: [i64; 6], ms: Ms) -> Ms {
+    wall(c) - (ms - ms.rem_euclid(1000))
 }
 
 /// A day's recap as a file: `kitchen-cam-2026-12-10-recap.jpg`.
@@ -136,7 +165,7 @@ pub(super) fn day_label(day: Ms, tz: &str, now: Ms, dated: bool) -> String {
         return "Yesterday".into();
     }
     let c = clock(day, tz);
-    if c[0] == clock(now, tz)[0] { day_words(c) } else { format!("{} {}", day_words(c), c[0]) }
+    if c[0] == clock(now, tz)[0] { day_words(c) } else { full_day(day, tz) }
 }
 
 /// A length: "7 s", "2 min 10 s", "1 h 12 min" (`long`: "7 seconds", "2 minutes 10 seconds").

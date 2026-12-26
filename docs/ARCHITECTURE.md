@@ -391,6 +391,23 @@ time-lapse of its pictures.
 | A disk reaches the floor | That store deletes its oldest video; other stores are unaffected. |
 | The browser clears its storage | Avoided by asking for persistent storage; if it happens, the outbox is lost. |
 
+## Saved videos
+
+The page writes a video's details into the file as someone saves or shares it (`media::describe`,
+`web/src/watch/saved.rs`), so older videos get them too and stored pieces stay as they are.
+
+| Detail | A recording | A recap |
+|---|---|---|
+| Date | when its movement started | noon of its day, so that galleries in other time zones keep it on that day |
+| Title | `Kitchen · Mon 21 Dec 2026, 20:15` | `Home · Recap of Mon 21 Dec 2026` |
+| Artist | the camera | the home (one camera's recap: the camera) |
+| Album | the home | the home |
+| Comment | from when to when it moved | the day's cameras and how many videos each |
+
+The date is in the MP4 headers (UTC, what Android and Windows read) and with the home's UTC offset
+in the iTunes and Apple tags. A recording's length is written too: kept in fragments, its header
+has none, and Android's gallery showed 0:00. Nothing says where the home is: no location, and no time zone name.
+
 ## Code
 
 ```

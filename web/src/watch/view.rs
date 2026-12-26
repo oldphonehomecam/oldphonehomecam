@@ -17,7 +17,7 @@ use super::cam::cam_state;
 use super::playbar::{PlayBar, fill_screen};
 use super::settings::{CamSettings, Gone};
 use super::time::{DAY, clock, day_label, hm, length, midnight, recap_file, stamp};
-use super::{Ctx, HomeCtx, blob_url, calm, focus, focus_soon, mq, notice, reason, replace_url, visible};
+use super::{Ctx, HomeCtx, blob_url, calm, focus, focus_soon, mq, notice, reason, replace_url, saved, visible};
 use crate::cache;
 use crate::client::Client;
 use crate::player::{FULL, Player, mime_of};
@@ -313,6 +313,10 @@ impl Clip {
 impl V {
     fn tz(self) -> String {
         self.home.site.with_untracked(|s| s.tz.clone())
+    }
+
+    fn home_name(self) -> String {
+        self.home.site.with_untracked(|s| s.name.clone())
     }
 
     fn site(self) -> String {
@@ -675,14 +679,19 @@ impl V {
         });
     }
 
+    /// The summary video as a file.
+    async fn summary_bytes(self, hash: &str, day: Ms) -> Res<Vec<u8>> {
+        let mp4 = self.client().ok_or("disconnected")?.fetch(hash).await?;
+        Ok(saved::camera_recap(mp4, day, &self.name.get_untracked(), &self.home_name(), &self.tz()))
+    }
+
     /// The summary video, as an object URL (fetched once).
     async fn summary_url(self) -> Res<String> {
         if let Some(u) = self.sum_video.try_get_value().flatten() {
             return Ok(u);
         }
-        let hash = self.sum.try_with_untracked(|s| s.as_ref().and_then(|s| s.video.clone())).flatten().ok_or("this period has no video")?;
-        let c = self.client().ok_or("disconnected")?;
-        let u = blob_url(&c.fetch(&hash).await?, "video/mp4").ok_or("cannot make the file")?;
+        let (hash, day) = self.sum.try_with_untracked(|s| s.as_ref().and_then(|s| Some((s.video.clone()?, s.day)))).flatten().ok_or("this period has no video")?;
+        let u = blob_url(&self.summary_bytes(&hash, day).await?, "video/mp4").ok_or("cannot make the file")?;
         self.sum_video.try_set_value(Some(u.clone()));
         Ok(u)
     }
@@ -925,7 +934,8 @@ impl V {
             return Err("this period has no video".into());
         }
         // from 0:00 in any player (recorder clips keep their place in the recording)
-        Ok(media::from_zero(&bytes).unwrap_or(bytes))
+        let bytes = media::from_zero(&bytes).unwrap_or(bytes);
+        Ok(saved::recording(bytes, p, &self.name.get_untracked(), &self.home_name(), &self.tz()))
     }
 
     fn save(self, p: Period, time: String) {
@@ -1942,10 +1952,11 @@ fn SumRow(v: V) -> impl IntoView {
                 v.share("summary".into(), title, async move || {
                     let c = v.client().ok_or("disconnected")?;
                     let mut files = vec![];
-                    for (hash, name, mime) in [(s.pic, pic_name, "image/jpeg"), (s.video, vid_name, "video/mp4")] {
-                        if let Some(h) = hash {
-                            files.extend(util::file(&c.fetch(&h).await?, &name, mime));
-                        }
+                    if let Some(h) = s.pic {
+                        files.extend(util::file(&c.fetch(&h).await?, &pic_name, "image/jpeg"));
+                    }
+                    if let Some(h) = s.video {
+                        files.extend(util::file(&v.summary_bytes(&h, s.day).await?, &vid_name, "video/mp4"));
                     }
                     Ok(files)
                 });

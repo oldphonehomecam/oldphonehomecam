@@ -8,9 +8,9 @@ use proto::{CameraDay, DayRecap, DayVideo, Moment, Ms, Period, Query, days_from_
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::playbar::PlayBar;
-use super::time::{DAY, day_label, hm, length, midnight, stamp};
+use super::time::{DAY, day_label, hm, length, midnight, recap_file, stamp};
 use super::view::{middle, want_video};
-use super::{Ctx, HomeCtx, blob_url, focus_soon, hash, history_go, push_url, replace_url};
+use super::{Ctx, HomeCtx, blob_url, focus_soon, hash, history_go, push_url, replace_url, saved};
 use crate::cache;
 use crate::util;
 
@@ -166,7 +166,7 @@ fn off_lines(r: &DayRecap, tz: &str) -> Vec<String> {
     out
 }
 
-fn videos(n: u32) -> String {
+pub(super) fn videos(n: u32) -> String {
     if n == 1 { "1 video".into() } else { format!("{n} videos") }
 }
 
@@ -709,7 +709,7 @@ enum Then {
 
 /// The day as one short video: play it, share it, save it. It's fetched when first needed.
 #[component]
-fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoView {
+fn DayFilm(v: DayVideo, home: String, r: DayRecap, tz: String) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let recaps = expect_context::<Recaps>();
     let url = RwSignal::new(None::<String>);
@@ -728,8 +728,10 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
             let _ = web_sys::Url::revoke_object_url(&u);
         }
     });
-    let name = util::file_name(&home, &day, "mp4");
-    let (name, hash) = (StoredValue::new(name), StoredValue::new(v.hash));
+    let label = day_label(r.start, &tz, util::now_ms(), true);
+    let title = StoredValue::new(format!("{home} · {label}"));
+    let (name, hash) = (StoredValue::new(recap_file(&home, r.start, &tz, "mp4")), StoredValue::new(v.hash));
+    let about = StoredValue::new((r, home, tz));
     let done = move |then: Then| match then {
         Then::Play => playing.set(true),
         Then::Share => line.set(Some(("Ready. Tap Share now.".into(), false))),
@@ -755,6 +757,7 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
             let got = async {
                 let c = ctx.client_soon().await.ok_or("disconnected")?;
                 let bytes = c.fetch(&hash.get_value()).await?;
+                let bytes = about.with_value(|(r, home, tz)| saved::day_recap(bytes, r, home, tz));
                 let u = blob_url(&bytes, "video/mp4").ok_or("the file couldn't be made")?;
                 Ok::<_, String>((u, util::file(&bytes, &name.get_value(), "video/mp4")))
             }
@@ -779,7 +782,6 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
             }
         });
     };
-    let title = StoredValue::new(format!("{home} · {label}"));
     let share = move |_| {
         let Some(f) = file.get_value() else { return start(Then::Share) };
         spawn_local(async move {
@@ -827,7 +829,7 @@ fn DayFilm(v: DayVideo, home: String, day: String, label: String) -> impl IntoVi
 
 fn day_view(r: &DayRecap, tz: &str, home: &str) -> impl IntoView + use<> {
     let moments: Vec<(Moment, String)> = r.moments.iter().map(|m| (m.clone(), camera_name(r, &m.camera))).collect();
-    let film = r.video.clone().map(|v| view! { <DayFilm v=v home=home.to_string() day=r.day.clone() label=day_label(r.start, tz, util::now_ms(), true) /> });
+    let film = r.video.clone().map(|v| view! { <DayFilm v=v home=home.to_string() r=r.clone() tz=tz.to_string() /> });
     // one off all day has nothing to show: only the line at the end names it
     let cameras: Vec<CameraDay> = r.cameras.iter().filter(|c| !off_all_day(c, r)).cloned().collect();
     let (any, off) = (!cameras.is_empty(), cameras.iter().any(|c| !c.gaps.is_empty()));

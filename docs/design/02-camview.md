@@ -130,6 +130,8 @@ scrolled into view if needed.
 their message stays on their own row.
 - Save video: "Saving…"; "Getting the video ready: 40%"; then "✓ Saved to your downloads." (4 s).
   File `<camera>-<YYYY-MM-DD-HH-MM>.mp4`; summary `<camera>-<YYYY-MM-DD>-recap.mp4|jpg`.
+  The video says in its own details when it was filmed, by which camera and in which home (see
+  ARCHITECTURE.md, Saved videos).
 - Share: "Preparing…" with progress; then "Share now" (primary, focused) and "Ready. Tap Share
   now."; the system share sheet; a cancel says nothing. The file is kept 60 s.
 - Delete (owner, SYSTEM §15): "Delete this video everywhere? It can't be undone."; focus on Cancel.

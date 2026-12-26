@@ -24,6 +24,7 @@ mod place;
 mod playbar;
 mod prefs;
 mod recap;
+mod saved;
 mod settings;
 mod time;
 mod view;

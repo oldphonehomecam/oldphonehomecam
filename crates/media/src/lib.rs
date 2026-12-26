@@ -7,6 +7,12 @@
 //!
 //! An init segment followed by any run of its fragments, in order, is a playable file and can be
 //! fed to Media Source Extensions as is. Times use a 1 µs timescale, like `WebCodecs`.
+//!
+//! [`describe`] writes when and where a video was filmed into a file someone saves.
+
+mod about;
+
+pub use about::{describe, About};
 
 pub const TIMESCALE: u32 = 1_000_000;
 
@@ -439,6 +445,11 @@ fn be64(b: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_be_bytes(b.get(at..at + 8)?.try_into().ok()?))
 }
 
+/// Ticks per second in an `mvhd` or `mdhd`.
+fn timescale(header: &[u8]) -> Option<u32> {
+    be32(header, if header.first() == Some(&1) { 20 } else { 12 })
+}
+
 struct TrakInfo {
     timescale: u32,
     default_duration: u32,
@@ -449,7 +460,7 @@ fn read_moov(moov: &[u8]) -> Option<TrakInfo> {
     let trak = child(moov, *b"trak")?;
     let mdia = child(trak, *b"mdia")?;
     let mdhd = child(mdia, *b"mdhd")?;
-    let timescale = if mdhd[0] == 1 { be32(mdhd, 20)? } else { be32(mdhd, 12)? };
+    let timescale = timescale(mdhd)?;
     let default_duration = child(moov, *b"mvex").and_then(|m| child(m, *b"trex")).and_then(|t| be32(t, 12)).unwrap_or(0);
     let stsd = child(mdia, *b"minf").and_then(|m| child(m, *b"stbl")).and_then(|s| child(s, *b"stsd"));
     let track = stsd.and_then(|s| {
