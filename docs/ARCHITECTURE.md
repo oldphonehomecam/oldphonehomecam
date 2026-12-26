@@ -137,9 +137,8 @@ What a camera keeps:
 How it records:
 - **Quality:** a setting per camera; 1080p at 15 fps by default.
 - **Codec:** H.264 at a target bitrate (1080p 4 Mbit/s, 720p 2.5 Mbit/s).
-  - A browser camera uses VP9 or AV1 when it can encode it and every viewer of the home seen in
-    the last 30 days can play it.
-  - The Android app and `homecamd-camera` use H.264.
+  - Some phones' browsers make only its simpler profiles: a browser camera asks for High, then Main,
+    then Baseline, and uses VP9 on a device that makes no H.264.
 - **Audio:** not recorded, and no camera uses its microphone. The owner can talk through a camera
   (see Talking through a camera).
 - **Formats:** fragmented MP4 (CMAF) in 2-second pieces, each starting with a keyframe, which plays

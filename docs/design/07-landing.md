@@ -92,29 +92,23 @@ It has recorded my kitchen every day since December 2026, and it's free for anyo
 
 A home needs a home computer and at least one camera. Each device has its own page with the steps.
 
-*A card per device, in three groups: its name, what it gives you in a line, where it stands, and a
-link to its install page. The cards and the pages come from the same files
-(`content/install/*.md` in the site), so they can't disagree.*
+*A card per device, in three groups: its name, what it gives you in a line, and a link to its install
+page. The cards and the pages come from the same files (`content/install/*.md` in the site), so they
+can't disagree.*
 
-| Group | Device (page under `/install/`) | Where it stands |
-|---|---|---|
-| The home computer | A Linux computer (`home-computer`) | Works today |
-| | A Raspberry Pi (`raspberry-pi`) | Not tried yet |
-| | A second computer, as a spare (`spare-computer`) | Works today |
-| Cameras | An Android phone or tablet, Android 10 and later (`android`) | Private test |
-| | A laptop or PC, in Chrome or Edge (`laptop`) | Works today (checked in Chrome on Linux) |
-| | A webcam on the home computer (`webcam`) | Works today |
-| | An iPhone or iPad, iOS 26 and later (`iphone`) | Not tried yet |
-| To watch | Any phone, tablet or computer (`watch`) | Works today |
+| Group | Device (page under `/install/`) |
+|---|---|
+| The home computer | A Linux computer (`home-computer`), a Raspberry Pi (`raspberry-pi`), a second computer as a spare (`spare-computer`) |
+| Cameras | An Android phone or tablet (`android`), a laptop or PC (`laptop`), a webcam on the home computer (`webcam`), an iPhone or iPad (`iphone`) |
+| To watch | Any phone, tablet or computer (`watch`) |
 
-"Works today" is only for what has been run. Something that should work but hasn't been tried says
-"Not tried yet", on its card and first thing on its page.
+*The site talks about what a person can do today, as a finished product (decided 2026-12-26): no states
+like "not tried yet", and no roadmap. It never says something was tried when it wasn't: it gives what each
+device needs. What has and hasn't been tried is in the release notes and in AGENTS.md. Two things can't
+be had yet, and say so once: the Android app ("coming to Google Play") and the cloud ("Coming soon").*
 
-**Coming next:** Android 8 and 9, and Amazon Fire tablets. Wi-Fi cameras with RTSP or ONVIF.
-Windows as the home computer.
-
-*Then a table, "What each kind of camera gives you": the app, the browser page and the webcam, by
-what it takes to install, the screen off, the Wi-Fi dropping, a restart, and what each is good for.*
+*Then a table, "What each kind of camera gives you": the browser page and the webcam, by what it takes to
+install, the screen off, the Wi-Fi dropping, a restart, and what each is good for.*
 
 **Each install page,** in this order: what you get, what you need, the steps, how to check that it
 works, and what to do if something's wrong. Commands have a Copy button.
@@ -188,23 +182,22 @@ In four groups, two columns on a wide screen.
 #### Getting started
 
 **Can I use an old phone as a security camera?**
-Yes. Any Android phone from Android 10 on runs the app. Leave it on its charger, point it at the
-room and press Start. It records with the screen off.
+Yes. Open your home's page on it and press Start. Leave it on its charger, pointed at the room, with the
+page open.
 
 **Can I turn an old laptop into a security camera?**
 Yes, two ways. Open the camera page in its browser and leave it open, or make the laptop itself
 the home computer and use its webcam.
 
 **Does it work on an iPhone?**
-To watch, yes, from iOS 17.1. As a camera it needs iOS 26, with the page open and the screen on, and
-I haven't tried one yet. There's no iPhone app.
+Yes, in Safari. You can watch from iOS 17.1, and use it as a camera from iOS 26, with the page open and
+the screen on.
 
 **Which computer can be the home computer?**
-Linux, for now. Windows comes next. Or skip it with the cloud, when it opens.
+One with Linux: an old laptop, a mini PC or a Raspberry Pi. Your other computers can be cameras, and watch.
 
-**Where's the Android app?**
-In a private test on Google Play. I'll link it here when it opens to everyone. Until then, use the
-phone's browser.
+**Do I need an app on the phone?**
+No, the phone's browser is enough. An app that also records with the screen off is coming to Google Play.
 
 #### What it can do
 
@@ -225,14 +218,15 @@ can put it on the right day. It never includes your location.
 Yes. Each place has its own cameras. With the cloud, they're all on one page, grouped by home.
 
 **Does it know what moved?**
-No. It finds movement, not what moved, so a TV in view records like movement. Point cameras away
-from screens.
+Yes, if you turn it on for a camera. It marks videos with Person, Pet, Bird or Vehicle. Your home computer
+does the looking, so your pictures stay there. It misses some, and it still records everything that moves,
+a TV included, so point cameras away from screens.
 
 **Will it send me alerts?**
-Not to your phone yet. The page tells you when a camera is offline or something needs attention.
+No. The page tells you when a camera is offline or something needs attention.
 
 **Does it record sound?**
-No. Cameras never use their microphone. You can talk through one, but you can't listen yet.
+No. Cameras never use their microphone. You can talk through one, but not listen.
 
 #### When things go wrong
 

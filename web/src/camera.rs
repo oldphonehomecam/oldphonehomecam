@@ -178,8 +178,6 @@ struct Enc {
 
 struct State {
     rec: Rec<WebOut>,
-    /// codec families every viewer of the site can decode
-    viewers: Vec<String>,
     video: HtmlVideoElement,
     /// `mono()` at start: frame times count from here
     t0: f64,
@@ -190,8 +188,6 @@ struct State {
     enc: Option<Enc>,
     /// the (height, fps) the encoder runs; the recording says when to change it
     encoding: (u32, u32),
-    /// the viewers' codecs changed: a new encoder once no period is open
-    reconfigure: bool,
     stopped: bool,
     status: Status,
 }
@@ -274,8 +270,7 @@ impl State {
         }
         self.status.recording.set(self.rec.recording());
         self.status.periods.set(self.rec.periods);
-        if !self.rec.recording() && (self.reconfigure || self.rec.encode != self.encoding) {
-            self.reconfigure = false;
+        if !self.rec.recording() && self.rec.encode != self.encoding {
             start_encoder(me);
         }
     }
@@ -372,14 +367,25 @@ fn read_frames(me: &Shared, track: &MediaStreamTrack, ctx: OffscreenCanvasRender
     true
 }
 
-/// Codec strings by family, for the resolution.
-fn codec_for(family: &str, height: u32) -> String {
+/// Codec strings by family, for the resolution, the best first. H.264 has several: some phones make
+/// only the simpler ones (High, Main, Constrained Baseline, Baseline).
+fn codecs_for(family: &str, height: u32) -> Vec<String> {
     match family {
-        "av01" => "av01.0.08M.08".into(),
-        "vp09" => "vp09.00.40.08".into(),
-        _ if height > 720 => "avc1.640028".into(),
-        _ => "avc1.64001f".into(),
+        "av01" => vec!["av01.0.08M.08".into()],
+        "vp09" => vec!["vp09.00.40.08".into()],
+        _ => ["6400", "4d00", "42e0", "4200"].map(|profile| format!("avc1.{profile}{}", if height > 720 { "28" } else { "1f" })).to_vec(),
     }
+}
+
+/// The best of a family that this browser encodes at this size.
+async fn best(family: &str, w: u32, h: u32, fps: u32) -> Option<VideoEncoderConfig> {
+    for codec in codecs_for(family, h) {
+        let c = encoder_config(&codec, w, h, fps);
+        if supported(&c).await {
+            return Some(c);
+        }
+    }
+    None
 }
 
 fn encoder_config(codec: &str, w: u32, h: u32, fps: u32) -> VideoEncoderConfig {
@@ -401,8 +407,9 @@ fn encoder_config(codec: &str, w: u32, h: u32, fps: u32) -> VideoEncoderConfig {
 }
 
 async fn supported(c: &VideoEncoderConfig) -> bool {
-    match wait::<web_sys::VideoEncoderSupport>(VideoEncoder::is_config_supported(c)).await {
-        Ok(s) => s.get_supported().unwrap_or(false),
+    // the answer is a plain object: browsers have no `VideoEncoderSupport` class to check it against
+    match wait_any(VideoEncoder::is_config_supported(c)).await {
+        Ok(s) => s.unchecked_into::<web_sys::VideoEncoderSupport>().get_supported().unwrap_or(false),
         Err(_) => false,
     }
 }
@@ -411,7 +418,7 @@ async fn supported(c: &VideoEncoderConfig) -> bool {
 pub async fn encodable(w: u32, h: u32) -> Vec<String> {
     let mut out = vec![];
     for fam in ["avc1", "vp09", "av01"] {
-        if supported(&encoder_config(&codec_for(fam, h), w, h, 15)).await {
+        if best(fam, w, h, 15).await.is_some() {
             out.push(fam.to_string());
         }
     }
@@ -425,30 +432,25 @@ fn target_size(vw: u32, vh: u32, max_h: u32) -> (u32, u32) {
     (w & !1, h & !1)
 }
 
-/// (Re)start the encoder for the current settings and the viewers' codecs: AV1 or VP9 when
-/// every viewer decodes it and this device encodes it in hardware, else H.264.
+/// (Re)start the encoder for the current settings: H.264, which every viewer plays; VP9 on a device
+/// that makes no H.264.
 fn start_encoder(me: &Shared) {
     let me = me.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        let (max_h, fps, viewers, video) = {
-            let st = me.borrow();
-            let (h, fps) = st.rec.encode;
-            (h, fps.clamp(1, 30), st.viewers.clone(), st.video.clone())
+        let (max_h, fps, video) = {
+            let mut st = me.borrow_mut();
+            // noted now: frames that come while the browser answers don't start it again
+            st.encoding = st.rec.encode;
+            let (h, fps) = st.encoding;
+            (h, fps.clamp(1, 30), st.video.clone())
         };
         let (w, h) = target_size(video.video_width(), video.video_height(), max_h);
-        let mut codec = codec_for("avc1", h);
-        for fam in ["av01", "vp09"] {
-            if !viewers.iter().any(|v| v == fam) {
-                continue;
-            }
-            let c = encoder_config(&codec_for(fam, h), w, h, fps);
-            c.set_hardware_acceleration(web_sys::HardwareAcceleration::PreferHardware);
-            if supported(&c).await {
-                codec = codec_for(fam, h);
-                break;
-            }
+        let mut cfg = best("avc1", w, h, fps).await;
+        if cfg.is_none() {
+            cfg = best("vp09", w, h, fps).await;
         }
-        let cfg = encoder_config(&codec, w, h, fps);
+        let Some(cfg) = cfg else { return me.borrow_mut().fail(Why::Encoder(format!("it makes no video of {w}×{h}"))) };
+        let codec = cfg.get_codec();
         let m = me.clone();
         let on_out = Closure::<dyn FnMut(JsValue, JsValue)>::new(move |chunk: JsValue, meta: JsValue| {
             m.borrow_mut().chunk(chunk.unchecked_into(), meta);
@@ -472,7 +474,6 @@ fn start_encoder(me: &Shared) {
             let _ = old.encoder.close();
         }
         st.rec.new_encoder();
-        st.encoding = st.rec.encode;
         st.frames = 0;
         st.enc = Some(Enc { encoder: enc, codec, width: w, height: h, _cbs: (on_out, on_err) });
     });
@@ -559,10 +560,10 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
                         break;
                     }
                 },
-                Step::Welcome { site_name, settings, codecs } => {
+                Step::Welcome { site_name, settings, .. } => {
                     approving = false;
                     status.conn.set(Conn::In(site_name));
-                    welcome(&me, &link, settings, codecs);
+                    welcome(&me, &link, settings);
                 }
                 Step::Send(wanted) => send_wanted(&outbox, &link, &mut up, wanted).await,
                 Step::Done { pieces, prune } => sent(&outbox, status, pieces, prune).await,
@@ -677,21 +678,17 @@ async fn sent(outbox: &Outbox, status: Status, pieces: Vec<(Entry, bool)>, prune
     }
 }
 
-/// In with the agent: send pieces and power on this link, and take the owner's settings and the
-/// codecs the home's viewers play. A new size or rate follows by itself once no period is open;
-/// new codecs need a new encoder.
-fn welcome(me: &Shared, link: &Rc<Link>, settings: Option<CameraSettings>, codecs: Vec<String>) {
+/// In with the agent: send pieces and power on this link, and take the owner's settings. A
+/// new size or rate follows by itself once no period is open.
+fn welcome(me: &Shared, link: &Rc<Link>, settings: Option<CameraSettings>) {
     let mut st = me.borrow_mut();
     st.rec.out.link = Some(link.clone());
     if st.rec.power != Power::default() {
         let _ = link.send(&Msg::Power(st.rec.power));
     }
     let s = settings.unwrap_or(st.rec.settings);
-    st.reconfigure |= codecs != st.viewers;
     st.rec.settings = s;
-    st.viewers = codecs;
     util::local_set("hc_settings", &serde_json::to_string(&s).unwrap_or_default());
-    util::local_set("hc_viewers", &serde_json::to_string(&st.viewers).unwrap_or_default());
 }
 
 /// Hold this browser's camera lock (one camera page at a time: they would share one key).
@@ -847,20 +844,7 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
     wasm_bindgen_futures::spawn_local(writer(outbox.clone(), rx, status));
     let mut rec = Rec::new(&site, &camera, settings, WebOut { jobs, link: None });
     rec.recover(saved::<Period>(OPEN_KEY));
-    let me: Shared = Rc::new(RefCell::new(State {
-        encoding: rec.encode,
-        rec,
-        viewers: saved("hc_viewers").unwrap_or_default(),
-        video: video.clone(),
-        t0: mono(),
-        next_frame: 0.0,
-        last_frame: mono(),
-        frames: 0,
-        enc: None,
-        reconfigure: false,
-        stopped: false,
-        status,
-    }));
+    let me: Shared = Rc::new(RefCell::new(State { encoding: rec.encode, rec, video: video.clone(), t0: mono(), next_frame: 0.0, last_frame: mono(), frames: 0, enc: None, stopped: false, status }));
     start_encoder(&me);
 
     let canvas = OffscreenCanvas::new(detect::W as u32, detect::H as u32).map_err(msg)?;
