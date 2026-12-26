@@ -150,10 +150,16 @@ plan" and Alfred's "Depends on plan" need a direct check on their pages.
 | A copy away from home | | ✓, last 30 days |
 | | [ Copy the setup prompt ] | [ Start the free month ] |
 
+Until there is a payment page, the cloud button is off and says "Coming soon".
+
 *Under the table:* Cancel any time in the billing portal. When a subscription ends, its account
 is read-only for 30 days, then deleted. Video on your own computer is never touched.
 
 ### 9. Questions
+
+In four groups, two columns on a wide screen.
+
+#### Getting started
 
 **Can I use an old phone as a security camera?**
 Yes. Any Android phone from Android 10 on runs the app. Leave it on its charger, point it at the
@@ -167,9 +173,47 @@ the home computer and use its webcam.
 As a camera through the browser, with the page open and the screen on. There's no iPhone app yet.
 Any iPhone can watch.
 
-**Do I need a subscription?**
-No. Everything works at home for free on your own computer. The cloud is for watching from
-anywhere, a copy away from home, or not running a computer at all.
+**Which computer can be the home computer?**
+Linux, for now. Windows and Mac come later. Or skip it with the cloud.
+
+**Where's the Android app?**
+In a private test on Google Play. I'll link it here when it opens to everyone.
+
+#### What it can do
+
+**Can I talk to my pet through the camera?**
+Yes. While you watch live in your browser, hold the button, speak and let go: the camera plays it
+on its speaker. You choose how loud. Only the owner can talk, and nothing you say is kept. From
+outside your home, it needs the cloud.
+
+**Do I have to watch hours of video to know what happened?**
+No. Each day becomes a short recap for each camera. With the cloud, you get one for the whole
+home, with the day's best moments, by email every morning.
+
+**Can I save or share a video?**
+Yes, as a normal video file. It carries the date, the camera and the home's name, so your gallery
+can put it on the right day. It never includes your location.
+
+**Can I use it in more than one place?**
+Yes. Each place has its own cameras. With the cloud, they're all on one page, grouped by home.
+
+**Does it know what moved?**
+No. It finds movement, not what moved, so a TV in view records like movement. Point cameras away
+from screens.
+
+**Will it send me alerts?**
+Not to your phone yet. The page tells you when a camera is offline or something needs attention.
+
+**Does it record sound?**
+No. Cameras never use their microphone. You can talk through one, but you can't listen yet.
+
+#### When things go wrong
+
+**What if the Wi-Fi or the home computer goes off?**
+Cameras keep recording on their own, up to 2 GB each, and send it all when it's back.
+
+**What if my home computer breaks?**
+Add a second one as a spare. It keeps a copy of everything and takes over in about 30 seconds.
 
 **Does it work without the internet?**
 On your own computer, yes: recording and watching at home need only your Wi-Fi.
@@ -178,18 +222,11 @@ On your own computer, yes: recording and watching at home need only your Wi-Fi.
 About 0.5 to 0.9 GB a day per camera, because it keeps video only while something moves. A 500 GB
 disk holds well over a year of one camera.
 
-**Will it send me alerts?**
-Not yet.
+**I need help.**
+Open an issue on GitHub. For billing, use the billing portal linked in your receipt. For privacy,
+account or refund problems that can't be public, write to [CONTACT EMAIL].
 
-**Does it record sound?**
-Not yet.
-
-**Does it know what moved?**
-No. It finds movement, not what moved, so a TV in view records like movement. Point cameras away
-from screens.
-
-**Which computer can be the home computer?**
-Linux, for now. Windows and Mac come later. Or skip it with the cloud.
+#### Privacy and price
 
 **What does your server know about my home?**
 Without the cloud: a random name for your home, so it gets a secure address, and a short code
@@ -197,17 +234,15 @@ each time that address's certificate renews. When a phone looks the name up, my 
 with your home's address on your Wi-Fi, which is part of the name itself; it doesn't keep it.
 Never video, never pictures. With the cloud: what [the privacy policy](../legal/privacy.md) lists.
 
-**Is it really free?**
-The home computer, the Android app and the web app (watching and the camera page) are open
-source (AGPL-3.0) and stay free. I earn
-from the cloud.
+**Can someone be recorded without knowing?**
+It isn't made for that. A phone shows a notification the whole time it records, and whoever holds
+it can stop it there. Tell the people at home where the cameras are.
 
-**Where's the Android app?**
-A direct download from this page. It's not in the Play Store yet.
-
-**I need help.**
-Open an issue on GitHub. For billing, use the billing portal linked in your receipt. For privacy,
-account or refund problems that can't be public, write to [CONTACT EMAIL].
+**Is it really free, or do I need a subscription?**
+It's free at home, with no subscription. The home computer, the Android app and the web app
+(watching and the camera page) are open source (AGPL-3.0) and stay free. The cloud is for
+watching from anywhere, a copy away from home, or not running a computer at all. That's what I
+earn from.
 
 ### 10. Footer
 

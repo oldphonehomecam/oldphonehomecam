@@ -87,6 +87,10 @@ when you keep video only at home. That way you can browse your history from anyw
 video comes to my server only if you choose "Server" as a place to keep it. Live view, and
 clips kept at home, pass through my server to you and aren't stored.
 
+**Your voice,** when you talk through a camera: what you say, up to 30 seconds at a time, passes
+through my server to the camera, which plays it. Neither of them stores it. At home on your own
+computer, it doesn't reach me at all.
+
 **Your account and your home** (I decide):
 
 | What | Why |
