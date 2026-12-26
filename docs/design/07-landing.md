@@ -99,7 +99,7 @@ can't disagree.*
 | Group | Device (page under `/install/`) |
 |---|---|
 | The home computer | A Linux computer (`home-computer`), a Raspberry Pi (`raspberry-pi`), a second computer as a spare (`spare-computer`) |
-| Cameras | An Android phone or tablet (`android`), a laptop or PC (`laptop`), a webcam on the home computer (`webcam`), an iPhone or iPad (`iphone`) |
+| Cameras | An Android phone or tablet (`android`), a laptop or PC (`laptop`), a Wi-Fi camera or recorder (`wifi-camera`), a webcam on the home computer (`webcam`), an iPhone or iPad (`iphone`) |
 | To watch | Any phone, tablet or computer (`watch`) |
 
 *The site talks about what a person can do today, as a finished product (decided 2026-12-26): no states
@@ -107,7 +107,7 @@ like "not tried yet", and no roadmap. It never says something was tried when it 
 device needs. What has and hasn't been tried is in the release notes and in AGENTS.md. Two things can't
 be had yet, and say so once: the Android app ("coming to Google Play") and the cloud ("Coming soon").*
 
-*Then a table, "What each kind of camera gives you": the browser page and the webcam, by what it takes to
+*Then a table, "What each kind of camera gives you": the browser page, a Wi-Fi camera and the webcam, by what it takes to
 install, the screen off, the Wi-Fi dropping, a restart, and what each is good for.*
 
 **Each install page,** in this order: what you get, what you need, the steps, how to check that it
@@ -146,7 +146,7 @@ Rather do it by hand? Clone the repo and run `./install.sh`.
 
 | | **Old Phone Home Cam** | **Ring** | **Alfred** |
 |---|---|---|---|
-| Cameras | The phones and laptops you have | Ring cameras, bought | Phones you have |
+| Cameras | The phones, laptops and Wi-Fi cameras you have | Ring cameras, bought | Phones you have |
 | Free | Everything, on your own computer | No recording without a plan | Up to 2 cameras |
 | Paid | $5/month per home, all cameras | $4.99/month one camera, $9.99 all cameras at one place | $35.99/year, up to 4 cameras |
 | Video kept in the cloud | 30 days | Up to 180 days | Depends on plan |
@@ -188,6 +188,10 @@ page open.
 **Can I turn an old laptop into a security camera?**
 Yes, two ways. Open the camera page in its browser and leave it open, or make the laptop itself
 the home computer and use its webcam.
+
+**Can I use the Wi-Fi cameras I already have?**
+Yes, if they work with RTSP or ONVIF. Add them on your home's page with their own password. A recorder brings
+all its cameras at once. Ring, Nest and others that work only through their maker's cloud can't be added.
 
 **Does it work on an iPhone?**
 Yes, in Safari. You can watch from iOS 17.1, and use it as a camera from iOS 26, with the page open and

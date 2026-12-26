@@ -7,8 +7,8 @@ what moves. Your video stays in your house, on your own computer.
   10 seconds before it, and a picture a minute otherwise. About 0.5 to 0.9 GB a day per camera.
 - **Your video stays home:** one always-on Linux computer (the home computer) keeps it; you watch
   from any phone or computer on your Wi-Fi, live, the day's videos and a recap of each day.
-- **Cameras you have:** the Android app (Android 10+, records with the screen off), or a laptop
-  or PC through the browser. [Every device, and how to install it](https://oldphonehomecam.com/install/).
+- **Cameras you have:** the Android app (Android 10+, records with the screen off), a laptop or
+  PC through the browser, and Wi-Fi cameras and recorders that work with RTSP or ONVIF. [Every device, and how to install it](https://oldphonehomecam.com/install/).
 - **Nothing lost when the Wi-Fi drops,** and **recording is never hidden.**
 
 Website: https://oldphonehomecam.com
