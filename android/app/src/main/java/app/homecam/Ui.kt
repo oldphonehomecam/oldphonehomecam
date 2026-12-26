@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.os.Build
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -16,6 +17,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 
 /** The design system's tokens (docs/design/SYSTEM.md §1-§4) and the few parts this app is
  *  built from, in code: the screen has no XML layouts. */
@@ -38,7 +40,7 @@ class Ui(val ctx: Context) {
     val scrim = Color.argb(166, 0, 0, 0)
     val live = Color.parseColor("#e5332a")
 
-    private val semi: Typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+    private val semi: Typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(Typeface.DEFAULT, 600, false) else Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
     fun dp(v: Number) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()
 
@@ -56,8 +58,8 @@ class Ui(val ctx: Context) {
         setLineSpacing(0f, 1.2f)
     }
 
-    fun h1(s: String) = text(s, 24f, bold = true).apply { isFocusable = true; isAccessibilityHeading = true }
-    fun h2(s: String) = text(s, 18f, bold = true).apply { isAccessibilityHeading = true }
+    fun h1(s: String) = text(s, 24f, bold = true).apply { isFocusable = true; ViewCompat.setAccessibilityHeading(this, true) }
+    fun h2(s: String) = text(s, 18f, bold = true).apply { ViewCompat.setAccessibilityHeading(this, true) }
     fun muted(s: String = "", size: Float = 16f) = text(s, size, muted)
     fun error() = text("", 16f, danger).apply { visibility = View.GONE; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
 

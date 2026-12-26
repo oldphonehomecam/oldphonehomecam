@@ -16,10 +16,10 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "com.oldphonehomecam.app"
-        minSdk = 29
+        minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
         // the CPU types the Rust core is built for (build-rust.sh); none other gets the app
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
@@ -54,5 +54,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-service:2.11.1")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation("com.google.zxing:core:3.5.3")
 }

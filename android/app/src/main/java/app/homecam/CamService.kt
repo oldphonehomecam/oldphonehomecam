@@ -23,6 +23,8 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -41,6 +43,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import java.io.ByteArrayOutputStream
@@ -56,6 +59,9 @@ import kotlin.math.abs
  */
 class CamService : LifecycleService() {
     companion object {
+        /** 45 °C */
+        private const val HOT_BATTERY = 450
+
         /** The running service, for the screen. */
         @Volatile var running: CamService? = null
 
@@ -117,7 +123,7 @@ class CamService : LifecycleService() {
         site = prefs.getString("site", "") ?: ""
         name = prefs.getString("name", "") ?: ""
         try {
-            startForeground(1, notification("Camera on", "Connecting to the home computer…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
+            ServiceCompat.startForeground(this, 1, notification("Camera on", "Connecting to the home computer…"), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
         } catch (e: RuntimeException) {
             // Android restarting it in the background (or the camera no longer allowed): a camera
             // starts only from the screen
@@ -188,8 +194,12 @@ class CamService : LifecycleService() {
         val plugged = b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
         val pct = if (level >= 0 && scale > 0) level * 100 / scale else -1
         val charging = if (plugged < 0) -1 else if (plugged > 0) 1 else 0
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
-        val hot = pm.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        val hot = if (Build.VERSION.SDK_INT >= 29) {
+            (getSystemService(POWER_SERVICE) as PowerManager).currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+        } else {
+            // before Android 10 a phone doesn't say it's hot: its battery does, in tenths of a degree
+            (b?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) >= HOT_BATTERY
+        }
         Native.power(handle, pct, charging, hot)
     }
 
@@ -460,7 +470,14 @@ private class Speaker(private val handle: Long, private val audio: AudioManager)
 private class Encoder(val handle: Long, val w: Int, val h: Int, val fps: Int) {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
     @Volatile private var on = true
+    /** when the last key frame was, or was asked for */
+    @Volatile private var keyUs = 0L
     private val drain: Thread
+
+    private companion object {
+        /** one is due every 2 s */
+        const val KEY_LATE_US = 2_200_000L
+    }
 
     init {
         val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h)
@@ -475,6 +492,12 @@ private class Encoder(val handle: Long, val w: Int, val h: Int, val fps: Int) {
 
     fun put(img: ImageProxy, tUs: Long) {
         if (!on) return
+        // a video can only be cut at a key frame. Some older encoders make the first one and no
+        // more, whatever the interval says: ask for each that is late
+        if (keyUs != 0L && tUs - keyUs > KEY_LATE_US) {
+            keyUs = tUs
+            codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
+        }
         val i = codec.dequeueInputBuffer(10_000)
         if (i < 0) return // the encoder is behind: skip this frame
         val dst = codec.getInputImage(i) ?: return codec.queueInputBuffer(i, 0, 0, tUs, 0)
@@ -495,7 +518,9 @@ private class Encoder(val handle: Long, val w: Int, val h: Int, val fps: Int) {
                     buf.get(b)
                     Native.config(handle, b, w, h)
                 } else {
-                    Native.sample(handle, info.presentationTimeUs, buf, info.offset, info.size, info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0)
+                    val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
+                    if (key) keyUs = info.presentationTimeUs
+                    Native.sample(handle, info.presentationTimeUs, buf, info.offset, info.size, key)
                 }
             }
             codec.releaseOutputBuffer(i, false)

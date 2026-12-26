@@ -10,7 +10,7 @@ SDK="${ANDROID_HOME:-$HOME/Android/sdk}"
 NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* | sort -V | tail -1)}"
 BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 TC="${RUSTUP_TOOLCHAIN_DIR:-$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu}/bin"
-API=29
+API=26
 abis=("${@:-x86_64 arm64-v8a armeabi-v7a}")
 for abi in ${abis[@]}; do
   case "$abi" in

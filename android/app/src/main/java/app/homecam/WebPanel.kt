@@ -1,13 +1,17 @@
 package app.homecam
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -32,6 +36,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebViewCompat
 import java.io.File
 
 /**
@@ -59,15 +64,17 @@ class WebPanel(
         visibility = View.GONE
     }
 
+    private val errorTitle = ui.h2("Can't load page")
+    private val errorAction = ui.button("Try again", Ui.Kind.Primary) { reload() }
     private val errorLine = ui.muted("Couldn't reach the server.", 14f)
     private val errorBox = ui.column().apply {
         setBackgroundColor(ui.bg)
         gravity = Gravity.CENTER
         setPadding(ui.dp(24), ui.dp(24), ui.dp(24), ui.dp(24))
         visibility = View.GONE
-        addView(ui.h2("Can't load page").apply { gravity = Gravity.CENTER })
+        addView(errorTitle.apply { gravity = Gravity.CENTER })
         addView(errorLine.apply { gravity = Gravity.CENTER }, ui.gap(top = 8))
-        addView(ui.button("Try again", Ui.Kind.Primary) { reload() }, ui.gap(top = 16, w = LinearLayout.LayoutParams.WRAP_CONTENT))
+        addView(errorAction, ui.gap(top = 16, w = LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
     val webView: WebView = WebView(ctx).apply {
@@ -137,10 +144,27 @@ class WebPanel(
         addView(progressBar, FrameLayout.LayoutParams(-1, ui.dp(3), Gravity.TOP))
     }
 
+    /** The phone's web view is too old for the pages: say so, and where to update it. */
+    private fun tooOld(): Boolean {
+        val v = WebViewCompat.getCurrentWebViewPackage(ctx)
+        val major = v?.versionName?.substringBefore('.')?.toIntOrNull() ?: return false
+        if (major >= OLDEST_WEB_VIEW) return false
+        errorTitle.text = "Update this phone's web view"
+        errorLine.text = "Watching needs a newer \"Android System WebView\" than this phone has ($major). The camera works without it."
+        errorAction.text = "Update it"
+        errorAction.setOnClickListener {
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${v.packageName}"))) }
+        }
+        progressBar.visibility = View.GONE
+        errorBox.visibility = View.VISIBLE
+        return true
+    }
+
     /** Load [url] unless the WebView is already displaying that exact path on the same origin. */
     fun open(url: String, force: Boolean = false) {
         val target = Uri.parse(url)
         allowedHost = target.host?.lowercase() ?: ""
+        if (tooOld()) return
         errorBox.visibility = View.GONE
         val cur = webView.url?.let { Uri.parse(it) }
         val samePage = !force && cur != null && cur.host?.equals(target.host, ignoreCase = true) == true && cur.path == target.path
@@ -248,9 +272,34 @@ class WebPanel(
         if (!ok) main.post { Toast.makeText(ctx, "Couldn't share the video", Toast.LENGTH_SHORT).show() }
     }
 
+    /** Before Android 10, saving where other apps see it needs the person's yes. False: asked now. */
+    private fun maySave(): Boolean {
+        val write = Manifest.permission.WRITE_EXTERNAL_STORAGE
+        if (Build.VERSION.SDK_INT >= 29 || ctx.checkSelfPermission(write) == PackageManager.PERMISSION_GRANTED) return true
+        main.post {
+            ctx.requestPermissions(arrayOf(write), SAVE)
+            Toast.makeText(ctx, "Allow saving, then save it again", Toast.LENGTH_LONG).show()
+        }
+        return false
+    }
+
+    @Suppress("DEPRECATION") // the only way before Android 10
+    private fun saveAsFile(name: String, bytes: ByteArray): Boolean {
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
+        val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+        // never over another file
+        val file = generateSequence(0) { it + 1 }.map { File(dir, if (it == 0) name else "${name.take(dot)}-$it${name.drop(dot)}") }.first { !it.exists() }
+        file.writeBytes(bytes)
+        // and the gallery finds it
+        MediaScannerConnection.scanFile(ctx, arrayOf(file.path), null, null)
+        return true
+    }
+
     private fun saveToDownloads(filename: String, mime: String, bytes: ByteArray) {
         val safeName = safeName(filename)
+        if (!maySave()) return
         val ok = runCatching {
+            if (Build.VERSION.SDK_INT < 29) return@runCatching saveAsFile(safeName, bytes)
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, safeName)
                 put(MediaStore.Downloads.MIME_TYPE, mime.ifBlank { "application/octet-stream" })
@@ -268,5 +317,12 @@ class WebPanel(
         main.post {
             Toast.makeText(ctx, if (ok) "Saved $safeName to Downloads" else "Couldn't save $safeName", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private companion object {
+        /** the request for the permission to save */
+        const val SAVE = 5
+        /** what the pages need (WebAssembly, colours): Chrome 111, of 2023 */
+        const val OLDEST_WEB_VIEW = 111
     }
 }
