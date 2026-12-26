@@ -21,7 +21,8 @@ END
 work=$(mktemp -d "$OUT/work.XXXXXX")
 trap 'rm -rf "${work:?}"' EXIT
 # this computer's own folders stay out of a public download
-RUSTFLAGS="--remap-path-prefix=$HOME=/build" CARGO_TARGET_DIR="$OUT/web" "$ROOT/web/build.sh" "$work/web" >/dev/null
+flags=$(sed -n 's/^rustflags = \[\(.*\)\]$/\1/p' "$ROOT/web/.cargo/config.toml" | tr -d '",') # RUSTFLAGS replaces these
+RUSTFLAGS="$flags --remap-path-prefix=$HOME=/build" CARGO_TARGET_DIR="$OUT/web" "$ROOT/web/build.sh" "$work/web" >/dev/null
 
 commit=$(git -C "$ROOT" rev-parse --short HEAD)
 [[ -z $(git -C "$ROOT" status --porcelain) ]] || commit+="-changed"
