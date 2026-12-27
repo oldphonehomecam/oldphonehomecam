@@ -1,5 +1,7 @@
 # Camera view
 
+> **Redesigned 2026-12-27.** Where this file and [10-redesign.md](10-redesign.md) differ, 10-redesign.md is the page.
+
 `/watch#camera=<id>[&day=YYYY-MM-DD][&settings]`: one camera, live or its videos of a day, and
 (owner) its settings. Opened from a camera card on the [home overview](01-home.md). Follows
 [SYSTEM.md](SYSTEM.md); the player, hour bar, rows with a drawer, inline confirm and sub-screen

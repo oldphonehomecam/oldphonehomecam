@@ -1,5 +1,7 @@
 # Settings
 
+> **Redesigned 2026-12-27.** Where this file and [10-redesign.md](10-redesign.md) differ, 10-redesign.md is the page.
+
 `/settings`: everything that can be changed, in one page. `/account` is the same page (the Android
 app's tab opens it, and older links). Follows [SYSTEM.md](SYSTEM.md). Code: `web/src/watch/prefs.rs`
 (the page, the home, its cameras), `account.rs` (the account), `settings.rs` (a camera's form, Video

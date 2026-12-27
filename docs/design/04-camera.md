@@ -1,5 +1,7 @@
 # Camera page
 
+> **Redesigned 2026-12-27.** Where this file and [10-redesign.md](10-redesign.md) differ, 10-redesign.md is the page.
+
 `/camera` on the home Wi-Fi: turn this device into one of the home's cameras. Name it, start it,
 and see at a glance whether it is recording; stop it in one tap. Follows [SYSTEM.md](SYSTEM.md),
 §18 in particular. The recording itself is `web/src/camera.rs`.

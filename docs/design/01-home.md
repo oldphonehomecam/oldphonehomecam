@@ -1,5 +1,7 @@
 # Home overview
 
+> **Redesigned 2026-12-27.** Where this file and [10-redesign.md](10-redesign.md) differ, 10-redesign.md is the page.
+
 `/watch` before a camera is opened: the home, its health, owner jobs and the cameras. Follows
 [SYSTEM.md](SYSTEM.md). The camera view is [02-camview.md](02-camview.md); the login from outside
 is [03-login.md](03-login.md).

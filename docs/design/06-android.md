@@ -1,5 +1,7 @@
 # Android app
 
+> The camera screen's next design (the band, its words and order) is in [10-redesign.md](10-redesign.md) §7; not built in the app yet.
+
 The app's one screen: this phone as one of the home's cameras, recording with the screen off.
 Same states and words as the camera page ([04-camera.md](04-camera.md)); follows
 [SYSTEM.md](SYSTEM.md), §18 in particular. Built in code (no XML layouts) from the SYSTEM tokens
