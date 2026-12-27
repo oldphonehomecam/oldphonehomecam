@@ -10,15 +10,26 @@ use std::path::Path;
 use proto::{WifiLogin, WifiTrouble};
 use serde::{Deserialize, Serialize};
 
-/// ffmpeg's arguments before the rest: read the list on its input. Pictures are timed as they arrive:
-/// a camera's clock isn't this computer's, and the difference would add up over days.
-pub const ARGS: [&str; 10] = ["-protocol_whitelist", "pipe,rtsp,rtp,tcp,udp,tls", "-f", "concat", "-safe", "0", "-use_wallclock_as_timestamps", "1", "-i", "pipe:0"];
+/// ffmpeg's arguments before the rest: read the list on its input. `arrival`: pictures are timed as they
+/// arrive, for a video made anew: a camera's clock isn't this computer's, and the difference would add up
+/// over days. Else they keep the camera's times.
+pub fn args(arrival: bool) -> Vec<&'static str> {
+    let mut a = vec!["-protocol_whitelist", "pipe,rtsp,rtp,tcp,udp,tls", "-f", "concat", "-safe", "0"];
+    if arrival {
+        a.extend(["-use_wallclock_as_timestamps", "1"]);
+    }
+    a.extend(["-i", "pipe:0"]);
+    a
+}
 
 /// Where a camera's video is, and how to get in.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Source {
     /// `rtsp://host[:port]/path`, without a login
     pub view: String,
+    /// the same pictures, small: where movement is looked for
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub small: Option<String>,
     pub size: (u32, u32),
     pub login: WifiLogin,
 }
@@ -64,8 +75,8 @@ fn with_login(view: &str, login: &WifiLogin) -> Option<String> {
 
 /// What ffmpeg reads on its input. The camera is asked over TCP (Wi-Fi loses packets), and one that
 /// goes quiet for 10 s ends it.
-pub fn list(s: &Source) -> Result<String, String> {
-    let at = with_login(&s.view, &s.login).ok_or("that isn't a camera's address")?;
+pub fn list(view: &str, login: &WifiLogin) -> Result<String, String> {
+    let at = with_login(view, login).ok_or("that isn't a camera's address")?;
     Ok(format!("ffconcat version 1.0\nfile '{at}'\noption rtsp_transport tcp\noption timeout 10000000\n"))
 }
 
@@ -111,12 +122,11 @@ mod tests {
 
     #[test]
     fn a_login_can_not_change_the_list() {
-        let s = Source { view: "rtsp://192.168.1.9/stream1?a=1&b=2".into(), size: (1, 1), login: login() };
-        let l = list(&s).unwrap();
+        let view = "rtsp://192.168.1.9/stream1?a=1&b=2";
+        let l = list(view, &login()).unwrap();
         assert_eq!(l.lines().count(), 4);
         assert!(l.contains("file 'rtsp://me:a%27b%20c%2F%40%3A%25%0A@192.168.1.9:554/stream1?a=1&b=2'"), "{l}");
-        let open = Source { login: WifiLogin::default(), ..s };
-        assert!(list(&open).unwrap().contains("file 'rtsp://192.168.1.9:554/"));
+        assert!(list(view, &WifiLogin::default()).unwrap().contains("file 'rtsp://192.168.1.9:554/"));
     }
 
     #[test]

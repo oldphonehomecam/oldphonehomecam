@@ -68,6 +68,8 @@ fn answer(xml: &str, from: IpAddr) -> Option<Seen> {
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub(super) struct Stream {
     pub(super) view: String,
+    /// the same pictures, small
+    pub(super) small: Option<String>,
     pub(super) name: String,
 }
 
@@ -95,19 +97,26 @@ async fn videos(host: &str, port: u16, login: &Login<'_>) -> Result<Vec<Stream>,
     let caps = get(SERVICE.into(), r#"<GetCapabilities xmlns="http://www.onvif.org/ver10/device/wsdl"><Category>Media</Category></GetCapabilities>"#.into()).await?;
     let media = inner(&caps, "Media").into_iter().find_map(|m| text(m, "XAddr")).and_then(|u| Some(url(&u)?.2.to_string())).unwrap_or_else(|| "/onvif/Media".into());
     let profiles = get(media.clone(), r#"<GetProfiles xmlns="http://www.onvif.org/ver10/media/wsdl"/>"#.into()).await?;
-    let mut out = vec![];
-    for token in best(&profiles) {
+    let video = async |token: &str| -> Result<Option<String>, WifiTrouble> {
         let body = format!(
             r#"<GetStreamUri xmlns="http://www.onvif.org/ver10/media/wsdl"><StreamSetup><Stream xmlns="http://www.onvif.org/ver10/schema">RTP-Unicast</Stream><Transport xmlns="http://www.onvif.org/ver10/schema"><Protocol>RTSP</Protocol></Transport></StreamSetup><ProfileToken>{}</ProfileToken></GetStreamUri>"#,
-            esc(&token)
+            esc(token)
         );
-        let Some(uri) = text(&get(media.clone(), body).await?, "Uri") else { continue };
+        let uri = text(&get(media.clone(), body).await?, "Uri");
         // the address it was reached at, not the one it believes it has; and no login in it
-        let Some((port, path)) = stream_at(&uri) else { continue };
-        let view = format!("rtsp://{host}:{port}{path}");
-        if !out.iter().any(|s: &Stream| s.view == view) {
-            out.push(Stream { view, name: String::new() });
+        Ok(uri.and_then(|u| stream_at(&u)).map(|(port, path)| format!("rtsp://{host}:{port}{path}")))
+    };
+    let mut out: Vec<Stream> = vec![];
+    for (large, small) in best(&profiles) {
+        let Some(view) = video(&large).await? else { continue };
+        if out.iter().any(|s| s.view == view) {
+            continue;
         }
+        let small = match small {
+            Some(token) => video(&token).await.ok().flatten().filter(|s| *s != view),
+            None => None,
+        };
+        out.push(Stream { view, small, name: String::new() });
     }
     if out.len() > 1 {
         for (i, s) in out.iter_mut().enumerate() {
@@ -126,22 +135,42 @@ fn stream_at(uri: &str) -> Option<(u16, String)> {
     Some((port, path.to_string()))
 }
 
-/// Which of a camera's settings to take: for each picture it takes (a recorder has several), the
-/// largest up to 1080 lines, else the smallest.
-fn best(profiles: &str) -> Vec<String> {
-    let mut chosen: Vec<(String, String, i64)> = vec![];
+/// One of a camera's settings (a profile): how it gives its pictures.
+struct Profile {
+    token: String,
+    source: String,
+    lines: i64,
+    h264: bool,
+}
+
+/// Which of a camera's settings to take: for each picture it takes (a recorder has several), a large one
+/// to keep and a small one to look at. The large one is the largest up to 1080 lines, else the smallest;
+/// but H.264 of a good size before another kind, since that can be kept as it is.
+fn best(profiles: &str) -> Vec<(String, Option<String>)> {
+    let mut by_source: Vec<Vec<Profile>> = vec![];
     for (token, p) in tagged(profiles, "Profiles") {
-        let source = text(p, "SourceToken").unwrap_or_default();
         let encoder = inner(p, "VideoEncoderConfiguration").into_iter().next().unwrap_or("");
-        let lines: i64 = text(encoder, "Height").and_then(|h| h.parse().ok()).unwrap_or(0);
-        let worth = if lines <= 1080 { lines } else { -lines };
-        match chosen.iter_mut().find(|c| c.0 == source) {
-            Some(c) if c.2 < worth => (c.1, c.2) = (token, worth),
-            Some(_) => {}
-            None => chosen.push((source, token, worth)),
+        let p = Profile {
+            token,
+            source: text(p, "SourceToken").unwrap_or_default(),
+            lines: text(encoder, "Height").and_then(|h| h.parse().ok()).unwrap_or(0),
+            h264: text(encoder, "Encoding").is_none_or(|e| e.eq_ignore_ascii_case("h264")),
+        };
+        match by_source.iter_mut().find(|s| s[0].source == p.source) {
+            Some(s) => s.push(p),
+            None => by_source.push(vec![p]),
         }
     }
-    chosen.into_iter().map(|c| c.1).collect()
+    let worth = |p: &Profile| (p.h264 && (720..=1440).contains(&p.lines), if p.lines <= 1080 { p.lines } else { -p.lines });
+    by_source
+        .into_iter()
+        .filter_map(|all| {
+            let large = all.iter().max_by_key(|p| worth(p))?;
+            // the smallest that still shows a cat across the room
+            let small = all.iter().filter(|p| (180..large.lines).contains(&p.lines)).min_by_key(|p| p.lines);
+            Some((large.token.clone(), small.map(|p| p.token.clone())))
+        })
+        .collect()
 }
 
 struct Login<'a> {
@@ -284,8 +313,15 @@ mod tests {
 
     #[test]
     fn one_video_per_picture_up_to_1080_lines() {
-        assert_eq!(best(RECORDER), ["hd1", "big2"]);
-        assert_eq!(best(""), Vec::<String>::new());
+        assert_eq!(best(RECORDER), [("hd1".into(), Some("low1".into())), ("big2".into(), None)]);
+        assert_eq!(best(""), []);
+        // H.265 in the best size, and H.264 good enough: that one can be kept as it is
+        let p = |t: &str, e: &str, h: u32| {
+            format!("<Profiles token=\"{t}\"><SourceToken>s</SourceToken><VideoEncoderConfiguration><Encoding>{e}</Encoding><Height>{h}</Height></VideoEncoderConfiguration></Profiles>")
+        };
+        let one = |ps: &[String]| best(&ps.concat())[0].clone();
+        assert_eq!(one(&[p("a", "H265", 1080), p("b", "H264", 720), p("c", "H264", 360)]), ("b".into(), Some("c".into())));
+        assert_eq!(one(&[p("a", "H265", 1080), p("b", "H264", 480)]), ("a".into(), Some("b".into())));
     }
 
     #[test]
@@ -356,6 +392,7 @@ mod tests {
         let login = |p: &str| WifiLogin { user: "me".into(), password: p.into() };
         let got = streams("127.0.0.1", Some(port), &login("right")).await.unwrap().unwrap();
         assert_eq!(got.iter().map(|s| (s.view.as_str(), s.name.as_str())).collect::<Vec<_>>(), [("rtsp://127.0.0.1:8554/hd1?a=1&b=2", "Camera 1"), ("rtsp://127.0.0.1:8554/big2?a=1&b=2", "Camera 2")]);
+        assert_eq!(got.iter().map(|s| s.small.as_deref()).collect::<Vec<_>>(), [Some("rtsp://127.0.0.1:8554/low1?a=1&b=2"), None]);
         assert_eq!(streams("127.0.0.1", Some(port), &login("wrong")).await, Some(Err(WifiTrouble::Login)));
         assert_eq!(streams("127.0.0.1", Some(1), &login("x")).await, None, "nothing there");
     }

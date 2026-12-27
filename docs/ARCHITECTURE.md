@@ -202,10 +202,16 @@ no false alarms.
 one on the home's page ([01-home.md](design/01-home.md)), and the home computer records it.
 - **Finding it:** the home computer asks the network (ONVIF's WS-Discovery), or the owner types an
   address. ONVIF then says where the video is: for each picture the camera takes (a recorder has
-  several), the largest up to 1080 lines. Without ONVIF, the addresses most makers use are tried, or
+  several), a large one to keep, up to 1080 lines and H.264 when it can, and its smallest one to look at. Without ONVIF, the addresses most makers use are tried, or
   the owner types a whole `rtsp://` address. Only addresses on a private network are asked.
 - **Recording it:** the agent keeps one `homecamd-camera` running per camera, with `WIFI_CAMERA` instead of
   a webcam. To the home it's a camera like the others, with its own key.
+- **Encode once, here too** (`camera/own.rs`, `camera/ts.rs`): the camera's video is kept as the camera made it
+  and never opened. Movement is looked for in the small one, twice a second, and a picture is made out of the
+  kept video only when the recording asks for one. Times are the camera's, put on this computer's clock:
+  frames arrive in bursts, but were made evenly. A camera whose video can't be kept has it made again, with more
+  work: one that isn't H.264, whose frames refer to later ones, or with 10 s and more between keyframes; or
+  when the owner asks for a smaller video.
 - **Its login** stays on that computer, in `<store>/wifi-cameras/<camera>/camera.json`, readable by the
   home's user only. It never goes to our server or to the home's other computers: it travels in `Msg::Wifi`,
   which only the home's own page takes, from the owner, at home. ffmpeg gets it on its input, since a
@@ -214,8 +220,9 @@ one on the home's page ([01-home.md](design/01-home.md)), and the home computer 
 - **When it gives no video:** the camera counts as offline, and its settings say why: the login was refused,
   nothing answers, or it gives no video. It's tried again every 5 s; after a refused login every 5 minutes,
   since cameras lock out who tries too often.
-- **Limits:** about 160 MB of memory and a tenth of a laptop's core per camera, since the video is decoded
-  and made again. Its microphone and its speaker aren't used. The computer it was added on records it: a spare
+- **Limits:** measured on a laptop with simulated 1080p cameras: about 2% of a core and 140 MB of memory each
+  with their own video kept, where making it again takes about 35% and 290 MB. Without a small video to look at
+  it's in between. Its microphone and its speaker aren't used. The computer it was added on records it: a spare
   that takes over doesn't. A camera whose address changes has to be added again.
 
 ## Moving the bytes

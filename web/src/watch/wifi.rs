@@ -216,7 +216,7 @@ fn Names(views: Vec<WifiView>, login: WifiLogin, go: Callback<Step>) -> impl Int
         spawn_local(async move {
             let (mut first, mut names) = (None, vec![]);
             for (i, name, v) in chosen {
-                match ask::<String>(ctx, WifiAct::Add { view: v.view, size: v.size, login: login.clone(), name: name.clone(), camera: None }).await {
+                match ask::<String>(ctx, WifiAct::Add { view: v.view, small: v.small, size: v.size, login: login.clone(), name: name.clone(), camera: None }).await {
                     Ok(id) => {
                         first.get_or_insert(id);
                         names.push(name);
@@ -295,7 +295,7 @@ pub(super) fn WifiSetting(cam: Memo<Option<Camera>>) -> impl IntoView {
                 let done = match look {
                     Ok(WifiLook { views, trouble: None }) if !views.is_empty() => {
                         let name = cam.with_untracked(|c| c.as_ref().map(|c| c.name.clone())).unwrap_or_default();
-                        ask::<String>(ctx, WifiAct::Add { view: w.view, size: views[0].size, login, name, camera: Some(w.camera) }).await
+                        ask::<String>(ctx, WifiAct::Add { view: w.view, small: None, size: views[0].size, login, name, camera: Some(w.camera) }).await
                     }
                     Ok(l) => return answer.run(format!("⚠ {}", trouble_words(l.trouble.unwrap_or(WifiTrouble::NoVideo)))),
                     Err(e) => Err(e),

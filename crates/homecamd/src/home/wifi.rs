@@ -31,7 +31,16 @@ const FILE: &str = "camera.json";
 const MOST: usize = 32;
 /// Where the video is on cameras that don't say (not ONVIF, or with it off): Tapo, Reolink,
 /// Hikvision, Dahua, Foscam, others.
-const USUAL: [&str; 7] = ["/stream1", "/h264Preview_01_main", "/Streaming/Channels/101", "/cam/realmonitor?channel=1&subtype=0", "/videoMain", "/live/ch00_0", "/"];
+/// Each with its small one, where makers give both.
+const USUAL: [(&str, Option<&str>); 7] = [
+    ("/stream1", Some("/stream2")),
+    ("/h264Preview_01_main", Some("/h264Preview_01_sub")),
+    ("/Streaming/Channels/101", Some("/Streaming/Channels/102")),
+    ("/cam/realmonitor?channel=1&subtype=0", Some("/cam/realmonitor?channel=1&subtype=1")),
+    ("/videoMain", Some("/videoSub")),
+    ("/live/ch00_0", Some("/live/ch00_1")),
+    ("/", None),
+];
 
 struct Kept {
     dir: PathBuf,
@@ -100,7 +109,9 @@ impl Wifi {
             let mut others = vec![];
             for (other, k) in kept.iter_mut() {
                 let new = if *other == id {
-                    source.clone()
+                    // a new login for the same video: its small one is still where it was
+                    let small = source.small.clone().or_else(|| old.small.clone().filter(|_| old.view == source.view));
+                    Source { small, ..source.clone() }
                 } else if old.login != source.login && k.source.login == old.login && host(&k.source.view) == host(&old.view) {
                     others.push(other.clone());
                     Source { login: source.login.clone(), ..k.source.clone() }
@@ -262,18 +273,21 @@ pub(super) async fn act(agent: &Arc<Agent>, what: WifiAct) -> Result<serde_json:
         }
         WifiAct::Look { address, login } => json(serde_json::to_value(look(&address, &login).await?)),
         WifiAct::List => json(serde_json::to_value(agent.wifi.list())),
-        WifiAct::Add { view, size, login, name, camera } => {
+        WifiAct::Add { view, small, size, login, name, camera } => {
             let name = name.trim();
             if name.is_empty() || name.chars().count() > 60 {
                 return Err("give the camera a name of 1 to 60 characters".into());
             }
             let (host, ..) = rtsp::parts(&view).ok_or("that isn't a camera's address")?;
             at_home(host).await?;
+            if small.as_deref().is_some_and(|s| rtsp::parts(s).is_none_or(|p| p.0 != host)) {
+                return Err("that isn't the same camera's address".into());
+            }
             if !(16..=16384).contains(&size.0) || !(16..=16384).contains(&size.1) {
                 return Err("that isn't a camera's picture".into());
             }
             let again = camera.is_some();
-            let (id, others) = agent.wifi.keep(camera, Source { view, size, login })?;
+            let (id, others) = agent.wifi.keep(camera, Source { view, small, size, login })?;
             {
                 // the owner adds it: nothing left to approve
                 let mut st = agent.store.lock().expect("store lock");
@@ -319,7 +333,7 @@ async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, String> {
         let (host, ..) = rtsp::parts(&bare).ok_or("that isn't a camera's address")?;
         at_home(host).await?;
         return Ok(match picture(&bare, &login).await {
-            Ok((size, picture)) => WifiLook { views: vec![WifiView { view: bare, name: String::new(), size, picture }], trouble: None },
+            Ok((size, picture)) => WifiLook { views: vec![WifiView { view: bare, small: None, name: String::new(), size, picture }], trouble: None },
             Err(t) => WifiLook { views: vec![], trouble: Some(t) },
         });
     }
@@ -338,7 +352,7 @@ async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, String> {
                 let looks = futures_util::future::join_all(some.iter().map(|s| picture(&s.view, login))).await;
                 for (s, r) in some.iter().zip(looks) {
                     match r {
-                        Ok((size, picture)) => views.push(WifiView { view: s.view.clone(), name: s.name.clone(), size, picture }),
+                        Ok((size, picture)) => views.push(WifiView { view: s.view.clone(), small: s.small.clone(), name: s.name.clone(), size, picture }),
                         Err(t) => trouble = Some(t),
                     }
                 }
@@ -351,10 +365,18 @@ async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, String> {
     // one that doesn't say where its video is: the usual places. Only one that lets this login in
     // gets a second question: cameras lock out who tries too often
     let mut last = WifiTrouble::Away;
-    for path in USUAL {
-        let view = format!("rtsp://{host}:{}{path}", port.unwrap_or(554));
+    for (path, small) in USUAL {
+        let at = |path: &str| format!("rtsp://{host}:{}{path}", port.unwrap_or(554));
+        let view = at(path);
         match picture(&view, login).await {
-            Ok((size, picture)) => return Ok(WifiLook { views: vec![WifiView { view, name: String::new(), size, picture }], trouble: None }),
+            Ok((size, shown)) => {
+                // some have it turned off
+                let small = match small.map(at) {
+                    Some(s) if picture(&s, login).await.is_ok() => Some(s),
+                    _ => None,
+                };
+                return Ok(WifiLook { views: vec![WifiView { view, small, name: String::new(), size, picture: shown }], trouble: None });
+            }
             Err(WifiTrouble::NoVideo) => last = WifiTrouble::NoVideo,
             Err(t) => return none(t),
         }
@@ -374,10 +396,9 @@ fn split_login(view: &str) -> (Option<WifiLogin>, String) {
 
 /// The first picture of a video, small enough for the page (a JPEG, base64), and the video's size.
 async fn picture(view: &str, login: &WifiLogin) -> Result<((u32, u32), String), WifiTrouble> {
-    let source = Source { view: view.into(), size: (0, 0), login: login.clone() };
-    let list = rtsp::list(&source).map_err(|_| WifiTrouble::NoVideo)?;
+    let list = rtsp::list(view, login).map_err(|_| WifiTrouble::NoVideo)?;
     let mut cmd = tokio::process::Command::new(std::env::var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into()));
-    cmd.args(["-hide_banner", "-loglevel", "warning", "-nostdin"]).args(rtsp::ARGS);
+    cmd.args(["-hide_banner", "-loglevel", "warning", "-nostdin"]).args(rtsp::args(true));
     // the size comes with the second output, on the messages: "#dimensions 0: 1920x1080"
     cmd.args(["-filter_complex", "[0:v]split=2[a][b];[a]scale='min(640,iw)':-2:out_range=full,format=yuvj420p[small]"]);
     cmd.args(["-map", "[small]", "-frames:v", "1", "-c:v", "mjpeg", "-q:v", "5", "-f", "mjpeg", "pipe:1", "-map", "[b]", "-frames:v", "1", "-f", "framecrc", "pipe:2"]);
@@ -411,7 +432,7 @@ mod tests {
     use super::*;
 
     fn source(view: &str, password: &str) -> Source {
-        Source { view: view.into(), size: (1280, 720), login: WifiLogin { user: "me".into(), password: password.into() } }
+        Source { view: view.into(), small: Some(format!("{view}-small")), size: (1280, 720), login: WifiLogin { user: "me".into(), password: password.into() } }
     }
 
     #[tokio::test]
@@ -432,7 +453,7 @@ mod tests {
         let dir = {
             let kept = again.kept.lock().unwrap();
             assert_eq!([&id, &beside, &other].map(|i| kept[i].source.login.password.as_str()), ["two", "two", "one"]);
-            assert_eq!(kept[&beside].source.view, "rtsp://10.0.0.2/b");
+            assert_eq!((kept[&beside].source.view.as_str(), kept[&beside].source.small.as_deref()), ("rtsp://10.0.0.2/b", Some("rtsp://10.0.0.2/b-small")));
             kept[&id].dir.clone()
         };
         let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;

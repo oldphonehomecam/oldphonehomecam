@@ -780,7 +780,16 @@ pub enum WifiAct {
     Look { address: String, login: WifiLogin },
     /// record this view from now on, as a camera of the home: its id. With `camera`, a new login
     /// for one the home has.
-    Add { view: String, size: (u32, u32), login: WifiLogin, name: String, camera: Option<String> },
+    Add {
+        view: String,
+        /// [`WifiView::small`]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        small: Option<String>,
+        size: (u32, u32),
+        login: WifiLogin,
+        name: String,
+        camera: Option<String>,
+    },
     /// the ones the home has: a list of [`WifiCamera`]
     List,
 }
@@ -819,6 +828,9 @@ pub struct WifiLook {
 pub struct WifiView {
     /// its video's address, without the login
     pub view: String,
+    /// the address of the same pictures, small, when the camera gives them too
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub small: Option<String>,
     pub name: String,
     pub size: (u32, u32),
     /// what it sees now: a JPEG, base64

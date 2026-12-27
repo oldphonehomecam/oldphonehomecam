@@ -12,23 +12,26 @@
 
 pub mod image;
 pub mod mjpeg;
+mod own;
 mod pipe;
 pub mod replay;
 pub mod speaker;
+mod ts;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStderr, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use camcore::Camera;
-use proto::WifiTrouble;
+use proto::{CameraSettings, WifiLogin, WifiTrouble};
 
 use crate::common::rtsp;
 use mjpeg::Splitter;
+use own::Own;
 use pipe::Pipe;
 
 pub struct Config {
@@ -184,9 +187,69 @@ struct Run {
     encode: (u32, u32),
     /// where the pictures come through
     pipe: Arc<Pipe>,
+}
+
+/// What has come of a camera on the network since it was asked, and what ffmpeg said is wrong.
+struct Seen {
     started: Instant,
-    /// the last picture, and what ffmpeg said is wrong
-    seen: Arc<Mutex<(Option<Instant>, Option<WifiTrouble>)>>,
+    /// the last frame of video, and the last picture looked at
+    last: Mutex<[Option<Instant>; 2]>,
+    why: Mutex<Option<WifiTrouble>>,
+}
+
+impl Seen {
+    fn new() -> Arc<Self> {
+        Arc::new(Self { started: Instant::now(), last: Mutex::default(), why: Mutex::default() })
+    }
+
+    fn video(&self) {
+        self.last.lock().expect("seen lock")[0] = Some(Instant::now());
+    }
+
+    fn picture(&self) {
+        self.last.lock().expect("seen lock")[1] = Some(Instant::now());
+        *self.why.lock().expect("why lock") = None;
+    }
+
+    fn wrong(&self, t: WifiTrouble) {
+        *self.why.lock().expect("why lock") = Some(t);
+    }
+
+    /// Both have come.
+    fn all(&self) -> bool {
+        self.last.lock().expect("seen lock").iter().all(Option::is_some)
+    }
+
+    /// Why a camera gives nothing: `None` while it does, or while it's too early to say. `before`: what
+    /// it was until now, unless ffmpeg knows better.
+    fn trouble(&self, dead: bool, before: Option<WifiTrouble>) -> Option<WifiTrouble> {
+        let late = self.last.lock().expect("seen lock").iter().any(|l| l.unwrap_or(self.started).elapsed() > QUIET);
+        (dead || late).then(|| self.why.lock().expect("why lock").or(before).unwrap_or(WifiTrouble::NoVideo))
+    }
+}
+
+/// What records now.
+enum Running {
+    /// ffmpeg makes the video
+    Made(Run),
+    /// a camera's own video is kept
+    Kept(Own),
+}
+
+impl Running {
+    fn ended(&mut self) -> bool {
+        match self {
+            Self::Made(r) => !matches!(r.child.try_wait(), Ok(None)),
+            Self::Kept(o) => o.ended(),
+        }
+    }
+
+    fn stop(self) {
+        match self {
+            Self::Made(r) => r.stop(),
+            Self::Kept(o) => o.stop(),
+        }
+    }
 }
 
 /// A camera on the network that gave no picture for this long gives none.
@@ -195,7 +258,7 @@ const QUIET: Duration = Duration::from_secs(20);
 const LOGIN_REST: Duration = Duration::from_secs(300);
 
 impl Run {
-    fn start(c: &Config, enc: &Encoder, cam: &Arc<Camera>, encode: (u32, u32), t0_us: i64) -> Result<Self, String> {
+    fn start(c: &Config, enc: &Encoder, cam: &Arc<Camera>, seen: &Arc<Seen>, encode: (u32, u32), t0_us: i64) -> Result<Self, String> {
         let (max_h, fps) = (encode.0, encode.1.clamp(1, 30));
         let (w, h) = out_size(c.size, max_h);
         let pipe = Arc::new(Pipe::new(&c.dir).map_err(|e| format!("no way for the pictures: {e}"))?);
@@ -203,7 +266,7 @@ impl Run {
         let filter = format!("[0:v]split=2[v][p];[v]fps={fps},scale={w}:{h},{}[vo];[p]fps=2,scale='min(1920,iw)':-2:out_range=full,format=yuv420p[po]", enc.upload);
         let (mut feeder, stdin, input) = match &c.input {
             Input::Ffmpeg(args) => (None, Stdio::null(), args.clone()),
-            Input::Wifi(_) => (None, Stdio::piped(), rtsp::ARGS.map(String::from).to_vec()),
+            Input::Wifi(_) => (None, Stdio::piped(), rtsp::args(true).into_iter().map(String::from).collect()),
             Input::PiCamera => {
                 let mut f = Command::new("rpicam-vid")
                     .args(pi_camera(c.size, fps))
@@ -241,23 +304,13 @@ impl Run {
                 return Err(format!("cannot start {}: {e}", c.ffmpeg));
             }
         };
-        let seen = Arc::new(Mutex::new((None, None)));
         let mut readers = vec![];
         if let Input::Wifi(source) = &c.input {
-            let list = rtsp::list(source)?;
+            let list = rtsp::list(&source.view, &source.login)?;
             // closed once written: ffmpeg then knows it's the whole list
             child.stdin.take().ok_or("no ffmpeg input")?.write_all(list.as_bytes()).map_err(|e| format!("ffmpeg: {e}"))?;
             let said = child.stderr.take().ok_or("no ffmpeg messages")?;
-            let (login, seen) = (source.login.clone(), seen.clone());
-            readers.push(thread::spawn(move || {
-                for line in BufReader::new(said).split(b'\n').map_while(Result::ok) {
-                    let line = String::from_utf8_lossy(&line);
-                    if let Some(t) = rtsp::trouble(&line) {
-                        seen.lock().expect("seen lock").1 = Some(t);
-                    }
-                    eprintln!("{}", rtsp::hide(&line, &login));
-                }
-            }));
+            readers.push(listen(said, &source.login, seen));
         }
         let mut video = child.stdout.take().ok_or("no ffmpeg output")?;
         let v = cam.clone();
@@ -284,7 +337,8 @@ impl Run {
                 split.push(&buf[..k], |jpeg| {
                     let t = t0_us + m * 500_000;
                     m += 1;
-                    *sees.lock().expect("seen lock") = (Some(Instant::now()), None);
+                    sees.video();
+                    sees.picture();
                     let Ok(gray) = image::gray(jpeg) else { return };
                     for ask in p.gray(t, &gray, detect::W, detect::H, detect::W) {
                         p.jpeg(ask, jpeg.to_vec());
@@ -292,7 +346,7 @@ impl Run {
                 });
             }
         }));
-        Ok(Self { child, feeder, readers, encode, pipe, started: Instant::now(), seen })
+        Ok(Self { child, feeder, readers, encode, pipe })
     }
 
     fn stop(mut self) {
@@ -304,14 +358,21 @@ impl Run {
             let _ = r.join();
         }
     }
+}
 
-    /// Why a camera on the network gives no pictures: `None` while it does, or while it's too early
-    /// to say. `before`: what it was until now, unless ffmpeg knows better.
-    fn trouble(&self, dead: bool, before: Option<WifiTrouble>) -> Option<WifiTrouble> {
-        let (last, why) = *self.seen.lock().expect("seen lock");
-        let late = last.unwrap_or(self.started).elapsed() > QUIET;
-        (dead || late).then(|| why.or(before).unwrap_or(WifiTrouble::NoVideo))
-    }
+/// What ffmpeg says of a camera on the network: noted when it's what is wrong, and passed on without
+/// the login.
+fn listen(said: ChildStderr, login: &WifiLogin, seen: &Arc<Seen>) -> thread::JoinHandle<()> {
+    let (login, seen) = (login.clone(), seen.clone());
+    thread::spawn(move || {
+        for line in BufReader::new(said).split(b'\n').map_while(Result::ok) {
+            let line = String::from_utf8_lossy(&line);
+            if let Some(t) = rtsp::trouble(&line) {
+                seen.wrong(t);
+            }
+            eprintln!("{}", rtsp::hide(&line, &login));
+        }
+    })
 }
 
 fn end(p: &mut Child) {
@@ -342,13 +403,16 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     let mut asked = None::<Instant>;
     let enc = encoder(&c.ffmpeg);
     let clock = Instant::now();
-    let now_us = || clock.elapsed().as_micros() as i64;
-    let mut run: Option<Run> = None;
+    let now_us = move || clock.elapsed().as_micros() as i64;
+    let mut run: Option<Running> = None;
+    let mut seen = Seen::new();
     let mut retry_at = Instant::now();
     let mut said = String::new();
     // a camera on the network: what's wrong with it, for the agent that runs this
-    let wifi = matches!(c.input, Input::Wifi(_));
+    let wifi = if let Input::Wifi(s) = &c.input { Some(s) } else { None };
     let mut trouble = None;
+    // whose own video can't be kept
+    let mut unfit = false;
     while !stop.load(Ordering::Relaxed) {
         // in a home with several computers another one may take over: then it sends there
         if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
@@ -365,11 +429,11 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
         }
         let want = encode_of(&s).unwrap_or((1080, 15));
         let recording = s["recording"].as_bool().unwrap_or(false);
-        let mut dead = run.as_mut().is_some_and(|r| !matches!(r.child.try_wait(), Ok(None)));
-        if let Some(r) = run.as_ref().filter(|_| wifi) {
-            let now = Some(r.trouble(dead, trouble.flatten()));
-            // it's there again only once a picture came
-            let sure = now != Some(None) || r.seen.lock().expect("seen lock").0.is_some();
+        let mut dead = run.as_mut().is_some_and(Running::ended);
+        if run.is_some() && wifi.is_some() {
+            let now = Some(seen.trouble(dead, trouble.flatten()));
+            // it's there again only once it gave something
+            let sure = now != Some(None) || seen.all();
             if sure && now != trouble {
                 trouble = now;
                 // an agent that is gone doesn't listen
@@ -377,7 +441,18 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
             }
             dead |= now != Some(None);
         }
-        let change = run.as_ref().is_some_and(|r| r.encode != want) && !recording;
+        if let Some(why) = run.as_ref().and_then(|r| if let Running::Kept(o) = r { o.unfit() } else { None }) {
+            if !unfit {
+                eprintln!("homecamd-camera: its own video can't be kept ({why}): making it again, which takes more work");
+            }
+            unfit = true;
+        }
+        // its own, unless the owner wants it smaller
+        let own = wifi.filter(|s| !unfit && (want.0 >= CameraSettings::default().max_height || want.0 >= s.size.1));
+        let change = run.as_ref().is_some_and(|r| match r {
+            Running::Made(r) => own.is_some() || r.encode != want,
+            Running::Kept(_) => own.is_none(),
+        }) && !recording;
         if dead || change {
             if dead {
                 let rest = if trouble == Some(Some(WifiTrouble::Login)) { LOGIN_REST } else { Duration::from_secs(5) };
@@ -389,7 +464,12 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
             }
         }
         if run.is_none() && Instant::now() >= retry_at {
-            match Run::start(c, &enc, &cam, want, now_us()) {
+            seen = Seen::new();
+            let started = match own {
+                Some(s) => Own::start(&c.ffmpeg, s, &cam, &seen, now_us).map(Running::Kept),
+                None => Run::start(c, &enc, &cam, &seen, want, now_us()).map(Running::Made),
+            };
+            match started {
                 Ok(r) => run = Some(r),
                 Err(e) => {
                     eprintln!("homecamd-camera: {e}; trying again in 10 s");
