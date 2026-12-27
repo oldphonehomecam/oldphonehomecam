@@ -198,7 +198,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+        val savedTab = saved?.getString("tab")
         val initialTab = when {
+            savedTab != null -> when (savedTab) {
+                "watch" -> Tab.Watch
+                "account" -> if (mode == Mode.Cloud) Tab.Account else Tab.Watch
+                else -> Tab.Camera
+            }
             CamService.running != null || intent?.getBooleanExtra(Restarted.START, false) == true -> Tab.Camera
             // a new phone is here to become a camera
             else -> when (prefs.getString("tab", "camera")) {
@@ -213,6 +219,11 @@ class MainActivity : AppCompatActivity() {
             isAppearanceLightStatusBars = !ui.dark
             isAppearanceLightNavigationBars = !ui.dark
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("tab", tab.name.lowercase())
     }
 
     private fun bottomBar(): View {

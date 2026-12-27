@@ -1168,6 +1168,16 @@ impl Lang {
         }
     }
 
+    pub const fn android_code(self) -> &'static str {
+        match self {
+            Self::En => "en",
+            Self::Es => "es",
+            Self::Pt => "pt",
+            Self::De => "de",
+            Self::Fr => "fr",
+        }
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             Self::En => "English",
@@ -1193,25 +1203,36 @@ impl Lang {
     }
 }
 
+fn match_tag(tag: &str) -> Option<Lang> {
+    let primary = tag.trim().split(['-', '_']).next()?;
+    if primary.is_empty() {
+        return None;
+    }
+    Lang::ALL.into_iter().find(|lang| lang.android_code().eq_ignore_ascii_case(primary))
+}
+
 fn preferred_language(saved: Option<&str>, browser: impl IntoIterator<Item = impl AsRef<str>>) -> Lang {
-    saved_language(saved)
-        .or_else(|| {
-            browser.into_iter().find_map(|tag| {
-                let primary = tag.as_ref().split('-').next()?;
-                Lang::ALL.into_iter().find(|lang| lang.code().split('-').next().is_some_and(|code| primary.eq_ignore_ascii_case(code)))
-            })
-        })
-        .unwrap_or(Lang::En)
+    saved_language(saved).or_else(|| browser.into_iter().find_map(|tag| match_tag(tag.as_ref()))).unwrap_or(Lang::En)
 }
 
 fn saved_language(saved: Option<&str>) -> Option<Lang> {
-    Lang::ALL.into_iter().find(|lang| Some(lang.code()) == saved)
+    saved?.split(',').find_map(match_tag)
 }
 
 thread_local! {
-    static SAVED: Option<Lang> = if cfg!(target_arch = "wasm32") { saved_language(util::local_get(LANG_KEY).as_deref()) } else { None };
+    static SAVED: Option<Lang> = if cfg!(target_arch = "wasm32") {
+        match util::android_app_language() {
+            Some(tags) => saved_language((!tags.trim().is_empty()).then_some(tags.as_str())),
+            None => saved_language(util::local_get(LANG_KEY).as_deref()),
+        }
+    } else {
+        None
+    };
     static CURRENT: Lang = saved().unwrap_or_else(|| {
         if cfg!(target_arch = "wasm32") {
+            if let Some(tags) = util::android_system_language().filter(|t| !t.trim().is_empty()) {
+                return preferred_language(None, tags.split(','));
+            }
             preferred_language(None, util::window().navigator().languages().iter().filter_map(|tag| tag.as_string()))
         } else {
             Lang::En
@@ -1240,12 +1261,17 @@ pub fn init() {
 
 pub fn choose(choice: Option<Lang>) -> bool {
     let window = util::window();
-    let Some(storage) = window.local_storage().ok().flatten() else { return false };
-    let saved = match choice {
-        Some(lang) => storage.set_item(LANG_KEY, lang.code()),
-        None => storage.remove_item(LANG_KEY),
-    };
-    saved.is_ok() && window.location().reload().is_ok()
+    let stored = window.local_storage().ok().flatten().is_some_and(|storage| {
+        match choice {
+            Some(lang) => storage.set_item(LANG_KEY, lang.code()),
+            None => storage.remove_item(LANG_KEY),
+        }
+        .is_ok()
+    });
+    if util::android_set_language(choice.map(Lang::android_code)) {
+        return true;
+    }
+    stored && window.location().reload().is_ok()
 }
 
 /// Format a whole number with the active language's thousands separator.
@@ -1326,7 +1352,10 @@ mod tests {
     #[test]
     fn saved_choice_wins_and_browser_preferences_keep_their_order() {
         assert_eq!(preferred_language(Some("pt-BR"), ["de-DE", "fr"]), Lang::Pt);
-        assert_eq!(preferred_language(Some("pt-PT"), ["it-IT", "ES-mx", "de"]), Lang::Es);
+        assert_eq!(preferred_language(Some("pt"), ["de-DE", "fr"]), Lang::Pt);
+        assert_eq!(preferred_language(Some("pt-PT"), ["de-DE", "fr"]), Lang::Pt);
+        assert_eq!(preferred_language(Some("es,en"), ["de-DE"]), Lang::Es);
+        assert_eq!(preferred_language(Some("ja"), ["it-IT", "ES-mx", "de"]), Lang::Es);
         assert_eq!(preferred_language(None, ["pt-PT", "en"]), Lang::Pt);
         assert_eq!(preferred_language(None, ["ja", "it"]), Lang::En);
     }

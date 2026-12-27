@@ -8,6 +8,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.graphics.Color
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -32,7 +33,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Toast
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.FileProvider
+import androidx.core.os.LocaleListCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -247,6 +250,32 @@ class WebPanel(
         @JavascriptInterface
         fun onRouteChanged(path: String) {
             main.post { this@WebPanel.onRouteChanged(path) }
+        }
+
+        /** The app's saved per-app language tags (empty when following the phone). */
+        @JavascriptInterface
+        fun appLanguage(): String =
+            AppCompatDelegate.getApplicationLocales().toLanguageTags()
+
+        /** The phone's system language tags, unaffected by the per-app locale. */
+        @JavascriptInterface
+        fun systemLanguage(): String =
+            Resources.getSystem().configuration.locales.toLanguageTags()
+
+        /** Switch the app's per-app locale (empty string = Automatic / follow the phone). */
+        @JavascriptInterface
+        fun setLanguage(code: String): Boolean {
+            val tag = code.trim()
+            val target = if (tag.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(tag)
+            main.post {
+                AppCompatDelegate.setApplicationLocales(target)
+                // If the effective locale didn't change (e.g. Automatic <-> phone's own language),
+                // Android skips activity recreation, so reload the WebView to reflect the saved choice.
+                main.post {
+                    if (!ctx.isFinishing && !ctx.isDestroyed) reload()
+                }
+            }
+            return true
         }
     }
 

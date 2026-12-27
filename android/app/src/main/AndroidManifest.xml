@@ -42,6 +42,15 @@
             android:name=".CamService"
             android:exported="false"
             android:foregroundServiceType="camera" />
+        <!-- persists AppCompatDelegate.setApplicationLocales on Android 12 and earlier -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
         <!-- hands a video to the app it's shared with, and only that file -->
         <provider
             android:name="androidx.core.content.FileProvider"

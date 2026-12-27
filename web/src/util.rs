@@ -109,6 +109,36 @@ pub fn android_route_changed(path: &str) {
     }
 }
 
+/// The Android app's chosen per-app language tags (empty when following the phone), or `None` outside the app.
+pub fn android_app_language() -> Option<String> {
+    let bridge = get(&window().into(), "AndroidHomecam");
+    if bridge.is_undefined() || bridge.is_null() {
+        return None;
+    }
+    let f = get(&bridge, "appLanguage").dyn_into::<js_sys::Function>().ok()?;
+    f.call0(&bridge).ok()?.as_string()
+}
+
+/// The phone's system language tags from the Android app, or `None` outside the app.
+pub fn android_system_language() -> Option<String> {
+    let bridge = get(&window().into(), "AndroidHomecam");
+    if bridge.is_undefined() || bridge.is_null() {
+        return None;
+    }
+    let f = get(&bridge, "systemLanguage").dyn_into::<js_sys::Function>().ok()?;
+    f.call0(&bridge).ok()?.as_string()
+}
+
+/// Ask the Android app shell to switch its per-app locale (`None` = follow the phone).
+pub fn android_set_language(code: Option<&str>) -> bool {
+    let bridge = get(&window().into(), "AndroidHomecam");
+    if bridge.is_undefined() || bridge.is_null() {
+        return false;
+    }
+    let Ok(f) = get(&bridge, "setLanguage").dyn_into::<js_sys::Function>() else { return false };
+    f.call1(&bridge, &JsValue::from_str(code.unwrap_or(""))).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
 /// A random id of `n` lowercase letters and digits.
 pub fn random_id(n: usize) -> String {
     const A: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
