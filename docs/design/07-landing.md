@@ -45,7 +45,7 @@ Turn the old Android phones and laptops in your drawer into security cameras tha
 moves. Free and open source, with no ads: every recording is yours to watch, and your video stays
 in your house.
 
-[ **Copy the setup prompt** ]  See what you can use · Or let me run it: $3/month, coming soon
+[ **Copy the setup prompt** ]  See what you can use · Or let me run it: $3/month
 
 *Under the button:* Paste it into Claude Code, Codex or any AI coding agent, on a Linux computer
 that stays on.
@@ -108,8 +108,15 @@ can't disagree.*
 
 *The site talks about what a person can do today, as a finished product (decided 2026-12-26): no states
 like "not tried yet", and no roadmap. It never says something was tried when it wasn't: it gives what each
-device needs. What has and hasn't been tried is in the release notes and in AGENTS.md. Two things can't
-be had yet, and say so once: the Android app ("coming to Google Play") and the cloud ("Coming soon").*
+device needs. What has and hasn't been tried is in the release notes and in AGENTS.md.*
+
+*No "coming soon" or pending state anywhere (decided 2026-12-27). What can't be had yet is shown as
+if it exists, and its link opens a **fake door** (`content/join/` in the site): a page that says
+"You're early", why it isn't open today, and one button that emails the contact address with the
+door's name in the subject. No payment, no form, no tracking: the inbox counts the interest. Doors
+today: the cloud sign-up (`/join/cloud/`), the Android app on Google Play (`/join/android/`) and free
+watching from outside (`/join/outside/`). Each real address replaces its door through `hugo.toml`
+(`stripePaymentUrl`, `androidAppUrl`, `outsideUrl`); the list to build is TODO.md in the server repo.*
 
 *Then a table, "What each kind of camera gives you": the browser page, a Wi-Fi camera and the webcam, by what it takes to
 install, the screen off, the Wi-Fi dropping, a restart, and what each is good for.*
@@ -152,10 +159,10 @@ Rather do it by hand? Clone the repo and run `./install.sh`.
 |---|---|---|---|
 | Cameras | The phones, laptops and Wi-Fi cameras you have | Ring cameras, bought | Phones, tablets and computers you have, and Alfred's own cameras |
 | Free | Everything at home, every camera, with no ads | Live view, alerts and talking; no recording without a plan | Up to 2 cameras, with ads; watching recordings in the app needs a plan |
-| Paid | $3/month or $29/year per home, all cameras (coming soon) | $4.99/month one camera, $9.99 all cameras at one place | $5.99/month up to 4 cameras, more with Plus |
+| Paid | $3/month or $29/year per home, all cameras | $4.99/month one camera, $9.99 all cameras at one place | $5.99/month up to 4 cameras, more with Plus |
 | Video kept in the cloud | Up to 180 days, within 100 GB | Up to 180 days | 14 or 30 days (by plan) |
 | Where the video can live | Your computer, as plain files, or my cloud | Ring's cloud | Alfred's cloud |
-| Watch from outside the home | With the cloud | Yes | Yes |
+| Watch from outside the home | Live, free; recordings with the cloud | Yes | Yes |
 | Alerts | No | Yes | Yes |
 | Open source | Yes (AGPL-3.0) | No | No |
 
@@ -177,13 +184,13 @@ a US connection when the table changes.
 | Record and keep video | On your computer | On your computer, or with me |
 | Watch at home, live view, recaps | ✓ | ✓ |
 | A secure address for your home | ✓ | ✓ |
-| Watch from anywhere | | ✓ |
+| Watch from anywhere | Live, free (door: `/join/outside/`) | ✓ |
 | No computer needed | | ✓ |
 | A copy away from home | | ✓, 100 GB, kept up to 180 days |
 | More room | As much as your disk holds | $2/month for each extra 100 GB |
 | | [ Copy the setup prompt ] | [ Start the free month ] |
 
-Until there is a payment page, the cloud button is off and says "Coming soon".
+Until there is a payment page, "Start the free month" opens the cloud's fake door (`/join/cloud/`).
 
 *Under the table:* Cancel any time in the billing portal. When a subscription ends, its account
 is read-only for 30 days, then deleted. Video on your own computer is never touched.
@@ -214,7 +221,8 @@ the screen on.
 One with Linux: an old laptop, a mini PC or a Raspberry Pi. Your other computers can be cameras, and watch.
 
 **Do I need an app on the phone?**
-No, the phone's browser is enough. An app that also records with the screen off is coming to Google Play.
+No, the phone's browser is enough. To record with the screen off, get the app on Google Play (door:
+`/join/android/`).
 
 #### What it can do
 
@@ -238,6 +246,10 @@ Yes. Each place has its own cameras. With the cloud, they're all on one page, gr
 Yes, if you turn it on for a camera. It marks videos with Person, Pet, Bird or Vehicle. Your home computer
 does the looking, so your pictures stay there. It misses some, and it still records everything that moves,
 a TV included, so point cameras away from screens.
+
+**Can I watch from outside my home?**
+Yes. Live view from anywhere is free: link your home (door: `/join/outside/`). Watching recordings from
+outside, and a copy away from home, come with the cloud.
 
 **Will it send me alerts?**
 No. The page tells you when a camera is offline or something needs attention.
