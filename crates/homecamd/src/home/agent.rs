@@ -29,6 +29,7 @@ pub(super) enum LinkOut {
 pub(super) struct Agent {
     pub(super) site: String,
     pub(super) store: Mutex<Store>,
+    pub(super) store_root: std::path::PathBuf,
     pub(super) lan_ip: IpAddr,
     /// online cameras: their session's sender, to tell them to stream live
     pub(super) cameras: Mutex<HashMap<String, mpsc::Sender<Out>>>,
@@ -46,6 +47,8 @@ pub(super) struct Agent {
     pub(super) forward: Notify,
     /// a camera came or went: send the health report again
     pub(super) health_changed: Notify,
+    /// a camera's settings or list changed: re-check whether homecamd-see is wanted
+    pub(super) sight_changed: Notify,
     pub(super) limiter: auth::Limiter,
     /// UTC ms
     pub(super) started: Ms,
@@ -93,8 +96,12 @@ impl Agent {
         r
     }
 
-    pub(super) fn live(&self, camera: &str) -> Arc<Live> {
-        self.lives.lock().expect("lives lock").entry(camera.to_string()).or_default().clone()
+    /// Forward a live frame from `camera` only if at least one viewer is currently watching.
+    pub(super) fn publish_live(&self, camera: &str, frame: Bytes) {
+        let live = self.lives.lock().expect("lives lock").get(camera).cloned();
+        if let Some(live) = live {
+            live.publish(frame);
+        }
     }
 
     pub(super) fn get(&self, key: &str) -> Option<String> {
@@ -382,6 +389,7 @@ impl Agent {
                 }
                 let r = self.store.lock().expect("store lock").upsert_camera(&self.site, &camera, &name, Some(&settings), None).map(|_| ());
                 if r.is_ok() {
+                    self.sight_changed.notify_one();
                     // a connected camera gets its new settings at once
                     let tx = self.cameras.lock().expect("cameras lock").get(&camera).cloned();
                     if let Some(tx) = tx {
@@ -413,9 +421,14 @@ impl Agent {
                 if let Some(tx) = session {
                     let _ = tx.send(Out::Text(Msg::Error { message: "the owner removed this camera".into() }.to_json())).await;
                 }
+                self.sight_changed.notify_one();
                 r
             }
-            Action::ApproveCamera { camera } => self.store.lock().expect("store lock").set(&approved_key(&camera), "1"),
+            Action::ApproveCamera { camera } => {
+                let r = self.store.lock().expect("store lock").set(&approved_key(&camera), "1");
+                self.sight_changed.notify_one();
+                r
+            }
             Action::Computer { computer, what, .. } => return self.act_on_computer(&computer, what),
             Action::Say { camera, sound, volume, .. } => return self.say(&camera, sound, volume).await,
             Action::DeletePeriod { camera, period, .. } => {
@@ -440,7 +453,10 @@ impl Agent {
 
     /// A watcher of a camera's live video; tells the camera to stream if it is the first.
     pub(super) async fn start_watching(&self, camera: &str) -> Watcher {
-        let (w, first) = self.live(camera).watch();
+        let (w, first) = {
+            let mut lives = self.lives.lock().expect("lives lock");
+            lives.entry(camera.to_string()).or_default().watch()
+        };
         if first {
             self.tell_camera(camera, true).await;
         }
@@ -448,7 +464,16 @@ impl Agent {
     }
 
     pub(super) async fn stop_watching(&self, camera: &str) {
-        if self.live(camera).unwatch() {
+        let last = {
+            let mut lives = self.lives.lock().expect("lives lock");
+            let last = lives.get(camera).is_some_and(|l| l.unwatch());
+            if last {
+                // drop the broadcast ring buffer once the last viewer leaves
+                lives.remove(camera);
+            }
+            last
+        };
+        if last {
             self.tell_camera(camera, false).await;
         }
     }

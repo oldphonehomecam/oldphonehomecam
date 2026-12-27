@@ -3,7 +3,7 @@
 
 use homecamd::common::cli::die;
 #[cfg(target_os = "linux")]
-use homecamd::common::cli::{opt_env, runtime};
+use homecamd::common::cli::opt_env;
 
 const USAGE: &str = "usage:
   homecamd-tray
@@ -21,7 +21,8 @@ fn main() {
         die(USAGE);
     }
     let port = opt_env("AGENT_HTTP").and_then(|a| a.rsplit(':').next().and_then(|p| p.parse().ok())).unwrap_or(8766);
-    if let Err(e) = runtime().block_on(homecamd::tray::run(opt_env("CAM_NAME").unwrap_or_default(), port)) {
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
+    if let Err(e) = rt.block_on(homecamd::tray::run(opt_env("CAM_NAME").unwrap_or_default(), port)) {
         die(&format!("no tray on this desktop: {e}"));
     }
 }

@@ -54,8 +54,9 @@ impl Inbox {
         self.offered.contains_key(hash)
     }
 
-    /// A binary frame of an offered piece. Returns the hash once the piece is stored.
-    pub fn frame(&mut self, store: &Mutex<Store>, h: &Bin, payload: &[u8]) -> Result<Option<String>, String> {
+    /// Assemble a binary frame of an offered piece without touching the store. Returns `(piece, bytes)`
+    /// once complete, so callers can verify and write to disk off the async runtime and store lock.
+    pub fn take_frame(&mut self, h: &Bin, payload: &[u8]) -> Result<Option<(Piece, Vec<u8>)>, String> {
         let Some(size) = self.offered.get(&h.id).map(|p| p.size) else { return Err(format!("piece {} was not offered", h.id)) };
         if h.total != size {
             self.offered.remove(&h.id);
@@ -63,6 +64,13 @@ impl Inbox {
         }
         let Some((hash, bytes)) = self.asm.push(h, payload)? else { return Ok(None) };
         let piece = self.offered.remove(&hash).expect("checked above");
+        Ok(Some((piece, bytes)))
+    }
+
+    /// A binary frame of an offered piece. Returns the hash once the piece is stored.
+    pub fn frame(&mut self, store: &Mutex<Store>, h: &Bin, payload: &[u8]) -> Result<Option<String>, String> {
+        let Some((piece, bytes)) = self.take_frame(h, payload)? else { return Ok(None) };
+        let hash = piece.hash.clone();
         store.lock().expect("store lock").put(&piece, &bytes).map_err(|e| e.to_string())?;
         Ok(Some(hash))
     }
@@ -102,6 +110,48 @@ pub fn query(store: &Mutex<Store>, q: &proto::Query) -> Result<serde_json::Value
 pub fn fetch(store: &Mutex<Store>, hash: &str) -> Result<Option<Vec<Vec<u8>>>, String> {
     let bytes = store.lock().expect("store lock").read(hash).map_err(|e| e.to_string())?;
     Ok(bytes.map(|b| proto::piece_frames(hash, &b).collect()))
+}
+
+/// Stream a stored piece's binary frames from disk in 60 KB chunks without holding the store lock
+/// or buffering the whole piece in memory. Returns `Ok(true)` if the piece was locally stored
+/// (and streamed, or stopped early if the receiver closed), `Ok(false)` if absent/held.
+pub async fn stream_piece<T: Send + 'static>(store: &Mutex<Store>, hash: &str, tx: tokio::sync::mpsc::Sender<T>, wrap: fn(bytes::Bytes) -> T) -> Result<bool, String> {
+    let Some(path) = store.lock().expect("store lock").path(hash).map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+    let hash = hash.to_string();
+    tokio::task::spawn_blocking(move || -> Result<(), String> {
+        use std::io::Read;
+        let mut f = std::fs::File::open(&path).map_err(|e| e.to_string())?;
+        let total = f.metadata().map_err(|e| e.to_string())?.len();
+        let mut buf = vec![0u8; proto::FRAME_PAYLOAD];
+        let mut off = 0u64;
+        loop {
+            let mut filled = 0;
+            while filled < buf.len() {
+                let n = f.read(&mut buf[filled..]).map_err(|e| e.to_string())?;
+                if n == 0 {
+                    break;
+                }
+                filled += n;
+            }
+            if filled == 0 && off > 0 {
+                break;
+            }
+            let frame = proto::encode_bin(&Bin { id: hash.clone(), off, total, ..Default::default() }, &buf[..filled]);
+            if tx.blocking_send(wrap(frame.into())).is_err() {
+                break;
+            }
+            off += filled as u64;
+            if filled == 0 || off >= total {
+                break;
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(true)
 }
 
 /// The largest piece of each kind a store accepts: pieces are held in memory until complete, so

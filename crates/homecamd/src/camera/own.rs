@@ -6,12 +6,14 @@
 //! pieces too long to start watching from. Then [`Own::unfit`] says so, and it's made again (`Run`).
 
 use std::io::{Read, Write};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
 use camcore::Camera;
 
+use super::pipe::Pipe;
 use super::ts::{Reader, Video};
 use super::{end, has_nal, listen, Seen};
 use crate::common::rtsp::{self, Source};
@@ -47,23 +49,24 @@ impl Clock {
 
 /// The kept video since its last keyframe: enough to make a picture of now.
 #[derive(Default, Clone)]
-struct Latest {
-    frames: u32,
-    data: Vec<u8>,
+pub(super) struct Latest {
+    pub(super) frames: u32,
+    pub(super) data: Vec<u8>,
 }
 
 pub struct Own {
     video: Child,
-    looker: Child,
+    looker: Option<Child>,
+    pipe: Option<Arc<Pipe>>,
     readers: Vec<thread::JoinHandle<()>>,
     unfit: Arc<Mutex<Option<&'static str>>>,
 }
 
 /// ffmpeg on one of the camera's streams. What it says is passed on without the login.
-fn open(ffmpeg: &str, source: &Source, view: &str, out: &[&str], seen: &Arc<Seen>, readers: &mut Vec<thread::JoinHandle<()>>) -> Result<Child, String> {
+fn open(ffmpeg: &str, source: &Source, view: &str, out: &[String], seen: &Arc<Seen>, readers: &mut Vec<thread::JoinHandle<()>>) -> Result<Child, String> {
     let list = rtsp::list(view, &source.login)?;
     let mut child = Command::new(ffmpeg)
-        .args(["-hide_banner", "-loglevel", "warning", "-nostdin", "-filter_threads", "1", "-threads", "1"])
+        .args(["-hide_banner", "-loglevel", "warning", "-nostdin", "-filter_threads", "1", "-filter_complex_threads", "1", "-threads", "1"])
         .args(rtsp::args(false))
         .args(out)
         .stdin(Stdio::piped())
@@ -82,11 +85,11 @@ fn open(ffmpeg: &str, source: &Source, view: &str, out: &[&str], seen: &Arc<Seen
 }
 
 /// The last of these frames as a JPEG, at most 1920 wide.
-fn picture(ffmpeg: &str, latest: Latest) -> Option<Vec<u8>> {
+pub(super) fn picture(ffmpeg: &str, latest: Latest) -> Option<Vec<u8>> {
     let last = format!("select='eq(n,{})',scale='min(1920,iw)':-2:out_range=full,format=yuv420p", latest.frames.checked_sub(1)?);
     let mut child = Command::new(ffmpeg)
-        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-threads", "1", "-f", "h264", "-i", "pipe:0", "-vf", &last])
-        .args(["-frames:v", "1", "-color_range", "pc", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "pipe:1"])
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-filter_threads", "1", "-threads", "1", "-f", "h264", "-i", "pipe:0", "-vf", &last])
+        .args(["-frames:v", "1", "-color_range", "pc", "-threads", "1", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "pipe:1"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -105,19 +108,33 @@ fn picture(ffmpeg: &str, latest: Latest) -> Option<Vec<u8>> {
 
 impl Own {
     /// `now`: the recording's clock, µs.
-    pub fn start(ffmpeg: &str, source: &Source, cam: &Arc<Camera>, seen: &Arc<Seen>, now: impl Fn() -> i64 + Clone + Send + 'static) -> Result<Self, String> {
+    pub fn start(ffmpeg: &str, dir: &Path, source: &Source, cam: &Arc<Camera>, seen: &Arc<Seen>, now: impl Fn() -> i64 + Clone + Send + 'static) -> Result<Self, String> {
         let mut readers = vec![];
-        // the camera's times, and its headers again at each keyframe
-        let keep = ["-map", "0:v:0", "-c", "copy", "-bsf:v", "dump_extra=freq=keyframe", "-muxdelay", "0", "-muxpreload", "0", "-flush_packets", "1", "-f", "mpegts", "pipe:1"];
-        let mut video = open(ffmpeg, source, &source.view, &keep, seen, &mut readers)?;
-        let look = format!("fps=2,scale={}:{}:flags=area,format=gray", detect::W, detect::H);
-        let look = ["-map", "0:v:0", "-vf", &look, "-f", "rawvideo", "pipe:1"];
-        let mut looker = match open(ffmpeg, source, source.small.as_deref().unwrap_or(&source.view), &look, seen, &mut readers) {
-            Ok(l) => l,
-            Err(e) => {
-                end(&mut video);
-                return Err(e);
-            }
+        let look_vf = format!("fps=2,scale={}:{}:flags=fast_bilinear,format=gray", detect::W, detect::H);
+        let mut keep: Vec<String> = ["-map", "0:v:0", "-c", "copy", "-bsf:v", "dump_extra=freq=keyframe", "-muxdelay", "0", "-muxpreload", "0", "-flush_packets", "1", "-f", "mpegts", "pipe:1"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        // When the camera has no separate sub-stream, emit both the copied main stream and the
+        // 2 fps gray detection stream from a single ffmpeg process and RTSP session.
+        let (mut video, mut looker, pipe) = if let Some(small) = source.small.as_deref() {
+            let video = open(ffmpeg, source, &source.view, &keep, seen, &mut readers)?;
+            let look: Vec<String> = ["-map", "0:v:0", "-vf", &look_vf, "-threads", "1", "-f", "rawvideo", "pipe:1"].into_iter().map(String::from).collect();
+            let looker = match open(ffmpeg, source, small, &look, seen, &mut readers) {
+                Ok(l) => l,
+                Err(e) => {
+                    let mut v = video;
+                    end(&mut v);
+                    return Err(e);
+                }
+            };
+            (video, Some(looker), None)
+        } else {
+            let pipe = Arc::new(Pipe::new(dir).map_err(|e| format!("no way for the pictures: {e}"))?);
+            keep.extend(["-map", "0:v:0", "-vf", &look_vf, "-threads", "1", "-f", "rawvideo", "-y"].into_iter().map(String::from));
+            keep.push(pipe.name());
+            let video = open(ffmpeg, source, &source.view, &keep, seen, &mut readers)?;
+            (video, None, Some(pipe))
         };
         let unfit = Arc::new(Mutex::new(None));
         let latest = Arc::new(Mutex::new(Latest::default()));
@@ -167,9 +184,8 @@ impl Own {
             }
         }));
 
-        let mut from = looker.stdout.take().ok_or("no ffmpeg output")?;
         let (c, s, ffmpeg) = (cam.clone(), seen.clone(), ffmpeg.to_string());
-        readers.push(thread::spawn(move || {
+        let read_gray = move |mut from: Box<dyn Read>| {
             let mut gray = vec![0u8; detect::W * detect::H];
             while from.read_exact(&mut gray).is_ok() {
                 s.picture();
@@ -185,8 +201,18 @@ impl Own {
                     }
                 }
             }
-        }));
-        Ok(Self { video, looker, readers, unfit })
+        };
+        if let Some(l) = looker.as_mut() {
+            let from = l.stdout.take().ok_or("no ffmpeg output")?;
+            readers.push(thread::spawn(move || read_gray(Box::new(from))));
+        } else if let Some(p) = pipe.clone() {
+            readers.push(thread::spawn(move || {
+                if let Ok(from) = p.read() {
+                    read_gray(Box::new(from));
+                }
+            }));
+        }
+        Ok(Self { video, looker, pipe, readers, unfit })
     }
 
     /// Why this camera's video can't be kept as it is, once that's clear.
@@ -195,12 +221,17 @@ impl Own {
     }
 
     pub fn ended(&mut self) -> bool {
-        [&mut self.video, &mut self.looker].into_iter().any(|c| !matches!(c.try_wait(), Ok(None)))
+        !matches!(self.video.try_wait(), Ok(None)) || self.looker.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None)))
     }
 
     pub fn stop(mut self) {
         end(&mut self.video);
-        end(&mut self.looker);
+        if let Some(l) = &mut self.looker {
+            end(l);
+        }
+        if let Some(p) = &self.pipe {
+            p.let_go();
+        }
         for r in self.readers.drain(..) {
             let _ = r.join();
         }

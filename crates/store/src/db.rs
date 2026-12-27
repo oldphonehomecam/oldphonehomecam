@@ -49,6 +49,9 @@ impl From<rusqlite::Error> for Error {
 const SCHEMA: &str = "
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
+PRAGMA cache_size = -2000;
+PRAGMA journal_size_limit = 4194304;
+PRAGMA temp_store = MEMORY;
 CREATE TABLE IF NOT EXISTS pieces (
   hash TEXT PRIMARY KEY, site TEXT NOT NULL, camera TEXT NOT NULL, kind TEXT NOT NULL,
   t0 INTEGER NOT NULL, t1 INTEGER NOT NULL, period TEXT, seq INTEGER NOT NULL, size INTEGER NOT NULL,
@@ -114,7 +117,68 @@ pub fn safe_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
+/// A piece already validated (ids, size, SHA-256) and written to a temporary `.part` file
+/// outside the store lock, ready to be committed atomically by [`Store::commit_put`].
+pub struct PreparedPiece {
+    piece: Piece,
+    rel: PathBuf,
+    final_path: PathBuf,
+    tmp_path: PathBuf,
+    record: Option<(Period, String)>,
+    committed: bool,
+}
+
+impl Drop for PreparedPiece {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = fs::remove_file(&self.tmp_path);
+        }
+    }
+}
+
+static PART_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 impl Store {
+    /// Validate a piece (safe ids, size, SHA-256) and write its bytes to a temporary `.part` file
+    /// under `root` without holding a database lock. Pass the result to [`Self::commit_put`].
+    pub fn prepare_put(root: &Path, p: &Piece, bytes: &[u8]) -> Result<PreparedPiece> {
+        if !safe_id(&p.site) || !safe_id(&p.camera) || p.period.as_deref().is_some_and(|x| !safe_id(x)) {
+            return Err(Error::Corrupt(format!("unsafe id in piece {}", p.hash)));
+        }
+        if bytes.len() as u64 != p.size || proto::hash(bytes) != p.hash {
+            return Err(Error::Corrupt(format!("piece {} does not match its bytes", p.hash)));
+        }
+        let rel = Self::rel_path(p);
+        let final_path = root.join(&rel);
+        fs::create_dir_all(final_path.parent().expect("piece paths have a parent"))?;
+        let seq = PART_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp_path = final_path.with_extension(format!("part.{}.{seq}", std::process::id()));
+        fs::write(&tmp_path, bytes)?;
+        let record = record(p, bytes);
+        Ok(PreparedPiece { piece: p.clone(), rel, final_path, tmp_path, record, committed: false })
+    }
+
+    /// Commit a piece prepared by [`Self::prepare_put`] into the store. Returns `false` if it was
+    /// already present (or past a closed clip / older recap), cleaning up the temp file.
+    pub fn commit_put(&mut self, mut prepared: PreparedPiece) -> Result<bool> {
+        let p = &prepared.piece;
+        if self.has(&p.hash)? || self.past_clip(p)? || self.older_recap(p)? {
+            return Ok(false);
+        }
+        fs::rename(&prepared.tmp_path, &prepared.final_path)?;
+        prepared.committed = true;
+        self.index_with_record(p, &prepared.rel.to_string_lossy(), prepared.record.as_ref())?;
+        if let Some((rec, _)) = &prepared.record {
+            self.prune_clip(rec)?;
+        }
+        if p.kind.is_recap() {
+            // a rebuild replaces the day's older recap
+            let rows = self.rows("SELECT hash, path FROM pieces WHERE site = ?1 AND camera = ?2 AND kind = ?3 AND t0 = ?4 AND seq < ?5", params![p.site, p.camera, p.kind.name(), p.t0, p.seq])?;
+            self.delete_rows(&rows)?;
+        }
+        Ok(true)
+    }
+
     pub fn open(root: &Path) -> Result<Self> {
         Self::open_with(root, None)
     }
@@ -223,12 +287,17 @@ impl Store {
     }
 
     fn index(&mut self, p: &Piece, rel: &str, bytes: &[u8]) -> Result<()> {
+        let rec = record(p, bytes);
+        self.index_with_record(p, rel, rec.as_ref())
+    }
+
+    fn index_with_record(&mut self, p: &Piece, rel: &str, rec: Option<&(Period, String)>) -> Result<()> {
         let tx = self.db.transaction()?;
         tx.execute(
             "INSERT OR IGNORE INTO pieces (hash, site, camera, kind, t0, t1, period, seq, size, path) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
             params![p.hash, p.site, p.camera, p.kind.name(), p.t0, p.t1, p.period, p.seq, p.size as i64, rel],
         )?;
-        if let Some((rec, json)) = record(p, bytes) {
+        if let Some((rec, json)) = rec {
             tx.execute(
                 "INSERT INTO periods (site, camera, id, rev, start, end, json) VALUES (?1,?2,?3,?4,?5,?6,?7)
                  ON CONFLICT (site, camera, id) DO UPDATE SET rev = excluded.rev, start = excluded.start, end = excluded.end, json = excluded.json
@@ -241,7 +310,8 @@ impl Store {
     }
 
     pub fn has(&self, hash: &str) -> Result<bool> {
-        Ok(self.db.query_row("SELECT 1 FROM pieces WHERE hash = ?1", [hash], |_| Ok(())).optional()?.is_some())
+        let mut st = self.db.prepare_cached("SELECT 1 FROM pieces WHERE hash = ?1")?;
+        Ok(st.query_row([hash], |_| Ok(())).optional()?.is_some())
     }
 
     /// The hashes from `hashes` that this store lacks.
@@ -256,26 +326,34 @@ impl Store {
     }
 
     pub fn piece(&self, hash: &str) -> Result<Option<Piece>> {
-        Ok(self.db.query_row(&format!("SELECT {PIECE_COLS} FROM pieces WHERE hash = ?1"), [hash], row_piece).optional()?)
+        let mut st = self.db.prepare_cached(&format!("SELECT {PIECE_COLS} FROM pieces WHERE hash = ?1"))?;
+        Ok(st.query_row([hash], row_piece).optional()?)
+    }
+
+    /// Path of a locally stored piece on disk (`None` if missing or held on a camera).
+    pub fn path(&self, hash: &str) -> Result<Option<PathBuf>> {
+        let mut st = self.db.prepare_cached("SELECT path FROM pieces WHERE hash = ?1")?;
+        let path: Option<String> = st.query_row([hash], |r| r.get(0)).optional()?;
+        Ok(path.filter(|p| !p.is_empty()).map(|p| self.root.join(p)))
     }
 
     pub fn read(&self, hash: &str) -> Result<Option<Vec<u8>>> {
-        let path: Option<String> = self.db.query_row("SELECT path FROM pieces WHERE hash = ?1", [hash], |r| r.get(0)).optional()?;
-        match path {
-            Some(p) if !p.is_empty() => Ok(Some(fs::read(self.root.join(p))?)),
-            _ => Ok(None),
+        match self.path(hash)? {
+            Some(p) => Ok(Some(fs::read(p)?)),
+            None => Ok(None),
         }
     }
 
     /// Latest record of each period of a camera that overlaps `from..to`, oldest first.
     pub fn periods(&self, site: &str, camera: &str, from: Ms, to: Ms) -> Result<Vec<Period>> {
-        let mut st = self.db.prepare("SELECT json FROM periods WHERE site = ?1 AND camera = ?2 AND start < ?4 AND end >= ?3 ORDER BY start")?;
+        let mut st = self.db.prepare_cached("SELECT json FROM periods WHERE site = ?1 AND camera = ?2 AND start < ?4 AND end >= ?3 ORDER BY start")?;
         let rows = st.query_map(params![site, camera, from, to], |r| r.get::<_, String>(0))?;
         Ok(rows.filter_map(|j| j.ok().and_then(|j| serde_json::from_str(&j).ok())).collect())
     }
 
     pub fn period(&self, site: &str, camera: &str, id: &str) -> Result<Option<Period>> {
-        let j: Option<String> = self.db.query_row("SELECT json FROM periods WHERE site = ?1 AND camera = ?2 AND id = ?3", params![site, camera, id], |r| r.get(0)).optional()?;
+        let mut st = self.db.prepare_cached("SELECT json FROM periods WHERE site = ?1 AND camera = ?2 AND id = ?3")?;
+        let j: Option<String> = st.query_row(params![site, camera, id], |r| r.get(0)).optional()?;
         Ok(j.and_then(|j| serde_json::from_str(&j).ok()))
     }
 
@@ -346,7 +424,21 @@ impl Store {
     }
 
     pub fn camera(&self, site: &str, id: &str) -> Result<Option<Camera>> {
-        Ok(self.cameras(site)?.into_iter().find(|c| c.id == id))
+        let mut st = self.db.prepare_cached("SELECT id, name, settings, seen FROM cameras WHERE site = ?1 AND id = ?2")?;
+        Ok(st
+            .query_row(params![site, id], |r| {
+                Ok(Camera {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    settings: serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default(),
+                    seen: r.get(3)?,
+                    online: false,
+                    pending: false,
+                    talks: false,
+                    recognises: false,
+                })
+            })
+            .optional()?)
     }
 
     /// Add or rename a camera, or change its settings; `seen` is updated when given.
@@ -368,7 +460,8 @@ impl Store {
     }
 
     pub fn get(&self, key: &str) -> Result<Option<String>> {
-        Ok(self.db.query_row("SELECT value FROM kv WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+        let mut st = self.db.prepare_cached("SELECT value FROM kv WHERE key = ?1")?;
+        Ok(st.query_row([key], |r| r.get(0)).optional()?)
     }
 
     /// All keys starting with `prefix`, with their values, in key order.

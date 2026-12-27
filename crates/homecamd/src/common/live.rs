@@ -15,7 +15,8 @@ pub struct Live {
 
 impl Default for Live {
     fn default() -> Self {
-        Self { tx: broadcast::channel(256).0, init: Mutex::new(None), watchers: AtomicUsize::new(0) }
+        // ~4 s of 15 fps live video: plenty before a slow watcher skips to the next 2 s keyframe
+        Self { tx: broadcast::channel(64).0, init: Mutex::new(None), watchers: AtomicUsize::new(0) }
     }
 }
 

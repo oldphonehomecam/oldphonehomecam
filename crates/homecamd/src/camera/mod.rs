@@ -30,8 +30,7 @@ use camcore::Camera;
 use proto::{CameraSettings, WifiLogin, WifiTrouble};
 
 use crate::common::rtsp;
-use mjpeg::Splitter;
-use own::Own;
+use own::{Latest, Own};
 use pipe::Pipe;
 
 pub struct Config {
@@ -107,7 +106,9 @@ fn whole(stream: &[u8]) -> bool {
 fn encoder(ffmpeg: &str) -> Encoder {
     let s = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
     let plain = |args: &[&str]| Encoder { hw: vec![], upload: "format=yuv420p", args: s(args) };
-    let software = plain(&["-c:v", "libx264", "-preset", "veryfast", "-sc_threshold", "0", "-threads", "2"]);
+    let preset = std::env::var("ENCODER_PRESET").ok().filter(|p| matches!(p.as_str(), "ultrafast" | "superfast" | "veryfast" | "faster" | "fast")).unwrap_or_else(|| "superfast".into());
+    // zerolatency drops x264's multi-frame lookahead buffer (~80 MB RAM and ~650 ms live latency saved)
+    let software = plain(&["-c:v", "libx264", "-preset", &preset, "-tune", "zerolatency", "-sc_threshold", "0", "-threads", "2"]);
     if std::env::var("ENCODER").is_ok_and(|e| e == "software") {
         return software;
     }
@@ -176,6 +177,22 @@ impl AuSplitter {
 
 fn has_nal(au: &[u8], ty: u8) -> bool {
     au.windows(4).any(|x| x[..3] == [0, 0, 1] && x[3] & 0x1f == ty)
+}
+
+/// Annex B SPS/PPS NAL units from a keyframe access unit, for hardware encoders that don't repeat them.
+fn extract_headers(au: &[u8]) -> Vec<u8> {
+    let avc = media::annexb_to_avc(au);
+    let (mut out, mut i) = (vec![], 0);
+    while let Some(len) = avc.get(i..i + 4) {
+        let n = 4 + u32::from_be_bytes([len[0], len[1], len[2], len[3]]) as usize;
+        let Some(nal) = avc.get(i..i + n) else { break };
+        if matches!(nal.get(4).map(|b| b & 0x1f), Some(7 | 8)) {
+            out.extend_from_slice(&[0, 0, 0, 1]);
+            out.extend_from_slice(&nal[4..]);
+        }
+        i += n;
+    }
+    out
 }
 
 /// One ffmpeg run at a (height, fps).
@@ -263,7 +280,7 @@ impl Run {
         let (w, h) = out_size(c.size, max_h);
         let pipe = Arc::new(Pipe::new(&c.dir).map_err(|e| format!("no way for the pictures: {e}"))?);
         let rate = bitrate(h).to_string();
-        let filter = format!("[0:v]split=2[v][p];[v]fps={fps},scale={w}:{h},{}[vo];[p]fps=2,scale='min(1920,iw)':-2:out_range=full,format=yuv420p[po]", enc.upload);
+        let filter = format!("[0:v]split=2[v][p];[v]fps={fps},scale={w}:{h},{}[vo];[p]fps=2,scale={}:{}:flags=fast_bilinear,format=gray[po]", enc.upload, detect::W, detect::H);
         let (mut feeder, stdin, input) = match &c.input {
             Input::Ffmpeg(args) => (None, Stdio::null(), args.clone()),
             Input::Wifi(_) => (None, Stdio::piped(), rtsp::args(true).into_iter().map(String::from).collect()),
@@ -280,9 +297,9 @@ impl Run {
             }
         };
         // few threads: ffmpeg takes one per core and keeps pictures for each, 500 MB on a big computer
-        // where 160 do the same work
+        // where ~130 do the same work
         let child = Command::new(&c.ffmpeg)
-            .args(["-hide_banner", "-loglevel", "warning", "-nostdin", "-filter_complex_threads", "1"])
+            .args(["-hide_banner", "-loglevel", "warning", "-nostdin", "-filter_threads", "1", "-filter_complex_threads", "1"])
             .args(&enc.hw)
             .args(["-threads", "1"])
             .args(&input)
@@ -291,7 +308,7 @@ impl Run {
             .args(&enc.args)
             .args(["-b:v", &rate, "-maxrate", &rate, "-g", &(fps * 2).to_string(), "-bf", "0"])
             .args(["-bsf:v", "h264_metadata=aud=insert", "-f", "h264", "pipe:1"])
-            .args(["-map", "[po]", "-color_range", "pc", "-threads", "1", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "-y"])
+            .args(["-map", "[po]", "-threads", "1", "-f", "rawvideo", "-y"])
             .arg(pipe.name())
             .stdin(stdin)
             .stdout(Stdio::piped())
@@ -312,40 +329,12 @@ impl Run {
             let said = child.stderr.take().ok_or("no ffmpeg messages")?;
             readers.push(listen(said, &source.login, seen));
         }
+        let latest = Arc::new(Mutex::new(Latest::default()));
         let mut video = child.stdout.take().ok_or("no ffmpeg output")?;
-        let v = cam.clone();
-        let video_reader = thread::spawn(move || {
-            let (mut split, mut buf, mut n, mut configured) = (AuSplitter::default(), vec![0u8; 1 << 16], 0i64, false);
-            while let Ok(k @ 1..) = video.read(&mut buf) {
-                split.push(&buf[..k], |au| {
-                    if !configured && has_nal(au, 7) {
-                        v.config(au, w, h);
-                        configured = true;
-                    }
-                    v.sample(t0_us + n * 1_000_000 / i64::from(fps), au, has_nal(au, 5));
-                    n += 1;
-                });
-            }
-        });
-        readers.push(video_reader);
-        let (p, sees, from) = (cam.clone(), seen.clone(), pipe.clone());
-        readers.push(thread::spawn(move || {
-            // blocks until ffmpeg opens it for writing
-            let Ok(mut f) = from.read() else { return };
-            let (mut split, mut buf, mut m) = (Splitter::new(), vec![0u8; 1 << 16], 0i64);
-            while let Ok(k @ 1..) = f.read(&mut buf) {
-                split.push(&buf[..k], |jpeg| {
-                    let t = t0_us + m * 500_000;
-                    m += 1;
-                    sees.video();
-                    sees.picture();
-                    let Ok(gray) = image::gray(jpeg) else { return };
-                    for ask in p.gray(t, &gray, detect::W, detect::H, detect::W) {
-                        p.jpeg(ask, jpeg.to_vec());
-                    }
-                });
-            }
-        }));
+        let (v, keep) = (cam.clone(), latest.clone());
+        readers.push(thread::spawn(move || read_video(&mut video, &v, &keep, (w, h), fps, t0_us)));
+        let (p, sees, from, ffmpeg) = (cam.clone(), seen.clone(), pipe.clone(), c.ffmpeg.clone());
+        readers.push(thread::spawn(move || read_gray(&from, &p, &sees, &latest, &ffmpeg, t0_us)));
         Ok(Self { child, feeder, readers, encode, pipe })
     }
 
@@ -356,6 +345,57 @@ impl Run {
         self.pipe.let_go();
         for r in self.readers.drain(..) {
             let _ = r.join();
+        }
+    }
+}
+
+fn read_video(video: &mut impl Read, cam: &Camera, latest: &Mutex<Latest>, (w, h): (u32, u32), fps: u32, t0_us: i64) {
+    let (mut split, mut buf, mut n, mut configured) = (AuSplitter::default(), vec![0u8; 1 << 16], 0i64, false);
+    let mut sps_pps = Vec::new();
+    while let Ok(k @ 1..) = video.read(&mut buf) {
+        split.push(&buf[..k], |au| {
+            let key = has_nal(au, 5);
+            if !configured && has_nal(au, 7) {
+                cam.config(au, w, h);
+                sps_pps = extract_headers(au);
+                configured = true;
+            }
+            cam.sample(t0_us + n * 1_000_000 / i64::from(fps), au, key);
+            n += 1;
+            let mut l = latest.lock().expect("latest lock");
+            if key {
+                *l = Latest::default();
+                if !has_nal(au, 7) && !sps_pps.is_empty() {
+                    l.data.extend_from_slice(&sps_pps);
+                }
+            }
+            if key || l.frames > 0 {
+                l.frames += 1;
+                l.data.extend_from_slice(au);
+            }
+        });
+    }
+}
+
+fn read_gray(from: &Pipe, cam: &Camera, sees: &Seen, latest: &Mutex<Latest>, ffmpeg: &str, t0_us: i64) {
+    // blocks until ffmpeg opens it for writing
+    let Ok(mut f) = from.read() else { return };
+    let (mut gray, mut m) = (vec![0u8; detect::W * detect::H], 0i64);
+    while f.read_exact(&mut gray).is_ok() {
+        let t = t0_us + m * 500_000;
+        m += 1;
+        sees.video();
+        sees.picture();
+        let asks = cam.gray(t, &gray, detect::W, detect::H, detect::W);
+        if asks.is_empty() {
+            continue;
+        }
+        // out of the lock: making a JPEG happens only when a still or peak is asked for
+        let last = latest.lock().expect("latest lock").clone();
+        if let Some(jpeg) = own::picture(ffmpeg, last) {
+            for ask in asks {
+                cam.jpeg(ask, jpeg.clone());
+            }
         }
     }
 }
@@ -466,7 +506,7 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
         if run.is_none() && Instant::now() >= retry_at {
             seen = Seen::new();
             let started = match own {
-                Some(s) => Own::start(&c.ffmpeg, s, &cam, &seen, now_us).map(Running::Kept),
+                Some(s) => Own::start(&c.ffmpeg, &c.dir, s, &cam, &seen, now_us).map(Running::Kept),
                 None => Run::start(c, &enc, &cam, &seen, want, now_us()).map(Running::Made),
             };
             match started {

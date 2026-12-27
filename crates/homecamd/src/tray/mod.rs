@@ -130,17 +130,20 @@ impl Tray for Sign {
     }
 }
 
-/// Run the sign until killed: read the state every 2 s, and say when the webcam starts.
+/// Run the sign until killed: read the state every 2 s (5 s when no local webcam is set up),
+/// and say when the webcam starts.
 pub async fn run(cam_name: String, port: u16) -> Result<(), String> {
+    let has_cam = !cam_name.is_empty();
+    let every = Duration::from_secs(if has_cam { 2 } else { 5 });
     let page = format!("http://localhost:{port}/");
-    let sign = Sign { state: read(port).await, cam_name: cam_name.clone(), page };
+    let sign = Sign { state: read(port, has_cam).await, cam_name: cam_name.clone(), page };
     // the bar may come up after this service: wait for it rather than fail
     let handle = sign.assume_sni_available(true).spawn().await.map_err(|e| e.to_string())?;
     let mut was_on = false;
     // the open "is on" notification, closed once the camera stops (it would mislead)
     let shown = Arc::new(Mutex::new(None::<u32>));
     loop {
-        let now = read(port).await;
+        let now = read(port, has_cam).await;
         let on = now.camera == Some(true);
         if on && !was_on {
             notify_on(&cam_name, shown.clone());
@@ -158,12 +161,12 @@ pub async fn run(cam_name: String, port: u16) -> Result<(), String> {
                 }
             })
             .await;
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        tokio::time::sleep(every).await;
     }
 }
 
-async fn read(port: u16) -> State {
-    State { camera: camera_state(), home: home(port).await }
+async fn read(port: u16, has_cam: bool) -> State {
+    State { camera: if has_cam { camera_state() } else { None }, home: home(port).await }
 }
 
 /// The webcam's unit: None if it isn't installed here.

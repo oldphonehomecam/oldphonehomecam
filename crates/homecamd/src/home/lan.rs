@@ -156,8 +156,8 @@ async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<So
     let peer = browser(agent.public.is_some(), peer, &headers);
     ws.on_upgrade(move |sock| async move {
         let (mut sink, mut stream) = sock.split();
-        let (in_tx, rx) = mpsc::channel(256);
-        let (tx, mut out_rx) = mpsc::channel::<Out>(256);
+        let (in_tx, rx) = mpsc::channel(64);
+        let (tx, mut out_rx) = mpsc::channel::<Out>(64);
         let _ = in_tx.send(In::Open { peer }).await;
         let session = tokio::spawn(serve(agent, Session { rx, tx }));
         let writer = tokio::spawn(async move {
@@ -397,16 +397,9 @@ impl Conn {
             Query::Health { .. } => Ok(serde_json::to_value(agent.health()).expect("health serializes")),
             // only the server makes them: asked through the link when there is one
             Query::DayRecap { .. } => agent.ask_server(query.clone()).await,
-            Query::Fetch { hash } => match sync::fetch(&agent.store, hash) {
-                Ok(Some(frames)) => {
-                    for f in frames {
-                        if self.tx.send(Out::Binary(f.into())).await.is_err() {
-                            break;
-                        }
-                    }
-                    Ok(serde_json::Value::Null)
-                }
-                Ok(None) => agent.pull(hash, Waiter::Viewer(self.tx.clone())).await.map(|()| serde_json::Value::Null),
+            Query::Fetch { hash } => match sync::stream_piece(&agent.store, hash, self.tx.clone(), Out::Binary).await {
+                Ok(true) => Ok(serde_json::Value::Null),
+                Ok(false) => agent.pull(hash, Waiter::Viewer(self.tx.clone())).await.map(|()| serde_json::Value::Null),
                 Err(e) => Err(e),
             },
             q => sync::query(&agent.store, q),
@@ -516,16 +509,31 @@ impl Conn {
         let agent = &self.agent;
         let Some((h, payload)) = proto::decode_bin(&b) else { return };
         if h.id.starts_with("live/") {
-            agent.live(&self.device).publish(b);
+            agent.publish_live(&self.device, b);
             return;
         }
         if agent.pulled_frame(&h, payload.len(), &b).await {
             return;
         }
-        match self.inbox.frame(&agent.store, &h, payload) {
-            Ok(Some(hash)) => {
-                self.say(Msg::Ack { hashes: vec![hash] }).await;
-                agent.forward.notify_one();
+        match self.inbox.take_frame(&h, payload) {
+            Ok(Some((piece, bytes))) => {
+                let hash = piece.hash.clone();
+                let a = agent.clone();
+                let res = tokio::task::spawn_blocking(move || -> Result<(), String> {
+                    let prepared = store::db::Store::prepare_put(&a.store_root, &piece, &bytes).map_err(|e| e.to_string())?;
+                    a.store.lock().expect("store lock").commit_put(prepared).map_err(|e| e.to_string())?;
+                    Ok(())
+                })
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|r| r);
+                match res {
+                    Ok(()) => {
+                        self.say(Msg::Ack { hashes: vec![hash] }).await;
+                        agent.forward.notify_one();
+                    }
+                    Err(e) => eprintln!("homecamd: camera {}: {e}", self.device),
+                }
             }
             Ok(None) => {}
             Err(e) => eprintln!("homecamd: camera {}: {e}", self.device),

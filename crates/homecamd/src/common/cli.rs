@@ -50,5 +50,10 @@ pub fn read_password() -> String {
 }
 
 pub fn runtime() -> tokio::runtime::Runtime {
-    tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().expect("tokio runtime")
+    let threads = opt_env("HOMECAM_THREADS").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1);
+    if threads <= 1 {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime")
+    } else {
+        tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build().expect("tokio runtime")
+    }
 }

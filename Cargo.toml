@@ -48,11 +48,21 @@ version = "0.1.4"
 license = "AGPL-3.0-only"
 
 [profile.release]
-opt-level = 3
+opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# hot numeric & hashing loops stay at full speed while I/O daemons stay compact
+[profile.release.package.detect]
+opt-level = 3
+
+[profile.release.package.rten]
+opt-level = 3
+
+[profile.release.package.sha2]
+opt-level = 3
 
 # the detector tests push hundreds of 320x184 frames; unoptimized they are slow
 [profile.test]

@@ -1091,7 +1091,7 @@ impl Assembler {
         if h.total > 512 << 20 {
             return Err(format!("piece {} too large: {} bytes", h.id, h.total));
         }
-        let buf = self.open.entry(h.id.clone()).or_default();
+        let buf = if h.off == 0 { self.open.entry(h.id.clone()).or_insert_with(|| Vec::with_capacity((h.total as usize).min(16 << 20))) } else { self.open.entry(h.id.clone()).or_default() };
         if buf.len() as u64 != h.off {
             let have = buf.len();
             self.open.remove(&h.id);

@@ -838,14 +838,11 @@ async fn talk(agent: &Arc<Agent>, id: &str, w: Wire) {
     let fetcher = tokio::spawn(async move {
         while let Some(hashes) = wanted.recv().await {
             for h in hashes {
-                let Ok(Some(frames)) = sync::fetch(&a.store, &h) else {
+                match sync::stream_piece(&a.store, &h, send.clone(), session::Out::Binary).await {
+                    Ok(true) => {}
                     // listed, but its file is gone: nothing to send, now or later
-                    let _ = lost.send(h);
-                    continue;
-                };
-                for f in frames {
-                    if send.send(session::Out::Binary(f.into())).await.is_err() {
-                        return;
+                    _ => {
+                        let _ = lost.send(h);
                     }
                 }
             }
@@ -1060,7 +1057,7 @@ impl Talk<'_> {
 
     async fn settings(&self, changes: Vec<proto::peer::Change>) {
         let agent = self.agent;
-        let mut computers = false;
+        let (mut computers, mut cameras) = (false, false);
         for c in changes {
             // a video the owner deleted there goes here too, and from the server
             let deleted = c.key.strip_prefix(&format!("k:deleted:{}/", agent.site)).and_then(|r| r.split_once('/')).filter(|_| c.value.is_some());
@@ -1075,7 +1072,10 @@ impl Talk<'_> {
                     Ok(())
                 }
             } else {
-                agent.store.lock().expect("store lock").apply(&agent.site, &c).map(|new| computers |= new && c.key.starts_with("k:computer:"))
+                agent.store.lock().expect("store lock").apply(&agent.site, &c).map(|new| {
+                    computers |= new && c.key.starts_with("k:computer:");
+                    cameras |= new && c.key.starts_with("c:");
+                })
             };
             if let Err(e) = r {
                 eprintln!("homecamd: a setting from another computer ({}): {e}", c.key);
@@ -1084,6 +1084,9 @@ impl Talk<'_> {
         if computers {
             agent.follow_records();
             agent.health_changed.notify_one();
+        }
+        if cameras {
+            agent.sight_changed.notify_one();
         }
     }
 

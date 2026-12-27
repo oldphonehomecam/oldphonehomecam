@@ -87,9 +87,11 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     let peers = peers::Peers::new(&cfg.store, cfg.https.map(|a| a.port()), cfg.join, cfg.times, alone, cfg.server.is_some())?;
     // its own link; else what the home's other computers gave it
     let server = cfg.server.clone().or_else(|| peers::server_link(&cfg.store));
+    let store_root = store.root().to_path_buf();
     let agent = Arc::new(Agent {
         site: cfg.site.clone(),
         store: Mutex::new(store),
+        store_root,
         lan_ip,
         cameras: Mutex::default(),
         voices: Voices::default(),
@@ -101,6 +103,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         pulls: Mutex::default(),
         forward: Notify::new(),
         health_changed: Notify::new(),
+        sight_changed: Notify::new(),
         limiter: auth::Limiter::default(),
         started: now_ms(),
         server: Mutex::new(server),

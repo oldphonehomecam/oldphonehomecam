@@ -63,7 +63,7 @@ async fn link(agent: &Arc<Agent>, server: &str, token: &str, tls: Arc<rustls::Cl
     let (ws, _) = tokio_tungstenite::connect_async_tls_with_config(req, None, false, Some(tokio_tungstenite::Connector::Rustls(tls))).await?;
     eprintln!("homecamd: linked to {server}");
     let (mut sink, stream) = ws.split();
-    let (tx, mut rx) = mpsc::channel::<LinkOut>(512);
+    let (tx, mut rx) = mpsc::channel::<LinkOut>(64);
     let writer = tokio::spawn(async move {
         while let Some(m) = rx.recv().await {
             let m = match m {
@@ -199,16 +199,10 @@ impl Link<'_> {
     async fn send_pieces(&mut self, hashes: Vec<String>) {
         self.progress = Instant::now();
         for h in hashes {
-            match sync::fetch(&self.agent.store, &h) {
-                Ok(Some(frames)) => {
-                    for f in frames {
-                        if self.tx.send(LinkOut::Bin(f.into())).await.is_err() {
-                            break;
-                        }
-                    }
-                }
+            match sync::stream_piece(&self.agent.store, &h, self.tx.clone(), LinkOut::Bin).await {
+                Ok(true) => {}
                 // held on a camera: someone watching through the server
-                Ok(None) if self.agent.pull(&h, Waiter::Server(self.tx.clone())).await.is_ok() => {}
+                Ok(false) if self.agent.pull(&h, Waiter::Server(self.tx.clone())).await.is_ok() => {}
                 _ => {
                     self.inflight.remove(&h);
                 }
