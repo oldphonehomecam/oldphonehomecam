@@ -474,8 +474,9 @@ button.srow:disabled { cursor: not-allowed; }
 [aria-checked=true] > .switch { background: var(--here); box-shadow: var(--plate); }
 [aria-checked=true] > .switch::after { inset: 5px 5px 5px auto; width: 22px; background: var(--on-here); }
 /* a few choices side by side */
-.seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 4px; margin-top: var(--sp-1); }
-.seg button { min-height: 56px; padding: 6px var(--sp-2); background: transparent; color: var(--text); border: 0; box-shadow: inset 0 0 0 2px var(--edge); line-height: 1.2; }
+.seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(7.25rem, 100%), 1fr)); gap: 4px; margin-top: var(--sp-1); }
+.seg button { min-height: 56px; min-width: 0; padding: 6px var(--sp-2); background: transparent; color: var(--text); border: 0; box-shadow: inset 0 0 0 2px var(--edge); line-height: 1.2; overflow-wrap: break-word; hyphens: auto; }
+.seg button span { max-width: 100%; }
 .seg button.wide { grid-column: 1 / -1; }
 .seg button small { display: block; color: var(--muted); font-weight: 400; }
 .seg [aria-pressed=true] { background: var(--here); color: var(--on-here); box-shadow: var(--plate); }
