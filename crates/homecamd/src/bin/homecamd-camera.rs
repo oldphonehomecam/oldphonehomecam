@@ -6,14 +6,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::path::{Path, PathBuf};
 
 use homecamd::camera::{self, Config, Input};
-use homecamd::common::cli::{die, need_env};
+use homecamd::common::cli::{die, end_with_parent, need_env};
 use homecamd::common::rtsp::Source;
 use store::clock;
 
 const USAGE: &str = "usage:
   homecamd-camera        records and sends to the home's agent. Environment: AGENT_URL
-                         (http://host:port), CAM_NAME, INPUT_DEV (/dev/video0, or rpicam: a
-                         Raspberry Pi's own camera) and SIZE (1920x1080), or INPUT_ARGS
+                         (http://host:port), CAM_NAME, INPUT_DEV (/dev/video0, a webcam's name on
+                         Windows, or rpicam: a Raspberry Pi's own camera) and SIZE (1920x1080), or INPUT_ARGS
                          (ffmpeg's input arguments, with SIZE); ENCODER=software (never the
                          graphics chip's encoder); or WIFI_CAMERA (a file with a camera on the
                          network, as the agent writes it: what's wrong with it goes to the output);
@@ -26,6 +26,7 @@ const USAGE: &str = "usage:
 
 static STOPPING: AtomicBool = AtomicBool::new(false);
 
+#[cfg(unix)]
 extern "C" fn on_term(_: i32) {
     STOPPING.store(true, Ordering::SeqCst);
 }
@@ -59,7 +60,9 @@ fn main() {
                 size,
                 ffmpeg: env::var("FFMPEG").unwrap_or_else(|_| "ffmpeg".into()),
             };
+            end_with_parent(|| STOPPING.store(true, Ordering::SeqCst));
             // SAFETY: the handler only stores to an atomic, which is signal-safe
+            #[cfg(unix)]
             unsafe {
                 libc::signal(libc::SIGTERM, on_term as *const () as libc::sighandler_t);
                 libc::signal(libc::SIGINT, on_term as *const () as libc::sighandler_t);
@@ -81,6 +84,10 @@ fn here() -> (Input, (u32, u32)) {
         Ok(a) => Input::Ffmpeg(a.split_whitespace().map(String::from).collect()),
         Err(_) => match need("INPUT_DEV").as_str() {
             "rpicam" => Input::PiCamera,
+            // Windows names its webcams
+            dev if cfg!(windows) => {
+                Input::Ffmpeg(["-f", "dshow", "-rtbufsize", "64M", "-vcodec", "mjpeg", "-video_size", &size_arg, "-framerate", "30", "-i", &format!("video={dev}")].map(String::from).to_vec())
+            }
             dev => Input::Ffmpeg(["-f", "v4l2", "-input_format", "mjpeg", "-video_size", &size_arg, "-framerate", "30", "-i", dev].map(String::from).to_vec()),
         },
     };

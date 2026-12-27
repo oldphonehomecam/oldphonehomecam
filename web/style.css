@@ -464,6 +464,9 @@ button.more { width: 100%; margin-top: var(--sp-1); }
 .start-page .lead { color: var(--text-muted); margin: 0 0 var(--sp-4); }
 .start-page a.button.wide { width: 100%; }
 .start-page .empty { margin-top: var(--sp-5); }
+.start-page .panel { margin-bottom: var(--sp-4); }
+.start-page .panel .actions { margin-top: var(--sp-3); }
+.home-address { margin-top: var(--sp-2); font-size: var(--fs-lg); overflow-wrap: anywhere; user-select: all; }
 .jobs { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--sp-3); }
 .job { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-4); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--card); color: var(--text); text-decoration: none; }
 .job .t { font-size: var(--fs-lg); font-weight: 600; }

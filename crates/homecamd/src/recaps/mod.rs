@@ -121,6 +121,18 @@ struct Fonts {
     regular: String,
 }
 
+/// Windows has no fontconfig to ask: its own font, else the one all have.
+#[cfg(windows)]
+fn fonts(work: &Path) -> Fonts {
+    let dir = Path::new(&std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join("Fonts");
+    let take = |files: [&str; 2], name: &str| match files.iter().find_map(|f| fs::copy(dir.join(f), work.join(name)).ok()) {
+        Some(_) => format!("fontfile={name}"),
+        None => "font=sans".into(),
+    };
+    Fonts { bold: take(["segoeuib.ttf", "arialbd.ttf"], "bold.ttf"), regular: take(["segoeui.ttf", "arial.ttf"], "regular.ttf") }
+}
+
+#[cfg(not(windows))]
 fn fonts(work: &Path) -> Fonts {
     let find = |pattern: &str, name: &str| -> String {
         #[allow(clippy::literal_string_with_formatting_args, reason = "fc-match's own format")]

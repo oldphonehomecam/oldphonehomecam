@@ -7,4 +7,6 @@ pub mod camera;
 pub mod common;
 pub mod home;
 pub mod recaps;
+pub mod service;
+#[cfg(target_os = "linux")]
 pub mod tray;

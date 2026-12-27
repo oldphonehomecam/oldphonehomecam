@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Makes a ready-made package for computers that shouldn't build it themselves, like a Raspberry Pi:
-#   bin/package [arm64|x86_64]...    into target/package (default: both)
+#   bin/package [arm64|x86_64|windows]...    into target/package (default: all)
 # The programs are built in a Debian 12 container, so they run on Raspberry Pi OS and Debian 12 or
 # later, Ubuntu 24.04 or later, and any system with glibc 2.36; the web app is built here.
+# Windows gets an installer, with an ffmpeg built from Debian's sources (windows/).
 # Needs docker, and what web/build.sh needs.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 OUT="$ROOT/target/package"
 IMAGE=homecam-package
-(($#)) || set -- arm64 x86_64
+(($#)) || set -- arm64 x86_64 windows
 mkdir -p "$OUT/cargo"
 
 docker build -q -t "$IMAGE" - >/dev/null <<'END'
@@ -26,11 +27,40 @@ RUSTFLAGS="$flags --remap-path-prefix=$HOME=/build" CARGO_TARGET_DIR="$OUT/web" 
 
 commit=$(git -C "$ROOT" rev-parse --short HEAD)
 [[ -z $(git -C "$ROOT" status --porcelain) ]] || commit+="-changed"
+
+# windows: the programs, their ffmpeg and the installer around them
+windows() {
+  local target=x86_64-pc-windows-gnu version app="$work/windows/app" ff
+  version=$(sed -n '/^\[workspace.package\]/,/^$/s/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml")
+  docker build -q -t homecam-win-build -f "$ROOT/windows/build.Dockerfile" "$ROOT/windows" >/dev/null
+  docker build -q -t homecam-win-ffmpeg -f "$ROOT/windows/ffmpeg.Dockerfile" "$ROOT/windows" >/dev/null
+  docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src:ro" -v "$OUT/cargo:/cargo" -w /src \
+    -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR=/cargo/win \
+    homecam-win-build cargo build --release --locked --target $target -p homecamd -p see
+  mkdir -p "$app"
+  for role in agent camera recaps see service; do cp "$OUT/cargo/win/$target/release/homecamd-$role.exe" "$app/"; done
+  docker run --rm -u "$(id -u):$(id -g)" -v "$app:/app" homecam-win-ffmpeg cp /out/bin/ffmpeg.exe /app/
+  ff=$(docker run --rm homecam-win-ffmpeg cat /out/sources.txt | sed 's#.*/##; s#\.dsc$##' | tr '\n' ' ')
+  cp -r "$work/web" "$app/web"
+  cp "$ROOT/LICENSE" "$app/LICENSE.txt"
+  printf 'Old Phone Home Cam %s (%s): AGPL-3.0, https://github.com/oldphonehomecam/oldphonehomecam\r\n\r\nffmpeg.exe: GPL-2.0 or later, https://ffmpeg.org. Built by windows/ffmpeg.Dockerfile there, from the\r\nsources of Debian 12: %s\r\n(https://snapshot.debian.org).\r\n' "$version" "$commit" "$ff" >"$app/ABOUT.txt"
+  python3 "$ROOT/windows/icon.py" "$ROOT/web/icons/icon-512.png" "$app/homecam.ico"
+  cp "$app/homecam.ico" "$ROOT/windows/installer.nsi" "$work/windows/"
+  # the uninstaller deletes these files and their folders, and nothing else
+  (cd "$app" && { find . -type f -printf '%P\n' | sort | sed 's#/#\\#g; s#.*#Delete "$INSTDIR\\&"#'; find . -mindepth 1 -type d -printf '%P\n' | sort -r | sed 's#/#\\#g; s#.*#RMDir "$INSTDIR\\&"#'; }) >"$work/windows/files.nsh"
+  docker run --rm -u "$(id -u):$(id -g)" -v "$work/windows:/w" -w /w homecam-win-build makensis -V2 "-DVERSION=$version" -DOUT=home.exe installer.nsi
+  cp "$work/windows/home.exe" "$OUT/oldphonehomecam-windows.exe"
+}
+
 for name in "$@"; do
+  if [[ $name == windows ]]; then
+    windows
+    continue
+  fi
   case $name in
     arm64) arch=aarch64 ;;
     x86_64) arch=x86_64 ;;
-    *) echo "Unknown computer: $name (arm64 or x86_64)" >&2; exit 2 ;;
+    *) echo "Unknown computer: $name (arm64, x86_64 or windows)" >&2; exit 2 ;;
   esac
   docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src:ro" -v "$OUT/cargo:/cargo" -w /src \
     -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR=/cargo/target \
@@ -45,4 +75,4 @@ for name in "$@"; do
   printf 'arch=%s\ncommit=%s\n' "$arch" "$commit" >"$to/PREBUILT"
   tar -C "$work/$name" --owner=0 --group=0 -czf "$OUT/oldphonehomecam-linux-$name.tar.gz" oldphonehomecam
 done
-(cd "$OUT" && sha256sum oldphonehomecam-linux-*.tar.gz | tee SHA256SUMS)
+(cd "$OUT" && sha256sum oldphonehomecam-* | tee SHA256SUMS)

@@ -12,13 +12,13 @@ crate-type = ["rlib", "cdylib"]
 # the native camera: files, its key, the link to the agent (Android, Linux); the browser
 # builds without it and supplies those itself
 default = ["native"]
-native = ["dep:ring", "dep:tungstenite", "dep:libc", "dep:rustls", "dep:webpki-roots"]
+native = ["dep:ring", "dep:tungstenite", "dep:os", "dep:rustls", "dep:webpki-roots"]
 
 [dependencies]
 detect = { path = "../detect" }
 media = { path = "../media" }
 proto = { path = "../proto" }
-libc = { version = "0.2", optional = true }
+os = { path = "../os", optional = true }
 ring = { version = "0.17", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

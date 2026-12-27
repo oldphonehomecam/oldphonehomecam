@@ -319,8 +319,12 @@ fn password_field(f: &Form, about: &'static str) -> impl IntoView + use<> {
 pub(super) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl IntoView {
     // a home without an owner password yet: no form, how to set one (asked once, on open)
     let no_owner = RwSignal::new(None::<bool>);
+    // on the home computer itself, it's set right here
+    let here = StoredValue::new(false);
     spawn_local(async move {
-        let none = net::me().await.is_ok_and(|m| m["no_owner"].as_bool() == Some(true));
+        let me = net::me().await;
+        here.try_set_value(me.as_ref().is_ok_and(|m| m["setup"].as_bool() == Some(true)));
+        let none = me.is_ok_and(|m| m["no_owner"].as_bool() == Some(true));
         no_owner.try_set(Some(none));
         request_animation_frame(move || {
             focus(if none { ".panel.login button" } else { "#owner-pw" });
@@ -331,13 +335,19 @@ pub(super) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl
             on_cancel.run(());
         }
     };
-    move || match no_owner.get() {
+    move || {
+        match no_owner.get() {
         None => ().into_any(),
         Some(true) => view! {
             <div class="panel login" on:keydown=keys>
                 <h2>"No owner yet"</h2>
                 <p>"Until this home has an owner password, any device on this Wi-Fi can add a camera, and nobody can change settings."</p>
-                <p class="hint">"Set it on the home computer, in the folder it was installed from: "<code>"./install.sh password"</code>". Then reload this page and log in."</p>
+                {if here.get_value() {
+                    view! { <p><a href="/">"Set it now"</a></p> }.into_any()
+                } else {
+                    let port = util::window().location().port().unwrap_or_default();
+                    view! { <p class="hint">"Set it on the home computer itself: in its browser, open "<code>{format!("http://localhost:{port}")}</code>". Then reload this page and log in."</p> }.into_any()
+                }}
                 <div class="actions">
                     <button type="button" class="quiet" on:click=move |_| on_cancel.run(())>"Close"</button>
                 </div>
@@ -345,6 +355,7 @@ pub(super) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl
         }
         .into_any(),
         Some(false) => owner_form(on_done, on_cancel, keys).into_any(),
+    }
     }
 }
 

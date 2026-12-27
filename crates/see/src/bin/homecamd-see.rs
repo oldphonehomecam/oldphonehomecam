@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use homecamd::common::cli::{die, need_env, open_store, opt_env};
+use homecamd::common::cli::{die, end_with_parent, need_env, open_store, opt_env};
 use homecamd::common::{marks, now_ms};
 use proto::{Kind, Look, Ms, Period, Piece};
 use see::model::{self, Error, Model};
@@ -94,8 +94,8 @@ fn main() {
         }
         None => {
             // recording and the agent come first
-            // SAFETY: a plain system call on this process
-            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 19) };
+            os::lowest_priority();
+            end_with_parent(|| std::process::exit(0));
             let (root, site) = (PathBuf::from(need_env("STORE_DIR", USAGE)), need_env("SITE", USAGE));
             let mut st = open_store(&root);
             let mut unreadable = HashSet::new();

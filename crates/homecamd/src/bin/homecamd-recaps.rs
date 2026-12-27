@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use homecamd::common::cli::{die, need_env, open_store};
+use homecamd::common::cli::{die, end_with_parent, need_env, open_store};
 use homecamd::common::marks::zone;
 use homecamd::recaps;
 use store::db::Store;
@@ -51,8 +51,8 @@ fn main() {
         None => {
             // recording and the agent come first: lowest CPU priority, for this process and
             // the ffmpeg it starts
-            // SAFETY: a plain system call on this process
-            unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 19) };
+            os::lowest_priority();
+            end_with_parent(|| std::process::exit(0));
             let (store, site) = (open(&need_env("STORE_DIR", USAGE)), need_env("SITE", USAGE));
             eprintln!("homecamd-recaps: day recaps for site {site}");
             loop {

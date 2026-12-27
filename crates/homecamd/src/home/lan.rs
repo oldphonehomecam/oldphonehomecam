@@ -40,7 +40,8 @@ pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
         .route("/ws/peer", get(super::peers::answer))
         // where the home's cameras may send, the computer in charge first
         .route("/api/computers", get(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!({ "in_charge": a.in_charge(), "urls": a.all_urls() })) }))
-        .route("/api/me", get(|State(a): State<Arc<Agent>>| async move { axum::Json(serde_json::json!({ "owner": false, "lan": true, "no_owner": a.get("owner").is_none() })) }))
+        .route("/api/me", get(me))
+        .route("/api/setup", post(setup))
         .route("/api/status", get(|State(a): State<Arc<Agent>>| async move { axum::Json(status(&a)) }))
         .route(
             "/api/discover",
@@ -100,6 +101,55 @@ fn status(a: &Agent) -> serde_json::Value {
         "in_charge": a.in_charge(),
         "joining": joining,
     })
+}
+
+/// Who asks: `setup` says that this browser is on the home computer itself, and the home has no owner
+/// yet, so it may make one.
+async fn me(State(a): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap) -> axum::Json<serde_json::Value> {
+    let setup = may_set_up(&a, peer, &headers);
+    axum::Json(serde_json::json!({ "owner": false, "lan": true, "no_owner": a.get("owner").is_none(), "setup": setup }))
+}
+
+/// Only at the home computer, only once: a browser there, on its own address. The address in `Host`
+/// keeps out a web page that gave its own name this computer's address.
+fn may_set_up(a: &Agent, peer: SocketAddr, headers: &HeaderMap) -> bool {
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    let here = matches!(host.rsplit_once(':').map_or(host, |(h, _)| h), "localhost" | "127.0.0.1");
+    here && browser(a.public.is_some(), peer, headers).ip().is_loopback() && a.get("owner").is_none() && !a.has_server()
+}
+
+#[derive(serde::Deserialize)]
+struct Setup {
+    name: String,
+    password: String,
+}
+
+/// The home's name and owner password, the first time. (Asked as JSON, which another site's page can't
+/// send here.) Answers with the owner's session.
+async fn setup(State(a): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, axum::Json(s): axum::Json<Setup>) -> Response {
+    let no = |code: StatusCode, why: &str| (code, why.to_string()).into_response();
+    if !may_set_up(&a, peer, &headers) {
+        return no(StatusCode::FORBIDDEN, "this is done once, on the home computer itself");
+    }
+    let name = s.name.trim();
+    if name.is_empty() || name.chars().count() > 60 {
+        return no(StatusCode::BAD_REQUEST, "give the home a name of 1 to 60 characters");
+    }
+    if s.password.chars().count() < 10 {
+        return no(StatusCode::BAD_REQUEST, "use at least 10 characters for the password");
+    }
+    a.set_owner(&auth::hash_password(&s.password));
+    let _ = a.store.lock().expect("store lock").set("site_name", name);
+    a.renamed.notify_one();
+    axum::Json(serde_json::json!({ "session": new_session(&a), "urls": a.lan_urls() })).into_response()
+}
+
+/// An owner's session that a browser keeps, like the server's cookie.
+fn new_session(a: &Agent) -> String {
+    let token = auth::token();
+    let expires = unix() + 30 * 86400;
+    let _ = a.store.lock().expect("store lock").set(&format!("{LAN_SESSION}{}", auth::token_hash(&token)), &expires.to_string());
+    token
 }
 
 async fn view(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
@@ -455,10 +505,7 @@ impl Conn {
             return Err(format!("wrong password: {} tries left", agent.limiter.left(ip)));
         }
         self.owner = true;
-        let token = auth::token();
-        let expires = unix() + 30 * 86400;
-        let _ = agent.store.lock().expect("store lock").set(&format!("{LAN_SESSION}{}", auth::token_hash(&token)), &expires.to_string());
-        Ok(token)
+        Ok(new_session(agent))
     }
 
     /// A binary frame from a camera: live video, a pulled clip's, or a piece for the store.

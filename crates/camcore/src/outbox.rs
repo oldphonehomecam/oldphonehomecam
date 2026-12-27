@@ -93,7 +93,7 @@ impl Outbox {
     pub fn prune_kept(&self, gb: u32, days: u32, now: proto::Ms) {
         let list = self.list(&self.kept);
         let mut total: u64 = list.iter().map(|p| p.size).sum();
-        let low_disk = || disk_space(&self.kept).is_some_and(|(free, all)| free < (all / 10).max(1 << 30));
+        let low_disk = || os::disk_space(&self.kept).is_ok_and(|(free, all)| free < (all / 10).max(1 << 30));
         for p in list {
             let old = days > 0 && p.t0 < now - i64::from(days) * 86_400_000;
             if !(old || total > u64::from(gb) << 30 || low_disk()) {
@@ -125,21 +125,6 @@ impl Outbox {
         }
         (list, total)
     }
-}
-
-/// (free, total) bytes of the disk holding `path`.
-fn disk_space(path: &std::path::Path) -> Option<(u64, u64)> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    // SAFETY: statvfs is plain old data (all zeros is a valid value), and statvfs() only writes
-    // into it, given a NUL-terminated path
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: as above
-    if unsafe { libc::statvfs(c.as_ptr(), &raw mut s) } != 0 {
-        return None;
-    }
-    let frsize = s.f_frsize as u64;
-    Some((s.f_bavail as u64 * frsize, s.f_blocks as u64 * frsize))
 }
 
 #[cfg(test)]

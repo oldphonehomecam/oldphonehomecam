@@ -162,14 +162,14 @@ pub fn leads(me: &Standing, others: &[Standing], vacant: Duration, patience: Dur
 
 impl Peers {
     pub(super) fn new(dir: &std::path::Path, port: Option<u16>, join: Join, times: Times, alone: bool, own_link: bool) -> Result<Self, Error> {
-        let name =
-            std::env::var("COMPUTER_NAME").ok().or_else(|| std::fs::read_to_string("/etc/hostname").ok()).map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Computer".into());
+        let name = std::env::var("COMPUTER_NAME").ok().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or_else(os::host_name).unwrap_or_else(|| "Computer".into());
         let certificate = std::fs::read(dir.join("agent-tls.crt")).ok().and_then(|pem| {
             use rustls::pki_types::pem::PemObject;
             rustls::pki_types::CertificateDer::from_pem_slice(&pem).ok().map(|c| proto::hash(&c))
         });
         let file = dir.join("computer.key");
         let key = DeviceKey::load(&file)?;
+        #[cfg(unix)]
         std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         Ok(Self {
             key,
@@ -436,7 +436,7 @@ impl Agent {
                 return Ok(());
             }
             std::fs::create_dir_all(path.parent().expect("under the store"))?;
-            crate::common::acme::write_private(&path, text.as_bytes())
+            os::write_private(&path, text.as_bytes())
         };
         for (f, text) in s.files.iter().filter(|(f, _)| FILES.contains(&f.as_str())) {
             write(f, text)?;

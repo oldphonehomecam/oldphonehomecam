@@ -48,34 +48,11 @@ pub mod clock {
         (d.len() == 6).then(|| (days_from_civil(d[0], d[1], d[2]) * 86400 + d[3] * 3600 + d[4] * 60 + d[5]) as f64)
     }
 
-    #[repr(C)]
-    struct Tm {
-        sec: i32,
-        min: i32,
-        hour: i32,
-        mday: i32,
-        mon: i32,
-        year: i32,
-        wday: i32,
-        yday: i32,
-        isdst: i32,
-        gmtoff: std::ffi::c_long, // glibc and musl both have tm_gmtoff here
-        zone: *const std::ffi::c_char,
-    }
-    extern "C" {
-        fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm;
-    }
-
-    /// Local wall-clock seconds for a Unix time, using the system time zone (/etc/localtime).
+    /// Local wall-clock seconds for a Unix time, using this computer's time zone.
     pub fn local(unix: f64) -> f64 {
-        let t = unix.floor() as i64;
-        let mut tm = Tm { sec: 0, min: 0, hour: 0, mday: 0, mon: 0, year: 0, wday: 0, yday: 0, isdst: 0, gmtoff: 0, zone: std::ptr::null() };
-        // SAFETY: both pointers are to live locals of the right types
-        let ok = unsafe { !localtime_r(&raw const t, &raw mut tm).is_null() };
-        unix + if ok { tm.gmtoff as f64 } else { 0.0 }
+        unix + os::local_offset(unix.floor() as i64) as f64
     }
 
-    /// Local wall-clock seconds now.
     /// The Unix time (seconds) of a local wall-clock time as used in file names and by `now()`.
     /// Uses the UTC offset in effect at that moment (exact outside the hour around a DST change).
     pub fn unix(local_t: f64) -> f64 {

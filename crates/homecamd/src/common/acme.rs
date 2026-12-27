@@ -54,7 +54,7 @@ impl Certs {
 pub fn self_signed(dir: &Path, ip: std::net::IpAddr) -> Result<Arc<Certs>, Error> {
     let (crt, key) = (dir.join("agent-tls.crt"), dir.join("agent-tls.key"));
     if !crt.exists() || !key.exists() {
-        let host = std::fs::read_to_string("/etc/hostname").map_or_else(|_| String::new(), |h| h.trim().to_string());
+        let host = os::host_name().unwrap_or_default();
         let mut names = vec!["localhost".to_string(), ip.to_string()];
         if !host.is_empty() {
             names.push(host.clone());
@@ -62,8 +62,7 @@ pub fn self_signed(dir: &Path, ip: std::net::IpAddr) -> Result<Arc<Certs>, Error
         }
         let c = rcgen::generate_simple_self_signed(names)?;
         std::fs::write(&crt, c.cert.pem())?;
-        std::fs::write(&key, c.signing_key.serialize_pem())?;
-        std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        os::write_private(&key, c.signing_key.serialize_pem().as_bytes())?;
     }
     let certs = Arc::new(Certs::default());
     certs.install(&std::fs::read(&crt)?, &std::fs::read(&key)?)?;
@@ -121,7 +120,7 @@ impl Acme {
             match self.order(&certs).await {
                 Ok((c, k)) => {
                     let saved = std::fs::create_dir_all(&self.dir)
-                        .and_then(|()| write_private(&key, k.as_bytes()))
+                        .and_then(|()| os::write_private(&key, k.as_bytes()))
                         .and_then(|()| std::fs::write(&cert, c.as_bytes()))
                         .and_then(|()| std::fs::write(&issued, unix().to_string()));
                     if let Err(e) = saved {
@@ -154,7 +153,7 @@ impl Acme {
         let contacts: Vec<&str> = contact.iter().map(String::as_str).collect();
         let (account, c) = builder()?.create(&NewAccount { contact: &contacts, terms_of_service_agreed: true, only_return_existing: false }, self.directory.clone(), None).await?;
         std::fs::create_dir_all(&self.dir)?;
-        write_private(&creds, &serde_json::to_vec(&c)?)?;
+        os::write_private(&creds, &serde_json::to_vec(&c)?)?;
         Ok(account)
     }
 
@@ -195,15 +194,6 @@ impl Acme {
         let chain = order.poll_certificate(&RetryPolicy::default()).await?;
         Ok((chain, key))
     }
-}
-
-pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(path)?;
-    f.write_all(bytes)?;
-    // whole, also after a power cut
-    f.sync_all()
 }
 
 /// Serve `app` over TLS on `listener` (HTTP/2 and 1.1), with each request's peer address.

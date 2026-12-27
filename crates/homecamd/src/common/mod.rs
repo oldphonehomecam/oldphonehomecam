@@ -11,6 +11,12 @@ pub mod rtsp;
 pub mod sync;
 pub mod voice;
 
+/// Another of the home's programs (`homecamd-<role>`), next to this one, if it's there.
+pub fn program(role: &str) -> Option<std::path::PathBuf> {
+    let p = std::env::current_exe().ok()?.with_file_name(format!("homecamd-{role}{}", std::env::consts::EXE_SUFFIX));
+    p.exists().then_some(p)
+}
+
 /// Wall-clock time, seconds since 1970.
 pub fn unix() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())

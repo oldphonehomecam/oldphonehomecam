@@ -534,21 +534,7 @@ fn read_dirs(p: &Path) -> io::Result<Vec<String>> {
     Ok(v)
 }
 
-/// (free, total) bytes of the file system holding `path`.
-pub fn disk_space(path: &Path) -> io::Result<(u64, u64)> {
-    use std::ffi::CString;
-    use std::os::unix::ffi::OsStrExt;
-    let c = CString::new(path.as_os_str().as_bytes()).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
-    // SAFETY: statvfs is plain old data (all zeros is a valid value), and statvfs() only writes
-    // into it, given a NUL-terminated path
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: as above
-    if unsafe { libc::statvfs(c.as_ptr(), &raw mut s) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    let frsize = s.f_frsize as u64;
-    Ok((s.f_bavail as u64 * frsize, s.f_blocks as u64 * frsize))
-}
+pub use os::disk_space;
 
 /// The free-space floor: the larger of 10% of the disk and 20 GB.
 pub fn default_floor(total: u64) -> u64 {

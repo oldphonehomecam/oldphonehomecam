@@ -80,9 +80,10 @@ Cameras:
 | **Browser camera** | A laptop, a PC or an unsupported phone as a camera, while its page is open | Chrome (checked); Firefox, Safari and the others in the backlog |
 | **`homecamd-camera`** | A webcam on a Linux computer, or a Raspberry Pi's own camera, as a camera | Linux with ffmpeg |
 | **`homecamd-tray`** | Shows on the desktop bar that the webcam records, and stops it | A Linux desktop |
-| **`homecamd-agent`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux computer |
+| **`homecamd-agent`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux or Windows computer |
 | **`homecamd-see`** | Says what moved, for cameras that have it on (see Recognising what moved) | Started by the agent, on its store |
 | **`homecamd-recaps`** | Each day's picture and 10 s video, at low priority | Next to the agent, on its store |
+| **`homecamd-service`** | Keeps the agent and the recaps running where there is no systemd, as a service | Windows |
 | **`homecamd-server`** | Outside watching, an off-site copy, the owner's login, joining a camera from away; home names (DNS) so every home's page has a real certificate (free) | Our machine only; not installable by others |
 | **Web app** | Watching: cameras, videos, live view, recaps, health, settings; and the browser camera | Any browser; served by the agent and the server |
 
@@ -103,13 +104,15 @@ Rules:
     home's own folder is never touched.
 - **Later:**
   - a hosted agent (paid): the server is the home, for homes without a computer;
-  - an agent for Windows.
+  - TODO, the Windows home computer in the Microsoft Store (decided 2026-12-26: later, after it passes on a real
+    Windows). To find out first: whether the Store takes an app with a service, whether it then signs it (an
+    installer of our own needs a paid certificate, or Windows warns people), and what it asks of the listing.
 
 ## Limits
 
 | What | Limit |
 |---|---|
-| Agent | A 1 GB RAM Linux computer; under 100 MB per camera (a webcam or a Wi-Fi camera: about 160 MB); recaps build one at a time, about 160 MB |
+| Agent | A 1 GB RAM Linux computer, or 64-bit Windows 10 or later; under 100 MB per camera (a webcam or a Wi-Fi camera: about 160 MB); recaps build one at a time, about 160 MB |
 | Recording | 1080p at 15 fps by default; 10 s before and 5 s after movement; a video splits at 10 minutes |
 | Volume | About 0.5 to 0.9 GB a day per camera with the defaults (continuous video: 5.4) |
 | Phone | Full quality when plugged in; on battery or hot, 720p at 10 fps at most |
@@ -510,6 +513,22 @@ eval/             scoring the detector on checked footage
 Libraries: `axum` and `rustls` (with `instant-acme` for certificates), `rusqlite`, `mdns-sd`,
 `leptos` 0.8 in the browser, CameraX and MediaCodec on Android, ffmpeg for webcams and recaps.
 `./check.sh` runs rustfmt, strict clippy (warnings are errors) and the tests.
+
+## The home computer on Windows
+
+The same programs, built for Windows. What each system does its own way is in `crates/os` (disk space, the
+computer's name, private files, priority, the network's size, local time), in `camera/pipe.rs`, and in
+`homecamd-service`.
+- **The installer** (`windows/`, made by `bin/package windows`) copies the programs and their ffmpeg, built from
+  Debian's sources. `homecamd-service set-up` does the rest: the settings in `%ProgramData%\Old Phone Home Cam`,
+  the video in a folder of its own, both readable by the home and the administrators only; the way in through
+  the firewall, from this network only; and the service.
+- **The service** runs as LocalService, an account that can do little, also when nobody is logged in. It keeps
+  the computer from going to sleep (`KEEP_AWAKE=no` in the settings: it doesn't), starts again what ends, and
+  writes what the programs say in `logs`.
+- **Programs that others start** (recorders, recognition, and under the service the agent and the recaps) end when
+  their input closes: told to, or because the one that started them is gone. The same on Linux.
+- **Not there yet:** the computer's own webcam (its browser's camera page works), and the sign on the bar.
 
 ## Decided against
 

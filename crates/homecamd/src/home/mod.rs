@@ -108,6 +108,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         serves: (cfg.http, cfg.https),
         public: cfg.public.clone(),
         named: Mutex::default(),
+        renamed: Notify::new(),
         wifi: wifi::Wifi::load(&cfg.store),
     });
     eprintln!("homecamd: agent for site {} on {lan_ip}, store {}", cfg.site, cfg.store.display());
@@ -150,9 +151,11 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     // phones on the home Wi-Fi find it without typing an address
     let announced = while_in_charge(&agent, || async {
         let Some(http) = cfg.http else { return };
-        let several = agent.several();
-        let _said = mdns::announce_home(&agent.site, &agent.site_name(), several.as_deref(), agent.lan_ip(), http, https);
-        std::future::pending::<()>().await;
+        loop {
+            let several = agent.several();
+            let _said = mdns::announce_home(&agent.site, &agent.site_name(), several.as_deref(), agent.lan_ip(), http, https);
+            agent.renamed.notified().await;
+        }
     });
     let named = while_in_charge(&agent, || async {
         let Some((server, ca, by_name)) = &naming else { return };

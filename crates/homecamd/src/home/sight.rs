@@ -9,8 +9,7 @@ use super::agent::Agent;
 
 /// The program, next to this one.
 pub(super) fn program() -> Option<PathBuf> {
-    let see = std::env::current_exe().ok()?.with_file_name("homecamd-see");
-    see.exists().then_some(see)
+    crate::common::program("see")
 }
 
 fn wanted(agent: &Agent) -> bool {
@@ -44,7 +43,7 @@ pub(super) async fn keep_looking(agent: &Agent, index: Option<&Path>) {
         let root = agent.store.lock().expect("store lock").root().to_path_buf();
         let mut cmd = tokio::process::Command::new(see);
         // it needs the store, and none of the agent's secrets
-        cmd.env_remove("AGENT_TOKEN").env("STORE_DIR", root).env("SITE", &agent.site).kill_on_drop(true);
+        cmd.env_remove("AGENT_TOKEN").env("STORE_DIR", root).env("SITE", &agent.site).env("END_WITH_PARENT", "1").stdin(std::process::Stdio::piped()).kill_on_drop(true);
         if let Some(index) = index {
             cmd.env("INDEX_FILE", index);
         }

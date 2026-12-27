@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use homecamd::common::auth;
-use homecamd::common::cli::{die, need_env, open_store, opt_env, read_password, runtime};
+use homecamd::common::cli::{die, end_with_parent, need_env, open_store, opt_env, read_password, runtime};
 use homecamd::home;
 
 const USAGE: &str = "usage:
@@ -65,6 +65,7 @@ fn main() {
             }
         }
         None => {
+            end_with_parent(|| std::process::exit(0));
             let addr = |k: &str| opt_env(k).map(|v| v.parse().unwrap_or_else(|e| die(&format!("{k}: {e}"))));
             let cfg = home::Config {
                 store: PathBuf::from(need_env("STORE_DIR", USAGE)),

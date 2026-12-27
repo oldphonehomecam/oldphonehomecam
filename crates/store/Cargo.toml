@@ -6,14 +6,14 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-libc = { version = "0.2.191", optional = true }
+os = { path = "../os" }
 proto = { path = "../proto" }
 rusqlite = { version = "0.43", features = ["bundled"], optional = true }
 serde_json = { version = "1.0.157", optional = true }
 
 [features]
 # the piece store (SQLite index + files); off for tools that only need time (eval)
-db = ["dep:rusqlite", "dep:serde_json", "dep:libc"]
+db = ["dep:rusqlite", "dep:serde_json"]
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 [workspace]
 exclude = ["web"]
-members = ["crates/camcore", "crates/detect", "crates/homecamd", "crates/media", "crates/proto", "crates/see", "crates/store", "eval"]
+members = ["crates/camcore", "crates/detect", "crates/homecamd", "crates/media", "crates/os", "crates/proto", "crates/see", "crates/store", "eval"]
 resolver = "2"
 
 # Strict lints (2026-12-12): clippy's pedantic and nursery groups, minus the few that fight this

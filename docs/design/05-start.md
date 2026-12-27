@@ -33,6 +33,23 @@ in `/api/discover` (`secure`); the server tells no home.
   "Watch the cameras", "Use this device as a camera", "Settings" / "Your cameras, password and plan."
 - **While asking**: h1 "Old Phone Home Cam", lead "Looking for your home…".
 
+## Set up
+
+A home without an owner password, opened in a browser on the home computer itself (`http://localhost:8766`; the
+Windows installer opens it): in place of the jobs, "Set up your home" / "This computer keeps your cameras'
+video.", and a panel: "What the family will call it" ("Home"), "Owner password", "The same password again", "Show
+passwords", and "It adds cameras and changes settings. At home the family watches without it. Keep it somewhere
+safe: nobody can send you a new one." + "Set up".
+
+Errors, under their field: "⚠ Give your home a name." / "⚠ Use at least 10 characters." / "⚠ The two passwords
+differ.".
+
+Then "<home> is ready" / "Now add a camera: an old phone, a laptop, or a Wi-Fi camera you have.", the address to
+open "On your phone", and "Go to your home". This browser is logged in as the owner.
+
+It's offered once, and only there: the home computer refuses it from the network, from another site's page, and
+once there is an owner. Elsewhere "No owner yet" says where to set it.
+
 ## Accessibility
 
 - Title "<home> · Old Phone Home Cam" at home, "Old Phone Home Cam" otherwise.

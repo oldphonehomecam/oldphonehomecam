@@ -104,12 +104,7 @@ async fn name(server: &str, dir: &Path, ca: Option<&Path>) -> Result<Name, Error
     if !crate::common::valid_name_id(&n.id) || n.zone.is_empty() {
         return Err(format!("the names server gave an unusable name: {n:?}").into());
     }
-    {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut w = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&f)?;
-        w.write_all(&serde_json::to_vec(&n)?)?;
-    }
+    os::write_private(&f, &serde_json::to_vec(&n)?)?;
     Ok(n)
 }
 

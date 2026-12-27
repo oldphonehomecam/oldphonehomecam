@@ -2,7 +2,8 @@
 
 use leptos::prelude::*;
 
-use crate::{Found, Sites, use_site, util};
+use crate::setup::SetUp;
+use crate::{Found, Sites, net, use_site, util};
 
 /// Can this page use the camera? Browsers allow it only on HTTPS (and on this machine).
 pub fn secure_page() -> bool {
@@ -33,9 +34,15 @@ pub fn Start() -> impl IntoView {
     let Sites { found, searched, lan, signed_in, .. } = use_site();
     let home = move || found.get().into_iter().next();
     Effect::new(move |_| set_title(&home().map_or_else(|| "Old Phone Home Cam".into(), |f| format!("{} · Old Phone Home Cam", f.name))));
+    // a new home, seen from the home computer itself
+    let new = RwSignal::new(false);
+    leptos::task::spawn_local(async move {
+        new.try_set(net::me().await.is_ok_and(|m| m["setup"].as_bool() == Some(true)));
+    });
     view! {
         <div class="start-page">
             {move || match (home(), searched.get(), lan.get(), signed_in.get()) {
+                (Some(f), _, true, _) if new.get() => view! { <SetUp site=f.id /> }.into_any(),
                 (Some(f), _, true, _) => at_home(&f).into_any(),
                 (Some(_), _, false, true) | (None, true, false, true) => at_cloud(&found.get()).into_any(),
                 (None, false, _, _) => view! { <h1>"Old Phone Home Cam"</h1><p class="lead">"Looking for your home…"</p> }.into_any(),

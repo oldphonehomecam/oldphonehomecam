@@ -9,6 +9,7 @@ license.workspace = true
 camcore = { path = "../camcore" }
 detect = { path = "../detect" }
 store = { version = "0.1.0", path = "../store", features = ["db"] }
+os = { path = "../os" }
 jpeg-decoder = { version = "0.3.2", default-features = false }
 proto = { version = "0.1.0", path = "../proto" }
 media = { version = "0.1.0", path = "../media" }
@@ -37,8 +38,15 @@ serde = { version = "1.0.230", features = ["derive"] }
 ring = "0.17"
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 jiff = "0.2"
-ksni = "0.3.9"
 mdns-sd = "0.23.0"
+
+# the sign on a Linux desktop's bar
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = "0.3.9"
+
+# a Windows service
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
 
 [dev-dependencies]
 jpeg-encoder = "0.7.1"

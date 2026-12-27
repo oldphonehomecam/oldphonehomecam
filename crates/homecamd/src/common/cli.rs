@@ -19,6 +19,14 @@ pub fn need_env(k: &str, usage: &str) -> String {
     std::env::var(k).unwrap_or_else(|_| die(&format!("{k} is not set\n\n{usage}")))
 }
 
+/// Under a program that says so (`END_WITH_PARENT`) and holds this one's input open: end with it, by
+/// doing `end`.
+pub fn end_with_parent(end: impl FnOnce() + Send + 'static) {
+    if opt_env("END_WITH_PARENT").is_some() {
+        os::end_with_parent(end);
+    }
+}
+
 /// An environment setting, unless empty.
 pub fn opt_env(k: &str) -> Option<String> {
     std::env::var(k).ok().filter(|v| !v.is_empty())

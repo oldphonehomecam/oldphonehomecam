@@ -8,7 +8,6 @@
 
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -25,7 +24,7 @@ use super::files::percent_decode;
 use super::onvif;
 use crate::common::marks::{approved_key, removed_key};
 use crate::common::rtsp::{self, Source};
-use crate::common::{acme, auth, now_ms};
+use crate::common::{auth, now_ms};
 
 /// The file of one, in its folder.
 const FILE: &str = "camera.json";
@@ -117,7 +116,7 @@ impl Wifi {
             return Err(format!("this home has {MOST} Wi-Fi cameras already"));
         }
         let dir = self.dir.join(&auth::token()[..12]);
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(|e| e.to_string())?;
+        os::private_dir(&dir).map_err(|e| e.to_string())?;
         let id = camcore::camera_id(&dir)?;
         write_private(&dir.join(FILE), &source).map_err(|e| e.to_string())?;
         kept.insert(id.clone(), Kept { dir, source, trouble: None, recorder: None });
@@ -140,7 +139,7 @@ impl Wifi {
 /// Written whole, for this user's eyes only.
 fn write_private(file: &Path, source: &Source) -> std::io::Result<()> {
     let part = file.with_extension("part");
-    acme::write_private(&part, &serde_json::to_vec(source).expect("a source serializes"))?;
+    os::write_private(&part, &serde_json::to_vec(source).expect("a source serializes"))?;
     std::fs::rename(part, file)
 }
 
@@ -183,16 +182,12 @@ fn start(agent: &Arc<Agent>, id: &str) {
 /// Keep a camera's recorder running, and note what it says is wrong with the camera, until told to
 /// stop.
 async fn record(agent: Arc<Agent>, id: String, dir: PathBuf, to: String, mut told: watch::Receiver<()>) {
-    let Some(program) = std::env::current_exe().ok().map(|p| p.with_file_name("homecamd-camera")) else { return };
+    let Some(program) = crate::common::program("camera") else { return eprintln!("homecamd: homecamd-camera isn't next to this program: Wi-Fi cameras need it") };
     loop {
         let mut cmd = tokio::process::Command::new(&program);
         cmd.env_remove("AGENT_TOKEN").env("AGENT_URL", &to).env("CAM_NAME", "Wi-Fi camera").env("CAMERA_DIR", &dir).env("WIFI_CAMERA", dir.join(FILE)).env("SPEAKER", "off");
-        cmd.stdin(Stdio::null()).stdout(Stdio::piped()).kill_on_drop(true);
-        // it ends with this program, however that ends
-        // SAFETY: a plain system call on the new process, before it becomes the program
-        unsafe {
-            cmd.pre_exec(|| if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) });
-        }
+        // it ends when its input closes: when it's told to stop, and with this program, however that ends
+        cmd.env("END_WITH_PARENT", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true);
         match cmd.spawn() {
             Ok(mut child) => {
                 let mut lines = BufReader::new(child.stdout.take().expect("a piped output")).lines();
@@ -203,10 +198,7 @@ async fn record(agent: Arc<Agent>, id: String, dir: PathBuf, to: String, mut tol
                             _ => break,
                         },
                         _ = told.changed() => {
-                            if let Some(pid) = child.id().and_then(|p| i32::try_from(p).ok()) {
-                                // SAFETY: a signal to a child that hasn't been waited for
-                                unsafe { libc::kill(pid, libc::SIGTERM) };
-                            }
+                            drop(child.stdin.take());
                             // it sends what it has left, or is killed as it goes out of view
                             let _ = tokio::time::timeout(Duration::from_secs(5), child.wait()).await;
                             return;

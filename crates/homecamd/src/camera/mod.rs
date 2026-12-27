@@ -12,11 +12,11 @@
 
 pub mod image;
 pub mod mjpeg;
+mod pipe;
 pub mod replay;
 pub mod speaker;
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,6 +29,7 @@ use proto::WifiTrouble;
 
 use crate::common::rtsp;
 use mjpeg::Splitter;
+use pipe::Pipe;
 
 pub struct Config {
     /// the agent, `http://host:port`
@@ -182,7 +183,7 @@ struct Run {
     readers: Vec<thread::JoinHandle<()>>,
     encode: (u32, u32),
     /// where the pictures come through
-    fifo: PathBuf,
+    pipe: Arc<Pipe>,
     started: Instant,
     /// the last picture, and what ffmpeg said is wrong
     seen: Arc<Mutex<(Option<Instant>, Option<WifiTrouble>)>>,
@@ -197,13 +198,7 @@ impl Run {
     fn start(c: &Config, enc: &Encoder, cam: &Arc<Camera>, encode: (u32, u32), t0_us: i64) -> Result<Self, String> {
         let (max_h, fps) = (encode.0, encode.1.clamp(1, 30));
         let (w, h) = out_size(c.size, max_h);
-        let fifo = c.dir.join("pictures.fifo");
-        let _ = std::fs::remove_file(&fifo);
-        let path = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
-        // SAFETY: `path` is a NUL-terminated string that outlives the call
-        if unsafe { libc::mkfifo(path.as_ptr(), 0o600) } != 0 {
-            return Err(format!("mkfifo {}: {}", fifo.display(), std::io::Error::last_os_error()));
-        }
+        let pipe = Arc::new(Pipe::new(&c.dir).map_err(|e| format!("no way for the pictures: {e}"))?);
         let rate = bitrate(h).to_string();
         let filter = format!("[0:v]split=2[v][p];[v]fps={fps},scale={w}:{h},{}[vo];[p]fps=2,scale='min(1920,iw)':-2:out_range=full,format=yuv420p[po]", enc.upload);
         let (mut feeder, stdin, input) = match &c.input {
@@ -234,7 +229,7 @@ impl Run {
             .args(["-b:v", &rate, "-maxrate", &rate, "-g", &(fps * 2).to_string(), "-bf", "0"])
             .args(["-bsf:v", "h264_metadata=aud=insert", "-f", "h264", "pipe:1"])
             .args(["-map", "[po]", "-color_range", "pc", "-threads", "1", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "-y"])
-            .arg(&fifo)
+            .arg(pipe.name())
             .stdin(stdin)
             .stdout(Stdio::piped())
             .stderr(if matches!(c.input, Input::Wifi(_)) { Stdio::piped() } else { Stdio::inherit() })
@@ -280,10 +275,10 @@ impl Run {
             }
         });
         readers.push(video_reader);
-        let (p, sees, pipe) = (cam.clone(), seen.clone(), fifo.clone());
+        let (p, sees, from) = (cam.clone(), seen.clone(), pipe.clone());
         readers.push(thread::spawn(move || {
             // blocks until ffmpeg opens it for writing
-            let Ok(mut f) = std::fs::File::open(&pipe) else { return };
+            let Ok(mut f) = from.read() else { return };
             let (mut split, mut buf, mut m) = (Splitter::new(), vec![0u8; 1 << 16], 0i64);
             while let Ok(k @ 1..) = f.read(&mut buf) {
                 split.push(&buf[..k], |jpeg| {
@@ -297,15 +292,14 @@ impl Run {
                 });
             }
         }));
-        Ok(Self { child, feeder, readers, encode, fifo, started: Instant::now(), seen })
+        Ok(Self { child, feeder, readers, encode, pipe, started: Instant::now(), seen })
     }
 
     fn stop(mut self) {
         end(&mut self.child);
         self.feeder.iter_mut().for_each(end);
-        // an ffmpeg that failed before its first picture never opened the pipe, and its reader waits
-        // for that: this opens and closes it
-        let _ = std::fs::OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&self.fifo);
+        // one that failed before its first picture never opened the pipe, and its reader waits for that
+        self.pipe.let_go();
         for r in self.readers.drain(..) {
             let _ = r.join();
         }
@@ -416,12 +410,14 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
         Ok(cam) => cam.stop(),
         Err(_) => return Err("the camera is still in use".into()),
     }
-    let _ = std::fs::remove_file(c.dir.join("pictures.fifo"));
     Ok(())
 }
 
 /// The default folder for the camera's key and outbox.
 pub fn default_dir() -> PathBuf {
+    if let Some(data) = std::env::var_os("LOCALAPPDATA").filter(|_| cfg!(windows)) {
+        return Path::new(&data).join("Old Phone Home Cam").join("camera");
+    }
     let data = std::env::var_os("XDG_DATA_HOME").map_or_else(|| Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/share"), PathBuf::from);
     data.join("homecam/camera")
 }

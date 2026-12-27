@@ -59,6 +59,8 @@ pub(super) struct Agent {
     pub(super) public: Option<String>,
     /// the home's name (`<id>.<zone>`) and its certificate, once it has one (`names.rs`)
     pub(super) named: Mutex<Option<(String, Arc<crate::common::acme::Certs>)>>,
+    /// the home got another name: say it on the network
+    pub(super) renamed: Notify,
     /// the ready-made cameras this computer records
     pub(super) wifi: super::wifi::Wifi,
 }
@@ -484,7 +486,5 @@ fn local_tz() -> Option<String> {
     if let Some(tz) = std::env::var("TZ").ok().map(|t| t.trim_start_matches(':').to_string()).filter(|t| t.contains('/')) {
         return Some(tz);
     }
-    let link = std::fs::read_link("/etc/localtime").ok()?;
-    let s = link.to_string_lossy();
-    s.split_once("zoneinfo/").map(|(_, tz)| tz.to_string())
+    jiff::tz::TimeZone::try_system().ok()?.iana_name().map(String::from)
 }
