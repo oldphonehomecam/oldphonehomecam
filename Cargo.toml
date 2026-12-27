@@ -44,7 +44,7 @@ redundant_pub_crate = "allow"
 
 [workspace.package]
 edition = "2021"
-version = "0.1.3"
+version = "0.1.4"
 license = "AGPL-3.0-only"
 
 [profile.release]
