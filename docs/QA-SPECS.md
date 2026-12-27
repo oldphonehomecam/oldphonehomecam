@@ -1,9 +1,11 @@
 # QA specs: the full regression
 
-What "everything still works" means, case by case. Written 2026-12-13, before round 3 (the first
-regression with our server, `api.oldphonehomecam.com`, linked to the kitchen). Results of each run go in
-[QA.md](QA.md); this file only says what to test and what must happen. Add a case whenever a
-feature lands or a bug is found (the bug's case stays, as a regression check).
+What "everything still works" means, case by case. Originally written 2026-12-13 (A–J) and expanded
+2026-12-27 (K–Q) to cover the December 2026 redesign, five-language localization, Wi-Fi/ONVIF
+cameras, multi-computer failover, hosted cloud mode, one-way voice, object recognition, recap
+emails, plans/billing, and Windows/Pi support. Results of each run go in [QA.md](QA.md); this
+file only says what to test and what must happen. Add a case whenever a feature lands or a bug is
+found (the bug's case stays, as a regression check).
 
 ## Where tests run
 
@@ -248,3 +250,77 @@ or a silent failure if it breaks; run those first.
 | J3 | Prune | HOME | old 24/7 recordings older than 30 days are gone; nothing newer |
 | J4 | Server unit | SRV | active, restarts on failure, runs as `homecam`, logs clean |
 | J5 | Disk on the VPS | SRV | well above the floor |
+
+## K. First-run setup and December 2026 redesign (`10-redesign.md`)
+
+| # | Case | Env | Expected |
+|---|---|---|---|
+| K1 | First-time LAN setup (`/setup`) | PAIR | Fresh agent without owner password: empty name, short password (<10 chars), and mismatch show inline `⚠` errors keeping input; valid setup shows `"{name} is ready"` and sets `no_owner: false` |
+| K2 | Unprotected LAN health warning | PAIR | Before password is set: Health headline shows `"Anyone on this Wi-Fi can add a camera"`; owner settings prompt to set it on `localhost:8766` |
+| K3 | Start page (`/`) offline honesty (`P1`) | PAIR | At home with agent down: shows LAN offline strip, never falls back to the cloud start page |
+| K4 | Health headline priority (`M1–M4`) | PAIR | Priority holds: Checking → Not known (grey ring) → Plan ended → Home computer offline (+ cloud cameras still work) → No video kept → N offline → No picture → Viewing used up → No owner password → All N cameras are on + Last movement |
+| K5 | Timeline picking and anti-jump (`T1–T7`, `R7`) | PAIR | <6 videos today appends Yesterday until 6; >12 videos shows 3/hour + `"N more"` with newest 6 always shown; new video arriving while scrolled shows `"N new"` pill without jumping; hidden >30 min refreshes Today |
+| K6 | Save-on-tap (`R5`) and Undo (`R6`) | PAIR | Settings choices update immediately, coalesce rapid edits, show `"Saving…"` → `"✓ Saved · Undo"`, and Undo restores; offline camera says `"gets it when it's back"`; connection lost says `"Not known if it was saved"`; 15 s shows `"No answer yet"` |
+| K7 | Destructive confirms & unsaved guard (`R6`) | PAIR | Reducing retention days, dropping Cloud (with cloud-only camera warning), deleting video/home/account, removing camera: asks once with focus on `"Keep it"`, `Escape` cancels, no Undo after; leaving dirty password/Wi-Fi form shows `"Unsaved changes"` |
+| K8 | Navigation stack & keyboard (`R4`, `K`, `A3`) | PAIR | Back / `Escape` unwinds topmost layer (confirm → modal → full screen → sub-screen → overview); `Space`, `←`/`→` (10 s), `Shift+←`/`→` (Earlier/Later), `F` work; focus moves to `h1` on screen change and never falls to nothing |
+| K9 | Responsive & large text (`A1–A2`) | PAIR | 320 px, 360 px, 412 px, landscape phone (`<30rem` tall), 1440 px desktop, and `1.3×`/`1.8×` font scale: zero horizontal scroll, sticky bars `<=40% svh`, tap targets `>=44 px`, columns adapt (`3→2→1`) |
+
+## L. Five-language localization (`en`, `es`, `pt-BR`, `de`, `fr`)
+
+| # | Case | Env | Expected |
+|---|---|---|---|
+| L1 | Automated key, placeholder & XML parity | AUTO | All 1,082 web keys and 170+ Android entries across all 5 languages have 100% `{placeholder}` and `%1$s` parity, exact leading/trailing spaces and `⚠`/`✓`/`●` symbols, valid XML, and zero `!`/`...`/forbidden words |
+| L2 | Web language switching & persistence | PAIR, SRV | Switching `Español`, `Português`, `Deutsch`, `Français`, `English`, `Automatic` in Settings updates `<html lang>`, persists `homecam.lang`, translates 100% of screens, and `Automatic` follows `navigator.languages` |
+| L3 | Android ↔ WebView two-way sync | PHONE | Changing language in Settings tab switches both WebView and native tabs/Camera/notifications (staying on Settings tab while recording); changing Android 13+ System Settings → App Languages updates WebView too; switching `Automatic ↔ phone's own language` reloads WebView cleanly |
+| L4 | Android 8–12 locale persistence | PHONE | Chosen language persists across app restarts via `AppLocalesMetadataHolderService` (`autoStoreLocales=true`) |
+| L5 | Plurals, gender & locale formatting | PAIR | `0`/`1`/`2`/`5` counts (cameras put away, new videos, day counts, recap seconds, retention days, French `0` singular), localized GB/MB separators (`1,234.5 GB` / `1.234,5 GB` / `1 234,5 Go`), Thursday-aligned weekdays, and 12h/24h clock render accurately |
+| L6 | Mobile overflow audit in all 5 languages | PAIR | `.seg` choice grids (`Automatisch`/`Automatique`/`Português`), headers, notices, and modals at 320/360/412 px have zero text overflow or clipping |
+| L7 | Web ↔ Android quoted UI label parity | PAIR, PHONE | Every quoted button in Web `Add a camera` instructions matches the Android app's actual translated button label verbatim in all 5 languages |
+
+## M. Ready-made Wi-Fi / ONVIF / RTSP cameras
+
+| # | Case | Env | Expected |
+|---|---|---|---|
+| M1 | Discovery & manual RTSP add | PAIR | WS-Discovery lists cameras; manual IP and `rtsp://` URL connect, show live preview, and add camera cleanly |
+| M2 | Bad login & 5-minute lockout backoff | PAIR | Wrong camera username/password gives clear error; offline retries back off to 5 minutes after refused login |
+| M3 | Passthrough ("encode once") vs re-encode | PAIR | Standard H.264 stream kept verbatim (~2% CPU); non-H.264 or resized stream falls back cleanly to re-encode |
+| M4 | Credential privacy | PAIR | Credentials stay in `<store>/wifi-cameras/<id>/camera.json` (`0600`), never sent to cloud or spare computers, and stripped from ffmpeg args/logs |
+
+## N. Several home computers (main + spare failover)
+
+| # | Case | Env | Expected |
+|---|---|---|---|
+| N1 | Join spare & 4-digit SAS verification | PAIR | `./install.sh --join` shows matching 4-digit code; Turn away (`No`) refuses; Approve (`Let it in`) syncs recordings, settings, certs, and cloud link |
+| N2 | Main outage & automatic failover | PAIR | Killing main computer causes spare to take charge within ~30 s; cameras re-home without re-approval and upload buffered outbox; Health names the spare that took over |
+| N3 | Main return & split-brain merge | PAIR | Main catches up missed recordings before taking charge again; isolated split-brain recordings merge with zero duplicates and newest settings win |
+| N4 | Promote main & take out computer | PAIR | `"Make it the main computer"` hands over cleanly; `"Take it out"` revokes credentials/access while leaving local recordings intact |
+
+## O. Talking through a camera & object recognition (`homecamd-see`)
+
+| # | Case | Env | Expected |
+|---|---|---|---|
+| O1 | Hold-to-talk & tap-to-talk | PAIR, PHONE | Hold >0.5 s or tap-to-start/tap-to-send plays on camera speaker (`"✓ Played on <name>."`); <0.4 s rejected as too short; 30 s cap auto-sends; nothing saved |
+| O2 | Volume & 3-note chime test | PAIR, PHONE | Volume slider applies; `"Play a test sound"` plays 3 rising notes; Android sets media volume while playing |
+| O3 | Voice edge cases & gates | PAIR | Concurrent talk returns busy message; plain HTTP explains HTTPS mic rule; untapped browser camera asks `"Let it speak"`; non-owner & legacy cameras hide Talk |
+| O4 | Object recognition (`homecamd-see`) | PAIR, HOME | Per-camera toggle runs locally (pictures never leave home), labels Person/Pet/Bird/Vehicle, boosts recap ranking, hidden on cloud-only cameras, and recovers cleanly if worker crashes |
+
+## P. Hosted cloud mode, places, recap emails, plans & Play compliance
+
+| # | Case | Env | Expected |
+|---|---|---|---|
+| P1 | Hosted home (no home PC) | PAIR, SRV | Android camera paired via QR uploads straight to server/S3; live and playback work with no home agent |
+| P2 | Camera place detection (`place_asks`) | PAIR | Newly approved cloud camera from a different public IP triggers `"Is it in another place?"`; moving transfers camera + recordings to the target/new home |
+| P3 | Daily recap emails (Resend) | PAIR, SRV | 08:00 home-timezone email with active day's links and account's 12h/24h clock; quiet day sends nothing; toggle off and custom recipient respected |
+| P4 | Plan states & quotas | PAIR | `free` blocks outside watching (LAN still free); `read_only` grants 30-day watch/download grace with no new recording/live/edits; exhausted monthly egress stops outside viewing until 1st of next month while recording and LAN stay unaffected |
+| P5 | Google Play compliance (`in_app()`) | PAIR, PHONE | Inside Android WebView (`AndroidHomecam` present), plan names, upgrade prompts, and external payment links are hidden (`"This account is paused"` instead of `"Your plan ended"`) |
+| P6 | Password change, logout others & GDPR | PAIR | Password change syncs to linked agents, invalidates other browser sessions, and leaves cameras recording; `"Download my data"` exports JSON; `"Delete my account"` warns if paid plan is active and erases S3 + local + SQLite |
+| P7 | Stripe webhooks & pre-payment claim | PAIR | Invalid signature and >5 min replay rejected; duplicate `event.id` deduplicated; `pending_plans` claimed on first Firebase sign-in |
+
+## Q. Cross-browser, Windows, Raspberry Pi & deploy rollback
+
+| # | Case | Env | Expected |
+|---|---|---|---|
+| Q1 | Cross-browser matrix | DEV | Chrome, Edge, Firefox, Safari (macOS + iOS): watch, live, Save MP4, PWA install; unsupported browser shows plain browser hint |
+| Q2 | Zero-downtime deploy & rollback | SRV | Web-only `bin/deploy` switches with 0 server restart; server restart reconnects cameras in ~2 s and auto-rolls back if health fails; `bin/deploy rollback` restores prior release |
+| Q3 | Server maintenance (`sweep`, `reconcile`) | SRV | `as sweep` enforces retention/grace/S3 drain; `as reconcile` repairs any drift cleanly |
+| Q4 | Windows home computer & 64-bit Raspberry Pi | DEV | Windows installer (`homecamd-service`) starts on boot, survives logoff, opens LAN-only firewall; 64-bit Pi (`rpicam-vid` + USB disk) records cleanly |

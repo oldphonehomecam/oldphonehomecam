@@ -280,3 +280,38 @@ id, and there is no emulator image here), H10 (a firewall change), H7 and H14 (t
 on the server), H26 and H38 (by hand), H32 (15 minutes of
 movement in view), H43 (it sends over mobile data). H37 (a long run) ran later the same day,
 shortened (see above).
+
+# Round 6: December 2026 redesign, five languages & full automated PAIR regression (2026-12-27)
+
+Ran against the expanded [QA-SPECS.md](QA-SPECS.md) (A–Q) at commit `334e7f4` (with `oldphonehomecam_server`
+at `c9ae0cc`). Envs: AUTO (all Rust workspace, server, and web tests + i18n parity validation),
+PAIR (throwaway local `homecamd-agent` + `homecamd-server` + headless Chrome with fake camera +
+hostile WebSocket client), and read-only SRV (`https://api.oldphonehomecam.com`).
+
+## Found and fixed before/during this round
+
+| # | Case | What happened | Severity | Fix |
+|---|---|---|---|---|
+| 1 | L3, L4 | Changing language in Settings inside the Android app only reloaded the WebView (`localStorage`) without updating native Android tabs/Camera/notifications; Android 13+ per-app locale didn't sync back to WebView; Android 8–12 lacked `AppLocalesMetadataHolderService`. | High | Added two-way `AndroidHomecam` bridge (`appLanguage`, `systemLanguage`, `setLanguage` via `AppCompatDelegate`), declared `AppLocalesMetadataHolderService` (`autoStoreLocales=true`), matched primary tags (`"pt"`), and preserved active tab in `onSaveInstanceState` (`9914d02`). |
+| 2 | L6 | Segmented choice buttons (`.seg`, `minmax(5.5rem, 1fr)`) overflowed horizontally in longer languages (e.g. German `Automatisch` on a 412 px phone). | Medium | Widened `.seg` columns to `minmax(min(7.25rem, 100%), 1fr)` with `min-width: 0; overflow-wrap: break-word; hyphens: auto;` (`334e7f4`, deployed live). |
+| 3 | L5 | `gb()` hardcoded `,` as thousands separator even when `size_gb` used `,` as decimal separator (`1,234,5 GB`); `mb()` hardcoded `.`; `watch_put_away` and `day_new` lacked singular/plural variants; `camera.rs` trimmed translated `camera_refused` instead of the wire prefix. | Medium | Added `decimal_sep` / `thousands_sep`, split `watch_put_away_*` and `day_new_*`, fixed wire prefix strip in `camera.rs`, and completed two-pass native proofreading across all 5 languages (`823b4b3`). |
+| 4 | N1–N3 | `crates/homecamd/tests/computers.rs` (and `encrypted.rs`) put test stores in `std::env::temp_dir()` (`/tmp`). On hosts where `/tmp` is a tmpfs with < 20 GB free, the 20 GB disk floor pruned freshly synced test periods mid-test and failed `a_spare_computer_joins_takes_over_and_gives_back`. | Low | Added `test_base_dir()` in `computers.rs` and `encrypted.rs` to check `disk_space` > `default_floor` before using `temp_dir()`, falling back to `target/` otherwise. |
+
+## Results
+
+| Case | Env | Result |
+|---|---|---|
+| A1 Rust & web tests | AUTO | pass: `oldphonehomecam` workspace 119/119 (incl. `computers`, `encrypted`, `ffmpeg`, `about`, `synthetic`, `store`, `proto`, `see`, `camcore`), `oldphonehomecam_server` 95/95 (`happy_path`, `recap_email`, `recap_video`), `web` 9/9 + strict `clippy -D warnings` on `wasm32-unknown-unknown` |
+| A3 web build | AUTO | pass: `web/dist` rebuilt cleanly (917 KB brotli with all 5 language tables) |
+| K1, K2 LAN `/setup` & unprotected warning | PAIR | pass: `no_owner=true` before setup; short password rejected (400); valid setup sets `no_owner=false` |
+| C6, C8, G1, G4, G6, H13 LAN browser camera & approval | PAIR | pass: HTTPS `/camera` waits for approval; XSS name `<b>QA</b> 📷` rendered literally with 0 alerts; 2nd tab blocked by Web Locks; UI owner login survives reload; `Add it` connects camera; Stop resets cleanly |
+| I1, I3, C11 Security & hostile WS client | PAIR | pass: re-running `/setup` returns 403; garbage JSON & keyless camera Hello refused |
+| E2, E3, E4, E5 Server login, rate limit & agent link | PAIR | pass: wrong password 401; valid login sets `HttpOnly` + `SameSite=Strict`; 6th wrong login returns 429; wrong agent token refused; valid agent links cleanly |
+| K6, P6 Clock, GDPR export, logout others, password change | PAIR | pass: `PUT /api/me/clock` persists; `/api/me/export` returns valid JSON; `logout-others` ends 2nd session; password change ends other sessions & accepts new password |
+| P7 Stripe webhooks | PAIR | pass: forged signature (400) & >5 min stale signature (400) rejected; valid signed event accepted (200) & deduplicated (200) |
+| L1, L2, L3-bridge, L5, L6, K9 Five-language i18n & mobile layout | AUTO, PAIR | pass: 0 parity/XML errors across 1,082 web + 171 Android keys × 5 langs; all 5 languages switch cleanly in headless Chrome on real server; 0 horizontal scroll or `.seg` overflow at 360 px & 412 px across all 5 langs; WebView calls `AndroidHomecam.setLanguage("pt")` |
+| P4, P5 Read-only grace & Play compliance | PAIR | pass: Web shows `"Your plan ended"`; simulated Android WebView (`AndroidHomecam`) shows `"This account is paused"` with plan strings hidden |
+| N1–N3 Multi-computer failover | AUTO | pass (`a_spare_computer_joins_takes_over_and_gives_back`, 6.9 s with `TMPDIR` > 20 GB) |
+| E1, Q2 Live server smoke & zero-downtime deploy | SRV | pass: `20261227-204456-c9ae0cc-334e7f4` switched in 18 s with 0 server restart; `https://api.oldphonehomecam.com` serves HTTPS, `owner=false` unauth, all 5 languages, bridge & `.seg` CSS fix |
+
+Not run this round (needs real hardware / JDK / external accounts): A4 Android APK build (no JDK installed here), L3/L4 on physical Android 8–12 & 13–17 phones (`adb`), M1–M4 physical Wi-Fi/ONVIF camera, O1–O3 live speaker/mic voice check, Q1 Safari/Firefox/Edge/iOS, Q4 Windows & Raspberry Pi.

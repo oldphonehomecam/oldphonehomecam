@@ -10,7 +10,7 @@ use futures_util::{SinkExt, StreamExt};
 use homecamd::common::auth;
 use homecamd::home::{run, Config, Join, Times};
 use proto::{Action, Camera, CameraSettings, ComputerAct, Health, Kind, Msg, Piece, Query, Role};
-use store::db::Store;
+use store::db::{default_floor, disk_space, Store};
 use tokio_tungstenite::tungstenite::Message;
 
 const TIMES: Times = Times { beat: Duration::from_millis(200), dead: Duration::from_millis(1500), patience: Duration::from_millis(800) };
@@ -27,9 +27,17 @@ fn port() -> u16 {
     std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
 }
 
+fn test_base_dir() -> PathBuf {
+    let tmp = std::env::temp_dir();
+    if disk_space(&tmp).is_ok_and(|(free, total)| free > default_floor(total)) {
+        return tmp;
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target")
+}
+
 impl Computer {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("homecamd-computers-{name}-{}", std::process::id()));
+        let dir = test_base_dir().join(format!("homecamd-computers-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Self { dir, http: port(), https: port(), rt: None }

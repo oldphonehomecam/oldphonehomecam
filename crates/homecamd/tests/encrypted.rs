@@ -3,22 +3,30 @@
 //! at this machine's address on its network.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use camcore::Camera;
 use homecamd::common::marks::approved_key;
 use homecamd::home::{run, session, Config, Join, Times};
-use store::db::Store;
+use store::db::{default_floor, disk_space, Store};
 
 struct Home {
     dir: PathBuf,
     rt: Option<tokio::runtime::Runtime>,
 }
 
+fn test_base_dir() -> PathBuf {
+    let tmp = std::env::temp_dir();
+    if disk_space(&tmp).is_ok_and(|(free, total)| free > default_floor(total)) {
+        return tmp;
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target")
+}
+
 impl Home {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("homecamd-encrypted-{name}-{}", std::process::id()));
+        let dir = test_base_dir().join(format!("homecamd-encrypted-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         Self { dir, rt: None }
