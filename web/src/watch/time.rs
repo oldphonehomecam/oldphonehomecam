@@ -42,12 +42,6 @@ pub(super) fn hour_label(h: usize) -> String {
     hour_words(h as u32, hour12())
 }
 
-/// A whole hour on a chart, where there's little room: "18:00", "6 PM".
-pub(super) fn tick(ms: Ms, tz: &str) -> String {
-    let [_, _, _, h, mi, _] = clock(ms, tz);
-    if mi == 0 { hour_label(h as usize) } else { words(h, mi) }
-}
-
 /// Under the hours of a day: "00", "12 AM".
 pub(super) fn hour_short(h: usize) -> String {
     if hour12() { hour_label(h) } else { format!("{h:02}") }

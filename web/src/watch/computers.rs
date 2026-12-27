@@ -6,9 +6,9 @@ use leptos::task::spawn_local;
 use proto::{Action, ComputerAct, ComputerHealth};
 
 use super::health::ago_or_never;
-use super::prefs::Fold;
+use super::settings::Fold;
 use super::time::gb;
-use super::{Ctx, Dot, HomeCtx, reason};
+use super::{Ctx, HomeCtx, reason};
 
 /// The owner's word on one: busy meanwhile, and what went wrong.
 #[derive(Clone, Copy)]
@@ -90,7 +90,7 @@ pub(super) fn ComputerAsks(home: HomeCtx) -> impl IntoView {
 }
 
 /// How one is, in a line.
-fn line(ctx: Ctx, c: &ComputerHealth, tz: &str) -> (Dot, String) {
+fn line(ctx: Ctx, c: &ComputerHealth, tz: &str) -> String {
     let what = match (c.main, c.in_charge) {
         (true, true) => "Main computer",
         (true, false) => "Main computer, not in charge now",
@@ -98,7 +98,7 @@ fn line(ctx: Ctx, c: &ComputerHealth, tz: &str) -> (Dot, String) {
         (false, false) => "Spare",
     };
     if !c.online {
-        return (Dot::Danger, format!("{what} · Offline · {}", ago_or_never(ctx, c.seen, tz)));
+        return format!("{what} · Offline · {}", ago_or_never(ctx, c.seen, tz));
     }
     let copy = match (c.in_charge, c.behind) {
         (true, _) => String::new(),
@@ -106,7 +106,7 @@ fn line(ctx: Ctx, c: &ComputerHealth, tz: &str) -> (Dot, String) {
         (false, n) => format!(" · copying, {n} to go"),
     };
     let space = if c.disk.total > 0 { format!(" · {} free", gb(c.disk.free)) } else { String::new() };
-    (Dot::Ok, format!("{what}{copy}{space}"))
+    format!("{what}{copy}{space}")
 }
 
 /// In Settings: the home's computers, and the owner's choices about each.
@@ -120,10 +120,10 @@ pub(super) fn ComputerRows(home: HomeCtx) -> impl IntoView {
         let this = Memo::new(move |was: Option<&ComputerHealth>| all.with(|v| v.iter().find(|c| id.with_value(|i| c.id == *i)).cloned()).or_else(|| was.cloned()).unwrap_or_default());
         let say = Say::new(ctx, home);
         let open = RwSignal::new(false);
-        let text = Signal::derive(move || this.with(|c| line(ctx, c, &home.tz()).1));
+        let text = Signal::derive(move || this.with(|c| line(ctx, c, &home.tz())));
         let name = move || this.with(|c| c.name.clone());
         view! {
-            <Fold title=Signal::derive(name) line=text open=open verb=if main { "About" } else { "Change" }>
+            <li><Fold title=Signal::derive(name) line=text open=open>
                 {if main {
                     view! { <p>"It does everything whenever it's on. To put another one in its place, choose “Make it the main computer” there."</p> }.into_any()
                 } else {
@@ -137,12 +137,13 @@ pub(super) fn ComputerRows(home: HomeCtx) -> impl IntoView {
                         <p class="hint">"Taken out, it keeps the videos it has and can't open the home any more."</p>
                     }.into_any()
                 }}
-            </Fold>
+            </Fold></li>
         }
     };
     view! {
         <Show when=move || ids.with(|v| v.len() > 1)>
-            <For each=move || ids.get() key=Clone::clone let:c>{row(c)}</For>
+            <h2>"Home computers"</h2>
+            <ul class="set-list"><For each=move || ids.get() key=Clone::clone let:c>{row(c)}</For></ul>
         </Show>
     }
 }

@@ -19,7 +19,7 @@ use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::future::{Either, select};
 use leptos::prelude::*;
 use media::{Codec, Track};
-use proto::{CameraSettings, Ms, Msg, Period, Piece, Power, Role};
+use proto::{Between, CameraSettings, Ms, Msg, Period, Piece, Power, Role};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, MediaStreamTrack, OffscreenCanvas, OffscreenCanvasRenderingContext2d, VideoEncoder, VideoEncoderConfig, VideoFrame};
@@ -92,6 +92,12 @@ pub struct Status {
     /// the camera stopped by itself: the page lets go of it
     pub failed: RwSignal<Option<Why>>,
     pub power: RwSignal<Power>,
+    /// what it keeps between videos (the owner's setting)
+    pub between: RwSignal<Between>,
+    /// the owner's voice plays here now
+    pub speaking: RwSignal<bool>,
+    /// it didn't: browsers play sound only on a page someone touched
+    pub needs_tap: RwSignal<bool>,
 }
 
 impl Status {
@@ -106,6 +112,9 @@ impl Status {
             periods: RwSignal::new(0),
             failed: RwSignal::new(None),
             power: RwSignal::new(Power::default()),
+            between: RwSignal::new(CameraSettings::default().between),
+            speaking: RwSignal::new(false),
+            needs_tap: RwSignal::new(false),
         }
     }
 
@@ -119,6 +128,14 @@ impl Status {
         self.periods.set(0);
         self.failed.set(None);
         self.power.set(Power::default());
+        self.speaking.set(false);
+        self.needs_tap.set(false);
+    }
+
+    /// What waits here fills the room there is for it: the oldest of it goes.
+    pub fn full(&self) -> bool {
+        // a whole video goes at a time, so it hovers a little under the limit
+        self.outbox.get().1 + (100 << 20) > crate::outbox::CAP
     }
 }
 
@@ -574,7 +591,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
                 Step::Say { id, volume, pcm } => {
                     if let Some(s) = speaker.clone() {
                         // waiting for the browser's word holds nothing else back
-                        wasm_bindgen_futures::spawn_local(speak(s, link.clone(), id, volume, pcm));
+                        wasm_bindgen_futures::spawn_local(speak(s, link.clone(), status, id, volume, pcm));
                     }
                 }
                 Step::Forget(period) => {
@@ -618,9 +635,16 @@ async fn offer(outbox: &Outbox, link: &Link, up: &mut Uplink<Entry>, status: Sta
 }
 
 /// Play what the owner says, and tell the home how that went.
-async fn speak(speaker: Rc<Speaker>, link: Rc<Link>, id: u32, volume: u8, pcm: Vec<i16>) {
+async fn speak(speaker: Rc<Speaker>, link: Rc<Link>, status: Status, id: u32, volume: u8, pcm: Vec<i16>) {
     let error = speaker.play(&pcm, volume).await.err();
+    let plays = error.is_none();
+    status.needs_tap.try_set(error.as_ref().is_some_and(|e| e.contains("needs a tap")));
     let _ = link.send(&Msg::Said { id, error });
+    if plays {
+        status.speaking.try_set(true);
+        sleep((pcm.len() as f64 / f64::from(proto::voice::RATE) * 1000.0) as i32).await;
+        status.speaking.try_set(false);
+    }
 }
 
 /// What waits in the outbox, for the page.
@@ -687,6 +711,7 @@ fn welcome(me: &Shared, link: &Rc<Link>, settings: Option<CameraSettings>) {
         let _ = link.send(&Msg::Power(st.rec.power));
     }
     let s = settings.unwrap_or(st.rec.settings);
+    st.status.between.set(s.between);
     st.rec.settings = s;
     util::local_set("hc_settings", &serde_json::to_string(&s).unwrap_or_default());
 }
@@ -822,6 +847,7 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
     let mut guard = Release(Some(release.clone()));
     let key = key::device_key().await?;
     let settings: CameraSettings = saved("hc_settings").unwrap_or_default();
+    status.between.set(settings.between);
     let camera = key.id.clone();
     let nav = util::window().navigator();
     let track: MediaStreamTrack = stream.get_video_tracks().get(0).dyn_into().map_err(|_| "the camera gave no video")?;

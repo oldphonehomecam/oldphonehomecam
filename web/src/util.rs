@@ -380,3 +380,9 @@ pub fn file_name(label: &str, when: &str, ext: &str) -> String {
     let clean = |s: &str| s.chars().map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect::<String>();
     format!("{}-{}.{ext}", clean(label).trim_matches('-'), clean(when))
 }
+
+/// "Sentence" from "sentence".
+pub fn cap(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or_default(|f| f.to_uppercase().chain(c).collect())
+}

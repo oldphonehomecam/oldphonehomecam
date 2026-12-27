@@ -80,7 +80,7 @@ pub fn recap(site: &str, day: &str) -> String {
     format!("day:recap:{site}:{day}")
 }
 
-/// A camera's videos of the day that starts at `day`.
-pub fn videos(site: &str, camera: &str, day: Ms) -> String {
-    format!("day:videos:{site}:{camera}:{day}")
+/// A home's videos of the day that starts at `day`, all its cameras'.
+pub fn videos(site: &str, day: Ms) -> String {
+    format!("day:all:{site}:{day}")
 }

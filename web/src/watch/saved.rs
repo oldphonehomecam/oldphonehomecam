@@ -4,7 +4,7 @@
 use media::About;
 use proto::{DayRecap, Ms, Period};
 
-use super::recap::videos;
+use super::day::videos;
 use super::time::{full_day, hm, hms, iso};
 
 /// `mp4` with `about` in it; as it was if that can't be done (the video matters more).
@@ -41,6 +41,6 @@ pub(super) fn camera_recap(mp4: Vec<u8>, day: Ms, camera: &str, home: &str, tz: 
 
 /// A whole home's day.
 pub(super) fn day_recap(mp4: Vec<u8>, r: &DayRecap, home: &str, tz: &str) -> Vec<u8> {
-    let cameras: Vec<String> = r.cameras.iter().filter(|c| c.videos > 0).map(|c| format!("{} ({})", c.name, videos(c.videos))).collect();
+    let cameras: Vec<String> = r.cameras.iter().filter(|c| c.videos > 0).map(|c| format!("{} ({})", c.name, videos(c.videos as usize))).collect();
     recap(mp4, r.start, home, home, format!("The day at {home}. Cameras: {}.", cameras.join(", ")), tz)
 }

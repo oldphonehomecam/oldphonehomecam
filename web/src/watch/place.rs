@@ -7,7 +7,7 @@ use leptos::task::spawn_local;
 use proto::Camera;
 
 use super::prefs::Op;
-use super::settings::Gone;
+use super::settings::{Fold, Gone};
 use super::{Ctx, HomeCtx, PlaceAsk, focus_soon};
 use crate::util;
 
@@ -130,7 +130,7 @@ pub(super) fn PlaceQuestions(home: HomeCtx, #[prop(optional, into)] only: Option
 /// In a camera's settings, when there are several places: which one it is in. A home computer's
 /// cameras are where that computer is.
 #[component]
-pub(super) fn PlaceSetting(home: HomeCtx, cam: Memo<Option<Camera>>, moved: Callback<Gone>) -> impl IntoView {
+pub(super) fn PlaceSetting(home: HomeCtx, cam: Memo<Option<Camera>>, moved: Callback<Gone>, #[prop(into)] off: Signal<bool>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let op = Op::new();
     let naming = RwSignal::new(false);
@@ -164,23 +164,25 @@ pub(super) fn PlaceSetting(home: HomeCtx, cam: Memo<Option<Camera>>, moved: Call
         let here = home.site.with(|s| s.id.clone());
         ctx.sites.get().into_iter().map(|s| view! { <option value=s.id.clone() selected=s.id == here>{s.name}</option> }).collect_view()
     };
+    let open = RwSignal::new(false);
+    let line = Signal::derive(move || format!("In {}. Its videos move with it.", home.site.with(|s| s.name.clone())));
     view! {
         <Show when=move || shown.get()>
-            <h2>"Place"</h2>
-            <div class="panel cs-place">
-                <div class="field">
-                    <label for="cs-place">"This camera is in"</label>
-                    <select id="cs-place" node_ref=select disabled=op.busy on:change=pick>
-                        {options}
-                        <option value="">"Another place…"</option>
-                    </select>
-                </div>
-                <p class="hint">"Its videos move with it."</p>
-                <Show when=move || naming.get()>
-                    <NewPlace id="cs-new-place".into() op=op on_name=Callback::new(move |n| go(Err(n))) on_cancel=cancel />
-                </Show>
-                {op.error()}
-            </div>
+            <li>
+                <Fold title=Signal::stored("Another place".to_string()) line=line open=open>
+                    <div class="field">
+                        <label for="cs-place">"This camera is in"</label>
+                        <select id="cs-place" node_ref=select disabled=move || op.busy.get() || off.get() on:change=pick>
+                            {options}
+                            <option value="">"Another place…"</option>
+                        </select>
+                    </div>
+                    <Show when=move || naming.get()>
+                        <NewPlace id="cs-new-place".into() op=op on_name=Callback::new(move |n| go(Err(n))) on_cancel=cancel />
+                    </Show>
+                    {op.error()}
+                </Fold>
+            </li>
         </Show>
     }
 }

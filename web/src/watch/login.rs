@@ -1,10 +1,10 @@
 //! The owner's log in: the page that stands in for `/watch` from outside when this browser has no
-//! login (docs/design/03-login.md), and the panel the top bar opens on the home Wi-Fi
-//! (docs/design/01-home.md, "Owner log in").
-//! Both check the password the same way and say the same things when it doesn't work.
+//! login, the same on the camera page, and the panel "Owner log in" opens on the home Wi-Fi.
+//! All check the password the same way and say the same things when it doesn't work.
 
-use super::{Ctx, focus, focus_soon, lan_session_key, notice};
-use crate::{net, util};
+use super::parts::day_title;
+use super::{Ctx, address, day, focus, focus_soon, hash, lan_session_key};
+use crate::{Frame, net, util};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use proto::Action;
@@ -59,7 +59,7 @@ impl Refusal {
             _ => "Check it and try again.",
         };
         match self {
-            Self::Empty => "⚠ Type the owner password.".into(),
+            Self::Empty => "⚠ Type the password.".into(),
             Self::BadCode => "⚠ Type the 6-digit code.".into(),
             Self::Wrong { code: false, left } => format!("⚠ That password didn't work. {}", after(left)),
             Self::Wrong { code: true, left } => {
@@ -67,9 +67,9 @@ impl Refusal {
                 format!("⚠ That code didn't work. Codes change every 30 seconds; use the newest one.{more}")
             }
             Self::Unreachable if lan => "⚠ Couldn't reach the home computer. Check the Wi-Fi and try again.".into(),
-            Self::Unreachable => "⚠ Couldn't reach the server. Check your internet and try again.".into(),
-            Self::Failed if lan => "⚠ The home computer had a problem. Try again in a moment.".into(),
-            Self::Failed => "⚠ The server had a problem. Try again in a moment.".into(),
+            Self::Unreachable => "⚠ Can't connect right now. Check your internet and try again.".into(),
+            Self::Failed if lan => "⚠ Something went wrong on the home computer. Try again in a moment.".into(),
+            Self::Failed => "⚠ Something went wrong. Try again in a moment.".into(),
             Self::CodeNeeded | Self::Wait(_) => String::new(),
         }
     }
@@ -89,8 +89,8 @@ fn wait_line(s: u64) -> String {
 const CODE_PROMPT: &str = "Enter the 6-digit code from your authenticator app.";
 
 /// One try: the server's `/api/login` from outside, or the home computer's login on its own page.
-async fn try_login(ctx: Ctx, lan: bool, password: String, code: String) -> Result<(), Refusal> {
-    if lan {
+async fn try_login(at_home: Option<Ctx>, password: String, code: String) -> Result<(), Refusal> {
+    if let Some(ctx) = at_home {
         let c = ctx.client.get_untracked().ok_or(Refusal::Unreachable)?;
         let token = c.act_for(Action::Login { password }).await.map_err(|e| {
             leptos::logging::log!("owner login: {e}");
@@ -119,8 +119,9 @@ async fn try_login(ctx: Ctx, lan: bool, password: String, code: String) -> Resul
 /// The form's state, shared by the page and the panel.
 #[derive(Clone, Copy)]
 struct Form {
-    ctx: Ctx,
-    lan: bool,
+    frame: Frame,
+    /// the home computer's own page: it is asked, on the page's connection
+    at_home: Option<Ctx>,
     pw: RwSignal<String>,
     code: RwSignal<String>,
     /// asking for the code (two-step login)
@@ -138,10 +139,10 @@ struct Form {
 }
 
 impl Form {
-    fn new(ctx: Ctx, lan: bool) -> Self {
+    fn new(at_home: Option<Ctx>) -> Self {
         Self {
-            ctx,
-            lan,
+            frame: expect_context::<Frame>(),
+            at_home,
             pw: RwSignal::new(String::new()),
             code: RwSignal::new(String::new()),
             code_step: RwSignal::new(false),
@@ -173,7 +174,7 @@ impl Form {
         self.shown.set(false);
         self.busy.set(true);
         spawn_local(async move {
-            let r = try_login(self.ctx, self.lan, password, if step2 { code } else { String::new() }).await;
+            let r = try_login(self.at_home, password, if step2 { code } else { String::new() }).await;
             // the form may have gone meanwhile (the page left)
             if self.busy.try_set(false).is_some() {
                 return;
@@ -186,7 +187,7 @@ impl Form {
                 }
                 Err(Refusal::CodeNeeded) => {
                     self.code_step.set(true);
-                    self.ctx.frame.say(CODE_PROMPT, false);
+                    self.frame.say(CODE_PROMPT, false);
                     focus_soon("#owner-code");
                 }
                 Err(Refusal::Wait(s)) => self.start_wait(s),
@@ -217,7 +218,7 @@ impl Form {
     fn start_wait(self, s: u64) {
         self.err.set(Some(Refusal::Wait(s)));
         self.wait.set(s);
-        self.ctx.frame.say(wait_line(s), true);
+        self.frame.say(wait_line(s), true);
         self.wait_gen.update_value(|g| *g += 1);
         let mine = self.wait_gen.get_value();
         spawn_local(async move {
@@ -234,7 +235,7 @@ impl Form {
             }
             self.err.set(None);
             self.waited.set(true);
-            self.ctx.frame.say("You can try again now.", false);
+            self.frame.say("You can try again now.", false);
             // the disabled button let go of the focus: back to the field
             let lost = util::window().document().and_then(|d| d.active_element()).is_none_or(|a| a.tag_name() == "BODY" || a.id() == "owner-go");
             if lost {
@@ -245,7 +246,7 @@ impl Form {
 
     /// The error about the field (read out at once), if any.
     fn error(self) -> String {
-        self.err.with(|e| e.filter(|e| !matches!(e, Refusal::Wait(_))).map_or_default(|e| e.line(self.lan)))
+        self.err.with(|e| e.filter(|e| !matches!(e, Refusal::Wait(_))).map_or_default(|e| e.line(self.at_home.is_some())))
     }
 
     /// The wait's counting line, or "You can try again now." once it's over.
@@ -291,19 +292,19 @@ impl Form {
     }
 }
 
-/// The owner password, with Show / Hide, the Caps Lock hint, and the name password managers
-/// keep it under. `about`: ids that describe the field besides its hint and error.
-fn password_field(f: &Form, about: &'static str) -> impl IntoView + use<> {
-    let f = *f;
+/// The password, with Show / Hide, the Caps Lock hint, and the name password managers keep it under.
+fn password_field(f: Form) -> impl IntoView {
+    let at_home = f.at_home.is_some();
     let caps = move |e: leptos::ev::KeyboardEvent| f.caps.set(e.get_modifier_state("CapsLock"));
     view! {
         <input class="sr" type="text" name="username" autocomplete="username" value="owner" readonly tabindex="-1" aria-hidden="true" />
         <div class="field">
-            <label for="owner-pw">"Owner password"</label>
+            <label for="owner-pw">{if at_home { "Owner password" } else { "Password" }}</label>
+            {(!at_home).then(|| view! { <p class="hint" id="owner-pw-hint">"The one chosen when the cameras were set up. If that wasn't you, ask the person who did."</p> })}
             <div class="pwrow">
                 <input id="owner-pw" type=move || if f.shown.get() { "text" } else { "password" } name="password" autocomplete="current-password"
                     autocapitalize="none" spellcheck="false" readonly=move || f.busy.get() aria-invalid=move || f.invalid(false)
-                    aria-describedby=format!("{about}owner-caps owner-err owner-wait")
+                    aria-describedby="owner-pw-hint owner-caps owner-err owner-wait"
                     prop:value=move || f.pw.get() on:input=move |e| f.pw.set(event_target_value(&e))
                     on:keydown=caps on:keyup=caps on:blur=move |_| f.caps.set(false) />
                 <button type="button" class="quiet show" aria-pressed=move || if f.shown.get() { "true" } else { "false" } aria-controls="owner-pw"
@@ -314,7 +315,7 @@ fn password_field(f: &Form, about: &'static str) -> impl IntoView + use<> {
     }
 }
 
-/// The panel the top bar's "Owner log in" opens on the home Wi-Fi (docs/design/01-home.md).
+/// The panel "Owner log in" opens on the home Wi-Fi.
 #[component]
 pub(super) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl IntoView {
     // a home without an owner password yet: no form, how to set one (asked once, on open)
@@ -332,59 +333,106 @@ pub(super) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl
     });
     let keys = move |e: leptos::ev::KeyboardEvent| {
         if e.key() == "Escape" {
+            e.prevent_default();
             on_cancel.run(());
         }
     };
     move || {
-        match no_owner.get() {
-        None => ().into_any(),
-        Some(true) => view! {
-            <div class="panel login" on:keydown=keys>
-                <h2>"No owner yet"</h2>
-                <p>"Until this home has an owner password, any device on this Wi-Fi can add a camera, and nobody can change settings."</p>
-                {if here.get_value() {
-                    view! { <p><a href="/">"Set it now"</a></p> }.into_any()
-                } else {
-                    let port = util::window().location().port().unwrap_or_default();
-                    view! { <p class="hint">"Set it on the home computer itself: in its browser, open "<code>{format!("http://localhost:{port}")}</code>". Then reload this page and log in."</p> }.into_any()
-                }}
-                <div class="actions">
-                    <button type="button" class="quiet" on:click=move |_| on_cancel.run(())>"Close"</button>
-                </div>
-            </div>
-        }
-        .into_any(),
-        Some(false) => owner_form(on_done, on_cancel, keys).into_any(),
-    }
+        no_owner.get().map(|none| {
+            if none {
+                view! { <NoOwner here=here.get_value() keys=Callback::new(keys) on_cancel=on_cancel /> }.into_any()
+            } else {
+                view! { <OwnerForm keys=Callback::new(keys) on_done=on_done on_cancel=on_cancel /> }.into_any()
+            }
+        })
     }
 }
 
-fn owner_form(on_done: Callback<()>, on_cancel: Callback<()>, keys: impl Fn(leptos::ev::KeyboardEvent) + 'static) -> impl IntoView {
-    let f = Form::new(expect_context::<Ctx>(), true);
+/// No owner password yet: what that means, and where it's set.
+#[component]
+fn NoOwner(here: bool, keys: Callback<leptos::ev::KeyboardEvent>, on_cancel: Callback<()>) -> impl IntoView {
+    let port = util::window().location().port().unwrap_or_default();
     view! {
-        <form class="panel login" on:submit=move |e| { e.prevent_default(); f.submit(on_done); } on:keydown=keys novalidate>
+        <div class="panel login" on:keydown=move |e| keys.run(e)>
+            <h2>"No owner password yet"</h2>
+            <p>"Until it's set, anyone on this Wi-Fi can add a camera, and nobody can change settings."</p>
+            {(!here).then(|| view! { <p>"Set it on the home computer itself. In its browser, open "<code>{format!("http://localhost:{port}")}</code>". Then load this page again and log in."</p> })}
+            <div class="actions">
+                {here.then(|| view! { <a class="button" href="/">"Set it now"</a> })}
+                <button type="button" class="secondary" on:click=move |_| on_cancel.run(())>"Close"</button>
+            </div>
+        </div>
+    }
+}
+
+#[component]
+fn OwnerForm(keys: Callback<leptos::ev::KeyboardEvent>, on_done: Callback<()>, on_cancel: Callback<()>) -> impl IntoView {
+    let f = Form::new(Some(expect_context::<Ctx>()));
+    view! {
+        <form class="panel login" on:submit=move |e| { e.prevent_default(); f.submit(on_done); } on:keydown=move |e| keys.run(e) novalidate>
             <h2>"Owner log in"</h2>
-            <p class="hint">"The owner can approve new cameras and choose where video is kept."</p>
-            {password_field(&f, "")}
+            <p>"The owner adds cameras, and chooses which videos are kept. Watching at home needs no password."</p>
+            {password_field(f)}
             {f.messages()}
             <div class="actions">
                 {f.button()}
-                <button type="button" class="quiet" on:click=move |_| on_cancel.run(())>"Cancel"</button>
+                <button type="button" class="secondary" on:click=move |_| on_cancel.run(())>"Cancel"</button>
             </div>
         </form>
     }
 }
 
-/// The login page from outside: it stands in for whatever `/watch` asked for. `why`: a notice
-/// over it ("You logged out.", or the login ended while the page was open).
+/// What the login leads to, read from the address: it opens there afterwards.
+fn what_for() -> String {
+    let path = util::window().location().pathname().unwrap_or_default();
+    if matches!(path.trim_end_matches('/'), "/settings" | "/account") {
+        return "To open your settings.".into();
+    }
+    let hash = hash();
+    let part = |name: &str| hash.trim_start_matches('#').split('&').find_map(|p| p.strip_prefix(name).and_then(|p| p.strip_prefix('=')).map(String::from));
+    let to_day = part("recap").or_else(|| part("day")).and_then(|d| {
+        let tz = util::browser_tz();
+        day::day_ms(&d, &tz).map(|ms| day_title(ms, &tz, util::now_ms()))
+    });
+    match (address(), to_day) {
+        (Some(w), _) if w.settings => "To open this camera's settings.".into(),
+        (Some(w), _) if w.video.is_some() => "To see this video.".into(),
+        (Some(_), None) => "To see this camera.".into(),
+        (Some(_), Some(d)) => format!("To see this camera, {}.", in_a_sentence(&d)),
+        (None, Some(d)) => format!("To see {}.", in_a_sentence(&d)),
+        (None, None) => "To see your cameras.".into(),
+    }
+}
+
+/// "today", "yesterday"; the days keep their capital.
+fn in_a_sentence(day: &str) -> String {
+    if matches!(day, "Today" | "Yesterday") { day.to_lowercase() } else { day.into() }
+}
+
+/// The login page from outside: it stands in for whatever the address asked for. `why`: what
+/// happened, when that brought the person here ("You logged out.", or the login ended).
 #[component]
 pub(super) fn LoginPage(why: Signal<Option<&'static str>>, on_done: Callback<()>) -> impl IntoView {
-    let f = Form::new(expect_context::<Ctx>(), false);
-    let forgot = RwSignal::new(false);
-    let host = util::window().location().host().unwrap_or_default();
     if let Some(d) = util::window().document() {
         d.set_title("Log in · Old Phone Home Cam");
     }
+    view! {
+        <div class="login-page">
+            <a class="mark" href="/"><img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam"</a>
+            <h1 id="page-title" tabindex="-1">"Log in"</h1>
+            <p id="login-line">{move || why.get().map_or_else(what_for, String::from)}</p>
+            <LoginForm on_done=on_done />
+            <p class="hint at-home">"At home, on the home Wi-Fi, you can watch without logging in: open the home computer's page there."</p>
+        </div>
+    }
+}
+
+/// The account's login, from outside: the password, and the code where two-step login is on.
+#[component]
+pub(crate) fn LoginForm(on_done: Callback<()>) -> impl IntoView {
+    let f = Form::new(None);
+    let forgot = RwSignal::new(false);
+    let host = util::window().location().host().unwrap_or_default();
     request_animation_frame(|| {
         focus("#owner-pw");
     });
@@ -397,42 +445,31 @@ pub(super) fn LoginPage(why: Signal<Option<&'static str>>, on_done: Callback<()>
     };
     let code_field = move || {
         view! {
-            <p class="lead">{CODE_PROMPT}</p>
             <div class="field">
                 <label for="owner-code">"Code"</label>
+                <p class="hint" id="owner-code-hint">{CODE_PROMPT}</p>
                 <input id="owner-code" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="7"
-                    readonly=move || f.busy.get() aria-invalid=move || f.invalid(true) aria-describedby="owner-err owner-wait"
+                    readonly=move || f.busy.get() aria-invalid=move || f.invalid(true) aria-describedby="owner-code-hint owner-err owner-wait"
                     prop:value=move || f.code.get() on:input=move |e| f.code.set(event_target_value(&e)) />
             </div>
         }
     };
     view! {
-        <div class="login-page">
-            {move || why.get().map(|t| notice("info", t.into(), "", None))}
-            <div class="login-box">
-                <h1 id="page-title" tabindex="-1">"Log in"</h1>
-                <p class="lead" id="login-line">"Watch your home from anywhere."</p>
-                <p class="host" id="login-host">"on "{host}</p>
-                <form on:submit=move |e| { e.prevent_default(); f.submit(on_done); } novalidate>
-                    <Show when=move || f.code_step.get() fallback=move || password_field(&f, "login-line login-host ")>
-                        {code_field()}
-                    </Show>
-                    {f.messages()}
-                    {f.button()}
-                    <Show when=move || f.code_step.get() fallback=|| view! { <p class="hint session">"You stay logged in on this device for 30 days."</p> }>
-                        <button type="button" class="quiet" on:click=back>"Use another password"</button>
-                    </Show>
-                </form>
-                <div class="login-foot">
-                    <p class="hint">"At home on the home Wi-Fi? You can watch there without logging in."</p>
-                    <button type="button" class="quiet" aria-expanded=move || if forgot.get() { "true" } else { "false" }
-                        on:click=move |_| forgot.update(|o| *o = !*o)>"Forgot the password?"</button>
-                    <Show when=move || forgot.get()>
-                        <p class="hint">"Whoever set up Old Phone Home Cam can set a new owner password on the server."</p>
-                    </Show>
-                </div>
-            </div>
-        </div>
+        <form class="login-form" on:submit=move |e| { e.prevent_default(); f.submit(on_done); } novalidate>
+            <Show when=move || f.code_step.get() fallback=move || password_field(f)>
+                {code_field()}
+            </Show>
+            {f.messages()}
+            {f.button()}
+            <Show when=move || f.code_step.get() fallback=move || view! { <p class="hint">{format!("You stay logged in to {host} on this device for 30 days.")}</p> }>
+                <button type="button" class="quiet" on:click=back>"Use another password"</button>
+            </Show>
+        </form>
+        <button type="button" class="quiet forgot" aria-expanded=move || if forgot.get() { "true" } else { "false" }
+            on:click=move |_| forgot.update(|o| *o = !*o)>"Forgot the password?"</button>
+        <Show when=move || forgot.get()>
+            <p class="hint">"Whoever set up Old Phone Home Cam can choose a new one."</p>
+        </Show>
     }
 }
 

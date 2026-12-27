@@ -1,11 +1,11 @@
-//! The first time, in a browser on the home computer itself (docs/design/05-start.md, Set up): the
+//! The first time, in a browser on the home computer itself: the
 //! home's name and its owner password. The home computer says when that's so (`/api/me`, `setup`).
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 use crate::util;
-use crate::watch::focus_soon;
+use crate::watch::{focus_soon, icon};
 
 /// `site`: the home's id, for the owner's session this browser keeps.
 #[component]
@@ -50,51 +50,56 @@ pub fn SetUp(site: String) -> impl IntoView {
                     done.set(Some(urls.iter().filter_map(|u| u.as_str()).find(|u| u.starts_with("http://")).map(String::from)));
                     focus_soon("#page-title");
                 }
-                Err(e) => error.set(Some(("home-name", format!("⚠ Couldn't set it up: {e}.")))),
+                Err(e) => {
+                    error.set(Some(("home-go", format!("⚠ That didn't work: {e}. Try again."))));
+                    focus_soon("#home-go");
+                }
             }
         });
     };
-    let field = move |id: &'static str, label: &'static str, value: RwSignal<String>, secret: bool, complete: &'static str| {
+    let field = move |id: &'static str, label: &'static str, hint: &'static str, value: RwSignal<String>, complete: &'static str| {
+        let secret = complete == "new-password";
         view! {
             <div class="field">
                 <label for=id>{label}</label>
+                {(!hint.is_empty()).then(|| view! { <p class="hint" id=format!("{id}-hint")>{hint}</p> })}
                 <input id=id type=move || if secret && !shown.get() { "password" } else { "text" } autocomplete=complete maxlength=if secret { "200" } else { "60" }
-                    aria-describedby=format!("{id}-err") aria-invalid=move || error.with(|e| e.as_ref().is_some_and(|e| e.0 == id)).to_string()
+                    aria-describedby=format!("{id}-hint {id}-err") aria-invalid=move || error.with(|e| e.as_ref().is_some_and(|e| e.0 == id)).to_string()
                     prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e)) />
                 <p class="field-error" id=format!("{id}-err") role="alert">{move || error.get().filter(|e| e.0 == id).map(|e| e.1)}</p>
             </div>
         }
     };
-    move || match done.get() {
+    move || {
+        match done.get() {
         None => view! {
             <h1 id="page-title" tabindex="-1">"Set up your home"</h1>
-            <p class="lead">"This computer keeps your cameras' video."</p>
-            <form class="panel" novalidate on:submit=submit>
-                {field("home-name", "What the family will call it", name, false, "off")}
-                {field("home-pw", "Owner password", password, true, "new-password")}
-                {field("home-pw2", "The same password again", again, true, "new-password")}
+            <p class="lead">"This computer keeps your cameras' videos."</p>
+            <form novalidate on:submit=submit>
+                {field("home-name", "Name of the home", "The family sees it.", name, "off")}
+                {field("home-pw", "Owner password", "At least 10 characters. It's for adding cameras and changing settings; watching at home needs none. Keep it somewhere safe: nobody can send you a new one.", password, "new-password")}
+                {field("home-pw2", "The same password again", "", again, "new-password")}
                 <label class="check"><input type="checkbox" prop:checked=move || shown.get() on:change=move |e| shown.set(event_target_checked(&e)) />"Show passwords"</label>
-                <p class="hint">"It adds cameras and changes settings. At home the family watches without it. Keep it somewhere safe: nobody can send you a new one."</p>
-                <div class="actions">
-                    <button type="submit" disabled=busy aria-busy=move || busy.get().to_string()>{move || if busy.get() { "Setting up…" } else { "Set up" }}</button>
-                </div>
+                <p class="field-error" role="alert">{move || error.get().filter(|e| e.0 == "home-go").map(|e| e.1)}</p>
+                <button type="submit" id="home-go" class="wide" disabled=busy aria-busy=move || busy.get().to_string()>{move || if busy.get() { "Setting up…" } else { "Set up" }}</button>
             </form>
         }
         .into_any(),
         Some(address) => view! {
             <h1 id="page-title" tabindex="-1">{format!("{} is ready", name.get_untracked().trim())}</h1>
             <p class="lead">"Now add a camera: an old phone, a laptop, or a Wi-Fi camera you have."</p>
-            {address.map(|a| view! {
-                <div class="panel">
-                    <h2>"On your phone"</h2>
-                    <p>"On the same Wi-Fi, open this address in its browser. Choose “Use this device as a camera”, or watch."</p>
-                    <p class="home-address"><strong>{a}</strong></p>
-                </div>
-            })}
             <ul class="jobs">
-                <li><a class="job" href="/watch"><span class="t">"Go to your home"</span><span>"Watch, and add a Wi-Fi camera."</span></a></li>
+                <li><a class="job" rel="external" href="/watch"><span class="t">"Add a camera"</span><span class="l">"The next page says how, step by step."</span>{icon::next()}</a></li>
             </ul>
+            {address.map(|a| view! {
+                <section class="apart">
+                    <h2>"Watch from your phone"</h2>
+                    <p>"On the same Wi-Fi, open this address in its browser:"</p>
+                    <p class="home-address" translate="no">{a}</p>
+                </section>
+            })}
         }
         .into_any(),
+    }
     }
 }

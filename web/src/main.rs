@@ -6,6 +6,7 @@ mod camera;
 mod campage;
 mod client;
 mod key;
+mod layer;
 mod net;
 mod outbox;
 mod player;
@@ -198,6 +199,35 @@ fn RouteSync() -> impl IntoView {
     });
 }
 
+/// Large text is measured, not assumed: a phone's text size may enlarge the letters and leave every
+/// length as it is. The page then has fewer columns (`data-text` on the root, style.css).
+fn measure_text() {
+    let Some(doc) = util::window().document() else { return };
+    let (Some(root), Some(body)) = (doc.document_element(), doc.body()) else { return };
+    let Ok(line) = doc.create_element("i") else { return };
+    line.set_text_content(Some("Ag"));
+    let _ = line.set_attribute("style", "position:absolute;visibility:hidden;font:16px/1.5 sans-serif;white-space:nowrap");
+    let _ = line.set_attribute("aria-hidden", "true");
+    let _ = body.append_child(&line);
+    let look = move || {
+        // 24 px at its normal size; the page's own `rem` grows with the browser's setting
+        let rem =
+            util::window().get_computed_style(&root).ok().flatten().and_then(|s| s.get_property_value("font-size").ok()).and_then(|v| v.trim_end_matches("px").parse::<f64>().ok()).unwrap_or(16.0)
+                / 16.0;
+        let by = (line.get_bounding_client_rect().height() / 24.0).max(rem);
+        let size = match by {
+            b if b >= 1.8 => "huge",
+            b if b >= 1.3 => "large",
+            _ => "normal",
+        };
+        let _ = root.set_attribute("data-text", size);
+    };
+    look();
+    let again = look.clone();
+    std::mem::forget(window_event_listener(leptos::ev::resize, move |_| again()));
+    std::mem::forget(window_event_listener_untyped("visibilitychange", move |_| look()));
+}
+
 #[component]
 fn UnsavedDialog(frame: Frame) -> impl IntoView {
     let stay = move || {
@@ -255,12 +285,12 @@ fn TopBar(frame: Frame) -> impl IntoView {
             }
         }
     };
-    let show_header = move || {
-        if !frame.embedded {
-            return true;
-        }
-        frame.lan.get() && frame.owner.get() != OwnerCtl::None
-    };
+    // the homes' pages have a header of their own
+    let path = use_location().pathname;
+    // the camera's page while it's on: leaving it stops the camera
+    let filming = move || path.get().trim_end_matches('/') == "/camera" && campage::is_on();
+    let name = || view! { <img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam" };
+    let show_header = move || !frame.embedded && !matches!(path.get().trim_end_matches('/'), "/watch" | "/settings" | "/account");
     view! {
         <Show when=show_header>
             <header class="topbar" class:embedded=frame.embedded><div class="row">
@@ -269,13 +299,15 @@ fn TopBar(frame: Frame) -> impl IntoView {
                         <span class="wifi-pill"><i class="dot ok" aria-hidden="true"></i>"Home Wi-Fi"</span>
                     }.into_any()
                 } else {
-                    view! {
-                        <A href="/" on:click=nav_guarded("/")>"Old Phone Home Cam"</A>
-                    }.into_any()
+                    (move || if filming() {
+                        view! { <span class="name">{name()}</span> }.into_any()
+                    } else {
+                        view! { <A href="/" on:click=nav_guarded("/")>{name()}</A> }.into_any()
+                    }).into_any()
                 }}
                 <div class="owner-ctl">
                     // the app has its own tab for the account's, but none on the home Wi-Fi
-                    <Show when=move || if frame.lan.get() { frame.owner.get() == OwnerCtl::Owner } else { !frame.embedded && frame.cloud_signed_in.get() }>
+                    <Show when=move || !filming() && if frame.lan.get() { frame.owner.get() == OwnerCtl::Owner } else { !frame.embedded && frame.cloud_signed_in.get() }>
                         <A href="/settings" attr:class="nav-link" on:click=nav_guarded("/settings")>"Settings"</A>
                     </Show>
                     {move || match frame.owner.get() {
@@ -287,15 +319,15 @@ fn TopBar(frame: Frame) -> impl IntoView {
             </div></header>
         </Show>
         {move || frame.banner.get().map(|b| {
-            let (class, dot, role) = match b.tone {
-                Tone::Ok => ("banner ok", Some("dot ok"), "status"),
-                Tone::Warn => ("banner warn", Some("dot warn"), "status"),
-                Tone::Danger => ("banner danger", Some("dot danger"), "alert"),
+            let (class, sign, role) = match b.tone {
+                Tone::Ok => ("banner ok", Some(watch::icon::fine().into_any()), "status"),
+                Tone::Warn => ("banner warn", Some(watch::icon::unknown().into_any()), "status"),
+                Tone::Danger => ("banner danger", Some(watch::icon::offline().into_any()), "alert"),
                 Tone::Info => ("banner info", None, "status"),
             };
             view! {
                 <div class=class role=role><div class="row">
-                    {dot.map(|d| view! { <i class=d aria-hidden="true"></i> })}
+                    {sign}
                     <div class="text">
                         <p class="l1">{b.text}</p>
                         {(!b.more.is_empty()).then(|| view! { <p class="l2">{b.more}</p> })}
@@ -313,6 +345,7 @@ fn TopBar(frame: Frame) -> impl IntoView {
 
 fn main() {
     console_error_panic_hook::set_once();
+    layer::listen();
     // the placeholder the page came with
     if let Some(e) = util::window().document().and_then(|d| d.get_element_by_id("boot")) {
         e.remove();
@@ -349,6 +382,7 @@ fn main() {
                 frame.cloud_signed_in.set(!is_lan && signed);
             }
         });
+        measure_text();
         view! {
             <Router>
                 <RouteSync />
