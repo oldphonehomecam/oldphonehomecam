@@ -33,12 +33,21 @@ designed when the page is built. Decided 2026-12-15.
   `content/install/<name>.<lang>.md` and `content/join/<name>.<lang>.md`. A new English sentence
   needs its four translations, or that language shows nothing for it (the build warns with
   `--printI18nWarnings`). Each language has its own search phrases in its title and headline.
-- Privacy and terms stay English only; the footer links to them from every language.
+- Privacy and terms are translated too (`content/{privacy,terms}/index.<lang>.md`), each saying
+  under its date that the English version applies if they differ. Their dates are ISO in
+  `hugo.toml` and shown in each language's format. A change to the English legal text needs the
+  same change in the four translations.
 - Prices by language: English and Spanish in US dollars ($3 / $29, more room $2 / $19);
   Portuguese in reais (R$ 15 / R$ 149, R$ 10 / R$ 99); German and French in euros (3 € / 29 €,
   2 € / 19 €). A note under the plans names the other two and says the payment page shows any
   other currency. The comparison table stays in US dollars in every language, since it compares
   US prices. Stripe setup: the server repo's `docs/STRIPE-SETUP.md`, "Currencies".
+- Under the plans, a line gives the price in the visitor's own currency, guessed from the browser's
+  language setting (es-MX → pesos; nothing stored or sent). Exact for USD, BRL and EUR; "about"
+  for MXN, GBP, CAD, AUD and CHF, from `data/rates.toml` (ECB rates, refresh now and then) plus
+  3% for Stripe's conversion. Hidden when the visitor's currency is the page's, or unknown.
+- One line names how people pay: card, Apple Pay or Google Pay on a Stripe page, and the free
+  Android app on Google Play.
 
 ## Search
 
