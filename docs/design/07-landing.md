@@ -13,7 +13,7 @@ designed when the page is built. Decided 2026-12-15.
 | **Model** | Open core. The home computer, the cameras and the web app are free and open source (AGPL-3.0). The cloud is closed and paid |
 | **Who comes** | People who search for "old phone security camera" (most aren't developers), and developers with an AI coding agent |
 | **Order** | Free first: the main button copies the setup prompt. The cloud plan has its own section further down |
-| **Cloud plan** | $5 a month per home, first month free. Either I run the home for you (no computer needed) or I keep a copy of yours. Watch from anywhere. Up to 180 days of video are kept, within the plan's storage (decided 2026-12-24) |
+| **Cloud plan** | $3 a month or $29 a year per home, first month free (decided 2026-12-27, from the market study and the cost model in `work/market/PRICING.md`). Either I run the home for you (no computer needed) or I keep a copy of yours. Watch from anywhere. 100 GB, kept up to 180 days; more room at $2 a month (or $19 a year) per 100 GB |
 | **Paying** | A Stripe Payment Link; the account is made by hand after payment. Cancel, card and receipts through the Stripe customer portal |
 | **Support** | GitHub issues. Billing through the Stripe portal. One private contact, [CONTACT EMAIL], only for privacy, account, refund and legal matters ([docs/legal/](../legal/)) |
 | **Limits** | Not a section of their own: they are answered in the questions |
@@ -45,7 +45,7 @@ Turn the old Android phones and laptops in your drawer into security cameras tha
 moves. Free and open source, with no ads: every recording is yours to watch, and your video stays
 in your house.
 
-[ **Copy the setup prompt** ]  See what you can use · Or let me run it: $5/month, coming soon
+[ **Copy the setup prompt** ]  See what you can use · Or let me run it: $3/month, coming soon
 
 *Under the button:* Paste it into Claude Code, Codex or any AI coding agent, on a Linux computer
 that stays on.
@@ -69,7 +69,7 @@ It has recorded my kitchen every day since December 2026, and it's free for anyo
 3. Watch on any phone or computer at home: live, the day's videos and a recap of each day.
 
 **With my cloud, no computer needed**
-1. Subscribe: $5 a month, the first month free.
+1. Subscribe: $3 a month or $29 a year, the first month free.
 2. Open the app on your old phones and press Start.
 3. Watch from anywhere.
 
@@ -152,8 +152,8 @@ Rather do it by hand? Clone the repo and run `./install.sh`.
 |---|---|---|---|
 | Cameras | The phones, laptops and Wi-Fi cameras you have | Ring cameras, bought | Phones, tablets and computers you have, and Alfred's own cameras |
 | Free | Everything at home, every camera, with no ads | Live view, alerts and talking; no recording without a plan | Up to 2 cameras, with ads; watching recordings in the app needs a plan |
-| Paid | $5/month per home, all cameras (coming soon) | $4.99/month one camera, $9.99 all cameras at one place | $5.99/month up to 4 cameras, more with Plus |
-| Video kept in the cloud | Up to 180 days | Up to 180 days | 14 or 30 days (by plan) |
+| Paid | $3/month or $29/year per home, all cameras (coming soon) | $4.99/month one camera, $9.99 all cameras at one place | $5.99/month up to 4 cameras, more with Plus |
+| Video kept in the cloud | Up to 180 days, within 100 GB | Up to 180 days | 14 or 30 days (by plan) |
 | Where the video can live | Your computer, as plain files, or my cloud | Ring's cloud | Alfred's cloud |
 | Watch from outside the home | With the cloud | Yes | Yes |
 | Alerts | No | Yes | Yes |
@@ -172,14 +172,15 @@ a US connection when the table changes.
 
 ### 8. Free or cloud
 
-| | **Free**, open source | **Cloud**, $5/month per home |
+| | **Free**, open source | **Cloud**, $3/month per home ($29/year) |
 |---|---|---|
 | Record and keep video | On your computer | On your computer, or with me |
 | Watch at home, live view, recaps | ✓ | ✓ |
 | A secure address for your home | ✓ | ✓ |
 | Watch from anywhere | | ✓ |
 | No computer needed | | ✓ |
-| A copy away from home | | ✓, up to 180 days |
+| A copy away from home | | ✓, 100 GB, kept up to 180 days |
+| More room | As much as your disk holds | $2/month for each extra 100 GB |
 | | [ Copy the setup prompt ] | [ Start the free month ] |
 
 Until there is a payment page, the cloud button is off and says "Coming soon".
