@@ -13,12 +13,13 @@ designed when the page is built. Decided 2026-12-15.
 | **Model** | Open core. The home computer, the cameras and the web app are free and open source (AGPL-3.0). The cloud is closed and paid |
 | **Who comes** | People who search for "old phone security camera" (most aren't developers), and developers with an AI coding agent |
 | **Order** | Free first: the main button copies the setup prompt. The cloud plan has its own section further down |
-| **Cloud plan** | $5 a month per home, first month free. Either I run the home for you (no computer needed) or I keep a copy of yours. Watch from anywhere. The last 30 days of video are kept |
+| **Cloud plan** | $5 a month per home, first month free. Either I run the home for you (no computer needed) or I keep a copy of yours. Watch from anywhere. Up to 180 days of video are kept, within the plan's storage (decided 2026-12-24) |
 | **Paying** | A Stripe Payment Link; the account is made by hand after payment. Cancel, card and receipts through the Stripe customer portal |
 | **Support** | GitHub issues. Billing through the Stripe portal. One private contact, [CONTACT EMAIL], only for privacy, account, refund and legal matters ([docs/legal/](../legal/)) |
 | **Limits** | Not a section of their own: they are answered in the questions |
 | **Story** | Right under the hero. The app it replaced is not named there |
-| **Comparison** | A short table with Ring and Alfred, facts only |
+| **Comparison** | A short table with Ring and Alfred, facts only, including where they beat us (watching from outside, alerts) |
+| **Positioning** | Lead with owning your recordings: every recording free to watch, no ads, nothing hidden. "Free", "no subscription", "privacy" and "AI" alone are what every competitor says. The AI agent stays in the setup section. Decided 2026-12-27 from the market study (`work/market/REPORT.md`, git-ignored) |
 | **Pictures** | Staged screenshots of the real product (an empty room or a pet), and a photo of a real old phone on a shelf. Never footage of real people |
 | **Launch** | Live as soon as it's built, with no waitlist. It assumes the public repo (without the server code), the AI-agent README, the APK download and the hosted home exist |
 | **Language** | English |
@@ -27,8 +28,8 @@ designed when the page is built. Decided 2026-12-15.
 
 - **Title:** Old Phone Home Cam: turn old phones into free home security cameras
 - **Description:** Turn the old Android phones and laptops in your drawer into home security
-  cameras. They keep only what moves, and your video stays at home. Free and open source, or $5
-  a month and I run it for you.
+  cameras that keep only what moves. Free and open source, no ads, and every recording stays in
+  your house.
 - The H1 and the questions carry the searches: "old phone security camera", "turn old laptop into
   security camera", and alternatives to a camera subscription.
 
@@ -38,12 +39,13 @@ The words below are the copy. *Italics* describe what isn't text.
 
 ### 1. Hero
 
-**Your old phones are home cameras now.**
+**Your old phones are home cameras. Your recordings stay yours.**
 
 Turn the old Android phones and laptops in your drawer into security cameras that keep only what
-moves. Free and open source, and your video stays in your house.
+moves. Free and open source, with no ads: every recording is yours to watch, and your video stays
+in your house.
 
-[ **Copy the setup prompt** ]  Get the Android app · Or let me run it: $5/month
+[ **Copy the setup prompt** ]  See what you can use · Or let me run it: $5/month, coming soon
 
 *Under the button:* Paste it into Claude Code, Codex or any AI coding agent, on a Linux computer
 that stays on.
@@ -76,17 +78,19 @@ It has recorded my kitchen every day since December 2026, and it's free for anyo
 - **It keeps movement, not hours of an empty room.** Full quality while something moves, with the
   10 seconds before it, and a picture a minute otherwise. About 0.5 to 0.9 GB a day per camera,
   where recording all day takes 5.4 GB. Lamps, sunlight and the camera's own brightness changes
-  don't count as movement.
-- **Your video can stay home.** On your own computer it records and you watch without the
-  internet. Nothing leaves the house unless you choose the cloud.
+  don't count as movement. Each day also becomes a short recap for each camera.
+- **Every recording is yours to watch.** Every camera, every video and each day's recap, free to
+  watch at home, with no ads and no plan to buy. Nothing leaves the house unless you choose the
+  cloud.
 - **Nothing is lost when the Wi-Fi drops.** A camera keeps recording while it's cut off, up to
   2 GB, and sends it all when it's back.
 - **No logins to watch at home.** Anyone on your home Wi-Fi can watch. Only the owner approves
   cameras and deletes video.
 - **Your video is plain files.** Folders by camera and by day, on your computer, open from the
   watch page. Copy them and back them up with what you already use.
-- **A camera never fails silently.** It's recording, or it says why not. Stopping it takes one
-  tap.
+- **Recording is never hidden, and never fails silently.** A phone or laptop shows that it's
+  recording the whole time, and whoever is there can stop it in one tap. If a camera stops, the
+  page says why.
 
 ### 5. Install it on what you have
 
@@ -146,17 +150,25 @@ Rather do it by hand? Clone the repo and run `./install.sh`.
 
 | | **Old Phone Home Cam** | **Ring** | **Alfred** |
 |---|---|---|---|
-| Cameras | The phones, laptops and Wi-Fi cameras you have | Ring cameras, bought | Phones you have |
-| Free | Everything, on your own computer | No recording without a plan | Up to 2 cameras |
-| Paid | $5/month per home, all cameras | $4.99/month one camera, $9.99 all cameras at one place | $35.99/year, up to 4 cameras |
-| Video kept in the cloud | 30 days | Up to 180 days | Depends on plan |
-| Where the video can live | Your computer, or my cloud | Ring's cloud | Alfred's cloud |
+| Cameras | The phones, laptops and Wi-Fi cameras you have | Ring cameras, bought | Phones, tablets and computers you have, and Alfred's own cameras |
+| Free | Everything at home, every camera, with no ads | Live view, alerts and talking; no recording without a plan | Up to 2 cameras, with ads; watching recordings in the app needs a plan |
+| Paid | $5/month per home, all cameras (coming soon) | $4.99/month one camera, $9.99 all cameras at one place | $5.99/month up to 4 cameras, more with Plus |
+| Video kept in the cloud | Up to 180 days | Up to 180 days | 14 or 30 days (by plan) |
+| Where the video can live | Your computer, as plain files, or my cloud | Ring's cloud | Alfred's cloud |
+| Watch from outside the home | With the cloud | Yes | Yes |
+| Alerts | No | Yes | Yes |
 | Open source | Yes (AGPL-3.0) | No | No |
 
-Sources, checked 2026-12-15; check again before launch: Ring plans (ring.com/plans; the plans
-were renamed in 2026 and differ by country), Alfred's "2026 Plan and Pricing" announcement
-(support.alfred.camera; camera limits roll out during 2026). The cells "No recording without a
-plan" and Alfred's "Depends on plan" need a direct check on their pages.
+*Under the table:* US prices, checked on ring.com and alfred.camera on 27 December 2026.
+
+Sources, checked 2026-12-27 (details and links in `work/market/REPORT.md`): Ring's free tier in
+its own words, "The only thing you don't get without a Ring Protect Plan is cloud video history
+and related recording features" (ring.com/blog, 2026-07-16); Ring Solo $4.99 and Multi $9.99
+(the 2026 names); Alfred's 2026 limits, 2 cameras free and 4 on Standard at $5.99/month
+(support.alfred.camera, "2026 Plan and Pricing"); Alfred's paywall on watching recordings in the
+app (its Nov 2023 notice). Alfred's yearly price differs by source and a sale was on, so the
+table gives the monthly one. Ring's US plans page redirects by country from here: recheck it from
+a US connection when the table changes.
 
 ### 8. Free or cloud
 
@@ -167,7 +179,7 @@ plan" and Alfred's "Depends on plan" need a direct check on their pages.
 | A secure address for your home | ✓ | ✓ |
 | Watch from anywhere | | ✓ |
 | No computer needed | | ✓ |
-| A copy away from home | | ✓, last 30 days |
+| A copy away from home | | ✓, up to 180 days |
 | | [ Copy the setup prompt ] | [ Start the free month ] |
 
 Until there is a payment page, the cloud button is off and says "Coming soon".
@@ -237,6 +249,11 @@ No. Cameras never use their microphone. You can talk through one, but not listen
 **What if the Wi-Fi or the home computer goes off?**
 Cameras keep recording on their own, up to 2 GB each, and send it all when it's back.
 
+**Is it safe to leave an old phone plugged in all the time?**
+Yes, with some care. Keep it out of the sun and on a hard surface, and turn on its charge limit if
+it has one (often called battery protection). If its battery swells or it gets hot, unplug it and
+stop using it as a camera.
+
 **What if my home computer breaks?**
 Add a second one as a spare. It keeps a copy of everything and takes over in about 30 seconds.
 
@@ -264,7 +281,8 @@ It isn't made for that. A phone shows a notification the whole time it records, 
 it can stop it there. Tell the people at home where the cameras are.
 
 **Is it really free, or do I need a subscription?**
-It's free at home, with no subscription. The home computer, the Android app and the web app
+It's free at home, with no subscription, no ads, and as many cameras as your computer can
+handle. The home computer, the Android app and the web app
 (watching and the camera page) are open source (AGPL-3.0) and stay free. The cloud is for
 watching from anywhere, a copy away from home, or not running a computer at all. That's what I
 earn from.
