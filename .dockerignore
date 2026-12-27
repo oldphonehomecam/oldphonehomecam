@@ -1,2 +1,5 @@
 target/
+web/target/
+web/dist/
+android/
 .git/

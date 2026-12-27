@@ -36,6 +36,8 @@ pub fn file(dir: &Path, url: Option<&str>) -> Result<PathBuf, Error> {
     if std::fs::read(&path).is_ok_and(|b| proto::hash(&b) == HASH) {
         return Ok(path);
     }
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let mut bytes = vec![];
     ureq::get(url.unwrap_or(URL)).call()?.into_body().into_reader().take(MOST).read_to_end(&mut bytes)?;
     if proto::hash(&bytes) != HASH {

@@ -1,23 +1,17 @@
 #!/usr/bin/env bash
 # Makes a ready-made package for computers that shouldn't build it themselves, like a Raspberry Pi:
 #   bin/package [arm64|x86_64|windows]...    into target/package (default: all)
-# The programs are built in a Debian 12 container, so they run on Raspberry Pi OS and Debian 12 or
-# later, Ubuntu 24.04 or later, and any system with glibc 2.36; the web app is built here.
+# Linux packages are built as a single 100% static musl multi-call binary (`homecamd`) with the
+# precompressed web app embedded (~5 MB tarball), so they run on ANY 64-bit Linux distro (Debian
+# 10+, Ubuntu 18+, Raspberry Pi OS, Alpine, Arch, Fedora, Synology/NAS) with zero glibc lock-in.
+# Optional `homecamd-see` (AI object recognition) is packaged separately as an add-on tarball.
 # Windows gets an installer, with an ffmpeg built from Debian's sources (windows/).
 # Needs docker, and what web/build.sh needs.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 OUT="$ROOT/target/package"
-IMAGE=homecam-package
 (($#)) || set -- arm64 x86_64 windows
 mkdir -p "$OUT/cargo"
-
-docker build -q -t "$IMAGE" - >/dev/null <<'END'
-FROM rust:1-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross && rm -rf /var/lib/apt/lists/*
-RUN rustup target add aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
-ENV CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc
-END
 
 work=$(mktemp -d "$OUT/work.XXXXXX")
 trap 'rm -rf "${work:?}"' EXIT
@@ -52,27 +46,47 @@ windows() {
   cp "$work/windows/home.exe" "$OUT/oldphonehomecam-windows.exe"
 }
 
+# static musl Linux package: single multi-call binary with embedded web app + optional see add-on
+linux_musl() {
+  local name=$1 arch platform target image
+  case $name in
+    arm64) arch=aarch64 platform=linux/arm64 target=aarch64-unknown-linux-musl ;;
+    x86_64) arch=x86_64 platform=linux/amd64 target=x86_64-unknown-linux-musl ;;
+    *) echo "Unknown computer: $name (arm64, x86_64 or windows)" >&2; exit 2 ;;
+  esac
+  image="homecam-musl-$name"
+  docker build -q --platform "$platform" -t "$image" - >/dev/null <<'END'
+FROM rust:1-alpine
+RUN apk add --no-cache musl-dev
+END
+  docker run --rm --platform "$platform" -u "$(id -u):$(id -g)" \
+    -v "$ROOT:/src:ro" -v "$work/web:/web:ro" -v "$OUT/cargo:/cargo" -w /src \
+    -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR="/cargo/musl-$name" \
+    -e HOMECAM_WEB_DIR=/web -e RUSTFLAGS="-C target-feature=+crt-static" \
+    "$image" sh -c "cargo build --release --locked --target $target -p homecamd --bin homecamd --features embed-web && cargo build --release --locked --target $target -p see"
+
+  local rel="$OUT/cargo/musl-$name/$target/release"
+  # Core package: single static binary (web embedded!) + install.sh + systemd units
+  local to="$work/$name/oldphonehomecam"
+  mkdir -p "$to/bin" "$to/target/release"
+  cp "$rel/homecamd" "$to/target/release/homecamd"
+  cp -r "$ROOT/systemd" "$ROOT/install.sh" "$ROOT/LICENSE" "$to/"
+  cp "$ROOT/bin/homecamd" "$to/bin/"
+  printf 'arch=%s\ncommit=%s\nlibc=musl-static\n' "$arch" "$commit" >"$to/PREBUILT"
+  tar -C "$work/$name" --owner=0 --group=0 -czf "$OUT/oldphonehomecam-linux-$name.tar.gz" oldphonehomecam
+
+  # Optional AI object recognition add-on (unpacks over the same directory)
+  local see_to="$work/$name-see/oldphonehomecam"
+  mkdir -p "$see_to/target/release"
+  cp "$rel/homecamd-see" "$see_to/target/release/homecamd-see"
+  tar -C "$work/$name-see" --owner=0 --group=0 -czf "$OUT/oldphonehomecam-see-linux-$name.tar.gz" oldphonehomecam
+}
+
 for name in "$@"; do
   if [[ $name == windows ]]; then
     windows
-    continue
+  else
+    linux_musl "$name"
   fi
-  case $name in
-    arm64) arch=aarch64 ;;
-    x86_64) arch=x86_64 ;;
-    *) echo "Unknown computer: $name (arm64, x86_64 or windows)" >&2; exit 2 ;;
-  esac
-  docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src:ro" -v "$OUT/cargo:/cargo" -w /src \
-    -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR=/cargo/target \
-    "$IMAGE" cargo build --release --locked --target "$arch-unknown-linux-gnu" -p homecamd -p see
-  # the same places as in a checkout: install.sh and bin/homecamd work the same in both
-  to="$work/$name/oldphonehomecam"
-  mkdir -p "$to/bin" "$to/target/release" "$to/web"
-  cp "$OUT/cargo/target/$arch-unknown-linux-gnu/release"/homecamd-{agent,camera,recaps,see,tray} "$to/target/release/"
-  cp -r "$work/web" "$to/web/dist"
-  cp -r "$ROOT/systemd" "$ROOT/install.sh" "$ROOT/LICENSE" "$to/"
-  cp "$ROOT/bin/homecamd" "$to/bin/"
-  printf 'arch=%s\ncommit=%s\n' "$arch" "$commit" >"$to/PREBUILT"
-  tar -C "$work/$name" --owner=0 --group=0 -czf "$OUT/oldphonehomecam-linux-$name.tar.gz" oldphonehomecam
 done
 (cd "$OUT" && sha256sum oldphonehomecam-* | tee SHA256SUMS)

@@ -545,6 +545,76 @@ pub fn to_files(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: 
     Ok(())
 }
 
+const RECAPS_USAGE: &str = "usage:
+  homecamd-recaps
+      every 10 minutes, build the recaps of finished days that lack one, at low priority.
+      Environment: STORE_DIR, SITE and INDEX_FILE (as the agent's)
+  homecamd-recaps once
+      one pass now using STORE_DIR and SITE from the environment (ideal for a systemd timer)
+  homecamd-recaps build <store dir> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>
+      build one day's recap (recap.jpg, recap.mp4) into a folder, for trying it out
+  homecamd-recaps once <store dir> <site> <time zone> [YYYY-MM-DD]
+      one pass now (as if that day were today)
+  homecamd-recaps add <store dir> <site> <camera> <YYYY-MM-DD> <time zone> <dir>
+      add a recap made elsewhere (dir/recap.jpg, dir/recap.mp4) for a day from before the
+      store (e.g. built from old recordings)";
+
+/// Command-line entrypoint for the `recaps` role (invoked by `homecamd-recaps` and `homecamd recaps`).
+pub fn cli_main(args: &[String]) {
+    use crate::common::cli::{die, end_with_parent, need_env, open_store};
+    let open = |path: &str| Mutex::new(open_store(Path::new(path)));
+    let arg = |i: usize| args.get(i).cloned().unwrap_or_else(|| die(RECAPS_USAGE));
+    match args.first().map(String::as_str) {
+        Some("build") => {
+            let [store, site, camera, date, tz, out] = [1, 2, 3, 4, 5, 6].map(arg);
+            fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
+            to_files(&open(&store), &site, &camera, &date, &tz, &std::path::PathBuf::from(out)).unwrap_or_else(|e| die(&e.to_string()));
+        }
+        Some("add") => {
+            let [store, site, camera, date, tz, dir] = [1, 2, 3, 4, 5, 6].map(arg);
+            add(&open(&store), &site, &camera, &date, &tz, &std::path::PathBuf::from(dir)).unwrap_or_else(|e| die(&e.to_string()));
+        }
+        Some("once") if args.len() == 1 => {
+            os::lowest_priority();
+            let (store, site) = (open(&need_env("STORE_DIR", RECAPS_USAGE)), need_env("SITE", RECAPS_USAGE));
+            if store.lock().expect("store lock").get("in_charge").ok().flatten().as_deref() == Some("0") {
+                return;
+            }
+            let tz = store.lock().expect("store lock").get("site_tz").ok().flatten().unwrap_or_default();
+            if let Err(e) = run_once(&store, &site, &marks::zone(&tz), Timestamp::now()) {
+                die(&e.to_string());
+            }
+        }
+        Some("once") => {
+            let [store, site, tz] = [1, 2, 3].map(arg);
+            let zone = marks::zone(&tz);
+            let now = match args.get(4) {
+                Some(d) => d.parse::<Date>().and_then(|d| d.to_zoned(zone.clone())).map_or_else(|e| die(&e.to_string()), |z| z.timestamp() + jiff::SignedDuration::from_hours(12)),
+                None => Timestamp::now(),
+            };
+            run_once(&open(&store), &site, &zone, now).unwrap_or_else(|e| die(&e.to_string()));
+        }
+        None => {
+            os::lowest_priority();
+            end_with_parent(|| std::process::exit(0));
+            let (store, site) = (open(&need_env("STORE_DIR", RECAPS_USAGE)), need_env("SITE", RECAPS_USAGE));
+            eprintln!("homecamd-recaps: day recaps for site {site}");
+            loop {
+                if store.lock().expect("store lock").get("in_charge").ok().flatten().as_deref() == Some("0") {
+                    std::thread::sleep(std::time::Duration::from_secs(60));
+                    continue;
+                }
+                let tz = store.lock().expect("store lock").get("site_tz").ok().flatten().unwrap_or_default();
+                if let Err(e) = run_once(&store, &site, &marks::zone(&tz), Timestamp::now()) {
+                    eprintln!("homecamd-recaps: {e}");
+                }
+                std::thread::sleep(std::time::Duration::from_secs(600));
+            }
+        }
+        _ => die(RECAPS_USAGE),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,10 @@
+# One pass of day recaps, triggered hourly by homecam-recaps.timer so recaps use 0 MB RAM while idle.
+[Unit]
+Description=homecam: day recaps pass (homecamd recaps once)
+After=homecam-agent.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/projects/homecam/bin/homecamd recaps once
+Nice=19
+IOSchedulingClass=idle

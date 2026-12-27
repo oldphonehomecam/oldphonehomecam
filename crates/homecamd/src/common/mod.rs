@@ -10,11 +10,28 @@ pub mod marks;
 pub mod rtsp;
 pub mod sync;
 pub mod voice;
+#[cfg(feature = "embed-web")]
+pub mod web_embed;
 
 /// Another of the home's programs (`homecamd-<role>`), next to this one, if it's there.
 pub fn program(role: &str) -> Option<std::path::PathBuf> {
     let p = std::env::current_exe().ok()?.with_file_name(format!("homecamd-{role}{}", std::env::consts::EXE_SUFFIX));
     p.exists().then_some(p)
+}
+
+/// Command to start a built-in role (`agent`, `camera`, `recaps`, `tray`, `service`): prefers a
+/// dedicated `homecamd-<role>` binary next to this one, else falls back to the multi-call
+/// `homecamd <role>` binary (so a single binary with zero symlinks works everywhere).
+pub fn role_command(role: &'static str) -> Option<(std::path::PathBuf, Option<&'static str>)> {
+    if let Some(p) = program(role) {
+        return Some((p, None));
+    }
+    let me = std::env::current_exe().ok()?;
+    let multi = me.with_file_name(format!("homecamd{}", std::env::consts::EXE_SUFFIX));
+    if multi.exists() {
+        return Some((multi, Some(role)));
+    }
+    None
 }
 
 /// Wall-clock time, seconds since 1970.

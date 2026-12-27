@@ -4,8 +4,14 @@ description = "Camera daemon: runs the recorder and finds periods with movement 
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+default-run = "homecamd"
+
+[features]
+# Embed precompressed web/dist assets (.br + PNG icons, ~950 KB) into the binary so no external WEB_DIR is needed.
+embed-web = ["dep:brotli-decompressor"]
 
 [dependencies]
+brotli-decompressor = { version = "5", optional = true }
 camcore = { path = "../camcore" }
 detect = { path = "../detect" }
 store = { version = "0.1.0", path = "../store", features = ["db"] }

@@ -7,6 +7,7 @@
 # From a ready-made package (bin/package) it builds nothing, and needs only ffmpeg.
 #   --no-service      set up without systemd: run `bin/homecamd agent` yourself
 #   --check           only check the tools: what's missing, and exit 1 if anything is
+#   --with-see        also build optional homecamd-see (AI recognition; off by default)
 # For an AI agent, which can't answer questions (AGENTS.md): any of these sets the home up
 # without asking; it never runs sudo (it prints what the person should run) and leaves the owner
 # password for the person:
@@ -27,12 +28,13 @@ ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/homecam"
 ENV_FILE="$CONF/homecam.env"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-service=1 auto=0 only="" name="" store="" webcam="" join=0
+service=1 auto=0 only="" name="" store="" webcam="" join=0 with_see=0
 while (($#)); do
   case $1 in
     --no-service) service=0 ;;
     --check) only=check ;;
     --join) join=1 ;;
+    --with-see) with_see=1 ;;
     password) only=password ;;
     --name | --store | --webcam)
       [[ $# -ge 2 ]] || { echo "$1 needs a value"; exit 2; }
@@ -140,10 +142,17 @@ if ((!prebuilt)); then # what building needs, on top of what running does
   have cc || missing+=("a C compiler (cc)")
   have git || missing+=("git")
 fi
+has_ffmpeg=1
+ffmpeg_note=""
 if ! have ffmpeg; then
-  missing+=("ffmpeg (for the recaps, and a webcam)")
+  has_ffmpeg=0
+  ffmpeg_note="ffmpeg is not installed: phone and browser cameras work right away; install ffmpeg (with libx264) later for daily recaps, local webcams, and Wi-Fi cameras."
 elif ! ffmpeg -hide_banner -encoders 2>/dev/null | grep libx264 >/dev/null; then
-  missing+=("an ffmpeg that can make H.264 (libx264); Fedora's own can't, RPM Fusion's can")
+  has_ffmpeg=0
+  ffmpeg_note="ffmpeg lacks libx264 (Fedora's own can't encode H.264; RPM Fusion's can): phone and browser cameras work right away; install libx264-enabled ffmpeg for recaps and webcams."
+fi
+if ((!has_ffmpeg)) && [[ -n $webcam ]]; then
+  missing+=("ffmpeg with libx264 (required for --webcam)")
 fi
 if ((${#missing[@]})); then
   echo "Install these first, then run this again:"
@@ -151,6 +160,7 @@ if ((${#missing[@]})); then
   exit 1
 fi
 echo "All there."
+[[ -n $ffmpeg_note ]] && echo "Note: $ffmpeg_note"
 [[ $only == check ]] && exit 0
 
 # --- 3. a new home: the questions (the password is kept for after the build)
@@ -200,7 +210,12 @@ fi
 
 # --- the firewall: where ufw is on (Omarchy turns it on), other devices can't reach the home's
 # page until its ports are open to this network
-lan_net() { ip -4 route show scope link proto kernel dev "$(ip -4 route show default | awk '{print $5; exit}')" 2>/dev/null | awk '{print $1; exit}'; }
+lan_net() {
+  local dev
+  dev=$(ip -4 route show default 2>/dev/null | awk '{print $5; exit}') || true
+  [[ -n $dev ]] || return 0
+  ip -4 route show scope link proto kernel dev "$dev" 2>/dev/null | awk '{print $1; exit}' || true
+}
 if have ufw && systemctl is-active -q ufw 2>/dev/null; then
   net=$(lan_net)
   if ((update)); then
@@ -234,8 +249,11 @@ fi
 # --- 4. build
 if ((!prebuilt)); then
   step "Building (a few minutes the first time)"
-  cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd -p see
   "$ROOT/web/build.sh" >/dev/null
+  HOMECAM_WEB_DIR="$ROOT/web/dist" cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd --bin homecamd --features embed-web
+  if ((with_see)) || [[ -x "$ROOT/target/release/homecamd-see" ]]; then
+    cargo build --release --manifest-path "$ROOT/Cargo.toml" -p see
+  fi
   echo "Built."
 fi
 
@@ -243,7 +261,11 @@ fi
 if ((!update)); then
   if ((join)); then
     step "Looking for your home on this Wi-Fi"
-    mapfile -t homes < <("$ROOT/target/release/homecamd-agent" find)
+    if [[ -x "$ROOT/target/release/homecamd" ]]; then
+      mapfile -t homes < <("$ROOT/target/release/homecamd" agent find)
+    else
+      mapfile -t homes < <("$ROOT/target/release/homecamd-agent" find)
+    fi
     if ((${#homes[@]} == 0)); then
       echo "No home found. Check that its computer is on, on this Wi-Fi, and up to date (./install.sh there),"
       echo "and that the firewalls let the network find it (UDP port 5353). Then run this again."
@@ -277,7 +299,9 @@ if ((!update)); then
     echo "AGENT_HTTPS=$https"
     echo "# a name and a real certificate for that HTTPS page, so browsers don't warn (empty: none)"
     echo "NAMES_SERVER=${NAMES_SERVER-$names}"
-    echo "WEB_DIR=\"$ROOT/web/dist\""
+    if [[ -d "$ROOT/web/dist" ]]; then
+      echo "WEB_DIR=\"$ROOT/web/dist\""
+    fi
     if [[ -n $cam_name ]]; then
       echo "# this computer's webcam (homecam-camera.service)"
       echo "CAM_NAME=\"$cam_name\""
@@ -324,7 +348,11 @@ if ((service)); then
       add_units homecam-tray.service && pin_on_bar && echo "Added the sign on the bar (homecam-tray)."
     fi
   else
-    units=(homecam-agent.service homecam-recaps.service)
+    # Install recaps as an hourly timer (0 MB idle RAM) instead of a resident daemon
+    mkdir -p "$UNIT_DIR"
+    rm -f "$UNIT_DIR/homecam-recaps-once.service"
+    sed "s#%h/projects/homecam#$ROOT#g" "$ROOT/systemd/homecam-recaps-once.service" >"$UNIT_DIR/homecam-recaps-once.service"
+    units=(homecam-agent.service homecam-recaps.timer)
     [[ -n $cam_name ]] && units+=(homecam-camera.service)
     ((desktop)) && units+=(homecam-tray.service)
     add_units "${units[@]}"
@@ -346,7 +374,7 @@ fi
 set -a
 [[ -f $ENV_FILE ]] && source "$ENV_FILE"
 set +a
-ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
 addr="http://${ip:-$(hostname)}:${AGENT_HTTP##*:}/"
 # a spare asks to join: the owner lets it in on the home's page, by the code this one shows
 how_to_let_in() {

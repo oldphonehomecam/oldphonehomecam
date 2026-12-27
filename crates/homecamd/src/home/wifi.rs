@@ -193,9 +193,14 @@ fn start(agent: &Arc<Agent>, id: &str) {
 /// Keep a camera's recorder running, and note what it says is wrong with the camera, until told to
 /// stop.
 async fn record(agent: Arc<Agent>, id: String, dir: PathBuf, to: String, mut told: watch::Receiver<()>) {
-    let Some(program) = crate::common::program("camera") else { return eprintln!("homecamd: homecamd-camera isn't next to this program: Wi-Fi cameras need it") };
+    let Some((program, sub)) = crate::common::role_command("camera") else {
+        return eprintln!("homecamd: homecamd-camera isn't next to this program: Wi-Fi cameras need it");
+    };
     loop {
         let mut cmd = tokio::process::Command::new(&program);
+        if let Some(sub) = sub {
+            cmd.arg(sub);
+        }
         cmd.env_remove("AGENT_TOKEN").env("AGENT_URL", &to).env("CAM_NAME", "Wi-Fi camera").env("CAMERA_DIR", &dir).env("WIFI_CAMERA", dir.join(FILE)).env("SPEAKER", "off");
         // it ends when its input closes: when it's told to stop, and with this program, however that ends
         cmd.env("END_WITH_PARENT", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true);

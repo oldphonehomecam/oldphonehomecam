@@ -58,9 +58,23 @@ fn log(dir: &Path, name: &str) -> std::io::Result<File> {
 
 fn start(programs: &Path, name: &str, env: &BTreeMap<String, String>, logs: &Path) -> std::io::Result<Child> {
     let out = log(logs, name)?;
-    let mut cmd = Command::new(programs.join(format!("homecamd-{name}{}", std::env::consts::EXE_SUFFIX)));
+    let bin = programs.join(format!("homecamd-{name}{}", std::env::consts::EXE_SUFFIX));
+    let mut cmd = if bin.exists() {
+        Command::new(bin)
+    } else {
+        let mut c = Command::new(programs.join(format!("homecamd{}", std::env::consts::EXE_SUFFIX)));
+        c.arg(name);
+        c
+    };
     // what comes with the programs, unless the settings say otherwise
-    cmd.env("WEB_DIR", programs.join("web")).env("FFMPEG", programs.join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX)));
+    let web = programs.join("web");
+    if web.is_dir() {
+        cmd.env("WEB_DIR", web);
+    }
+    let bundled_ffmpeg = programs.join(format!("ffmpeg{}", std::env::consts::EXE_SUFFIX));
+    if bundled_ffmpeg.exists() {
+        cmd.env("FFMPEG", bundled_ffmpeg);
+    }
     cmd.envs(env).env("END_WITH_PARENT", "1").stdin(Stdio::piped()).stdout(out.try_clone()?).stderr(out);
     #[cfg(windows)]
     {

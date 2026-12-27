@@ -49,8 +49,13 @@ pub(super) fn app(agent: Arc<Agent>, web: Option<PathBuf>) -> Router {
                 axum::Json(serde_json::json!([{ "id": a.site, "name": a.site_name(), "secure": a.secure_url(), "secure_ip": a.serves.1.map(|s| a.url("https", s)) }]))
             }),
         );
-    if let Some(dir) = web {
+    if let Some(dir) = web.filter(|d| d.is_dir()) {
         app = app.fallback_service(crate::common::web_app(&dir));
+    } else {
+        #[cfg(feature = "embed-web")]
+        {
+            app = app.fallback(crate::common::web_embed::serve);
+        }
     }
     app.layer(axum::middleware::from_fn_with_state(agent.clone(), elsewhere)).with_state(agent)
 }

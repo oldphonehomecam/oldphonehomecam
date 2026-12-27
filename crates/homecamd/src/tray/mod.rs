@@ -269,6 +269,24 @@ fn icon(look: Look, size: i32) -> Icon {
     Icon { width: size, height: size, data }
 }
 
+const TRAY_USAGE: &str = "usage:
+  homecamd-tray
+      the tray icon of this computer's homecam. Environment: AGENT_HTTP (the agent's port on
+      this computer, e.g. 0.0.0.0:8766) and CAM_NAME (this computer's webcam, if it has one)";
+
+/// Command-line entrypoint for the `tray` role (invoked by `homecamd-tray` and `homecamd tray`).
+pub fn cli_main(args: &[String]) {
+    use crate::common::cli::{die, opt_env};
+    if !args.is_empty() {
+        die(TRAY_USAGE);
+    }
+    let port = opt_env("AGENT_HTTP").and_then(|a| a.rsplit(':').next().and_then(|p| p.parse().ok())).unwrap_or(8766);
+    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
+    if let Err(e) = rt.block_on(run(opt_env("CAM_NAME").unwrap_or_default(), port)) {
+        die(&format!("no tray on this desktop: {e}"));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,12 @@
+# Runs homecam-recaps-once.service hourly (and shortly after boot) so daily recaps use 0 MB RAM while idle.
+[Unit]
+Description=homecam: hourly day recaps check
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+Persistent=true
+Unit=homecam-recaps-once.service
+
+[Install]
+WantedBy=timers.target
