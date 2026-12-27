@@ -1,5 +1,7 @@
 //! A camera on the first page: its tile, live a tap away; and one that asks to join. Its view is view.rs.
 
+use crate::words::{fill, rich, w};
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use proto::{Action, Camera, Ms, Piece, Query};
@@ -16,25 +18,25 @@ use crate::util::{self, Res};
 
 /// A camera that isn't there, in short: "offline since 10:24", "put away", "hasn't connected yet"; none while
 /// it's fine, or while we can't know.
-pub(super) fn exception(ctx: Ctx, home: HomeCtx, c: &Camera) -> Option<String> {
+pub(super) fn exception(ctx: Ctx, home: HomeCtx, c: &Camera, heading: bool) -> Option<String> {
     if c.pending {
-        return Some("wants to join".into());
+        return Some(if heading { w().cam_wants_to_join_heading } else { w().cam_wants_to_join }.into());
     }
     if c.settings.retired {
-        return Some("put away".into());
+        return Some(if heading { w().cam_put_away_heading } else { w().cam_put_away }.into());
     }
     if c.online || !ctx.connected.get() || !ctx.fresh.get() {
         return None;
     }
     if ctx.joined.with(|j| j.contains(&c.id)) {
-        return Some("joining…".into());
+        return Some(if heading { w().cam_joining_heading } else { w().cam_joining }.into());
     }
     Some(if computer_offline(ctx, home).is_some() {
-        "the home computer is offline".into()
+        if heading { w().cam_home_offline_heading } else { w().cam_home_offline }.into()
     } else if c.seen > 0 {
-        format!("offline since {}", since(c.seen, &home.tz()))
+        fill(if heading { w().cam_offline_since_heading } else { w().cam_offline_since }, &[("time", &since(c.seen, &home.tz()))])
     } else {
-        "hasn't connected yet".into()
+        if heading { w().cam_never_connected_heading } else { w().cam_never_connected }.into()
     })
 }
 
@@ -168,33 +170,37 @@ pub(super) fn Tile(home: HomeCtx, id: String, today: DayVideos, open: Callback<S
     });
     let name = move || cam.with(|c| c.name.clone());
     let label = move || {
-        let how = if off.get() {
+        let name = name();
+        let template = if off.get() {
             let seen = cam.with(|c| c.seen);
-            if seen > 0 { format!(", offline since {}", since(seen, &home.tz())) } else { ", hasn't connected yet".into() }
+            if seen > 0 {
+                return fill(w().tile_live_offline, &[("name", &name), ("time", &since(seen, &home.tz()))]);
+            }
+            w().tile_live_never
         } else if joining.get() {
-            ", joining".into()
+            w().tile_live_joining
         } else if records.get() {
-            ", recording now".into()
+            w().tile_live_recording
         } else {
-            String::new()
+            w().tile_live_plain
         };
-        format!("{}{how}. Watch live", name())
+        fill(template, &[("name", &name)])
     };
     let flag = move || {
         if off.get() {
-            Some(view! { <span class="flag bad">{icon::offline()}"Offline"</span> }.into_any())
+            Some(view! { <span class="flag bad">{icon::offline()}{w().tile_offline}</span> }.into_any())
         } else if joining.get() {
-            Some(view! { <span class="flag">"Joining…"</span> }.into_any())
+            Some(view! { <span class="flag">{w().tile_joining_2}</span> }.into_any())
         } else if records.get() {
-            Some(view! { <span class="flag rec">"Recording"</span> }.into_any())
+            Some(view! { <span class="flag rec">{w().tile_recording}</span> }.into_any())
         } else {
             age.get().map(|a| view! { <span class="flag">{a}</span> }.into_any())
         }
     };
     let words = move || match pic.get() {
-        Pic::Empty => Some("No picture today".to_string()),
-        Pic::Failed => Some("The picture didn't load".into()),
-        Pic::Quota => Some(format!("No picture until {}", next_month(ctx))),
+        Pic::Empty => Some(w().tile_no_picture_today.to_string()),
+        Pic::Failed => Some(w().tile_the_picture_didnt_load.into()),
+        Pic::Quota => Some(fill(w().tile_no_picture_until, &[("value", &next_month(ctx))])),
         Pic::Loading | Pic::Shown(..) => None,
     };
     let url = Memo::new(move |_| pic.with(|p| if let Pic::Shown(u, _) = p { Some(u.clone()) } else { None }));
@@ -260,7 +266,7 @@ pub(super) fn JoinRequest(home: HomeCtx, id: String, more: Memo<usize>) -> impl 
             let r = c.act(if add { Action::ApproveCamera { camera } } else { Action::RemoveCamera { camera } }).await;
             match r {
                 Ok(()) => {
-                    ctx.frame.say(if add { format!("{name} added.") } else { format!("{name} turned away.") }, false);
+                    ctx.frame.say(if add { fill(w().tile_added, &[("name", &name)]) } else { fill(w().tile_turned_away, &[("name", &name)]) }, false);
                     if !add {
                         ask.close();
                         ctx.reload().await;
@@ -289,7 +295,7 @@ pub(super) fn JoinRequest(home: HomeCtx, id: String, more: Memo<usize>) -> impl 
                     if add {
                         stage.try_set(Stage::Idle);
                     }
-                    err.try_set(format!("⚠ That didn't work: {}. Try again.", reason(&e)));
+                    err.try_set(fill(w().tile_that_didnt_work_try_again, &[("value", &reason(&e))]));
                 }
             }
         });
@@ -297,32 +303,34 @@ pub(super) fn JoinRequest(home: HomeCtx, id: String, more: Memo<usize>) -> impl 
     // why it can't be answered now
     let blocked = move || {
         if ctx.is_read_only() {
-            Some("This account can't add cameras now.")
+            Some(w().tile_this_account_cant_add_cameras)
         } else if home.fixed_from_here(ctx) {
-            Some("You can add it at home, on the home Wi-Fi.")
+            Some(w().tile_you_can_add_it_at)
         } else {
-            home.blocked(ctx).map(|lost| if lost { "You can add it when the connection is back." } else { "You can add it when the home computer is back." })
+            home.blocked(ctx).map(|lost| if lost { w().tile_you_can_add_it_when } else { w().tile_you_can_add_it_when_2 })
         }
     };
-    let actions = move || match (blocked(), stage.get()) {
+    let actions = move || {
+        match (blocked(), stage.get()) {
         (Some(why), _) => view! { <p class="hint">{why}</p> }.into_any(),
         (None, Stage::Refusing) => view! {
-            <Ask question=format!("Turn {} away? To ask again, it has to be started again on that device.", name.get_untracked()) keep="Keep it waiting" act="Turn away" acting="Turning away…"
+            <Ask question=fill(w().tile_turn_away_to_ask_again, &[("name", &name.get_untracked())]) keep=w().tile_keep_it_waiting act=w().tile_turn_away acting=w().tile_turning_away
                 busy=busy.into() error=err on_keep=Callback::new(move |()| ask.close()) on_act=Callback::new(move |()| act(false)) />
         }
         .into_any(),
         (None, s) => view! {
             <Show when=move || !err.with(String::is_empty)><p class="field-error" role="alert">{err}</p></Show>
             <div class="actions">
-                <button type="button" class="yes" disabled=busy aria-busy=move || busy.get().to_string() on:click=move |_| act(true)>{if s == Stage::Adding { "Adding…" } else { "Add it" }}</button>
-                <button type="button" class="quiet no" disabled=busy on:click=move |_| { err.set(String::new()); stage.set(Stage::Refusing); ask.open(); }>"Not mine"</button>
+                <button type="button" class="yes" disabled=busy aria-busy=move || busy.get().to_string() on:click=move |_| act(true)>{if s == Stage::Adding { w().tile_adding } else { w().tile_add_it }}</button>
+                <button type="button" class="quiet no" disabled=busy on:click=move |_| { err.set(String::new()); stage.set(Stage::Refusing); ask.open(); }>{w().tile_not_mine}</button>
             </div>
         }
         .into_any(),
+    }
     };
     view! {
-        <div class="ask" role="group" aria-label=move || format!("{} wants to join", name.get())>
-            <p><b translate="no">{name}</b>" wants to join. Only add a camera you just set up."{move || (more.get() > 0).then(|| format!(" {} more after it.", more.get()))}</p>
+        <div class="ask" role="group" aria-label=move || fill(w().tile_wants_to_join, &[("name", &name.get())])>
+            <p>{rich(w().tile_join_prompt, |key| (key == "name").then(|| view! { <b translate="no">{name}</b> }.into_any()))}{move || (more.get() > 0).then(|| fill(w().tile_more_after_it, &[("value", &more.get())]))}</p>
             {actions}
         </div>
     }

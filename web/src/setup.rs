@@ -1,6 +1,8 @@
 //! The first time, in a browser on the home computer itself: the
 //! home's name and its owner password. The home computer says when that's so (`/api/me`, `setup`).
 
+use crate::words::{fill, w};
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -10,7 +12,7 @@ use crate::watch::{focus_soon, icon};
 /// `site`: the home's id, for the owner's session this browser keeps.
 #[component]
 pub fn SetUp(site: String) -> impl IntoView {
-    let (name, password, again) = (RwSignal::new("Home".to_string()), RwSignal::new(String::new()), RwSignal::new(String::new()));
+    let (name, password, again) = (RwSignal::new(w().setup_home.to_string()), RwSignal::new(String::new()), RwSignal::new(String::new()));
     let (shown, busy) = (RwSignal::new(false), RwSignal::new(false));
     let error = RwSignal::new(None::<(&'static str, String)>);
     // the address for the phones, once done
@@ -23,11 +25,11 @@ pub fn SetUp(site: String) -> impl IntoView {
         }
         let n = name.with_untracked(|n| n.trim().to_string());
         let wrong = if n.is_empty() {
-            Some(("home-name", "⚠ Give your home a name."))
+            Some(("home-name", w().setup_give_your_home_a_name))
         } else if password.with_untracked(|p| p.chars().count()) < 10 {
-            Some(("home-pw", "⚠ Use at least 10 characters."))
+            Some(("home-pw", w().setup_use_at_least_10_characters))
         } else if password.get_untracked() != again.get_untracked() {
-            Some(("home-pw2", "⚠ The two passwords differ."))
+            Some(("home-pw2", w().setup_the_two_passwords_differ))
         } else {
             None
         };
@@ -51,7 +53,7 @@ pub fn SetUp(site: String) -> impl IntoView {
                     focus_soon("#page-title");
                 }
                 Err(e) => {
-                    error.set(Some(("home-go", format!("⚠ That didn't work: {e}. Try again."))));
+                    error.set(Some(("home-go", fill(w().setup_that_didnt_work_try_again, &[("e", &e)]))));
                     focus_soon("#home-go");
                 }
             }
@@ -73,28 +75,28 @@ pub fn SetUp(site: String) -> impl IntoView {
     move || {
         match done.get() {
         None => view! {
-            <h1 id="page-title" tabindex="-1">"Set up your home"</h1>
-            <p class="lead">"This computer keeps your cameras' videos."</p>
+            <h1 id="page-title" tabindex="-1">{w().setup_set_up_your_home}</h1>
+            <p class="lead">{w().setup_this_computer_keeps_your_cameras}</p>
             <form novalidate on:submit=submit>
-                {field("home-name", "Name of the home", "The family sees it.", name, "off")}
-                {field("home-pw", "Owner password", "At least 10 characters. It's for adding cameras and changing settings; watching at home needs none. Keep it somewhere safe: nobody can send you a new one.", password, "new-password")}
-                {field("home-pw2", "The same password again", "", again, "new-password")}
-                <label class="check"><input type="checkbox" prop:checked=move || shown.get() on:change=move |e| shown.set(event_target_checked(&e)) />"Show passwords"</label>
+                {field("home-name", w().setup_name_of_the_home, w().setup_the_family_sees_it, name, "off")}
+                {field("home-pw", w().setup_owner_password, w().setup_at_least_10_characters_its, password, "new-password")}
+                {field("home-pw2", w().setup_the_same_password_again, "", again, "new-password")}
+                <label class="check"><input type="checkbox" prop:checked=move || shown.get() on:change=move |e| shown.set(event_target_checked(&e)) />{w().setup_show_passwords}</label>
                 <p class="field-error" role="alert">{move || error.get().filter(|e| e.0 == "home-go").map(|e| e.1)}</p>
-                <button type="submit" id="home-go" class="wide" disabled=busy aria-busy=move || busy.get().to_string()>{move || if busy.get() { "Setting up…" } else { "Set up" }}</button>
+                <button type="submit" id="home-go" class="wide" disabled=busy aria-busy=move || busy.get().to_string()>{move || if busy.get() { w().setup_setting_up } else { w().setup_set_up }}</button>
             </form>
         }
         .into_any(),
         Some(address) => view! {
-            <h1 id="page-title" tabindex="-1">{format!("{} is ready", name.get_untracked().trim())}</h1>
-            <p class="lead">"Now add a camera: an old phone, a laptop, or a Wi-Fi camera you have."</p>
+            <h1 id="page-title" tabindex="-1">{fill(w().setup_ready, &[("name", &name.get_untracked().trim())])}</h1>
+            <p class="lead">{w().setup_now_add_a_camera_an}</p>
             <ul class="jobs">
-                <li><a class="job" rel="external" href="/watch"><span class="t">"Add a camera"</span><span class="l">"The next page says how, step by step."</span>{icon::next()}</a></li>
+                <li><a class="job" rel="external" href="/watch"><span class="t">{w().add_camera}</span><span class="l">{w().setup_the_next_page_says_how}</span>{icon::next()}</a></li>
             </ul>
             {address.map(|a| view! {
                 <section class="apart">
-                    <h2>"Watch from your phone"</h2>
-                    <p>"On the same Wi-Fi, open this address in its browser:"</p>
+                    <h2>{w().setup_watch_from_your_phone}</h2>
+                    <p>{w().setup_on_the_same_wi_fi}</p>
                     <p class="home-address" translate="no">{a}</p>
                 </section>
             })}

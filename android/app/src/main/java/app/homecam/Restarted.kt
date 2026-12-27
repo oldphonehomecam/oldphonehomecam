@@ -33,8 +33,8 @@ class Restarted : BroadcastReceiver() {
         }
         prefs.edit().putBoolean("on", false).putString("ended", if (update) "update" else "restart").apply()
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel("stopped", "Camera stopped", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "When Android stopped the camera and it needs a tap to start again."
+        nm.createNotificationChannel(NotificationChannel("stopped", ctx.getString(R.string.notification_stopped_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = ctx.getString(R.string.notification_stopped_channel_description)
         })
         val start = PendingIntent.getActivity(
             ctx, ID,
@@ -43,8 +43,8 @@ class Restarted : BroadcastReceiver() {
         )
         val name = prefs.getString("name", "") ?: ""
         nm.notify(ID, NotificationCompat.Builder(ctx, "stopped")
-            .setContentTitle(if (name.isEmpty()) "Camera off" else "Camera off · $name")
-            .setContentText((if (update) "The app was updated." else "The phone restarted.") + " Tap to start the camera again.")
+            .setContentTitle(if (name.isEmpty()) ctx.getString(R.string.notification_camera_off) else ctx.getString(R.string.notification_camera_off_named, name))
+            .setContentText(ctx.getString(if (update) R.string.notification_app_updated else R.string.notification_phone_restarted))
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentIntent(start)
             .setAutoCancel(true)

@@ -2,6 +2,8 @@
 //! kept in `IndexedDB`. A camera's id is derived from its public key, and the agent checks a
 //! signature on every connection, so no other device can take a camera's place.
 
+use crate::words::w;
+
 use js_sys::{Object, Promise, Uint8Array};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -28,7 +30,7 @@ fn done(r: &IdbRequest) -> Promise {
             let _ = resolve.call1(&JsValue::NULL, &r2.result().unwrap_or(JsValue::UNDEFINED));
         });
         let err = Closure::once_into_js(move |_: JsValue| {
-            let _ = reject.call1(&JsValue::NULL, &"IndexedDB request failed".into());
+            let _ = reject.call1(&JsValue::NULL, &w().key_indexeddb_request_failed.into());
         });
         r.set_onsuccess(Some(ok.unchecked_ref()));
         r.set_onerror(Some(err.unchecked_ref()));
@@ -36,7 +38,7 @@ fn done(r: &IdbRequest) -> Promise {
 }
 
 async fn db() -> Res<IdbDatabase> {
-    let idb = util::window().indexed_db().map_err(msg)?.ok_or("this browser has no IndexedDB")?;
+    let idb = util::window().indexed_db().map_err(msg)?.ok_or_else(|| w().key_this_browser_has_no_indexeddb)?;
     let open: IdbOpenDbRequest = idb.open_with_u32("homecam", 1).map_err(msg)?;
     let up = Closure::once_into_js(move |e: JsValue| {
         let req: IdbOpenDbRequest = util::get(&e, "target").unchecked_into();

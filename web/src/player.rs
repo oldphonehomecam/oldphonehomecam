@@ -7,10 +7,26 @@ use js_sys::Reflect;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{HtmlVideoElement, SourceBuffer};
 
-use crate::util::{self, Res, msg, sleep};
+use crate::util::{self, msg, sleep};
 
-/// what [`Player::append`] says when the browser holds no more video
-pub const FULL: &str = "no room for more video";
+pub enum OpenError {
+    MissingMediaSource,
+    MissingSourceBuffer,
+    UnsupportedCodec,
+    Other(String),
+}
+
+impl From<String> for OpenError {
+    fn from(detail: String) -> Self {
+        Self::Other(detail)
+    }
+}
+
+pub enum AppendError {
+    Full,
+    Browser(String),
+}
+
 /// when there's no room for more, this much stays behind the playhead, s
 const KEEP_BEHIND: f64 = 10.0;
 
@@ -45,13 +61,13 @@ pub fn mime_of(init: &[u8]) -> Option<String> {
 }
 
 impl Player {
-    pub async fn open(video: &HtmlVideoElement, mime: &str) -> Res<Self> {
-        let w = util::window();
-        let (ctor, managed) = match util::get(&w, "ManagedMediaSource") {
+    pub async fn open(video: &HtmlVideoElement, mime: &str) -> Result<Self, OpenError> {
+        let window = util::window();
+        let (ctor, managed) = match util::get(&window, "ManagedMediaSource") {
             c if !c.is_undefined() => (c, true),
-            _ => (util::get(&w, "MediaSource"), false),
+            _ => (util::get(&window, "MediaSource"), false),
         };
-        let ctor: js_sys::Function = ctor.dyn_into().map_err(|_| "this browser cannot play video pieces (no Media Source)")?;
+        let ctor: js_sys::Function = ctor.dyn_into().map_err(|_| OpenError::MissingMediaSource)?;
         let ms = Reflect::construct(&ctor, &js_sys::Array::new()).map_err(msg)?;
         let url = web_sys::Url::create_object_url_with_source(ms.unchecked_ref()).map_err(msg)?;
         if managed {
@@ -65,8 +81,8 @@ impl Player {
             }
             sleep(20).await;
         }
-        let add: js_sys::Function = util::get(&ms, "addSourceBuffer").dyn_into().map_err(|_| "no addSourceBuffer")?;
-        let sb: SourceBuffer = add.call1(&ms, &mime.into()).map_err(|e| format!("cannot play {mime}: {}", msg(e)))?.unchecked_into();
+        let add: js_sys::Function = util::get(&ms, "addSourceBuffer").dyn_into().map_err(|_| OpenError::MissingSourceBuffer)?;
+        let sb: SourceBuffer = add.call1(&ms, &mime.into()).map_err(|_| OpenError::UnsupportedCodec)?.unchecked_into();
         Ok(Self { video: video.clone(), ms, sb, url: Some(url), last_end: Cell::new(0.0), step: Cell::new(0.0) })
     }
 
@@ -76,12 +92,12 @@ impl Player {
         }
     }
 
-    pub async fn append(&self, bytes: &[u8]) -> Res<()> {
+    pub async fn append(&self, bytes: &[u8]) -> Result<(), AppendError> {
         self.idle().await;
         let mut b = bytes.to_vec();
         if let Err(e) = self.sb.append_buffer_with_u8_array(&mut b) {
             let full = e.dyn_ref::<web_sys::DomException>().is_some_and(|e| e.name() == "QuotaExceededError");
-            return Err(if full { FULL.into() } else { msg(e) });
+            return Err(if full { AppendError::Full } else { AppendError::Browser(msg(e)) });
         }
         self.idle().await;
         Ok(())

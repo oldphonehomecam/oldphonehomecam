@@ -2,6 +2,8 @@
 //! and over them, on a finished day of a home our server sums up, the day in a short film and a few
 //! moments. A home without one shows nothing in its place (no teaser, no upsell).
 
+use crate::words::{fill, w};
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use proto::{CameraDay, DayRecap, DayVideo, Moment, Ms, Query};
@@ -132,13 +134,17 @@ impl Recaps {
     }
 }
 
+fn film_seconds(n: u32, one: &str, other: &str) -> String {
+    fill(if crate::words::lang().one(i64::from(n)) { one } else { other }, &[("n", &n)])
+}
+
 /// "02:10–05:40", "since 22:00", "all day".
 fn span_words(g: [Ms; 2], r: &DayRecap, tz: &str) -> String {
     match (g[0] <= r.start + 60_000, g[1] >= r.end - 60_000) {
-        (true, true) => "all day".into(),
-        (false, true) => format!("from {}", hm(g[0], tz)),
-        (true, false) => format!("until {}", hm(g[1], tz)),
-        (false, false) => format!("{}–{}", hm(g[0], tz), hm(g[1], tz)),
+        (true, true) => w().recap_all_day.into(),
+        (false, true) => fill(w().recap_from, &[("time", &hm(g[0], tz))]),
+        (true, false) => fill(w().recap_until, &[("time", &hm(g[1], tz))]),
+        (false, false) => fill(w().recap_time_span, &[("start", &hm(g[0], tz)), ("end", &hm(g[1], tz))]),
     }
 }
 
@@ -155,10 +161,10 @@ fn off_ms(c: &CameraDay) -> Ms {
 /// "Bedroom was off 02:10–05:40.", "Kitchen was off all day."
 fn off_line(c: &CameraDay, r: &DayRecap, tz: &str) -> String {
     if off_all_day(c, r) {
-        return format!("{} was off all day.", c.name);
+        return fill(w().recap_was_off_all_day, &[("name", &c.name)]);
     }
     let spans: Vec<String> = c.gaps.iter().map(|g| span_words(*g, r, tz)).collect();
-    format!("{} was off {}.", c.name, and(&spans))
+    fill(w().recap_was_off, &[("name", &c.name), ("value2", &and(&spans))])
 }
 
 /// A picture's address, once it's here: empty when there is none.
@@ -191,7 +197,7 @@ fn MomentPic(m: Moment, name: String, tz: String, open: Callback<Want>, day: Str
     let style = crop_style(m.crop.map(f64::from));
     let time = hm(m.start, &tz);
     let secs = ((m.end - m.start) / 1000).max(1);
-    let label = format!("{time}, {name}, {}", length(secs, true));
+    let label = fill(w().recap_moment_label, &[("time", &time), ("name", &name), ("duration", &length(secs, true))]);
     let (camera, period) = (m.camera.clone(), m.period.clone());
     let click = move |_| open.run(Want { camera: camera.clone(), day: Some(day.clone()), video: Some(period.clone()), all: true, settings: false, play: true });
     view! {
@@ -267,7 +273,10 @@ pub(super) fn RecapLine(home: HomeCtx) -> impl IntoView {
         let day = r.day.clone();
         let (film, n) = (r.video, r.cameras.iter().map(|c| c.videos as usize).sum::<usize>());
         let has_film = film.is_some() && !ctx.quota_hit.get();
-        let words = film.as_ref().filter(|_| has_film).map_or_else(|| format!("Yesterday, {}", videos(n).to_lowercase()), |f| format!("Yesterday in {} seconds", f.secs));
+        let words = film
+            .as_ref()
+            .filter(|_| has_film)
+            .map_or_else(|| fill(w().recap_yesterday, &[("value", &videos(n, true))]), |f| film_seconds(f.secs, w().recap_yesterday_seconds_one, w().recap_yesterday_seconds_other));
         let picture = film.and_then(|f| f.picture).or_else(|| r.moments.first().map(|m| m.picture.clone()));
         Some(view! {
             <button type="button" class="bare recapline" on:click=move |_| recaps.show(home, day.clone(), has_film)>
@@ -312,7 +321,7 @@ pub(super) fn DayPage(home: HomeCtx) -> impl IntoView {
     let title = Signal::derive(move || day_title(ms.get(), &home.tz(), ctx.now.get()));
     Effect::new(move |_| {
         if let Some(d) = util::window().document() {
-            d.set_title(&format!("{} · Old Phone Home Cam", title.get()));
+            d.set_title(&fill(w().title_recap, &[("date", &title.get())]));
         }
     });
     focus_soon("#day-title");
@@ -341,7 +350,7 @@ pub(super) fn DayPage(home: HomeCtx) -> impl IntoView {
     });
     let several = move || ctx.sites.with(|v| v.len() > 1);
     let home_name = Signal::derive(move || if several() { home.site.with(|s| s.name.clone()) } else { String::new() });
-    let back_to = Signal::derive(move || if several() { "your cameras".into() } else { home.site.with(|s| s.name.clone()) });
+    let back_to = Signal::derive(move || if several() { w().recap_your_cameras.into() } else { home.site.with(|s| s.name.clone()) });
     let go_day = Callback::new(move |to: Ms| {
         // with one home, today is the first page
         if to >= d.today() && !several() {
@@ -374,8 +383,8 @@ pub(super) fn DayPage(home: HomeCtx) -> impl IntoView {
     });
     let head = move || {
         let n = d.all.with(|v| v.iter().filter(|v| only.with(|c| c.as_ref().is_none_or(|c| *c == v.p.camera))).count());
-        let who = only.get().map_or_else(|| "All cameras".to_string(), |c| d.name_of(&c));
-        view! { <div class="sec-head"><h2 translate="no">{who}</h2><span class="hint">{(d.state.get() == Load::Ready && n > 0).then(|| videos(n))}</span></div> }
+        let who = only.get().map_or_else(|| w().recap_all_cameras.to_string(), |c| d.name_of(&c));
+        view! { <div class="sec-head"><h2 translate="no">{who}</h2><span class="hint">{(d.state.get() == Load::Ready && n > 0).then(|| videos(n, false))}</span></div> }
     };
     view! {
         <section class="daypage" class:wide=move || recap.with(Option::is_none)>
@@ -429,7 +438,7 @@ fn Summary(home: HomeCtx, r: DayRecap, only: Signal<Option<String>>, film: Layer
                 view! {
                     <button type="button" class="bare film" on:click=move |_| { recaps.play.set_value(true); film.open(); }>
                         <span class="pic">{poster.clone().map(|h| view! { <Collage hash=h /> })}<span class="go">{icon::play()}</span></span>
-                        <span class="t">{format!("The day in {} seconds", v.secs)}</span>
+                        <span class="t">{film_seconds(v.secs, w().recap_day_seconds_one, w().recap_day_seconds_other)}</span>
                     </button>
                 }
                 .into_any()
@@ -444,7 +453,7 @@ fn Summary(home: HomeCtx, r: DayRecap, only: Signal<Option<String>>, film: Layer
                     let who = r.cameras.iter().find(|c| c.camera == m.camera).map_or_default(|c| c.name.clone());
                     view! { <MomentPic m=m.clone() name=who tz=tz.clone() open=open day=r.day.clone() /> }
                 });
-                (!r.moments.is_empty()).then(|| view! { <div class="moments" role="group" aria-label="From the day">{pics.collect_view()}</div> })
+                (!r.moments.is_empty()).then(|| view! { <div class="moments" role="group" aria-label=w().recap_from_the_day>{pics.collect_view()}</div> })
             })
         }
     };
@@ -458,10 +467,10 @@ fn Summary(home: HomeCtx, r: DayRecap, only: Signal<Option<String>>, film: Layer
                 [] => None,
                 [one] if one.gaps.len() < 3 => Some(view! { <p class="listnote">{lines[0].clone()}</p> }.into_any()),
                 _ => {
-                    let total = |c: &CameraDay| format!("{} {}", c.name, length((off_ms(c) / 60_000).max(1) * 60, false));
-                    let words = format!("Off for a while: {}.", and(&of.iter().map(total).collect::<Vec<_>>()));
+                    let total = |c: &CameraDay| fill(w().recap_camera_off_time, &[("name", &c.name), ("duration", &(length((off_ms(c) / 60_000).max(1) * 60, false)))]);
+                    let words = fill(w().recap_off_for_a_while, &[("value", &and(&of.iter().map(total).collect::<Vec<_>>()))]);
                     Some(view! {
-                        <p class="listnote">{words}" "<button type="button" class="quiet" aria-expanded=move || times.get().to_string() on:click=move |_| times.update(|t| *t = !*t)>{move || if times.get() { "When ▴" } else { "When ▾" }}</button></p>
+                        <p class="listnote">{words}" "<button type="button" class="quiet" aria-expanded=move || times.get().to_string() on:click=move |_| times.update(|t| *t = !*t)>{move || if times.get() { w().recap_when } else { w().recap_when_2 }}</button></p>
                         <Show when=move || times.get()>{lines.iter().map(|l| view! { <p class="listnote">{l.clone()}</p> }).collect_view()}</Show>
                     }.into_any())
                 }
@@ -504,16 +513,16 @@ fn DayFilm(v: DayVideo, home: String, r: DayRecap, tz: String, close: Callback<(
         }
     });
     let label = day_label(r.start, &tz, util::now_ms(), true);
-    let title = StoredValue::new(format!("{home} · {label}"));
+    let title = StoredValue::new(fill(w().recap_share_title, &[("home", &home), ("label", &label)]));
     let (name, hash) = (StoredValue::new(recap_file(&home, r.start, &tz, "mp4")), StoredValue::new(v.hash));
     let about = StoredValue::new((r, home, tz));
     let done = move |then: Then| match then {
         Then::Play => playing.set(true),
-        Then::Share => line.set(Some(("Ready. Tap Share now.".into(), false))),
+        Then::Share => line.set(Some((w().recap_ready_tap_share_now.into(), false))),
         Then::Save => {
             if let Some(u) = url.get_untracked() {
                 util::save(&u, &name.get_value());
-                line.set(Some(("Look in your downloads.".into(), false)));
+                line.set(Some((w().recap_look_in_your_downloads.into(), false)));
             }
         }
     };
@@ -527,13 +536,13 @@ fn DayFilm(v: DayVideo, home: String, r: DayRecap, tz: String, close: Callback<(
             return;
         }
         busy.set(true);
-        line.set(Some(("Getting the film…".into(), false)));
+        line.set(Some((w().recap_getting_the_film.into(), false)));
         spawn_local(async move {
             let got = async {
                 let c = ctx.client_soon().await.ok_or("disconnected")?;
                 let bytes = c.fetch(&hash.get_value()).await?;
                 let bytes = about.with_value(|(r, home, tz)| saved::day_recap(bytes, r, home, tz));
-                let u = blob_url(&bytes, "video/mp4").ok_or("the file couldn't be made")?;
+                let u = blob_url(&bytes, "video/mp4").ok_or_else(|| w().recap_the_file_couldnt_be_made)?;
                 Ok::<_, String>((u, util::file(&bytes, &name.get_value(), "video/mp4")))
             }
             .await;
@@ -553,7 +562,7 @@ fn DayFilm(v: DayVideo, home: String, r: DayRecap, tz: String, close: Callback<(
                     url.set(Some(u));
                     done(then);
                 }
-                Err(e) => line.set(Some((format!("⚠ The film didn't come: {}. Try again.", super::reason(&e)), true))),
+                Err(e) => line.set(Some((fill(w().recap_the_film_didnt_come_try, &[("value", &super::reason(&e))]), true))),
             }
         });
     };
@@ -561,7 +570,7 @@ fn DayFilm(v: DayVideo, home: String, r: DayRecap, tz: String, close: Callback<(
         let Some(f) = file.get_value() else { return start(Then::Share) };
         spawn_local(async move {
             match util::share(&[f], &title.get_value()).await {
-                Err(e) if !e.contains("Abort") => line.try_set(Some(("⚠ It couldn't be shared. Save it instead.".to_string(), true))),
+                Err(e) if !e.contains("Abort") => line.try_set(Some((w().recap_it_couldnt_be_shared_save.to_string(), true))),
                 _ => line.try_set(None),
             };
         });
@@ -571,7 +580,7 @@ fn DayFilm(v: DayVideo, home: String, r: DayRecap, tz: String, close: Callback<(
         recaps.play.set_value(false);
         start(Then::Play);
     }
-    let words = format!("The day in {} seconds", v.secs);
+    let words = film_seconds(v.secs, w().recap_day_seconds_one, w().recap_day_seconds_other);
     let (video, screen, secs) = (NodeRef::<leptos::html::Video>::new(), NodeRef::<leptos::html::Div>::new(), f64::from(v.secs));
     view! {
         <div class="dayfilm">
@@ -579,19 +588,19 @@ fn DayFilm(v: DayVideo, home: String, r: DayRecap, tz: String, close: Callback<(
                 {move || match url.get().filter(|_| playing.get()) {
                     // no sound in it: muted lets it start by itself
                     Some(u) => view! {
-                        <video node_ref=video src=u autoplay=true muted=true playsinline=true aria-label="The day's film"></video>
+                        <video node_ref=video src=u autoplay=true muted=true playsinline=true aria-label=w().recap_the_days_film></video>
                         <PlayBar video=video whole=screen len=Signal::stored(Some(secs)) quiet=Signal::stored(false) />
                     }.into_any(),
                     None => view! {
                         {poster.get_value().map(|h| view! { <Collage hash=h /> })}
-                        <button class="bare bigplay" on:click=move |_| start(Then::Play) disabled=move || busy.get() aria-label="Play">{icon::play()}</button>
+                        <button class="bare bigplay" on:click=move |_| start(Then::Play) disabled=move || busy.get() aria-label=w().recap_play>{icon::play()}</button>
                     }.into_any(),
                 }}
             </div>
-            <div class="line1"><p class="what"><b>{words}</b></p><button type="button" class="bare square" aria-label="Close the film" title="Close" on:click=move |_| close.run(())>{icon::close()}</button></div>
+            <div class="line1"><p class="what"><b>{words}</b></p><button type="button" class="bare square" aria-label=w().recap_close_the_film title=w().close on:click=move |_| close.run(())>{icon::close()}</button></div>
             <div class="line2">
-                <button class="secondary" on:click=move |_| start(Then::Save) disabled=move || busy.get()>{icon::save()}"Save"</button>
-                {can_share.then(|| view! { <button class="secondary" on:click=share disabled=move || busy.get()>{icon::share()}{move || if ready.get() { "Share now" } else { "Share" }}</button> })}
+                <button class="secondary" on:click=move |_| start(Then::Save) disabled=move || busy.get()>{icon::save()}{w().save}</button>
+                {can_share.then(|| view! { <button class="secondary" on:click=share disabled=move || busy.get()>{icon::share()}{move || if ready.get() { w().recap_share_now } else { w().recap_share }}</button> })}
                 <p class="hint" class:bad=move || line.get().is_some_and(|l| l.1) role="status">{move || line.get().map(|l| l.0)}</p>
             </div>
         </div>

@@ -1,6 +1,8 @@
 //! Links to a store: a WebSocket to the page's own origin, which is the home's agent (on the
 //! home network) or the server (the owner, from outside).
 
+use crate::words::w;
+
 use std::cell::RefCell;
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
@@ -111,7 +113,7 @@ impl Link {
                 _ => break,
             }
         }
-        Err("the server refused the connection (log in again?)".into())
+        Err(w().net_the_server_refused_the_connection.into())
     }
 
     pub fn send(&self, m: &Msg) -> Res<()> {

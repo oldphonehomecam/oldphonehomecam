@@ -2,6 +2,8 @@
 //! anywhere in it. The browser's own wait until all of a video is here before they show its
 //! length; these know it from the start, and what isn't here yet is fetched when it's asked for.
 
+use crate::words::{fill, w};
+
 use leptos::html::{Div, Video};
 use leptos::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
@@ -217,7 +219,7 @@ pub(super) fn PlayBar(video: NodeRef<Video>, whole: NodeRef<Div>, #[prop(into)] 
     let waits = Memo::new(move |_| b.now.with(|n| n.waits));
     let at = move || b.held.get().unwrap_or_else(|| b.now.with(|n| n.at));
     let pct = move |t: f64| if total.get() > 0.0 { (t / total.get()).clamp(0.0, 1.0) * 100.0 } else { 0.0 };
-    let words = move || format!("{} / {}", clock(at()), clock(total.get()));
+    let words = move || fill(w().playback_position, &[("elapsed", &clock(at())), ("total", &clock(total.get()))]);
 
     let down = move |e: leptos::ev::PointerEvent| {
         if e.button() != 0 {
@@ -253,24 +255,24 @@ pub(super) fn PlayBar(video: NodeRef<Video>, whole: NodeRef<Div>, #[prop(into)] 
         <div class="vc" class:on=move || b.shown.get() on:keydown=move |e| b.key(&e) on:focusin=move |_| b.poke()
             on:pointermove=move |e| if e.pointer_type() == "mouse" { b.poke() }>
             <div class="vc-pic" on:click=move |e| b.picture(&e)></div>
-            {move || b.jumped.get().map(|on| view! { <span class="vc-jumped" class:right=on aria-hidden="true">{if on { "10 s ›" } else { "‹ 10 s" }}</span> })}
+            {move || b.jumped.get().map(|on| view! { <span class="vc-jumped" class:right=on aria-hidden="true">{if on { w().playback_10_s } else { w().playback_10_s_2 }}</span> })}
             <Show when=move || !quiet.get()>
                 <div class="vc-mid">
-                    <button aria-label="Back 10 seconds" on:click=move |_| b.jump(-JUMP)><Skip on=false /></button>
-                    <button class="play" class:waits=move || waits.get() aria-label=move || if paused.get() { "Play" } else { "Pause" } on:click=move |_| b.toggle()>
+                    <button aria-label=w().playback_back_10_seconds on:click=move |_| b.jump(-JUMP)><Skip on=false /></button>
+                    <button class="play" class:waits=move || waits.get() aria-label=move || if paused.get() { w().playback_play } else { w().playback_pause } on:click=move |_| b.toggle()>
                         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                             <path d=move || if paused.get() { "M8 5v14l11-7z" } else { "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" }></path>
                         </svg>
                     </button>
-                    <button aria-label="Forward 10 seconds" on:click=move |_| b.jump(JUMP)><Skip on=true /></button>
+                    <button aria-label=w().playback_forward_10_seconds on:click=move |_| b.jump(JUMP)><Skip on=true /></button>
                 </div>
             </Show>
             <div class="vc-bar">
                 <span class="vc-time">{words}</span>
-                <button aria-label="Full screen" on:click=move |_| b.full()>
+                <button aria-label=w().playback_full_screen on:click=move |_| b.full()>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"></path></svg>
                 </button>
-                <div class="vc-line" class:held=move || b.held.with(Option::is_some) role="slider" tabindex="0" aria-label="Where in the video" aria-valuemin="0"
+                <div class="vc-line" class:held=move || b.held.with(Option::is_some) role="slider" tabindex="0" aria-label=w().playback_where_in_the_video aria-valuemin="0"
                     aria-valuemax=move || total.get().round() aria-valuenow=move || at().round() aria-valuetext=words
                     on:pointerdown=down on:pointermove=moved on:pointerup=up on:pointercancel=move |_| b.held.set(None)>
                     <span class="track">

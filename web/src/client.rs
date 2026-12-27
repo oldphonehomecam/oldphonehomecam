@@ -1,6 +1,8 @@
 //! A viewer's session with a store (the agent over WebRTC, or the server): requests matched to
 //! replies, pieces reassembled and checked, live frames handed to whoever watches.
 
+use crate::words::w;
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -65,7 +67,7 @@ impl Client {
         match inc.recv().await {
             In::Text(m @ Msg::Welcome { .. }) => *c.welcome.borrow_mut() = Some(m),
             In::Text(Msg::Error { message }) => return Err(message),
-            _ => return Err("the store did not answer".into()),
+            _ => return Err(w().client_the_store_did_not_answer.into()),
         }
         let me = c.clone();
         wasm_bindgen_futures::spawn_local(async move {
@@ -128,7 +130,7 @@ impl Client {
     async fn answer(rx: oneshot::Receiver<Msg>) -> Res<serde_json::Value> {
         match rx.await {
             Ok(Msg::Reply { ok: true, data, .. }) => Ok(data),
-            Ok(Msg::Reply { error, .. }) => Err(error.unwrap_or_else(|| "refused".into())),
+            Ok(Msg::Reply { error, .. }) => Err(error.unwrap_or_else(|| w().client_refused.into())),
             _ => Err("disconnected".into()),
         }
     }
@@ -174,17 +176,17 @@ impl Client {
     }
 
     /// A piece's bytes, checked against its hash.
-    pub async fn fetch(&self, hash: &str) -> Res<Vec<u8>> {
+    pub async fn fetch(&self, hash: &str) -> Result<Vec<u8>, FetchError> {
         let (tx, rx) = oneshot::channel();
         self.pieces.borrow_mut().entry(hash.to_string()).or_default().push(tx);
         if let Err(e) = self.request(|id| Msg::Query { id, query: Query::Fetch { hash: hash.into() } }).await {
             self.pieces.borrow_mut().remove(hash);
-            return Err(e);
+            return Err(FetchError::Reply(e));
         }
         // the frames come before the reply; allow a moment for a slow assembly
         match futures::future::select(rx, Box::pin(util::sleep(30_000))).await {
             futures::future::Either::Left((Ok(b), _)) => Ok(b),
-            _ => Err("the piece did not arrive".into()),
+            _ => Err(FetchError::MissingPiece),
         }
     }
 
@@ -207,5 +209,19 @@ impl Client {
     /// Talking to the home's agent (which names its site), not the server.
     pub fn is_lan(&self) -> bool {
         !self.site().is_empty()
+    }
+}
+
+pub enum FetchError {
+    Reply(String),
+    MissingPiece,
+}
+
+impl From<FetchError> for String {
+    fn from(error: FetchError) -> Self {
+        match error {
+            FetchError::Reply(detail) => detail,
+            FetchError::MissingPiece => w().client_the_piece_did_not_arrive.into(),
+        }
     }
 }

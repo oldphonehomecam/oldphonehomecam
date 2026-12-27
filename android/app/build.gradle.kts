@@ -14,6 +14,9 @@ val uploadKey = File(System.getProperty("user.home"), ".config/oldphonehomecam/u
 android {
     namespace = "app.homecam"
     compileSdk = 36
+    androidResources {
+        localeFilters += listOf("en", "es", "pt", "de", "fr")
+    }
     defaultConfig {
         applicationId = "com.oldphonehomecam.app"
         minSdk = 26

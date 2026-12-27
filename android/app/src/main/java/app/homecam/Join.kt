@@ -1,5 +1,6 @@
 package app.homecam
 
+import androidx.annotation.StringRes
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -14,6 +15,9 @@ import java.net.URL
  */
 object Join {
     const val DEFAULT_SERVER = "https://api.oldphonehomecam.com"
+
+    class DisplayError(@StringRes val text: Int, vararg val args: Any) : IllegalStateException()
+    class CodeNeeded : IllegalStateException()
 
     /** A home on the server: [lan] are its agent's addresses on the home network. */
     data class Home(val id: String, val name: String, val lan: List<String>)
@@ -42,7 +46,7 @@ object Join {
         val c = open("$server/api/pair", "POST", null)
         send(c, JSONObject().put("token", token).put("camera", camera).toString())
         val (status, body, _) = read(c)
-        if (status != 200) throw IllegalStateException(body.ifEmpty { "the server answered $status" })
+        if (status != 200) throw responseError(status, body)
         val obj = JSONObject(body)
         val lanArr = obj.optJSONArray("lan") ?: JSONArray()
         return PairResult(
@@ -57,7 +61,7 @@ object Join {
     fun server(typed: String): String {
         val s = typed.trim().trimEnd('/').let { if (it.contains("://")) it else "https://$it" }
         val local = s.startsWith("http://10.0.2.2") || s.startsWith("http://127.0.0.1") || s.startsWith("http://localhost")
-        if (!s.startsWith("https://") && !local) throw IllegalStateException("the server's address starts with https://")
+        if (!s.startsWith("https://") && !local) throw DisplayError(R.string.setup_server_https)
         return s
     }
 
@@ -66,9 +70,13 @@ object Join {
         val c = open("$server/api/login", "POST", null)
         send(c, JSONObject().put("password", password).put("code", code).toString())
         val (status, body, cookies) = read(c)
-        if (status != 200) throw IllegalStateException(body.ifEmpty { "the server answered $status" })
+        if (status != 200) {
+            // The current server signals this login challenge in the response body.
+            if (body.trim().equals("code needed", ignoreCase = true)) throw CodeNeeded()
+            throw responseError(status, body)
+        }
         val cookie = cookies.firstOrNull { it.startsWith("hc_session=") }
-            ?: throw IllegalStateException("the server did not log in")
+            ?: throw DisplayError(R.string.setup_server_login_failed)
         return cookie.substringBefore(';')
     }
 
@@ -76,7 +84,7 @@ object Join {
     fun homes(server: String, cookie: String): List<Home>? {
         val (status, body) = read(open("$server/api/homes", "GET", cookie))
         if (status == 401) return null
-        if (status != 200) throw IllegalStateException(body.ifEmpty { "the server answered $status" })
+        if (status != 200) throw responseError(status, body)
         val arr = JSONArray(body)
         return (0 until arr.length()).map { i ->
             val h = arr.getJSONObject(i)
@@ -90,8 +98,11 @@ object Join {
         val c = open("$server/api/join", "POST", cookie)
         send(c, JSONObject().put("site", site).put("camera", camera).toString())
         val (status, body) = read(c)
-        if (status != 200) throw IllegalStateException(body.ifEmpty { "the server answered $status" })
+        if (status != 200) throw responseError(status, body)
     }
+
+    private fun responseError(status: Int, body: String): IllegalStateException =
+        if (body.isEmpty()) DisplayError(R.string.setup_server_status, status) else IllegalStateException(body)
 
     private fun open(url: String, method: String, cookie: String?): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
@@ -116,7 +127,9 @@ object Join {
             val stream = if (status < 400) c.inputStream else c.errorStream
             Resp(status, stream?.bufferedReader()?.use { it.readText() } ?: "", c.headerFields["Set-Cookie"].orEmpty())
         } catch (e: java.io.IOException) {
-            throw IllegalStateException("cannot reach the server: ${e.message}")
+            val detail = e.message.toString().trimEnd()
+            if (detail.isEmpty()) throw DisplayError(R.string.setup_server_unreachable_no_detail)
+            throw DisplayError(R.string.setup_server_unreachable, detail.removeSuffix("."))
         } finally {
             c.disconnect()
         }

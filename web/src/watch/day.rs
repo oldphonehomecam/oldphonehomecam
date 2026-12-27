@@ -4,6 +4,8 @@
 
 #![allow(clippy::large_types_passed_by_value, reason = "DayVideos is a Copy handle of signals, moved into each closure")]
 
+use crate::words::{fill, w};
+
 use std::collections::HashMap;
 
 use leptos::prelude::*;
@@ -11,9 +13,9 @@ use leptos::task::spawn_local;
 use proto::{Ms, Period, Query, days_from_civil};
 use wasm_bindgen::{JsCast, JsValue};
 
-use super::parts::{and, cap, since};
-use super::time::{DAY, clock, day_label, hm, hms, hour_label, hour_short, length, midnight, short_day, stamp};
-use super::{Ctx, HomeCtx, calm, focus, focus_soon, icon, reason, visible};
+use super::parts::{and, since};
+use super::time::{DAY, clock, day_label, hm, hms, hour_label, hour_short, length, midnight, short_weekday, stamp};
+use super::{Ctx, HomeCtx, calm, focus, focus_soon, icon, visible};
 use crate::cache;
 use crate::util;
 
@@ -168,9 +170,26 @@ pub(super) fn crop_style([x, y, w, h]: [f64; 4]) -> String {
 }
 
 /// What was recognised in a recording: "Pet", "Person, pet"; empty: nothing, or nobody looked.
-pub(super) fn seen_words(p: &Period) -> String {
-    let seen = p.look.iter().flat_map(|l| &l.seen).map(|s| s.what.name());
-    seen.enumerate().map(|(i, w)| if i == 0 { w.to_string() } else { format!(", {}", w.to_lowercase()) }).collect()
+pub(super) fn seen_words(p: &Period, in_sentence: bool) -> String {
+    use proto::What;
+    p.look
+        .iter()
+        .flat_map(|look| &look.seen)
+        .enumerate()
+        .map(|(i, seen)| match (seen.what, in_sentence || i > 0) {
+            (What::Person, false) => w().seen_person,
+            (What::Person, true) => w().seen_person_inline,
+            (What::Pet, false) => w().seen_pet,
+            (What::Pet, true) => w().seen_pet_inline,
+            (What::Bird, false) => w().seen_bird,
+            (What::Bird, true) => w().seen_bird_inline,
+            (What::Vehicle, false) => w().seen_vehicle,
+            (What::Vehicle, true) => w().seen_vehicle_inline,
+            (What::Other, false) => w().seen_other,
+            (What::Other, true) => w().seen_other_inline,
+        })
+        .collect::<Vec<_>>()
+        .join(w().list_separator)
 }
 
 /// How long a video is, s: what moved, and what the camera kept before and after it.
@@ -184,12 +203,12 @@ pub(super) fn minutes(secs: i64) -> String {
     format!("{}:{:02}", secs / 60, secs % 60)
 }
 
-pub(super) fn videos(n: usize) -> String {
-    match n {
-        0 => "No videos".into(),
-        1 => "1 video".into(),
-        n => format!("{n} videos"),
+pub(super) fn videos(n: usize, in_sentence: bool) -> String {
+    if n == 0 {
+        return if in_sentence { w().day_videos_zero_inline } else { w().day_videos_zero }.into();
     }
+    let template = if crate::words::lang().one(n as i64) { w().day_videos_one } else { w().day_videos_other };
+    fill(template, &[("n", &n)])
 }
 
 /// A day from an address (`2026-12-12`), as days since 1970.
@@ -367,7 +386,7 @@ impl DayVideos {
             let none = !failed.is_empty() && periods.is_empty();
             self.failed.set(failed);
             if none && self.state.get_untracked() != Load::Ready {
-                self.state.set(Load::Failed(reason(&why)));
+                self.state.set(Load::Failed(super::reason_sentence(&why)));
                 return;
             }
             cache::put(&cache::videos(&site, day), &periods);
@@ -557,15 +576,15 @@ pub(super) fn DayStrip(d: DayVideos, go: Callback<Ms>) -> impl IntoView {
         }
     };
     view! {
-        <nav class="week" aria-label="Days">
-            <button class="bare day cal" aria-label="Pick a date" title="Pick a date" on:click=pick>{icon::calendar()}</button>
+        <nav class="week" aria-label=w().day_days>
+            <button class="bare day cal" aria-label=w().day_pick_a_date title=w().day_pick_a_date on:click=pick>{icon::calendar()}</button>
             <input type="date" class="datepick" tabindex="-1" aria-hidden="true" node_ref=input max=move || max(today.get()) prop:value=move || value(d.day.get()) on:change=chosen />
             <div class="days" node_ref=row on:keydown=keys>
                 <For each=move || days.get() key=|d| *d let:day>
                     {
                         let on = move || d.day.get() == day;
                         let [_, _, date, ..] = clock(day, &tz);
-                        let name = { let tz = tz.clone(); move || if day == today.get() { "Today".to_string() } else { short_day(day, &tz)[..3].to_string() } };
+                        let name = { let tz = tz.clone(); move || if day == today.get() { w().date_today.to_string() } else { short_weekday(day, &tz).to_string() } };
                         let label = { let tz = tz.clone(); move || day_label(day, &tz, d.ctx.now.get(), false) };
                         view! {
                             <button class="bare day" aria-current=move || on().then_some("date") aria-label=label tabindex=move || if on() { 0 } else { -1 } on:click=move |_| go.run(day)>
@@ -616,8 +635,8 @@ pub(super) fn Chips(d: DayVideos, cam: Signal<Option<String>>, pick: Callback<Op
         let v = cameras.get();
         (v.len() > 1).then(|| {
             view! {
-                <div class="chips" role="group" aria-label="Cameras">
-                    {chip(None, "All".into())}
+                <div class="chips" role="group" aria-label=w().cameras>
+                    {chip(None, w().day_all.into())}
                     {v.into_iter().map(|(id, name)| chip(Some(id), name)).collect_view()}
                 </div>
             }
@@ -665,16 +684,16 @@ pub(super) fn Hours(
     let value = move || held.get().or_else(|| at.get()).or_else(|| last.get()).unwrap_or(0);
     let words = move |h: usize| {
         let n = counts.with(|c| c[h]);
-        let what = if n == 0 && (off.get().is_some_and(|o| h >= o) || off_hours.with(|o| o.contains(&h))) { "camera off".into() } else { videos(n).to_lowercase() };
-        format!("{} · {what}", hour_label(h))
+        let what = if n == 0 && (off.get().is_some_and(|o| h >= o) || off_hours.with(|o| o.contains(&h))) { w().day_camera_off.into() } else { videos(n, true) };
+        fill(w().day_hour_status, &[("time", &hour_label(h)), ("status", &what)])
     };
     let go = move |h: usize| {
         let to = d.jump(h, cam.get_untracked().as_deref());
         at.set(to);
         if let Some(to) = to {
             let n = counts.with_untracked(|c| c[to]);
-            let nearest = if to == h { "" } else { "Nearest: " };
-            d.ctx.frame.say(format!("{nearest}{}, {}.", hour_label(to), videos(n).to_lowercase()), false);
+            let template = if to == h { w().day_hour_selected } else { w().day_hour_nearest };
+            d.ctx.frame.say(fill(template, &[("time", &hour_label(to)), ("videos", &videos(n, true))]), false);
         }
     };
     let hour_at = |e: &leptos::ev::PointerEvent| -> usize {
@@ -746,14 +765,14 @@ pub(super) fn Hours(
     view! {
         <Show when=move || some.get()>
             <div class="hours">
-                <div class="cols" role="slider" tabindex="0" aria-label="Hour" aria-valuemin="0" aria-valuemax="23" aria-valuenow=value aria-valuetext=move || words(value())
+                <div class="cols" role="slider" tabindex="0" aria-label=w().day_hour aria-valuemin="0" aria-valuemax="23" aria-valuenow=value aria-valuetext=move || words(value())
                     on:pointerdown=down on:pointermove=moved on:pointerup=up on:pointercancel=move |_| held.set(None) on:keydown=keys>
                     {cols}
                     {move || now.get().map(|m| view! { <i class="nowline" style:left=format!("{:.2}%", m as f64 / 14.4)></i> })}
                     {move || held.get().map(|h| { let class = if h > 11 { "tip right" } else { "tip" }; view! { <span class=class style:left=format!("{:.2}%", (h as f64 + 0.5) / 0.24)>{words(h)}</span> } })}
                 </div>
                 <div class="lab" aria-hidden="true">{[0, 6, 12, 18].map(|h| view! { <span>{move || hour_short(h)}</span> })}</div>
-                {move || far().then(|| view! { <p class="hint">"Times are the home's."</p> })}
+                {move || far().then(|| view! { <p class="hint">{w().day_times_are_the_homes}</p> })}
             </div>
         </Show>
     }
@@ -799,7 +818,7 @@ fn VidPic(ctx: Ctx, p: Period) -> impl IntoView {
     view! {
         <span class="shot" class:sk=move || pic.with(Option::is_none) node_ref=el>
             {move || newest.get().or_else(|| pic.get()).map(|u| if u.is_empty() {
-                view! { <span class="none">"No picture"</span> }.into_any()
+                view! { <span class="none">{w().day_no_picture}</span> }.into_any()
             } else {
                 view! { <img src=u alt="" style=style.clone() on:error=move |_| pic.set(Some(String::new())) /> }.into_any()
             })}
@@ -830,19 +849,20 @@ pub(super) fn VidCard(d: DayVideos, v: Vid, place: Signal<bool>, playing: Signal
         let p = p.clone();
         Memo::new(move |_| p.open && recording(d, &p))
     };
-    let (seen, is_open, time, hour) = (seen_words(&p), p.open, v.time.clone(), v.hour);
+    let (seen, is_open, time, hour) = (seen_words(&p, false), p.open, v.time.clone(), v.hour);
     let label = {
-        let (seen, time) = (seen.clone(), time.clone());
+        let (seen, time) = (seen_words(&p, true), time.clone());
         move || {
             let what = if !is_open {
                 length(secs, true)
             } else if live.get() {
-                "recording now".into()
+                w().day_recording_now.into()
             } else {
-                "the end is missing".into()
+                w().day_the_end_is_missing.into()
             };
-            let seen = if seen.is_empty() { String::new() } else { format!("{}, ", seen.to_lowercase()) };
-            format!("{time}, {}, {seen}{what}{}", name.get(), if on.get() { ", playing" } else { "" })
+            let template = if seen.is_empty() { w().day_clip_label } else { w().day_clip_seen };
+            let clip = fill(template, &[("time", &time), ("name", &name.get()), ("seen", &seen), ("status", &what)]);
+            if on.get() { fill(w().day_clip_playing, &[("clip", &clip)]) } else { clip }
         }
     };
     let pic = p.clone();
@@ -850,7 +870,7 @@ pub(super) fn VidCard(d: DayVideos, v: Vid, place: Signal<bool>, playing: Signal
         <button class="bare vid" data-cam=p.camera.clone() data-id=p.id data-hour=hour aria-current=move || on.get().then_some("true") aria-label=label on:click=move |_| open.run(v.clone())>
             <span class="pic">
                 <VidPic ctx=d.ctx p=pic />
-                {move || is_open.then(|| if live.get() { view! { <span class="flag rec">"Recording"</span> } } else { view! { <span class="flag">"End missing"</span> } })}
+                {move || is_open.then(|| if live.get() { view! { <span class="flag rec">{w().day_recording}</span> } } else { view! { <span class="flag">{w().day_end_missing}</span> } })}
                 <span class="go">{icon::play()}</span>
             </span>
             <span class="cap">
@@ -890,14 +910,14 @@ pub(super) fn Videos(
         let tz = d.tz();
         d.home.site.with(|s| {
             let off = s.cameras.iter().filter(|c| !c.pending && !c.online && !c.settings.retired && c.seen > 0 && cam.with(|x| x.as_ref().is_none_or(|x| *x == c.id)));
-            off.map(|c| format!("Nothing from {} since {}: it's offline.", c.name, since(c.seen, &tz))).collect::<Vec<_>>()
+            off.map(|c| fill(w().day_nothing_from_since_its_offline, &[("name", &c.name), ("time", &since(c.seen, &tz))])).collect::<Vec<_>>()
         })
     };
     let failed = move || {
         let names: Vec<String> = d.failed.with(|f| f.iter().filter(|id| cam.with(|c| c.as_ref().is_none_or(|c| c == *id))).map(|id| d.name_of(id)).collect());
         (!names.is_empty()).then(|| {
             view! {
-                <p class="listnote">{format!("The videos of {} didn't load. ", and(&names))}<button class="quiet" on:click=move |_| d.read(true)>"Try again"</button></p>
+                <p class="listnote">{fill(w().day_the_videos_of_didnt_load, &[("name", &and(&names))])}<button class="quiet" on:click=move |_| d.read(true)>{w().try_again}</button></p>
             }
         })
     };
@@ -905,17 +925,17 @@ pub(super) fn Videos(
         let day = day_label(d.day.get(), &d.tz(), ctx.now.get(), true);
         let from = cam.get().map(|c| d.name_of(&c));
         let title = match (&from, d.is_today()) {
-            (Some(n), true) => format!("No videos from {n} yet today"),
-            (None, true) => "No videos yet today".into(),
-            (Some(n), false) => format!("No videos from {n} on {day}"),
-            (None, false) => format!("No videos on {day}"),
+            (Some(n), true) => fill(w().day_no_videos_from_yet_today, &[("n", &n)]),
+            (None, true) => w().day_no_videos_yet_today.into(),
+            (Some(n), false) => fill(w().day_no_videos_from_on, &[("n", &n), ("day", &day)]),
+            (None, false) => fill(w().day_no_videos_on, &[("day", &day)]),
         };
-        let line = if d.is_today() { "A video is kept when something moves." } else { "Nothing moved, or they were deleted to make room." };
+        let line = if d.is_today() { w().day_a_video_is_kept_when } else { w().day_nothing_moved_or_they_were };
         view! {
             <div class="empty">
                 <h3 id="list-empty" tabindex="-1">{title}</h3>
                 <p>{line}</p>
-                {from.is_some().then(|| view! { <button class="secondary" on:click=move |_| all.run(())>"All cameras"</button> })}
+                {from.is_some().then(|| view! { <button class="secondary" on:click=move |_| all.run(())>{w().day_all_cameras}</button> })}
             </div>
         }
     };
@@ -929,7 +949,7 @@ pub(super) fn Videos(
                     <h3>
                         <span>{move || hour_label(h)}</span>
                         {move || (more() > 0).then(|| view! {
-                            <button class="quiet" aria-label=format!("{} more from {}", more(), hour_label(h)) on:click=move |_| { d.open_hour(h); focus_soon(format!("#hour-{h} .vid")); }>{format!("{} more", more())}</button>
+                            <button class="quiet" aria-label=fill(w().day_more_from, &[("value", &more()), ("time", &hour_label(h))]) on:click=move |_| { d.open_hour(h); focus_soon(format!("#hour-{h} .vid")); }>{fill(w().day_more, &[("value", &more())])}</button>
                         })}
                     </h3>
                 })}
@@ -944,15 +964,15 @@ pub(super) fn Videos(
     let shapes = || (0..6).map(|_| view! { <div class="vid"><span class="pic sk"></span><span class="cap"><i class="sk"></i></span></div> }).collect_view();
     view! {
         {move || (news.get() > 0).then(|| view! {
-            <button class="secondary news" on:click=move |_| { d.show_news(); util::window().scroll_to_with_x_and_y(0.0, 0.0); }>{format!("{} new", videos(news.get()))}</button>
+            <button class="secondary news" on:click=move |_| { d.show_news(); util::window().scroll_to_with_x_and_y(0.0, 0.0); }>{fill(w().day_new, &[("value", &videos(news.get(), false))])}</button>
         })}
         {move || missing().into_iter().map(|w| view! { <p class="listnote">{w}</p> }).collect_view()}
         {failed}
         {move || match d.state.get() {
             Load::Loading => view! { <div class="vids" aria-hidden="true">{shapes()}</div> }.into_any(),
-            Load::Lost => view! { <div class="empty"><h3>"Not connected"</h3><p>"The videos show when the connection is back."</p></div> }.into_any(),
+            Load::Lost => view! { <div class="empty"><h3>{w().day_not_connected}</h3><p>{w().day_the_videos_show_when_the}</p></div> }.into_any(),
             Load::Failed(e) => view! {
-                <div class="empty"><h3>"The videos didn't load"</h3><p>{format!("{}.", cap(&e))}</p><button class="secondary" on:click=move |_| d.read(true)>"Try again"</button></div>
+                <div class="empty"><h3>{w().day_the_videos_didnt_load}</h3><p>{e}</p><button class="secondary" on:click=move |_| d.read(true)>{w().try_again}</button></div>
             }.into_any(),
             Load::Ready => view! {
                 {move || hours.with(Vec::is_empty).then(empty)}

@@ -31,20 +31,20 @@ impl Speaker {
     }
 
     /// Start playing it, or say why not.
-    pub async fn play(self: &Rc<Self>, pcm: &[i16], volume: u8) -> Res<()> {
+    pub async fn play(self: &Rc<Self>, pcm: &[i16], volume: u8) -> Result<(), SpeakError> {
         if self.until.get() > self.ctx.current_time() {
-            return Err(BUSY.into());
+            return Err(SpeakError::Busy);
         }
         if let Ok(p) = self.ctx.resume() {
             // it never settles on a page nobody touched
             select(Box::pin(util::wait_any(p)), Box::pin(sleep(1_000))).await;
         }
         if self.ctx.state() != AudioContextState::Running {
-            return Err("its page needs a tap first (browsers play sound only after one)".into());
+            return Err(SpeakError::NeedsTap);
         }
         let secs = self.start(pcm, volume).map_err(|e| {
             web_sys::console::warn_1(&e);
-            "its browser couldn't play it"
+            SpeakError::Browser
         })?;
         let until = self.ctx.current_time() + secs;
         self.until.set(until);
@@ -200,4 +200,22 @@ pub fn chime() -> Vec<i16> {
         })
     };
     [523.3, 659.3, 784.0].into_iter().flat_map(one).collect()
+}
+
+pub enum SpeakError {
+    Busy,
+    NeedsTap,
+    Browser,
+}
+
+impl SpeakError {
+    pub fn wire_text(self) -> String {
+        use crate::words::en::EN;
+        match self {
+            Self::Busy => BUSY,
+            Self::NeedsTap => EN.sound_its_page_needs_a_tap,
+            Self::Browser => EN.sound_its_browser_couldnt_play_it,
+        }
+        .into()
+    }
 }

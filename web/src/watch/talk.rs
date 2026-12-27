@@ -2,6 +2,8 @@
 //! button, speaks, lets go, and the camera plays it. A quick tap starts it too, and the next one
 //! sends it, for who can't hold a button. Also the camera's settings for it.
 
+use crate::words::{fill, w};
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use proto::Action;
@@ -22,7 +24,7 @@ async fn say(c: &Client, site: String, camera: String, pcm: &[i16], volume: Opti
     let sent = c.act(Action::Say { site, camera, sound: proto::voice::encode(pcm), volume });
     match futures::future::select(Box::pin(sent), Box::pin(sleep(40_000))).await {
         futures::future::Either::Left((r, _)) => r.map_err(|e| reason(&e)),
-        futures::future::Either::Right(_) => Err("no answer came".into()),
+        futures::future::Either::Right(_) => Err(w().talk_no_answer_came.into()),
     }
 }
 
@@ -87,12 +89,12 @@ impl T {
                 Err(e) => {
                     self.now.set(Now::Idle);
                     let why = match e {
-                        NoMic::Blocked => "Your browser blocks the microphone for this page. Allow it in the page's settings, then try again.",
-                        NoMic::Missing => "This device has no microphone.",
-                        NoMic::Insecure => "Browsers allow the microphone only at an https address. Open this page there to talk.",
-                        NoMic::Failed => "The microphone didn't start. Try again.",
+                        NoMic::Blocked => w().talk_your_browser_blocks_the_microphone,
+                        NoMic::Missing => w().talk_this_device_has_no_microphone,
+                        NoMic::Insecure => w().talk_browsers_allow_the_microphone_only,
+                        NoMic::Failed => w().talk_the_microphone_didnt_start_try,
                     };
-                    self.tell(format!("⚠ {why}"), true);
+                    self.tell(fill(w().talk_mic_error, &[("why", &why)]), true);
                 }
             }
         });
@@ -127,7 +129,7 @@ impl T {
         if matches!(self.now.get_untracked(), Now::Opening | Now::Speaking) {
             self.mic.set_value(None);
             self.now.set(Now::Idle);
-            self.ctx.frame.say("Canceled.", false);
+            self.ctx.frame.say(w().talk_canceled, false);
         }
     }
 
@@ -141,9 +143,9 @@ impl T {
             match r {
                 Ok(secs) => {
                     self.now.try_set(Now::Playing);
-                    self.tell(format!("{name} is playing it."), false);
+                    self.tell(fill(w().talk_is_playing_it, &[("name", &name)]), false);
                     sleep((secs * 1000.0) as i32).await;
-                    let done = format!("✓ Played on {name}.");
+                    let done = fill(w().talk_played_on, &[("name", &name)]);
                     self.line.try_set(Some((done.clone(), false)));
                     self.now.try_set(Now::Idle);
                     sleep(4_000).await;
@@ -161,14 +163,14 @@ impl T {
 
     /// What was said is on its way, and starts to play; how long it is, seconds.
     async fn sent(self, mic: Mic) -> Res<f64> {
-        let pcm = mic.finish().await.map_err(|e| format!("⚠ Couldn't record it: {}. Try again.", reason(&e)))?;
+        let pcm = mic.finish().await.map_err(|e| fill(w().talk_couldnt_record_it_try_again, &[("value", &reason(&e))]))?;
         let secs = pcm.len() as f64 / f64::from(RATE);
         if secs < LEAST_S {
-            return Err("That was too short. Hold the button while you speak.".into());
+            return Err(w().talk_that_was_too_short_hold.into());
         }
-        let c = self.ctx.client.try_get_untracked().flatten().ok_or("⚠ Not connected. Try again when the connection is back.")?;
+        let c = self.ctx.client.try_get_untracked().flatten().ok_or_else(|| w().talk_not_connected_try_again_when)?;
         let (Some(site), Some(id)) = (self.site.try_get_value(), self.id.try_get_value()) else { return Err(String::new()) };
-        say(&c, site, id, &pcm, None).await.map_err(|e| format!("⚠ It wasn't played: {e}."))?;
+        say(&c, site, id, &pcm, None).await.map_err(|e| fill(w().talk_it_wasnt_played, &[("e", &e)]))?;
         Ok(secs)
     }
 }
@@ -189,11 +191,11 @@ pub(super) fn Talk(site: String, id: String, name: Memo<String>) -> impl IntoVie
         line: RwSignal::new(None),
     };
     let label = move || match t.now.get() {
-        Now::Idle => "Hold to talk".to_string(),
-        Now::Opening => "Opening the microphone…".into(),
-        Now::Speaking => format!("{} · 0:{:02}", if t.held.get() { "Let go to send" } else { "Tap to send" }, t.secs.get()),
-        Now::Sending => "Sending…".into(),
-        Now::Playing => "Playing…".into(),
+        Now::Idle => w().talk_hold_to_talk.to_string(),
+        Now::Opening => w().talk_opening_the_microphone.into(),
+        Now::Speaking => fill(w().talk_0, &[("value", &(if t.held.get() { w().talk_let_go_to_send } else { w().talk_tap_to_send })), ("value2", &format!("{:02}", t.secs.get()))]),
+        Now::Sending => w().talk_sending.into(),
+        Now::Playing => w().talk_playing.into(),
     };
     let is_key = |e: &leptos::ev::KeyboardEvent| matches!(e.key().as_str(), " " | "Enter");
     let down = move |e: leptos::ev::PointerEvent| {
@@ -223,12 +225,12 @@ pub(super) fn Talk(site: String, id: String, name: Memo<String>) -> impl IntoVie
                 <span>{label}</span>
             </button>
             <Show when=move || t.now.get() == Now::Speaking && !t.held.get()>
-                <button type="button" class="quiet" on:click=move |_| t.cancel()>"Cancel"</button>
+                <button type="button" class="quiet" on:click=move |_| t.cancel()>{w().cancel}</button>
             </Show>
             <p class="hint" id="talk-how" class:bad=move || t.line.with(|l| l.as_ref().is_some_and(|l| l.1))>
                 {move || t.line.get().map_or_else(|| match t.now.get() {
-                    Now::Speaking => "Speak now.".to_string(),
-                    _ => format!("{} plays it on its speaker.", t.name.get()),
+                    Now::Speaking => w().talk_speak_now.to_string(),
+                    _ => fill(w().talk_plays_it_on_its_speaker, &[("name", &t.name.get())]),
                 }, |l| l.0)}
             </p>
         </div>
@@ -250,7 +252,7 @@ pub(super) fn VoiceFields(site: Signal<String>, id: String, #[prop(into)] volume
         spawn_local(async move {
             let r = say(&c, site.get_untracked(), id.get_value(), &sound::chime(), Some(untrack(now))).await;
             busy.try_set(false);
-            let text = r.map_or_else(|e| format!("⚠ It wasn't played: {e}."), |()| "✓ Played. Did you hear three notes?".into());
+            let text = r.map_or_else(|e| fill(w().talk_it_wasnt_played, &[("e", &e)]), |()| w().talk_played_did_you_hear_three.into());
             ctx.frame.say(text.clone(), false);
             line.try_set(text);
         });
@@ -258,20 +260,20 @@ pub(super) fn VoiceFields(site: Signal<String>, id: String, #[prop(into)] volume
     let odd = move || ![40, VOLUME, 100].contains(&now());
     view! {
         <fieldset>
-            <legend>"Your voice"</legend>
-            <p class="hint">"While you watch live, hold a button to talk through this camera."</p>
+            <legend>{w().talk_your_voice}</legend>
+            <p class="hint">{w().talk_while_you_watch_live_hold}</p>
             <div class="cs-num">
-                <label for="cs-voice">"Volume"</label>
+                <label for="cs-voice">{w().talk_volume}</label>
                 <select id="cs-voice" aria-describedby="cs-h7" prop:value=move || now().to_string() on:change=move |e| set.run(event_target_value(&e).parse().unwrap_or(VOLUME))>
-                    {move || odd().then(|| view! { <option value=now().to_string()>{format!("{} %", now())}</option> })}
-                    <option value="40">"Quiet"</option>
-                    <option value=VOLUME.to_string()>"Normal"</option>
-                    <option value="100">"Loud"</option>
+                    {move || odd().then(|| view! { <option value=now().to_string()>{fill(w().talk_volume_percent, &[("n", &now())])}</option> })}
+                    <option value="40">{w().talk_quiet}</option>
+                    <option value=VOLUME.to_string()>{w().talk_normal}</option>
+                    <option value="100">{w().talk_loud}</option>
                 </select>
             </div>
-            <p class="hint" id="cs-h7">"The Android app sets the phone's volume while it plays. A computer or browser camera plays at most as loud as that device is set to."</p>
+            <p class="hint" id="cs-h7">{w().talk_the_android_app_sets_the}</p>
             <div class="actions">
-                <button type="button" class="secondary" disabled=busy aria-busy=move || busy.get().to_string() on:click=try_it>"Play a test sound"</button>
+                <button type="button" class="secondary" disabled=busy aria-busy=move || busy.get().to_string() on:click=try_it>{w().talk_play_a_test_sound}</button>
                 <span class="hint" role="status">{line}</span>
             </div>
         </fieldset>

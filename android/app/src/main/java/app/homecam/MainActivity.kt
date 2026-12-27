@@ -53,7 +53,6 @@ import kotlin.concurrent.thread
  * or password sign-in, no home computer needed) or Local Wi-Fi (self-hosted home computer, no
  * account needed). Recording runs in [CamService], so it goes on with the screen off.
  */
-@SuppressLint("SetTextI18n")
 class MainActivity : AppCompatActivity() {
     private enum class Mode { Cloud, Local }
     private enum class Tab { Watch, Camera, Account }
@@ -217,9 +216,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bottomBar(): View {
-        navWatch = navButton("Watch") { selectTab(Tab.Watch) }
-        navCamera = navButton("Camera") { selectTab(Tab.Camera) }
-        navAccount = navButton("Settings") { selectTab(Tab.Account) }
+        navWatch = navButton(getString(R.string.tab_watch)) { selectTab(Tab.Watch) }
+        navCamera = navButton(getString(R.string.tab_camera)) { selectTab(Tab.Camera) }
+        navAccount = navButton(getString(R.string.tab_settings)) { selectTab(Tab.Account) }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(ui.surface)
@@ -251,9 +250,9 @@ class MainActivity : AppCompatActivity() {
         prefs.getString("server", Join.DEFAULT_SERVER)?.trim()?.ifBlank { Join.DEFAULT_SERVER }?.trimEnd('/') ?: Join.DEFAULT_SERVER
 
     private fun buildLanWatchBox(): LinearLayout {
-        lanWatchTitle = ui.h2("Looking for your home on this Wi-Fi…").apply { gravity = Gravity.CENTER }
-        lanWatchLine = ui.muted("Make sure you're on your home Wi-Fi and your home computer is on.", 14f).apply { gravity = Gravity.CENTER }
-        lanWatchPrimary = ui.button("Try again", Ui.Kind.Primary) {
+        lanWatchTitle = ui.h2(getString(R.string.watch_searching)).apply { gravity = Gravity.CENTER }
+        lanWatchLine = ui.muted(getString(R.string.watch_check_wifi), 14f).apply { gravity = Gravity.CENTER }
+        lanWatchPrimary = ui.button(getString(R.string.try_again), Ui.Kind.Primary) {
             looked = false
             found = null
             discover.stop()
@@ -262,7 +261,7 @@ class MainActivity : AppCompatActivity() {
             main.postDelayed({ looked = true; refresh() }, 8_000)
         }
         lanGuide = guideButton()
-        val switchCloud = ui.button("I have a cloud account", Ui.Kind.Quiet) {
+        val switchCloud = ui.button(getString(R.string.setup_cloud_account), Ui.Kind.Quiet) {
             selectMode(Mode.Cloud)
             selectTab(Tab.Watch, save = false)
         }
@@ -296,16 +295,16 @@ class MainActivity : AppCompatActivity() {
         lanWatchBox.visibility = View.VISIBLE
         lanGuide.visibility = if (f == null) View.VISIBLE else View.GONE
         if (f != null) {
-            lanWatchTitle.text = "Watch ${f.name} on home Wi-Fi"
-            lanWatchLine.text = "This home computer uses a local Wi-Fi address (${f.url}). Open it in your browser to watch on this Wi-Fi."
-            lanWatchPrimary.text = "Open local page in browser"
+            lanWatchTitle.text = getString(R.string.watch_home_title, f.name)
+            lanWatchLine.text = getString(R.string.watch_local_address, f.url)
+            lanWatchPrimary.text = getString(R.string.watch_open_in_browser)
             lanWatchPrimary.setOnClickListener {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${f.url.trimEnd('/')}/watch"))) }
             }
         } else if (looked) {
-            lanWatchTitle.text = "Can't find your home on this Wi-Fi"
-            lanWatchLine.text = "Make sure you're on your home Wi-Fi and your home computer is on."
-            lanWatchPrimary.text = "Try again"
+            lanWatchTitle.text = getString(R.string.watch_home_missing)
+            lanWatchLine.text = getString(R.string.watch_check_wifi)
+            lanWatchPrimary.text = getString(R.string.try_again)
             lanWatchPrimary.setOnClickListener {
                 looked = false
                 discover.stop()
@@ -314,9 +313,9 @@ class MainActivity : AppCompatActivity() {
                 main.postDelayed({ looked = true; refresh() }, 8_000)
             }
         } else {
-            lanWatchTitle.text = "Looking for your home on this Wi-Fi…"
-            lanWatchLine.text = "Make sure you're on your home Wi-Fi and your home computer is on."
-            lanWatchPrimary.text = "Try again"
+            lanWatchTitle.text = getString(R.string.watch_searching)
+            lanWatchLine.text = getString(R.string.watch_check_wifi)
+            lanWatchPrimary.text = getString(R.string.try_again)
             lanWatchPrimary.setOnClickListener {
                 discover.stop()
                 discover.start()
@@ -396,7 +395,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun styleNav() {
         val recording = CamService.running != null
-        navCamera.text = if (recording) "● Camera" else "Camera"
+        navCamera.text = if (recording) getString(R.string.tab_camera_active) else getString(R.string.tab_camera)
         // a home on the Wi-Fi needs no account
         navAccount.visibility = if (mode == Mode.Cloud) View.VISIBLE else View.GONE
         for ((b, active) in listOf(navWatch to (tab == Tab.Watch), navCamera to (tab == Tab.Camera), navAccount to (tab == Tab.Account))) {
@@ -462,10 +461,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stage(): View {
-        preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; contentDescription = "What the camera sees" }
+        preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; contentDescription = getString(R.string.camera_preview_description) }
         badge = ui.badge()
-        watching = ui.badge().apply { text = "Someone is watching"; visibility = View.GONE }
-        lens = ui.button("Switch to front camera", Ui.Kind.OnPicture) { switchLens() }.apply { background = ui.round(ui.scrim, 6, 1, Color.argb(178, 255, 255, 255)) }
+        watching = ui.badge().apply { text = getString(R.string.camera_viewer_badge); visibility = View.GONE }
+        lens = ui.button(getString(R.string.camera_switch_front), Ui.Kind.OnPicture) { switchLens() }.apply { background = ui.round(ui.scrim, 6, 1, Color.argb(178, 255, 255, 255)) }
         msgTitle = ui.text("", 18f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
         msgLine = ui.text("", 16f, Color.WHITE).apply { gravity = Gravity.CENTER }
         msgButton = ui.button("", Ui.Kind.OnPicture) {}
@@ -490,7 +489,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun column(): View {
-        title = ui.h1("Use this phone as a camera")
+        title = ui.h1(getString(R.string.camera_setup_title))
         lead = ui.muted()
         offGroup = offView()
         onGroup = onView()
@@ -511,18 +510,18 @@ class MainActivity : AppCompatActivity() {
         otherMode = ui.button("", Ui.Kind.Quiet) { selectMode(if (mode == Mode.Cloud) Mode.Local else Mode.Cloud) }
 
         // Cloud setup: Scan QR (primary, 0 typing) OR password sign-in (default server built-in)
-        scanQrBtn = ui.button("Scan QR code", Ui.Kind.Primary) { startQrScan() }
-        cancelScanBtn = ui.button("Cancel QR scan", Ui.Kind.Secondary) { stopQrScan() }.apply { visibility = View.GONE }
-        val (srvBox, srv) = ui.field("Server address", "Default: ${Join.DEFAULT_SERVER}", uri = true)
+        scanQrBtn = ui.button(getString(R.string.setup_scan_qr), Ui.Kind.Primary) { startQrScan() }
+        cancelScanBtn = ui.button(getString(R.string.setup_cancel_qr), Ui.Kind.Secondary) { stopQrScan() }.apply { visibility = View.GONE }
+        val (srvBox, srv) = ui.field(getString(R.string.setup_server_address), getString(R.string.setup_default_server, Join.DEFAULT_SERVER), uri = true)
         serverBox = srvBox.apply { visibility = View.GONE }
         server = srv.apply { setText(prefs.getString("server", Join.DEFAULT_SERVER)?.ifBlank { Join.DEFAULT_SERVER }) }
-        val (passBox, pw) = ui.field("Owner password", "Or sign in with your password instead of QR.", password = true)
+        val (passBox, pw) = ui.field(getString(R.string.setup_owner_password), getString(R.string.setup_password_help), password = true)
         password = pw
-        val (cdBox, cd) = ui.field("6-digit code", "From your authenticator app.", number = true)
+        val (cdBox, cd) = ui.field(getString(R.string.setup_code), getString(R.string.setup_code_help), number = true)
         codeBox = cdBox.apply { visibility = View.GONE }
         code = cd
-        signInBtn = ui.button("Sign in & pair", Ui.Kind.Secondary) { signInCloud() }
-        serverToggle = ui.button("Use a custom server", Ui.Kind.Quiet) {
+        signInBtn = ui.button(getString(R.string.setup_sign_in), Ui.Kind.Secondary) { signInCloud() }
+        serverToggle = ui.button(getString(R.string.setup_custom_server), Ui.Kind.Quiet) {
             showCustomServer = !showCustomServer
             refresh()
         }
@@ -530,7 +529,7 @@ class MainActivity : AppCompatActivity() {
         cloudBox = ui.column().apply {
             background = ui.round(ui.surface, 14)
             setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
-            addView(ui.text("Scan the QR code from Watch or Settings on your other device.", 14f, ui.muted))
+            addView(ui.text(getString(R.string.setup_qr_help), 14f, ui.muted))
             addView(scanQrBtn, ui.gap(top = 12))
             addView(cancelScanBtn, ui.gap(top = 8))
             addView(passBox, ui.gap(top = 16))
@@ -543,13 +542,13 @@ class MainActivity : AppCompatActivity() {
 
         // Local Wi-Fi setup (self-hosted, no account needed)
         foundLine = ui.text("")
-        val (box, a) = ui.field("Home address", "Like 192.168.1.10:8766. Found under Open at home.", uri = true)
+        val (box, a) = ui.field(getString(R.string.setup_home_address), getString(R.string.setup_home_address_help), uri = true)
         agentBox = box.apply { visibility = View.GONE }
         agent = a.apply {
             val saved = prefs.getString("agent", "") ?: ""
             setText(saved.split(' ').firstOrNull { !it.contains("/ws/camera") && !it.startsWith("https://") } ?: "")
         }
-        agentToggle = ui.button("Enter address manually", Ui.Kind.Quiet) {
+        agentToggle = ui.button(getString(R.string.setup_manual_address), Ui.Kind.Quiet) {
             showManualAgent = !showManualAgent
             refresh()
             if (showManualAgent) agent.requestFocus()
@@ -572,11 +571,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Ready-to-record controls (name + Start camera + Switch home)
-        val (nameBox, n) = ui.field("Camera name", "Where it is, like Front door. The family sees this name.")
+        val (nameBox, n) = ui.field(getString(R.string.camera_name), getString(R.string.camera_name_help))
         name = n.apply { setText(prefs.getString("name", "")) }
         nameErr = ui.error()
-        start = ui.button("Start camera", Ui.Kind.Primary) { begin() }
-        switchHome = ui.button("Switch home or account", Ui.Kind.Quiet) {
+        start = ui.button(getString(R.string.camera_start), Ui.Kind.Primary) { begin() }
+        switchHome = ui.button(getString(R.string.camera_switch_home), Ui.Kind.Quiet) {
             stopQrScan()
             editHome = true
             needCode = false
@@ -590,7 +589,7 @@ class MainActivity : AppCompatActivity() {
             addView(switchHome, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
-        battery = ui.notice(Ui.Tone.Info, "Android may stop the camera to save battery.", "In the list, choose Old Phone Home Cam, then Don't optimize (or Unrestricted), so it keeps recording.", ui.button("Open the battery list") {
+        battery = ui.notice(Ui.Tone.Info, getString(R.string.camera_battery_optimization), getString(R.string.camera_battery_optimization_help), ui.button(getString(R.string.camera_open_battery_settings)) {
             startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         })
 
@@ -599,8 +598,8 @@ class MainActivity : AppCompatActivity() {
             addView(setupBox, ui.gap(top = 4))
             addView(readyBox, ui.gap(top = 12))
             addView(battery, ui.gap(top = 16))
-            for (t in listOf("Place it sideways and plug it in.", "Point it at what you want to watch.", "It keeps recording with the screen off. Stop it here or from the notification.")) {
-                addView(ui.muted("•  $t", 14f), ui.gap(top = 8))
+            for (t in listOf(getString(R.string.camera_tip_place), getString(R.string.camera_tip_point), getString(R.string.camera_screen_off_help))) {
+                addView(ui.muted(getString(R.string.camera_tip_bullet, t), 14f), ui.gap(top = 8))
             }
         }
     }
@@ -615,7 +614,7 @@ class MainActivity : AppCompatActivity() {
             addView(ui.column().apply { addView(headline); addView(sub, ui.gap(top = 2)) }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         notices = ui.column()
-        foldHint = ui.text("Show ▾", 14f, ui.accent, bold = true)
+        foldHint = ui.text(getString(R.string.camera_details_show), 14f, ui.accent, bold = true)
         foldBody = ui.column().apply { visibility = View.GONE; setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(12)) }
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -624,14 +623,14 @@ class MainActivity : AppCompatActivity() {
             setPadding(ui.dp(16), 0, ui.dp(16), 0)
             isClickable = true
             isFocusable = true
-            addView(ui.text("Details", bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.text(getString(R.string.camera_details), bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(foldHint)
             setOnClickListener { detailsOpen = !detailsOpen; detailsKey = ""; refresh() }
         }
         return ui.column().apply {
             addView(status)
-            addView(ui.button("Stop camera", Ui.Kind.Danger) { stopCamera() }, ui.gap(top = 12))
-            addView(ui.muted("It keeps recording with the screen off. Stop it here or from the notification.", 14f), ui.gap(top = 8))
+            addView(ui.button(getString(R.string.camera_stop), Ui.Kind.Danger) { stopCamera() }, ui.gap(top = 12))
+            addView(ui.muted(getString(R.string.camera_screen_off_help), 14f), ui.gap(top = 8))
             addView(notices, ui.gap(top = 4))
             addView(ui.column().apply { background = ui.round(ui.surface, 14); addView(head); addView(foldBody) }, ui.gap(top = 16))
         }
@@ -682,7 +681,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** How to set up the free home computer, in the browser. */
-    private fun guideButton() = ui.button("Set up a home computer (free)", Ui.Kind.Quiet) {
+    private fun guideButton() = ui.button(getString(R.string.setup_home_computer), Ui.Kind.Quiet) {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GUIDE))) }
     }
 
@@ -702,27 +701,29 @@ class MainActivity : AppCompatActivity() {
         if (on != wasOn) {
             wasOn = on
             @Suppress("DEPRECATION")
-            root.announceForAccessibility(if (on) "Camera on." else "Camera off.")
+            root.announceForAccessibility(if (on) getString(R.string.camera_announce_on) else getString(R.string.camera_announce_off))
             if (on) title.post { title.requestFocus(); title.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED) } else previewOn = false
         }
         offGroup.visibility = if (on) View.GONE else View.VISIBLE
         onGroup.visibility = if (on) View.VISIBLE else View.GONE
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val home = prefs.getString("home", "") ?: ""
-        val savedMode = if (prefs.getString("mode", "local") == "cloud") "Cloud" else "Home Wi-Fi"
-        title.text = if (on) prefs.getString("name", "") else "Use this phone as a camera"
-        lead.text = if (home.isNotEmpty() && isPaired()) "For $home · $savedMode" else ""
+        title.text = if (on) prefs.getString("name", "") else getString(R.string.camera_setup_title)
+        lead.text = if (home.isNotEmpty() && isPaired()) {
+            val label = if (prefs.getString("mode", "local") == "cloud") R.string.camera_for_cloud_home else R.string.camera_for_wifi_home
+            getString(label, home)
+        } else ""
         lead.visibility = if (lead.text.isEmpty()) View.GONE else View.VISIBLE
         if (svc != null) showOn(JSONObject(svc.status)) else showOff()
     }
 
     private fun showOn(s: JSONObject) {
-        val shown = Words.Shown(s, prefs.getString("name", "") ?: "")
+        val shown = Words.Shown(this, s, prefs.getString("name", "") ?: "")
         (shown.conn as? Words.Conn.In)?.let { if (it.home != prefs.getString("home", "")) prefs.edit().putString("home", it.home).apply() }
         msg.visibility = View.GONE
         lens.visibility = View.GONE
         badge.visibility = View.VISIBLE
-        badge.text = if (shown.recording) "Recording" else "On"
+        badge.text = if (shown.recording) getString(R.string.camera_recording_badge) else getString(R.string.camera_on_badge)
         badge.setCompoundDrawablesRelativeWithIntrinsicBounds(liveDot(), null, null, null)
         badge.compoundDrawablePadding = ui.dp(6)
         watching.visibility = if (shown.live) View.VISIBLE else View.GONE
@@ -735,10 +736,10 @@ class MainActivity : AppCompatActivity() {
             notices.removeAllViews()
             for (n in shown.notices) notices.addView(ui.notice(n.tone, n.title, n.line), ui.gap(top = 12))
             if (noNotify) {
-                notices.addView(ui.notice(Ui.Tone.Warn, "Notifications are off for Old Phone Home Cam.", "With the screen off, the notification is the only sign that it records.", ui.button("Allow notifications") { allowNotifications() }), ui.gap(top = 12))
+                notices.addView(ui.notice(Ui.Tone.Warn, getString(R.string.camera_notifications_off), getString(R.string.camera_notifications_help), ui.button(getString(R.string.camera_allow_notifications)) { allowNotifications() }), ui.gap(top = 12))
             }
         }
-        foldHint.text = if (detailsOpen) "Hide ▴" else "Show ▾"
+        foldHint.text = if (detailsOpen) getString(R.string.camera_details_hide) else getString(R.string.camera_details_show)
         foldBody.visibility = if (detailsOpen) View.VISIBLE else View.GONE
         val dkey = shown.details.toString()
         if (detailsOpen && dkey != detailsKey) {
@@ -759,8 +760,8 @@ class MainActivity : AppCompatActivity() {
             offNotice.removeAllViews()
             when {
                 ended == null -> {}
-                ended.isEmpty() -> offNotice.addView(ui.notice(Ui.Tone.Info, "The camera is off.", "This phone isn't recording."))
-                else -> offNotice.addView(ui.notice(Ui.Tone.Danger, "The camera stopped by itself.", Words.stopped(ended) + " Start it again below."))
+                ended.isEmpty() -> offNotice.addView(ui.notice(Ui.Tone.Info, getString(R.string.camera_off_notice), getString(R.string.camera_off_help)))
+                else -> offNotice.addView(ui.notice(Ui.Tone.Danger, getString(R.string.camera_stopped_notice), Words.stopped(this, ended)))
             }
         }
         val pm = getSystemService(POWER_SERVICE) as PowerManager
@@ -773,20 +774,20 @@ class MainActivity : AppCompatActivity() {
         readyBox.visibility = if (paired || mode == Mode.Local) View.VISIBLE else View.GONE
         switchHome.visibility = if (paired) View.VISIBLE else View.GONE
 
-        otherMode.text = if (mode == Mode.Cloud) "Use the home computer on this Wi-Fi" else "I have a cloud account"
+        otherMode.text = if (mode == Mode.Cloud) getString(R.string.setup_use_wifi) else getString(R.string.setup_cloud_account)
         cloudBox.visibility = if (mode == Mode.Cloud) View.VISIBLE else View.GONE
         localBox.visibility = if (mode == Mode.Local) View.VISIBLE else View.GONE
         scanQrBtn.visibility = if (scanningQr) View.GONE else View.VISIBLE
         cancelScanBtn.visibility = if (scanningQr) View.VISIBLE else View.GONE
         serverBox.visibility = if (showCustomServer) View.VISIBLE else View.GONE
-        serverToggle.text = if (showCustomServer) "Hide custom server" else "Use a custom server"
+        serverToggle.text = if (showCustomServer) getString(R.string.setup_hide_custom_server) else getString(R.string.setup_custom_server)
         codeBox.visibility = if (needCode) View.VISIBLE else View.GONE
 
         val f = found
         foundLine.text = when {
-            f != null -> "Found ${f.name} on this Wi-Fi (${f.url.removePrefix("http://").substringBefore(':')})."
-            looked -> "Couldn't find a home computer on this Wi-Fi. Tap below to enter its address."
-            else -> "Looking for a home computer on this Wi-Fi…"
+            f != null -> getString(R.string.setup_home_found, f.name, f.url.removePrefix("http://").substringBefore(':'))
+            looked -> getString(R.string.setup_computer_missing)
+            else -> getString(R.string.setup_searching_computer)
         }
         agentBox.visibility = if (showManualAgent || (f == null && looked)) View.VISIBLE else View.GONE
         guide.visibility = if (f == null && looked) View.VISIBLE else View.GONE
@@ -794,10 +795,10 @@ class MainActivity : AppCompatActivity() {
 
         if (!previewOn || boundForQr != scanningQr) showPreview()
         badge.visibility = if (previewOn && msg.visibility == View.GONE) View.VISIBLE else View.GONE
-        badge.text = if (scanningQr) "Point at the QR code on Watch or in Settings" else "Not recording"
+        badge.text = if (scanningQr) getString(R.string.setup_qr_aim) else getString(R.string.camera_not_recording)
         badge.setCompoundDrawablesRelative(null, null, null, null)
         lens.visibility = if (previewOn && lenses > 1 && msg.visibility == View.GONE) View.VISIBLE else View.GONE
-        lens.text = if (prefs.getBoolean("front", false)) "Switch to back camera" else "Switch to front camera"
+        lens.text = if (prefs.getBoolean("front", false)) getString(R.string.camera_switch_back) else getString(R.string.camera_switch_front)
     }
 
     private fun liveDot() = GradientDrawable().apply {
@@ -811,11 +812,11 @@ class MainActivity : AppCompatActivity() {
         if (allowed && prefs.contains("denied_camera")) prefs.edit().remove("denied_camera").apply()
         if (!allowed) {
             if (prefs.getBoolean("denied_camera", false) && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-                stageMessage("Old Phone Home Cam can't use the camera", "In Android's settings, open Permissions, then Camera, and choose Allow only while using the app.", "Open settings") {
+                stageMessage(getString(R.string.camera_permission_blocked), getString(R.string.camera_permission_settings_help), getString(R.string.camera_open_settings)) {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }
             } else {
-                stageMessage("Old Phone Home Cam needs the camera", "When Android asks, choose While using the app. Only this time makes it ask again every time.", "Allow the camera") { askCamera() }
+                stageMessage(getString(R.string.camera_permission_needed), getString(R.string.camera_permission_help), getString(R.string.camera_allow)) { askCamera() }
             }
             return
         }
@@ -831,7 +832,7 @@ class MainActivity : AppCompatActivity() {
                 val front = prov.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)
                 lenses = listOf(back, front).count { it }
                 if (lenses == 0) {
-                    stageMessage("No camera found", "This phone has no camera the app can use.", null) {}
+                    stageMessage(getString(R.string.camera_missing), getString(R.string.camera_missing_help), null) {}
                     return@addListener
                 }
                 val useFront = prefs.getBoolean("front", false) && front || !back
@@ -909,7 +910,7 @@ class MainActivity : AppCompatActivity() {
     private fun redeemQr(qr: Join.PairQr) {
         showError(cloudErr, null)
         scanQrBtn.isEnabled = false
-        scanQrBtn.text = "Pairing…"
+        scanQrBtn.text = getString(R.string.setup_pairing)
         thread {
             val res = runCatching {
                 val camId = Native.cameraId(filesDir.resolve("cam").path)
@@ -918,12 +919,12 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 qrBusy = false
                 scanQrBtn.isEnabled = true
-                scanQrBtn.text = "Scan QR code"
+                scanQrBtn.text = getString(R.string.setup_scan_qr)
                 res.onSuccess { paired ->
                     val endpoint = "${qr.server.trimEnd('/')}${paired.wsPath}"
                     finishCloudPair(qr.server, endpoint, paired.site, paired.siteName)
                 }.onFailure {
-                    showError(cloudErr, "⚠ " + Words.sentence(it.message ?: "pairing failed"))
+                    showCloudError(it, R.string.setup_pair_failed)
                     refresh()
                 }
             }
@@ -936,19 +937,19 @@ class MainActivity : AppCompatActivity() {
         val c = code.text.toString().trim()
         showError(cloudErr, null)
         if (pass.isEmpty()) {
-            showError(cloudErr, "⚠ Type the owner password.")
+            showError(cloudErr, getString(R.string.setup_password_required))
             password.requestFocus()
             return
         }
         signInBtn.isEnabled = false
-        signInBtn.text = "Signing in…"
+        signInBtn.text = getString(R.string.setup_signing_in)
         thread {
             val r = runCatching {
                 val srv = Join.server(srvText)
                 val cookie = Join.login(srv, pass, c)
                 webPanel.syncCookie(srv, cookie)
-                val homes = Join.homes(srv, cookie) ?: throw IllegalStateException("log in again with the owner password")
-                if (homes.isEmpty()) throw IllegalStateException("no homes on this account yet — create one on /account")
+                val homes = Join.homes(srv, cookie) ?: throw Join.DisplayError(R.string.setup_login_again)
+                if (homes.isEmpty()) throw Join.DisplayError(R.string.setup_no_homes)
                 Triple(srv, cookie, homes)
             }
             runOnUiThread {
@@ -964,41 +965,48 @@ class MainActivity : AppCompatActivity() {
                         pairCloudHome(srv, cookie, homes[0])
                     } else {
                         signInDone()
-                        android.app.AlertDialog.Builder(this).setTitle("Choose a home")
+                        android.app.AlertDialog.Builder(this).setTitle(getString(R.string.setup_choose_home))
                             .setItems(homes.map { it.name }.toTypedArray()) { _, i -> pairCloudHome(srv, cookie, homes[i]) }
                             .show()
                     }
                 }.onFailure { err ->
                     signInDone()
-                    val m = err.message ?: "sign in failed"
-                    if (m.trim().equals("code needed", ignoreCase = true)) {
+                    if (err is Join.CodeNeeded) {
                         needCode = true
                         refresh()
                         code.requestFocus()
-                        showError(cloudErr, "Enter the 6-digit code from your authenticator app.")
+                        showError(cloudErr, getString(R.string.setup_code_required))
                     } else {
-                        showError(cloudErr, "⚠ " + Words.sentence(m))
+                        showCloudError(err, R.string.setup_sign_in_failed)
                     }
                 }
             }
         }
     }
 
+    private fun showCloudError(error: Throwable, @androidx.annotation.StringRes fallback: Int) {
+        val message = when (error) {
+            is Join.DisplayError -> getString(error.text, *error.args)
+            else -> error.message?.let(Words::sentence) ?: getString(fallback)
+        }
+        showError(cloudErr, getString(R.string.setup_error_warning, message))
+    }
+
     private fun signInDone() {
         signInBtn.isEnabled = true
-        signInBtn.text = "Sign in & pair"
+        signInBtn.text = getString(R.string.setup_sign_in)
     }
 
     private fun pairCloudHome(srv: String, cookie: String, home: Join.Home) {
         signInBtn.isEnabled = false
-        signInBtn.text = "Pairing…"
+        signInBtn.text = getString(R.string.setup_pairing)
         thread {
             val r = runCatching { Join.join(srv, cookie, home.id, Native.cameraId(filesDir.resolve("cam").path)) }
             runOnUiThread {
                 signInDone()
                 r.onSuccess {
                     finishCloudPair(srv, Join.cloudEndpoint(srv, home.id), home.id, home.name)
-                }.onFailure { showError(cloudErr, "⚠ " + Words.sentence(it.message ?: "pairing failed")) }
+                }.onFailure { showCloudError(it, R.string.setup_pair_failed) }
             }
         }
     }
@@ -1022,7 +1030,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun busy() = stageMessage("The camera is busy", "Another app may be using it. Close that app, then try again.", "Try again") { previewOn = false; refresh() }
+    private fun busy() = stageMessage(getString(R.string.camera_busy), getString(R.string.camera_busy_help), getString(R.string.try_again)) { previewOn = false; refresh() }
 
     private fun stageMessage(t: String, line: String, button: String?, action: () -> Unit) {
         msg.visibility = View.VISIBLE
@@ -1071,7 +1079,7 @@ class MainActivity : AppCompatActivity() {
         val n = name.text.toString().trim()
         showError(nameErr, null)
         if (n.isEmpty() || n.length > 60) {
-            showError(nameErr, if (n.isEmpty()) "⚠ Give this camera a name." else "⚠ Use 60 characters or fewer.")
+            showError(nameErr, if (n.isEmpty()) getString(R.string.camera_name_required) else getString(R.string.camera_name_too_long))
             name.requestFocus()
             return
         }
@@ -1096,7 +1104,7 @@ class MainActivity : AppCompatActivity() {
         // Local Wi-Fi path: discover LAN agent (10 s) or start with saved LAN home
         val a = (if (agentBox.visibility == View.VISIBLE) typedAgent() else "").ifEmpty { found?.url ?: typedAgent() }
         start.isEnabled = false
-        start.text = "Looking for your home…"
+        start.text = getString(R.string.setup_searching_home)
         thread {
             val until = System.currentTimeMillis() + 10_000
             var addr = a
@@ -1108,13 +1116,13 @@ class MainActivity : AppCompatActivity() {
             }
             runOnUiThread {
                 start.isEnabled = true
-                start.text = "Start camera"
+                start.text = getString(R.string.camera_start)
                 when {
                     home != null -> go(secureFirst(home, addr), home.getString("id"), home.getString("name"), "local")
                     savedSite.isNotEmpty() && !editHome -> go(addresses(listOf(addr, savedAgent)), savedSite, savedHome, "local")
                     else -> {
                         showManualAgent = true
-                        showError(nameErr, "⚠ Couldn't reach a home computer on this Wi-Fi. Check its address, and that the home computer is on.")
+                        showError(nameErr, getString(R.string.setup_home_unreachable))
                         refresh()
                     }
                 }

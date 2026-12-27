@@ -4,6 +4,8 @@
 
 #![allow(clippy::large_types_passed_by_value, reason = "Ctx is a Copy handle of signals, moved into each closure")]
 
+use crate::words::{fill, w};
+
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -181,10 +183,10 @@ impl AccountInfo {
 
     pub(super) fn plan_title(&self) -> &'static str {
         match self.plan.as_str() {
-            "plus" => "Plus",
-            "basic" => "Basic",
-            "read_only" => "Read-only",
-            _ => "Free",
+            "plus" => w().watch_plus,
+            "basic" => w().watch_basic,
+            "read_only" => w().watch_read_only,
+            _ => w().watch_free,
         }
     }
 }
@@ -505,16 +507,33 @@ impl HomeCtx {
 
 /// A reply's error, as the end of "Couldn't approve: …".
 pub(super) fn reason(e: &str) -> String {
+    reason_words(e, false)
+}
+
+pub(super) fn reason_sentence(e: &str) -> String {
+    fill(w().error_sentence, &[("error", &reason_words(e, true))])
+}
+
+fn reason_words(e: &str, sentence: bool) -> String {
+    // Older peers send diagnostic text rather than structured error codes.
     let l = e.to_lowercase();
-    if l.contains("offline") && (l.contains("agent") || l.contains("home")) {
-        "the home is offline".into()
+    if e == proto::voice::BUSY {
+        w().talk_already_playing.into()
+    } else if e == crate::words::en::EN.sound_its_page_needs_a_tap {
+        w().sound_its_page_needs_a_tap.into()
+    } else if e == crate::words::en::EN.sound_its_browser_couldnt_play_it {
+        w().sound_its_browser_couldnt_play_it.into()
+    } else if l.contains("offline") && (l.contains("agent") || l.contains("home")) {
+        if sentence { w().error_home_offline } else { w().watch_the_home_is_offline }.into()
     } else if l == "disconnected" {
-        "the connection was lost".into()
+        if sentence { w().error_connection_lost } else { w().watch_the_connection_was_lost }.into()
     } else if l.contains("owner password") || l.contains("owner session") || l.contains("log in") {
-        "your owner login has ended; log in again".into()
+        if sentence { w().error_owner_ended } else { w().watch_your_owner_login_has_ended }.into()
     } else {
+        // Preserve the existing display of raw browser and peer diagnostics.
         let mut c = e.trim_end_matches('.').chars();
-        c.next().map_or_default(|f| f.to_lowercase().chain(c).collect())
+        let Some(first) = c.next() else { return String::new() };
+        if sentence { first.to_uppercase().chain(c).collect() } else { first.to_lowercase().chain(c).collect() }
     }
 }
 
@@ -845,7 +864,7 @@ pub fn Watch() -> impl IntoView {
     let show = Callback::new(move |(home, w): (HomeCtx, Want)| screen.show(home, w));
     let label = Signal::derive(move || {
         recaps.open.with(|o| o.as_ref().map(|(h, d)| (h.tz(), d.clone()))).map_or_else(
-            || ctx.sites.with(|v| if let [one] = v.as_slice() { one.name.clone() } else { "your cameras".into() }),
+            || ctx.sites.with(|v| if let [one] = v.as_slice() { one.name.clone() } else { w().watch_your_cameras.into() }),
             |(tz, day)| day::day_ms(&day, &tz).map_or(day, |ms| day_title(ms, &tz, ctx.now.get())),
         )
     });
@@ -859,7 +878,7 @@ pub fn Watch() -> impl IntoView {
                 *b = None;
             }
         });
-        frame.say("Logged in as the owner.", false);
+        frame.say(w().watch_logged_in_as_the_owner, false);
         focus_soon(if screen.open.with_untracked(Option::is_some) { "#cam-title" } else { "#page-title" });
     });
     let in_from_outside = greet_after_login(ctx, &conn);
@@ -914,7 +933,7 @@ pub fn Watch() -> impl IntoView {
     let lines = RwSignal::new(Vec::<(String, Checks)>::new());
     provide_context(Lines(lines));
     let gate = move || need_login.get() || free_gate.get();
-    let title = Signal::derive(move || ctx.sites.with(|v| if let [one] = v.as_slice() { one.name.clone() } else { "Your cameras".into() }));
+    let title = Signal::derive(move || ctx.sites.with(|v| if let [one] = v.as_slice() { one.name.clone() } else { w().your_cameras.into() }));
 
     view! {
         // the owner's log-in panel, above whichever screen shows
@@ -933,12 +952,12 @@ pub fn Watch() -> impl IntoView {
             </Show>
             <Show when=move || !gate() && ctx.loaded.get()>
                 <Header title=title id="page-title"><HomeControl /></Header>
-                {move || screen.notice.get().map(|(tone, l1, l2)| notice(tone, l1, l2, Some(("OK", close_notice))))}
+                {move || screen.notice.get().map(|(tone, l1, l2)| notice(tone, l1, l2, Some((w().ok, close_notice))))}
                 {move || left_cam.get().map(|url| {
                     let again = Callback::new(move |()| {
                         let _ = util::window().location().assign(&url);
                     });
-                    notice("info", "The camera on this device is off.".into(), "You left its page.", Some(("Start it again", again)))
+                    notice("info", w().watch_the_camera_on_this_device.into(), w().watch_you_left_its_page, Some((w().watch_start_it_again, again)))
                 })}
                 <Show when=move || several.get()>
                     <div class="lines">
@@ -974,9 +993,9 @@ struct Lines(RwSignal<Vec<(String, Checks)>>);
 fn NoCloud() -> impl IntoView {
     focus_soon("#page-title");
     view! {
-        <Header title=Signal::stored("Watch on your home Wi-Fi".to_string()) id="page-title"><HomeControl /></Header>
-        <p class="lead">"This account keeps nothing in the cloud. At home, open the home computer's page: watching there is free."</p>
-        <A href=util::settings_url() attr:class="button secondary">"Settings"</A>
+        <Header title=Signal::stored(w().watch_watch_on_your_home_wi.to_string()) id="page-title"><HomeControl /></Header>
+        <p class="lead">{w().watch_this_account_keeps_nothing_in}</p>
+        <A href=util::settings_url() attr:class="button secondary">{w().settings_title}</A>
     }
 }
 
@@ -987,29 +1006,29 @@ fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let op = prefs::Op::new();
     let add = move |_| {
-        let body = serde_json::json!({ "name": "Home", "tz": util::browser_tz(), "mode": "hosted" }).to_string();
-        op.run("get it ready", async move { util::fetch_method("POST", "/api/homes", Some(&body)).await }, move |body| {
+        let body = serde_json::json!({ "name": w().watch_home, "tz": util::browser_tz(), "mode": "hosted" }).to_string();
+        op.run(w().watch_create_home_failed, async move { util::fetch_method("POST", "/api/homes", Some(&body)).await }, move |body| {
             let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
-            on_made.run((v["id"].as_str().unwrap_or_default().into(), "Home".into()));
+            on_made.run((v["id"].as_str().unwrap_or_default().into(), w().watch_home.into()));
         });
     };
     move || {
         if !ctx.lan.get() && ctx.is_read_only() {
-            view! { <div class="empty"><h2>"No cameras"</h2><p>"This account can't add any now."</p></div> }.into_any()
+            view! { <div class="empty"><h2>{w().watch_no_cameras}</h2><p>{w().watch_this_account_cant_add_any}</p></div> }.into_any()
         } else if !ctx.lan.get() && ctx.account.with(|a| a.cloud_enabled) {
             view! {
                 <div class="empty">
-                    <h2>"Make your first camera"</h2>
-                    <p>"An old Android phone will do. It needs no password: it reads a code from this page."</p>
+                    <h2>{w().watch_make_your_first_camera}</h2>
+                    <p>{w().watch_an_old_android_phone_will}</p>
                     <div class="actions">
-                        <button type="button" id="first-camera" disabled=op.busy aria-busy=move || op.busy.get().to_string() on:click=add>{move || if op.busy.get() { "One moment…" } else { "Add a camera" }}</button>
+                        <button type="button" id="first-camera" disabled=op.busy aria-busy=move || op.busy.get().to_string() on:click=add>{move || if op.busy.get() { w().watch_one_moment } else { w().add_camera }}</button>
                     </div>
                     {op.error()}
                 </div>
             }
             .into_any()
         } else {
-            view! { <div class="empty"><h2>"No cameras yet"</h2><p>"Install Old Phone Home Cam on a computer at home and link it to this account. Its cameras show here."</p></div> }.into_any()
+            view! { <div class="empty"><h2>{w().watch_no_cameras_yet}</h2><p>{w().watch_install_old_phone_home_cam}</p></div> }.into_any()
         }
     }
 }
@@ -1022,7 +1041,7 @@ fn greet_after_login(ctx: Ctx, conn: &Connection) -> Callback<()> {
     Effect::new(move |_| {
         if (ctx.loaded.get() || conn.free_gate.get()) && greet.get_value() {
             greet.set_value(false);
-            ctx.frame.say("Logged in.", false);
+            ctx.frame.say(w().logged_in, false);
             spawn_local(async move {
                 // the camera the address names opens a moment after the homes
                 for _ in 0..30 {
@@ -1137,11 +1156,11 @@ fn home_title(ctx: Ctx, open: RwSignal<Option<(HomeCtx, Want)>>, recaps: Recaps,
             return;
         }
         let t = if free_gate.get() {
-            "Watch on your home Wi-Fi · Old Phone Home Cam".into()
+            w().watch_watch_on_your_home_wi_2.into()
         } else {
             ctx.sites.with(|s| match s.as_slice() {
-                [one] => format!("{} · Old Phone Home Cam", one.name),
-                _ => "Your cameras · Old Phone Home Cam".into(),
+                [one] => fill(w().title_home, &[("name", &one.name)]),
+                _ => w().watch_your_cameras_old_phone_home.into(),
             })
         };
         if let Some(d) = util::window().document() {
@@ -1209,8 +1228,8 @@ impl Screen {
                 // the list kept from last time may lack it: the new one says
                 None if !ctx.fresh.get() => return,
                 Some((_, false)) => return,
-                Some((name, true)) => format!("{name} is waiting for you to add it."),
-                None => "That camera isn't in this home any more.".into(),
+                Some((name, true)) => fill(w().watch_is_waiting_for_you_to, &[("name", &name)]),
+                None => w().watch_that_camera_isnt_in_this.into(),
             };
             s.wanted.set(None);
             replace_url(&watch_base_url());
@@ -1335,7 +1354,7 @@ fn Skeleton(connecting: Signal<bool>) -> impl IntoView {
     view! {
         <div class="skeleton" aria-hidden="true">
             <div class="sk sk-title"></div>
-            <p class="hint connecting" class:hidden=move || !connecting.get()>"Connecting…"</p>
+            <p class="hint connecting" class:hidden=move || !connecting.get()>{w().watch_connecting}</p>
             <div class="tiles">{(0..2).map(|_| view! { <div class="tile sk"></div> }).collect_view()}</div>
         </div>
     }
@@ -1406,7 +1425,7 @@ fn Home(
     // its clock differs from this device's: what time it is there
     let clock_there = move || {
         let (tz, now) = (home.tz(), ctx.now.get());
-        (time::hm(now, &tz) != time::hm(now, "")).then(|| format!("It's {} there", time::hm(now, &tz)))
+        (time::hm(now, &tz) != time::hm(now, "")).then(|| fill(w().watch_home_time, &[("time", &time::hm(now, &tz))]))
     };
 
     view! {
@@ -1422,18 +1441,18 @@ fn Home(
             <Show when=move || any.get()>
                 <div class="two">
                     <div class="now">
-                        <div class="sec-head"><h2>"Now"</h2><Show when=move || several.get() fallback=move || view! { <span class="hint">{clock_there}</span> }>""</Show></div>
+                        <div class="sec-head"><h2>{w().watch_now}</h2><Show when=move || several.get() fallback=move || view! { <span class="hint">{clock_there}</span> }>""</Show></div>
                         <div class="tiles" data-n=move || used.with(Vec::len).to_string()>
                             <For each=move || used.get() key=Clone::clone let:id>
                                 <Tile home=home id=id today=today open=open_camera />
                             </For>
                             <Show when=move || can_add()>
-                                <button type="button" id=add_btn_id.get_value() class="bare tile add" on:click=move |_| add()>{icon::plus()}<span>"Add a camera"</span></button>
+                                <button type="button" id=add_btn_id.get_value() class="bare tile add" on:click=move |_| add()>{icon::plus()}<span>{w().add_camera}</span></button>
                             </Show>
                         </div>
                         <Show when=move || !away.with(Vec::is_empty)>
                             <button type="button" class="quiet" aria-expanded=move || show_away.get().to_string() on:click=move |_| show_away.update(|s| *s = !*s)>
-                                {move || { let n = away.with(Vec::len); format!("{} put away {}", if n == 1 { "1 camera".into() } else { format!("{n} cameras") }, if show_away.get() { "▴" } else { "▾" }) }}
+                                {move || { let n = away.with(Vec::len); fill(w().watch_put_away, &[("count", &(fill(if crate::words::lang().one(n as i64) { w().watch_camera_one } else { w().watch_camera_other }, &[("n", &n)]))), ("arrow", &(if show_away.get() { "▴" } else { "▾" }))]) }}
                             </button>
                             <Show when=move || show_away.get()>
                                 <div class="tiles"><For each=move || away.get() key=Clone::clone let:id><Tile home=home id=id today=today open=open_camera /></For></div>
@@ -1451,7 +1470,7 @@ fn Home(
             </Show>
             // the files themselves are on the home computer: its own page only
             <Show when=move || ctx.lan.get() && any.get()>
-                <p class="files-link hint"><a href="/files/" target="_blank">"The videos as files, on the home computer"</a></p>
+                <p class="files-link hint"><a href="/files/" target="_blank">{w().watch_the_videos_as_files_on}</a></p>
             </Show>
         </section>
     }
@@ -1469,7 +1488,7 @@ fn TodayList(home: HomeCtx, today: DayVideos, several: Memo<bool>, open: Callbac
     let ready = Memo::new(move |_| today.state.get() == day::Load::Ready);
     let head = move || {
         view! {
-            <div class="sec-head"><h2>"Today"</h2><span class="hint">{move || (ready.get() && n.get() > 0).then(|| day::videos(n.get()))}</span></div>
+            <div class="sec-head"><h2>{w().date_today}</h2><span class="hint">{move || (ready.get() && n.get() > 0).then(|| day::videos(n.get(), false))}</span></div>
             <DayStrip d=today go=Callback::new(move |d: Ms| if several.get_untracked() || d != today.day.get_untracked() { open_day.run(d) }) />
         }
     };
@@ -1482,7 +1501,7 @@ fn TodayList(home: HomeCtx, today: DayVideos, several: Memo<bool>, open: Callbac
         view! {
             <Show when=move || !some.with(Vec::is_empty)>
                 <section class="hour">
-                    <h3><span>"Yesterday"</span><button class="quiet" on:click=move |_| open_day.run(before.day.get_untracked())>"All of yesterday"</button></h3>
+                    <h3><span>{w().date_yesterday}</span><button class="quiet" on:click=move |_| open_day.run(before.day.get_untracked())>{w().watch_all_of_yesterday}</button></h3>
                     <div class="vids">
                         <For each=move || some.get() key=|v| (v.p.camera.clone(), v.p.id.clone(), v.p.rev) let:v><day::VidCard d=before v=v place=Signal::stored(true) playing=playing open=open /></For>
                     </div>
@@ -1496,8 +1515,8 @@ fn TodayList(home: HomeCtx, today: DayVideos, several: Memo<bool>, open: Callbac
             view! {
                 {head()}
                 <div class="vids"><For each=move || newest.get() key=|v| (v.p.camera.clone(), v.p.id.clone(), v.p.rev, v.p.open) let:v><day::VidCard d=today v=v place=Signal::stored(true) playing=playing open=open /></For></div>
-                <Show when=move || ready.get() && n.get() == 0><p class="hint">"No videos yet today."</p></Show>
-                <Show when=move || { n.get() > 3 }><button class="quiet" on:click=move |_| open_day.run(today.day.get_untracked())>{move || format!("All {} of today", n.get())}</button></Show>
+                <Show when=move || ready.get() && n.get() == 0><p class="hint">{w().watch_no_videos_yet_today}</p></Show>
+                <Show when=move || { n.get() > 3 }><button class="quiet" on:click=move |_| open_day.run(today.day.get_untracked())>{move || fill(w().watch_all_today, &[("count", &n.get())])}</button></Show>
             }
             .into_any()
         } else {
@@ -1570,9 +1589,9 @@ impl Connection {
             self.restart();
         } else {
             util::fetch_text("/api/logout", Some("{}")).await?;
-            self.signed_out(Some("You logged out."));
+            self.signed_out(Some(w().watch_you_logged_out));
         }
-        ctx.frame.say("Logged out.", false);
+        ctx.frame.say(w().watch_logged_out, false);
         Ok(())
     }
 
@@ -1617,15 +1636,15 @@ impl Connection {
                     ctx.connected.set(true);
                     ctx.starting.set(false);
                     if ended {
-                        let mut b = Banner::new(Tone::Info, "Your owner login has ended. Log in again to make changes.", "");
+                        let mut b = Banner::new(Tone::Info, w().watch_your_owner_login_has_ended_2, "");
                         let ok = Callback::new(move |()| ctx.frame.banner.set(None));
                         if let Some(open) = self.open_panel.get_value() {
-                            b.actions.push(("Log in", open));
+                            b.actions.push((w().log_in, open));
                         }
-                        b.actions.push(("OK", ok));
+                        b.actions.push((w().ok, ok));
                         self.banner(Some(b));
                     } else if lost {
-                        self.banner(Some(Banner::new(Tone::Ok, "Connected again.", "")));
+                        self.banner(Some(Banner::new(Tone::Ok, w().watch_connected_again, "")));
                         spawn_local(async move {
                             util::sleep(3_000).await;
                             ctx.frame.banner.try_update(|b| {
@@ -1656,7 +1675,7 @@ impl Connection {
                         lost = true;
                         ctx.connected.set(false);
                         ctx.fresh.set(false);
-                        self.banner(Some(Banner::new(Tone::Warn, "Connection lost. Reconnecting…", "")));
+                        self.banner(Some(Banner::new(Tone::Warn, w().watch_connection_lost_reconnecting, "")));
                     }
                 }
                 Err(ConnectErr::FreePlan(account)) => {
@@ -1673,7 +1692,7 @@ impl Connection {
                 Err(ConnectErr::NeedLogin) if !had_lan => {
                     self.banner(None);
                     if lost {
-                        let why = "Your login has ended. Log in again to keep watching.";
+                        let why = w().watch_your_login_has_ended_log;
                         self.why.set(Some(why));
                         ctx.frame.say(why, false);
                     }
@@ -1695,11 +1714,11 @@ impl Connection {
                     self.free_gate.set(false);
                     let lan = lan.or_else(|| self.lan_page.get_value()).unwrap_or(false);
                     self.banner(Some(if lan {
-                        let more = if lost { "Check that it's on. This page updates by itself when it's back." } else { "Check that it's on and connected to the Wi-Fi. This page updates by itself." };
-                        Banner::new(Tone::Danger, "The home computer isn't answering. Trying again…", more)
+                        let more = if lost { w().watch_check_that_its_on_this } else { w().watch_check_that_its_on_and };
+                        Banner::new(Tone::Danger, w().watch_the_home_computer_isnt_answering, more)
                     } else {
                         leptos::logging::log!("connect: {e}");
-                        Banner::new(Tone::Warn, "Can't reach the server right now. Trying again…", "Check your internet. This page updates by itself.")
+                        Banner::new(Tone::Warn, w().watch_cant_reach_the_server_right, w().watch_check_your_internet_this_page)
                     }));
                     util::sleep(backoff).await;
                     if lan && lost {

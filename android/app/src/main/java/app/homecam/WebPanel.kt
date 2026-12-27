@@ -44,7 +44,7 @@ import java.io.File
  * via Android [CookieManager], intercepts `/camera` links to jump to the native screen-off
  * Camera tab, and bridges `blob:` / JSON downloads directly into [MediaStore.Downloads].
  */
-@SuppressLint("SetJavaScriptEnabled", "SetTextI18n")
+@SuppressLint("SetJavaScriptEnabled")
 class WebPanel(
     private val ctx: Activity,
     private val ui: Ui,
@@ -64,9 +64,9 @@ class WebPanel(
         visibility = View.GONE
     }
 
-    private val errorTitle = ui.h2("Can't load page")
-    private val errorAction = ui.button("Try again", Ui.Kind.Primary) { reload() }
-    private val errorLine = ui.muted("Couldn't reach the server.", 14f)
+    private val errorTitle = ui.h2(ctx.getString(R.string.web_load_failed))
+    private val errorAction = ui.button(ctx.getString(R.string.try_again), Ui.Kind.Primary) { reload() }
+    private val errorLine = ui.muted(ctx.getString(R.string.web_server_unreachable), 14f)
     private val errorBox = ui.column().apply {
         setBackgroundColor(ui.bg)
         gravity = Gravity.CENTER
@@ -130,7 +130,7 @@ class WebPanel(
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
                 if (request?.isForMainFrame == true) {
                     progressBar.visibility = View.GONE
-                    errorLine.text = error?.description?.toString()?.ifBlank { "Couldn't reach the server." } ?: "Couldn't reach the server."
+                    errorLine.text = error?.description?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.web_server_unreachable)
                     errorBox.visibility = View.VISIBLE
                 }
             }
@@ -149,9 +149,9 @@ class WebPanel(
         val v = WebViewCompat.getCurrentWebViewPackage(ctx)
         val major = v?.versionName?.substringBefore('.')?.toIntOrNull() ?: return false
         if (major >= OLDEST_WEB_VIEW) return false
-        errorTitle.text = "Update this phone's web view"
-        errorLine.text = "Watching needs a newer \"Android System WebView\" than this phone has ($major). The camera works without it."
-        errorAction.text = "Update it"
+        errorTitle.text = ctx.getString(R.string.web_update_title)
+        errorLine.text = ctx.getString(R.string.web_update_help, major)
+        errorAction.text = ctx.getString(R.string.web_update_action)
         errorAction.setOnClickListener {
             runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${v.packageName}"))) }
         }
@@ -250,7 +250,8 @@ class WebPanel(
         }
     }
 
-    private fun safeName(filename: String) = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.').ifBlank { "homecam-download" }
+    private fun safeName(filename: String) = filename.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.')
+        .ifBlank { ctx.getString(R.string.web_default_download_filename) }
 
     private fun share(filename: String, mime: String, bytes: ByteArray, title: String) {
         val ok = runCatching {
@@ -269,7 +270,7 @@ class WebPanel(
             }
             main.post { ctx.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }.isSuccess
-        if (!ok) main.post { Toast.makeText(ctx, "Couldn't share the video", Toast.LENGTH_SHORT).show() }
+        if (!ok) main.post { Toast.makeText(ctx, ctx.getString(R.string.web_share_failed), Toast.LENGTH_SHORT).show() }
     }
 
     /** Before Android 10, saving where other apps see it needs the person's yes. False: asked now. */
@@ -278,7 +279,7 @@ class WebPanel(
         if (Build.VERSION.SDK_INT >= 29 || ctx.checkSelfPermission(write) == PackageManager.PERMISSION_GRANTED) return true
         main.post {
             ctx.requestPermissions(arrayOf(write), SAVE)
-            Toast.makeText(ctx, "Allow saving, then save it again", Toast.LENGTH_LONG).show()
+            Toast.makeText(ctx, ctx.getString(R.string.web_allow_saving), Toast.LENGTH_LONG).show()
         }
         return false
     }
@@ -315,7 +316,7 @@ class WebPanel(
             true
         }.getOrDefault(false)
         main.post {
-            Toast.makeText(ctx, if (ok) "Saved $safeName to Downloads" else "Couldn't save $safeName", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, if (ok) ctx.getString(R.string.web_video_saved, safeName) else ctx.getString(R.string.web_video_not_saved, safeName), Toast.LENGTH_SHORT).show()
         }
     }
 

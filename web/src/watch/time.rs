@@ -1,5 +1,7 @@
 //! Times and sizes in words, in the home's timezone.
 
+use crate::words::{fill, w};
+
 use std::cell::RefCell;
 
 use js_sys::Intl::DateTimeFormat;
@@ -110,12 +112,12 @@ pub(super) fn stamp(ms: Ms, tz: &str, with_time: bool) -> String {
 pub(super) fn ago(ms: Ms, tz: &str) -> String {
     let s = (util::now_ms() - ms).max(0) / 1000;
     match s {
-        0..60 => "just now".into(),
-        60..3600 => format!("{} min ago", s / 60),
-        3600..86_400 => format!("{} h ago", s / 3600),
+        0..60 => w().time_just_now.into(),
+        60..3600 => fill(w().time_minutes_ago, &[("n", &(s / 60))]),
+        3600..86_400 => fill(w().time_hours_ago, &[("n", &(s / 3600))]),
         _ => {
             let c = clock(ms, tz);
-            format!("{}, {}", day_words(c), words(c[3], c[4]))
+            fill(w().date_at_time, &[("date", &day_words(c, false, false)), ("time", &words(c[3], c[4]))])
         }
     }
 }
@@ -135,7 +137,7 @@ pub(super) fn hms(ms: Ms, tz: &str) -> String {
 /// "Sun 13 Dec 2026", for what is read later.
 pub(super) fn full_day(ms: Ms, tz: &str) -> String {
     let c = clock(ms, tz);
-    format!("{} {}", day_words(c), c[0])
+    day_words(c, false, true)
 }
 
 /// The home's date and time with its distance from UTC: `2026-12-21T20:15:03-0300`.
@@ -159,7 +161,7 @@ const fn offset(c: [i64; 6], ms: Ms) -> Ms {
 
 /// A day's recap as a file: `kitchen-cam-2026-12-10-recap.jpg`.
 pub(super) fn recap_file(camera: &str, day: Ms, tz: &str, ext: &str) -> String {
-    util::file_name(camera, &format!("{}-recap", stamp(day, tz, false)), ext)
+    util::file_name(camera, &fill(w().filename_recap, &[("date", &stamp(day, tz, false))]), ext)
 }
 
 /// "1,234.5 GB"
@@ -171,44 +173,107 @@ pub(super) fn gb(bytes: u64) -> String {
         i -= 3;
         whole.insert(i, ',');
     }
-    format!("{whole}.{} GB", tenths % 10)
+    fill(w().size_gb, &[("whole", &whole), ("decimal", &(tenths % 10))])
 }
 
 /// "Sun 13 Dec"
 pub(super) fn short_day(ms: Ms, tz: &str) -> String {
-    day_words(clock(ms, tz))
+    day_words(clock(ms, tz), false, false)
 }
 
-/// "Sun 13 Dec", from a [`clock`] reading.
-fn day_words([y, mo, d, ..]: [i64; 6]) -> String {
-    let wd = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][days_from_civil(y, mo, d).rem_euclid(7) as usize];
-    let mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(mo - 1).clamp(0, 11) as usize];
-    format!("{wd} {d} {mon}")
+/// The abbreviated weekday, without relying on the order or spelling of a date.
+pub(super) fn short_weekday(ms: Ms, tz: &str) -> &'static str {
+    let [y, m, d, ..] = clock(ms, tz);
+    w().weekdays_short[weekday(y, m, d)]
 }
 
-/// "Today", "Yesterday", "Sat 12 Dec", "Fri 12 Dec 2025" (the year when not this one); with
-/// `dated`, always the date ("Sat 12 Dec"), for sentences.
-pub(super) fn day_label(day: Ms, tz: &str, now: Ms, dated: bool) -> String {
+/// A calendar date without the weekday or year.
+pub(super) fn month_day(ms: Ms, tz: &str) -> String {
+    let [_, m, d, ..] = clock(ms, tz);
+    fill(w().date_month_day, &[("day", &d), ("month", &w().months_short[month(m)])])
+}
+
+const fn weekday(y: i64, m: i64, d: i64) -> usize {
+    days_from_civil(y, m, d).rem_euclid(7) as usize
+}
+
+fn month(m: i64) -> usize {
+    (m - 1).clamp(0, 11) as usize
+}
+
+fn day_words([y, m, d, ..]: [i64; 6], long: bool, year: bool) -> String {
+    let (template, weekdays, months) = match (long, year) {
+        (true, true) => (w().date_long_year, &w().weekdays_long, &w().months_long),
+        (true, false) => (w().date_long, &w().weekdays_long, &w().months_long),
+        (false, true) => (w().date_short_year, &w().weekdays_short, &w().months_short),
+        (false, false) => (w().date_short, &w().weekdays_short, &w().months_short),
+    };
+    fill(template, &[("weekday", &weekdays[weekday(y, m, d)]), ("day", &d), ("month", &months[month(m)]), ("year", &y)])
+}
+
+pub(super) enum RelativeDay {
+    Today,
+    Yesterday,
+    Earlier,
+}
+
+pub(super) fn relative_day(day: Ms, tz: &str, now: Ms) -> RelativeDay {
     let today = midnight(now, tz);
-    if !dated && day >= today {
-        return "Today".into();
+    if day >= today {
+        RelativeDay::Today
+    } else if day >= midnight(today - DAY / 2, tz) {
+        RelativeDay::Yesterday
+    } else {
+        RelativeDay::Earlier
     }
-    if !dated && day >= midnight(today - DAY / 2, tz) {
-        return "Yesterday".into();
+}
+
+/// A title uses long weekday and month names. Login copy uses its own relative-day forms.
+pub(super) fn day_title(day: Ms, tz: &str, now: Ms, in_sentence: bool) -> String {
+    match relative_day(day, tz, now) {
+        RelativeDay::Today => if in_sentence { w().date_today_inline } else { w().date_today }.into(),
+        RelativeDay::Yesterday => if in_sentence { w().date_yesterday_inline } else { w().date_yesterday }.into(),
+        RelativeDay::Earlier => {
+            let c = clock(day, tz);
+            day_words(c, true, c[0] != clock(now, tz)[0])
+        }
+    }
+}
+
+/// "Today", "Yesterday", "Sat 12 Dec", "Fri 12 Dec 2025" (the year when not this one).
+pub(super) fn day_label(day: Ms, tz: &str, now: Ms, dated: bool) -> String {
+    if !dated {
+        match relative_day(day, tz, now) {
+            RelativeDay::Today => return w().date_today.into(),
+            RelativeDay::Yesterday => return w().date_yesterday.into(),
+            RelativeDay::Earlier => {}
+        }
     }
     let c = clock(day, tz);
-    if c[0] == clock(now, tz)[0] { day_words(c) } else { full_day(day, tz) }
+    day_words(c, false, c[0] != clock(now, tz)[0])
 }
 
 /// A length: "7 s", "2 min 10 s", "1 h 12 min" (`long`: "7 seconds", "2 minutes 10 seconds").
 pub(super) fn length(s: i64, long: bool) -> String {
-    let unit = |n: i64, short: &str, word: &str| if long { format!("{n} {word}{}", if n == 1 { "" } else { "s" }) } else { format!("{n}\u{a0}{short}") };
+    let unit = |n, short, zero, one, other| {
+        let template = if !long {
+            short
+        } else if n == 0 {
+            zero
+        } else if crate::words::lang().one(n) {
+            one
+        } else {
+            other
+        };
+        fill(template, &[("n", &n)])
+    };
+    let seconds = |n| unit(n, w().seconds_short, w().seconds_zero, w().seconds_one, w().seconds_other);
+    let minutes = |n| unit(n, w().minutes_short, w().minutes_zero, w().minutes_one, w().minutes_other);
+    let pair = |a: String, b: String| fill(w().duration_pair, &[("first", &a), ("last", &b)]);
     match s {
-        ..60 => unit(s, "s", "second"),
-        60..3600 => {
-            let m = unit(s / 60, "min", "minute");
-            if s % 60 == 0 { m } else { format!("{m} {}", unit(s % 60, "s", "second")) }
-        }
-        _ => format!("{} {}", unit(s / 3600, "h", "hour"), unit(s / 60 % 60, "min", "minute")),
+        ..60 => seconds(s),
+        60..3600 if s % 60 == 0 => minutes(s / 60),
+        60..3600 => pair(minutes(s / 60), seconds(s % 60)),
+        _ => pair(unit(s / 3600, w().hours_short, w().hours_zero, w().hours_one, w().hours_other), minutes(s / 60 % 60)),
     }
 }

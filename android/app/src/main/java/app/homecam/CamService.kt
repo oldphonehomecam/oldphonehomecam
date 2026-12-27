@@ -123,23 +123,23 @@ class CamService : LifecycleService() {
         site = prefs.getString("site", "") ?: ""
         name = prefs.getString("name", "") ?: ""
         try {
-            ServiceCompat.startForeground(this, 1, notification("Camera on", "Connecting to the home computer…"), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
+            ServiceCompat.startForeground(this, 1, notification(getString(R.string.camera_on), getString(R.string.notification_connecting)), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
         } catch (e: RuntimeException) {
             // Android restarting it in the background (or the camera no longer allowed): a camera
             // starts only from the screen
-            ended = "Android stopped it and didn't let it use the camera again."
+            ended = "camera_permission_lost"
             stopSelf()
             return START_NOT_STICKY
         }
         try {
             handle = Native.start(filesDir.resolve("cam").path, agents, site, name)
         } catch (e: IllegalStateException) {
-            ended = "could not start: ${e.message}"
+            ended = "start_failed: ${e.message}"
             stopSelf()
             return START_NOT_STICKY
         }
         running = this
-        speaker = Speaker(handle, getSystemService(AUDIO_SERVICE) as AudioManager)
+        speaker = Speaker(handle, getSystemService(AUDIO_SERVICE) as AudioManager, getString(R.string.camera_voice_play_failed))
         // kept on disk: a camera that is "on" with no service was stopped by Android (an update,
         // a restart), and the screen and Restarted say so
         prefs.edit().putBoolean("on", true).putInt("boot", Restarted().bootCount(this)).remove("ended").apply()
@@ -178,7 +178,7 @@ class CamService : LifecycleService() {
             encode = e
             bind()
         }
-        val shown = Words.Shown(s, name)
+        val shown = Words.Shown(this, s, name)
         if (shown.headline + shown.sub != shownText) {
             shownText = shown.headline + shown.sub
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(1, notification(shown.headline, shown.sub))
@@ -388,8 +388,8 @@ class CamService : LifecycleService() {
     private fun notification(headline: String, line: String): Notification {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.deleteNotificationChannel("camera")
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Camera on", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Shows while this phone is a camera, with a button to stop it."
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.camera_on), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = getString(R.string.notification_camera_channel_description)
             setSound(null, null)
             enableVibration(false)
             setShowBadge(false)
@@ -397,7 +397,7 @@ class CamService : LifecycleService() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, CamService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle(if (name.isEmpty()) headline else "$headline · $name")
+            .setContentTitle(if (name.isEmpty()) headline else getString(R.string.notification_named_camera, headline, name))
             .setContentText(line)
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setOngoing(true)
@@ -406,7 +406,7 @@ class CamService : LifecycleService() {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
-            .addAction(0, "Stop camera", stop)
+            .addAction(0, getString(R.string.camera_stop), stop)
             .build()
     }
 }
@@ -414,7 +414,7 @@ class CamService : LifecycleService() {
 /** Plays what the owner says on the phone's own speaker, at the volume they chose: the phone's
  *  media volume goes there while it plays, and back after (an old phone in a corner is often
  *  turned all the way down). */
-private class Speaker(private val handle: Long, private val audio: AudioManager) {
+private class Speaker(private val handle: Long, private val audio: AudioManager, private val playbackError: String) {
     @Volatile private var on = true
     private val thread = Thread({
         while (on) {
@@ -423,7 +423,7 @@ private class Speaker(private val handle: Long, private val audio: AudioManager)
                 play(v)
             } catch (e: RuntimeException) {
                 Log.w("homecam", "voice", e)
-                Native.voiced(handle, "the phone couldn't play it")
+                Native.voiced(handle, playbackError)
             }
         }
     }, "homecam-voice").apply { start() }

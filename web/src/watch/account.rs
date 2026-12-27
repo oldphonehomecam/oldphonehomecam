@@ -1,6 +1,8 @@
 //! The account's rows in Settings: who it is, the password, the other devices, the space it uses,
 //! and the person's own data.
 
+use crate::words::{fill, w};
+
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -14,7 +16,7 @@ use crate::util;
 /// How much of a limit is used: words, and a bar.
 fn meter(label: &'static str, used: u64, limit: u64) -> impl IntoView {
     let p = if limit == 0 { 0.0 } else { (used as f64 / limit as f64 * 100.0).clamp(0.0, 100.0) };
-    let words = if limit == 0 { format!("{} used", gb(used)) } else { format!("{} of {}", gb(used), gb(limit)) };
+    let words = if limit == 0 { fill(w().account_used, &[("size", &gb(used))]) } else { fill(w().account_of, &[("size", &gb(used)), ("size2", &gb(limit))]) };
     let full = p >= 90.0;
     view! {
         <li>
@@ -35,8 +37,8 @@ pub(super) fn SpaceRows() -> impl IntoView {
     move || {
         let a = ctx.account.get();
         view! {
-            {(a.storage_bytes > 0 || a.storage_used > 0).then(|| meter("Space", a.storage_used, a.storage_bytes))}
-            {(a.egress_bytes > 0 || a.egress_used > 0).then(|| meter("Watched from outside this month", a.egress_used, a.egress_bytes))}
+            {(a.storage_bytes > 0 || a.storage_used > 0).then(|| meter(w().account_space, a.storage_used, a.storage_bytes))}
+            {(a.egress_bytes > 0 || a.egress_used > 0).then(|| meter(w().account_watched_from_outside_this_month, a.egress_used, a.egress_bytes))}
         }
     }
 }
@@ -49,7 +51,7 @@ pub(super) fn AccountRows(conn: Connection) -> impl IntoView {
     let has_password = Memo::new(move |_| ctx.account.with(|a| a.has_password));
     let who = move || {
         let a = ctx.account.get();
-        let email = if a.email.is_empty() { "Owner".into() } else { a.email.clone() };
+        let email = if a.email.is_empty() { w().account_owner.into() } else { a.email.clone() };
         // no plans in the app
         let plan = (!util::in_app() && !a.plan.is_empty()).then(|| a.plan_title().to_string());
         view! { <li><div class="srow"><span class="text"><span class="title">{email}</span>{plan.map(|p| view! { <span class="sub">{p}</span> })}</span></div></li> }
@@ -74,19 +76,19 @@ pub(super) fn ClockRow() -> impl IntoView {
     let on = Memo::new(move |_| ctx.account.with(|a| a.hour12));
     let set = Callback::new(move |want: bool| {
         let body = serde_json::json!({ "hour12": want }).to_string();
-        op.run("change it", async move { util::fetch_method("PUT", "/api/me/clock", Some(&body)).await }, move |_| {
+        op.run(w().settings_change_failed, async move { util::fetch_method("PUT", "/api/me/clock", Some(&body)).await }, move |_| {
             ctx.account.update(|a| a.hour12 = Some(want));
             use_clock(want);
-            ctx.frame.say(if want { "12-hour clock on." } else { "12-hour clock off." }, false);
+            ctx.frame.say(if want { w().account_12_hour_clock_on } else { w().account_12_hour_clock_off }, false);
             // what is kept for the next visit says so too
             ctx.refresh();
         });
     });
-    let line = Signal::derive(move || if on.get() == Some(true) { "Times show as 2:05 PM, in the daily recap too.".to_string() } else { "Times show as 14:05.".to_string() });
+    let line = Signal::derive(move || if on.get() == Some(true) { w().account_times_show_as_2_05.to_string() } else { w().account_times_show_as_14_05.to_string() });
     view! {
         <Show when=move || on.with(Option::is_some)>
             <li>
-                <Switch id="clock12" title=Signal::stored("12-hour clock".to_string()) line=line on=Signal::derive(move || on.get() == Some(true)) off=op.busy set=set />
+                <Switch id="clock12" title=Signal::stored(w().account_12_hour_clock.to_string()) line=line on=Signal::derive(move || on.get() == Some(true)) off=op.busy set=set />
                 {op.error()}
             </li>
         </Show>
@@ -104,7 +106,7 @@ pub(super) fn LogOut(conn: Connection) -> impl IntoView {
             err.set(String::new());
             spawn_local(async move {
                 if let Err(e) = conn.log_out().await {
-                    err.try_set(format!("Couldn't log out: {}. Try again.", reason(&e)));
+                    err.try_set(fill(w().account_couldnt_log_out_try_again, &[("value", &reason(&e))]));
                 }
                 busy.try_set(false);
             });
@@ -113,8 +115,8 @@ pub(super) fn LogOut(conn: Connection) -> impl IntoView {
     view! {
         <button type="button" class="bare srow" disabled=busy aria-busy=move || busy.get().to_string() on:click=click>
             <span class="text">
-                <span class="title">{move || if busy.get() { "Logging out…" } else { "Log out" }}</span>
-                <span class="sub">{move || if ctx.lan.get() { "Of the owner's things on this device." } else { "Of this device." }}</span>
+                <span class="title">{move || if busy.get() { w().account_logging_out } else { w().account_log_out }}</span>
+                <span class="sub">{move || if ctx.lan.get() { w().account_of_the_owners_things_on } else { w().account_of_this_device }}</span>
             </span>
         </button>
         <p class="field-error" role="alert">{err}</p>
@@ -124,7 +126,7 @@ pub(super) fn LogOut(conn: Connection) -> impl IntoView {
 /// What a reply says of the other logins it ended (each login counts, not each device).
 fn logged_out(body: &str) -> &'static str {
     let n = serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v["logged_out"].as_u64());
-    if n == Some(0) { "No other device was logged in." } else { "Every other device is logged out now." }
+    if n == Some(0) { w().account_no_other_device_was_logged } else { w().account_every_other_device_is_logged }
 }
 
 #[component]
@@ -147,10 +149,10 @@ fn PasswordRow() -> impl IntoView {
         let (current, next) = (now.get_untracked(), new.get_untracked());
         bad.set(None);
         if current.is_empty() {
-            return fail("pw-now", "Type the password you use now.".into());
+            return fail("pw-now", w().account_type_the_password_you_use.into());
         }
         if next.chars().count() < 8 {
-            return fail("pw-new", "Use 8 characters or more.".into());
+            return fail("pw-new", w().account_use_8_characters_or_more.into());
         }
         busy.set(true);
         spawn_local(async move {
@@ -165,11 +167,11 @@ fn PasswordRow() -> impl IntoView {
                     new.set(String::new());
                     shown.set(false);
                     open.set(false);
-                    done.set(format!("Password changed. {}", logged_out(&body)));
-                    ctx.frame.say("Password changed.", false);
+                    done.set(fill(w().account_password_changed, &[("value", &logged_out(&body))]));
+                    ctx.frame.say(w().account_password_changed_2, false);
                 }
-                Ok((401, why)) if why.starts_with("wrong password") => fail("pw-now", "That isn't the password you use now.".into()),
-                Ok((_, why)) | Err(why) => fail("pw-new", format!("Couldn't change it: {}. Try again.", reason(why.trim()))),
+                Ok((401, why)) if why.starts_with("wrong password") => fail("pw-now", w().account_that_isnt_the_password_you.into()),
+                Ok((_, why)) | Err(why) => fail("pw-new", fill(w().account_couldnt_change_it_try_again, &[("value", &reason(why.trim()))])),
             }
         });
     };
@@ -185,17 +187,17 @@ fn PasswordRow() -> impl IntoView {
             </div>
         }
     };
-    let line = Signal::derive(move || if done.with(String::is_empty) { "For this account, and for the owner on the home Wi-Fi.".to_string() } else { done.get() });
+    let line = Signal::derive(move || if done.with(String::is_empty) { w().account_for_this_account_and_for.to_string() } else { done.get() });
     view! {
-        <li><Fold title=Signal::stored("Password".to_string()) line=line open=open>
+        <li><Fold title=Signal::stored(w().password.to_string()) line=line open=open>
             <form novalidate on:submit=submit>
                 <input class="sr" type="text" name="username" autocomplete="username" value="owner" readonly tabindex="-1" aria-hidden="true" />
-                {input("pw-now", "Password now", "current-password", now)}
-                {input("pw-new", "New password", "new-password", new)}
-                <label class="check"><input type="checkbox" prop:checked=shown on:change=move |e| shown.set(event_target_checked(&e)) />"Show passwords"</label>
-                <p class="hint">"Every other device is logged out. Cameras keep recording."</p>
+                {input("pw-now", w().account_password_now, "current-password", now)}
+                {input("pw-new", w().account_new_password, "new-password", new)}
+                <label class="check"><input type="checkbox" prop:checked=shown on:change=move |e| shown.set(event_target_checked(&e)) />{w().account_show_passwords}</label>
+                <p class="hint">{w().account_every_other_device_is_logged_2}</p>
                 <div class="actions">
-                    <button type="submit" disabled=busy aria-busy=move || busy.get().to_string()>{move || if busy.get() { "Changing…" } else { "Change password" }}</button>
+                    <button type="submit" disabled=busy aria-busy=move || busy.get().to_string()>{move || if busy.get() { w().account_changing } else { w().account_change_password }}</button>
                 </div>
             </form>
         </Fold></li>
@@ -207,14 +209,14 @@ fn OtherDevices() -> impl IntoView {
     let op = Op::new();
     let done = RwSignal::new(String::new());
     let click = move |_| {
-        op.run("log them out", util::fetch_method("POST", "/api/me/logout-others", None), move |body| done.set(logged_out(&body).to_string()));
+        op.run(w().settings_logout_others_failed, util::fetch_method("POST", "/api/me/logout-others", None), move |body| done.set(logged_out(&body).to_string()));
     };
     view! {
         <li>
             <button type="button" class="bare srow" disabled=op.busy aria-busy=move || op.busy.get().to_string() on:click=click>
                 <span class="text">
-                    <span class="title">{move || if op.busy.get() { "Logging out…" } else { "Log out other devices" }}</span>
-                    <span class="sub" role="status">{move || if done.with(String::is_empty) { "Phones and browsers where this account is open. Cameras keep recording.".to_string() } else { done.get() }}</span>
+                    <span class="title">{move || if op.busy.get() { w().account_logging_out } else { w().account_log_out_other_devices }}</span>
+                    <span class="sub" role="status">{move || if done.with(String::is_empty) { w().account_phones_and_browsers_where_this.to_string() } else { done.get() }}</span>
                 </span>
             </button>
             {op.error()}
@@ -229,38 +231,37 @@ pub(super) fn DataRows(conn: Connection, deleted: RwSignal<Option<String>>) -> i
     let (export, erase) = (Op::new(), Op::new());
     let open = RwSignal::new(false);
     let download = move |_| {
-        export.run("download it", util::fetch_method("GET", "/api/me/export", None), |body| util::download_json("oldphonehomecam-account-export.json", &body));
+        export.run(w().settings_download_failed, util::fetch_method("GET", "/api/me/export", None), |body| util::download_json("oldphonehomecam-account-export.json", &body));
     };
     let act = Callback::new(move |()| {
-        erase.run("delete the account", util::fetch_method("DELETE", "/api/me", None), move |body| {
+        erase.run(w().settings_delete_account_failed, util::fetch_method("DELETE", "/api/me", None), move |body| {
             let bill = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["billing_notice"].as_str().map(String::from));
-            deleted.set(Some(bill.unwrap_or_else(|| "Your homes, videos and account details are gone.".into())));
+            deleted.set(Some(bill.unwrap_or_else(|| w().account_your_homes_videos_and_account.into())));
             conn.signed_out(None);
         });
     });
     let question = Signal::derive(move || {
         let paid = ctx.account.with(|a| matches!(a.plan.as_str(), "basic" | "plus"));
-        let plan = if paid && !util::in_app() { " This doesn't end a plan you pay for. End that first." } else { "" };
-        format!("Delete the account, all its homes and all their videos? It can't be undone.{plan}")
+        if paid && !util::in_app() { w().account_erase_with_plan } else { w().account_erase }.to_string()
     });
     view! {
         <li>
             <button type="button" class="bare srow" disabled=export.busy aria-busy=move || export.busy.get().to_string() on:click=download>
                 <span class="text">
-                    <span class="title">{move || if export.busy.get() { "Downloading…" } else { "Download my data" }}</span>
-                    <span class="sub">"Your account, plan, usage and cameras, as one file. Videos are downloaded from each camera."</span>
+                    <span class="title">{move || if export.busy.get() { w().account_downloading } else { w().account_download_my_data }}</span>
+                    <span class="sub">{w().account_your_account_plan_usage_and}</span>
                 </span>
             </button>
             {export.error()}
         </li>
         <li>
-            <Fold title=Signal::stored("Delete my account".to_string()) line=Signal::stored("With every camera and video in it.".to_string()) open=open>
-                <Ask question=question keep="Keep it" act="Delete" acting="Deleting…" busy=erase.busy.into() error=erase.err on_keep=Callback::new(move |()| open.set(false)) on_act=act />
+            <Fold title=Signal::stored(w().account_delete_my_account.to_string()) line=Signal::stored(w().account_with_every_camera_and_video.to_string()) open=open>
+                <Ask question=question keep=w().keep_it act=w().delete acting=w().account_deleting busy=erase.busy.into() error=erase.err on_keep=Callback::new(move |()| open.set(false)) on_act=act />
             </Fold>
         </li>
         <li class="set-legal">
-            <a href="https://oldphonehomecam.com/privacy" target="_blank" rel="noopener">"Privacy policy"</a>
-            <a href="https://oldphonehomecam.com/terms" target="_blank" rel="noopener">"Terms"</a>
+            <a href="https://oldphonehomecam.com/privacy" target="_blank" rel="noopener">{w().account_privacy_policy}</a>
+            <a href="https://oldphonehomecam.com/terms" target="_blank" rel="noopener">{w().account_terms}</a>
         </li>
     }
 }

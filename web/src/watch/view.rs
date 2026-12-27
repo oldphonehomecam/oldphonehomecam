@@ -4,6 +4,8 @@
 
 #![allow(clippy::large_types_passed_by_value, reason = "V is a Copy handle of signals, moved into each closure")]
 
+use crate::words::{fill, w};
+
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -15,15 +17,15 @@ use wasm_bindgen::{JsCast, JsValue};
 
 use super::day::{Chips, DayStrip, DayVideos, Hours, Load, Vid, Videos, day_ms, focus_vid, recording, seen_words};
 use super::health::{computer_offline, offline_words, plan_ended};
-use super::parts::{Ask, Header, cap, since};
+use super::parts::{Ask, Header, since};
 use super::playbar::{PlayBar, fill_screen};
 use super::settings::{CamSettings, Gone};
 use super::talk::Talk;
 use super::time::{DAY, day_label, hm, midnight, recap_file, stamp};
 use super::{Ctx, HomeCtx, Want, blob_url, focus_soon, icon, reason, replace_url, saved, visible};
-use crate::client::Client;
+use crate::client::{Client, FetchError};
 use crate::layer::Layer;
-use crate::player::{FULL, Player, mime_of};
+use crate::player::{AppendError, OpenError, Player, mime_of};
 use crate::util::{self, Res};
 
 /// A live segment waiting for the player: (is the init segment, its bytes).
@@ -47,20 +49,30 @@ struct Note {
     title: String,
     line: String,
     retry: bool,
+    connection_lost: bool,
 }
 
 fn note(title: impl Into<String>, line: impl Into<String>, retry: bool) -> Note {
-    Note { title: title.into(), line: line.into(), retry }
+    Note { title: title.into(), line: line.into(), retry, connection_lost: false }
 }
 
 /// What waits for the connection.
-const NOT_CONNECTED: &str = "Not connected";
+fn lost_connection(line: &str) -> Note {
+    Note { connection_lost: true, ..note(w().view_not_connected, line, false) }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum VideoJob {
+    Save,
+    Share,
+    Delete,
+}
 
 /// A video's job: its busy label, its message line (tone "ok", "err", or "" while working), and
 /// whether a file waits for "Share now".
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 struct Job {
-    busy: &'static str,
+    busy: Option<VideoJob>,
     line: String,
     tone: &'static str,
     ready: bool,
@@ -208,11 +220,11 @@ impl Clip {
     }
 
     /// Put a piece in the player, letting others go when it's full.
-    async fn put(&mut self, pl: &Player, bytes: &[u8]) -> Res<()> {
+    async fn put(&mut self, pl: &Player, bytes: &[u8]) -> Result<(), AppendError> {
         let mut made_room = false;
         loop {
             match pl.append(bytes).await {
-                Err(e) if e == FULL && self.ahead > 4.0 => {
+                Err(AppendError::Full) if self.ahead > 4.0 => {
                     // room was made, and it's still full: less ahead from now on
                     if made_room {
                         self.ahead /= 2.0;
@@ -262,31 +274,31 @@ impl V {
     fn blocked(self) -> Option<Note> {
         let name = self.name.get();
         let Some((online, retired, seen)) = self.cam.with(|c| c.as_ref().map(|c| (c.online, c.settings.retired, c.seen))) else {
-            return Some(note(format!("{name} was removed"), "", false));
+            return Some(note(fill(w().view_was_removed, &[("name", &name)]), "", false));
         };
         let tz = self.tz();
         if self.ctx.starting.get() {
-            Some(note("Connecting…", "", false))
+            Some(note(w().view_connecting, "", false))
         } else if !self.ctx.connected.get() {
-            Some(note(NOT_CONNECTED, "Live comes back when the connection is back.", false))
+            Some(lost_connection(w().view_live_comes_back_when_the))
         } else if plan_ended(self.ctx).is_some() {
-            Some(note(if util::in_app() { "Live video is off for this account" } else { "Live video is off since your plan ended" }, "Its videos below play as before.", false))
+            Some(note(if util::in_app() { w().view_live_video_is_off_for } else { w().view_live_video_is_off_since }, w().view_its_videos_below_play_as, false))
         } else if self.ctx.quota_hit.get() {
-            Some(note("This month's viewing is used up", format!("Pictures and videos are back on {}. The cameras go on recording.", super::health::next_month(self.ctx)), false))
+            Some(note(w().view_this_months_viewing_is_used, fill(w().view_pictures_and_videos_are_back, &[("value", &super::health::next_month(self.ctx))]), false))
         } else if online {
             None
         } else if let Some((at, _)) = computer_offline(self.ctx, self.home) {
-            let at = if at > 0 { format!(" since {}", since(at, &tz)) } else { String::new() };
-            Some(note(format!("The home computer has been offline{at}"), "Check that it's on and has internet. Videos kept in the cloud play as before.", false))
+            let title = if at > 0 { fill(w().home_computer_offline_since, &[("time", &since(at, &tz))]) } else { w().home_computer_offline.into() };
+            Some(note(title, w().view_check_that_its_on_and, false))
         } else if retired {
-            Some(note(format!("{name} is put away"), "Its videos below play as before.", false))
+            Some(note(fill(w().view_is_put_away, &[("name", &name)]), w().view_its_videos_below_play_as, false))
         } else if seen <= 0 {
-            Some(note(format!("{name} hasn't connected yet"), "Check that it's on and on the Wi-Fi, with the camera started.", false))
+            Some(note(fill(w().view_hasnt_connected_yet, &[("name", &name)]), w().view_check_that_its_on_and_2, false))
         } else {
             let id = self.id.get();
             let words = self.home.health.with(|h| h.as_ref().and_then(|h| h.cameras.iter().find(|c| c.id == id).map(offline_words)));
-            let line = words.map_or_default(|(why, todo)| format!("{todo} {why}"));
-            Some(note(format!("Offline since {}", since(seen, &tz)), line, false))
+            let line = words.map_or_default(|(why, todo)| fill(w().view_offline_details, &[("todo", &todo), ("why", &why)]));
+            Some(note(fill(w().view_offline_since, &[("time", &since(seen, &tz))]), line, false))
         }
     }
 
@@ -304,11 +316,11 @@ impl V {
         match self.mode.get() {
             Mode::Idle if !self.d.is_today() => {
                 let none = self.d.state.get() == Load::Ready;
-                none.then(|| (note(format!("No videos from {} on {}", self.name.get(), day_label(self.d.day.get(), &self.tz(), self.ctx.now.get(), true)), "", false), true))
+                none.then(|| (note(fill(w().view_no_videos_from_on, &[("name", &self.name.get()), ("date", &day_label(self.d.day.get(), &self.tz(), self.ctx.now.get(), true))]), "", false), true))
             }
-            Mode::Idle => Some((self.blocked().unwrap_or_else(|| note("Pick a video below, or watch live.", "", false)), true)),
-            Mode::Live => (!frame && slow).then(|| (note(format!("Connecting to {}…", self.name.get()), "", false), true)),
-            Mode::Past(_) if !frame => slow.then(|| (note("Loading the video…", "", false), true)),
+            Mode::Idle => Some((self.blocked().unwrap_or_else(|| note(w().view_pick_a_video_below_or, "", false)), true)),
+            Mode::Live => (!frame && slow).then(|| (note(fill(w().view_connecting_to, &[("name", &self.name.get())]), "", false), true)),
+            Mode::Past(_) if !frame => slow.then(|| (note(w().view_loading_the_video, "", false), true)),
             Mode::Still(_) | Mode::Past(_) | Mode::Summary(_) => None,
         }
     }
@@ -317,24 +329,17 @@ impl V {
     fn shows(self) -> (String, String) {
         let tz = self.tz();
         match self.mode.get() {
-            Mode::Live if self.frame.get() => ("Live".into(), String::new()),
-            Mode::Live => (String::new(), "Connecting…".into()),
+            Mode::Live if self.frame.get() => (w().view_live.into(), String::new()),
+            Mode::Live => (String::new(), w().view_connecting.into()),
             Mode::Still(p) | Mode::Past(p) => {
                 let mut rest = vec![];
                 if p.open {
-                    rest.push(if recording(self.d, &p) { "recording".into() } else { "the end is missing".to_string() });
+                    rest.push(if recording(self.d, &p) { w().view_recording.into() } else { w().view_the_end_is_missing.to_string() });
                 }
-                rest.extend(Some(seen_words(&p)).filter(|s| !s.is_empty()));
-                (
-                    hm(p.start, &tz),
-                    rest.iter().fold(String::new(), |mut all, w| {
-                        all.push_str(" · ");
-                        all.push_str(w);
-                        all
-                    }),
-                )
+                rest.extend(Some(seen_words(&p, false)).filter(|s| !s.is_empty()));
+                (hm(p.start, &tz), if rest.is_empty() { String::new() } else { fill(w().view_status_suffix, &[("status", &rest.join(w().middle_dot))]) })
             }
-            Mode::Summary(_) => ("The day in 10 seconds".into(), String::new()),
+            Mode::Summary(_) => (w().view_the_day_in_10_seconds.into(), String::new()),
             Mode::Idle => (String::new(), String::new()),
         }
     }
@@ -419,7 +424,7 @@ impl V {
                 {
                     self.halt();
                     self.mode.set(Mode::Idle);
-                    self.note.set(Some(note("This video was deleted", "", false)));
+                    self.note.set(Some(note(w().view_this_video_was_deleted, "", false)));
                 }
             });
             return;
@@ -438,7 +443,7 @@ impl V {
                 (None, _) if !self.d.read_now() => {}
                 (None, Then::Video(..)) => {
                     self.then.set_value(None);
-                    self.note.set(Some(note("This video is gone", "It was deleted.", false)));
+                    self.note.set(Some(note(w().view_this_video_is_gone, w().view_it_was_deleted, false)));
                 }
                 (None, Then::Newest) => self.then.set_value(None),
             }
@@ -503,7 +508,7 @@ impl V {
         self.mode.set(Mode::Idle);
         if by_hand {
             self.note.set(None);
-            self.ctx.frame.say("Live stopped.", false);
+            self.ctx.frame.say(w().view_live_stopped, false);
         }
     }
 
@@ -544,13 +549,17 @@ impl V {
                 // a frozen picture must not pass for a quiet room
                 let quiet = util::mono() - last.get();
                 let why = if c.closed.get() {
-                    Some(note(NOT_CONNECTED, "Live comes back when the connection is back.", false))
+                    Some(lost_connection(w().view_live_comes_back_when_the))
                 } else if opened && quiet > 8.0 {
                     // our server ends it after half an hour, outside the home
                     let long = !self.ctx.lan.get_untracked() && util::mono() - began > 1_780.0;
-                    Some(if long { note("Live stops after 30 minutes", format!("{name} is fine."), true) } else { note("The picture stopped", format!("Nothing from {name} for 8 seconds."), true) })
+                    Some(if long {
+                        note(w().view_live_stops_after_30_minutes, fill(w().view_is_fine, &[("name", &name)]), true)
+                    } else {
+                        note(w().view_the_picture_stopped, fill(w().view_nothing_from_for_8_seconds, &[("name", &name)]), true)
+                    })
                 } else if !opened && quiet > 20.0 {
-                    Some(note(format!("{name} sends no live video"), "It's connected, but nothing came for 20 seconds.", true))
+                    Some(note(fill(w().view_sends_no_live_video, &[("name", &name)]), w().view_its_connected_but_nothing_came, true))
                 } else {
                     None
                 };
@@ -559,7 +568,7 @@ impl V {
                     if c.closed.get() {
                         self.resume.set_value(true);
                     } else {
-                        self.ctx.frame.say(format!("{}. {}", n.title, n.line), true);
+                        self.ctx.frame.say(fill(w().view_announce_note, &[("title", &n.title), ("detail", &n.line)]), true);
                     }
                     self.note.set(Some(n));
                     break;
@@ -582,7 +591,7 @@ impl V {
                             }
                             Err(e) => {
                                 self.stop_live(false);
-                                self.note.set(Some(past_error(&e, &name)));
+                                self.note.set(Some(past_error(e.into(), &name)));
                                 return;
                             }
                         }
@@ -641,7 +650,7 @@ impl V {
             if self.epoch.try_get_value() == Some(mine)
                 && let Err(e) = r
             {
-                let n = past_error(&e, &name);
+                let n = past_error(e, &name);
                 self.ctx.frame.say(n.title.clone(), true);
                 self.note.try_set(Some(n));
             }
@@ -650,10 +659,10 @@ impl V {
 
     /// Play a period from `from`: its first piece, then those around where it plays, wherever the
     /// person goes in it, until something else is on the stage.
-    async fn load_past(self, p: &Period, mine: u32, from: f64) -> Res<()> {
-        let (Some(c), Some(v)) = (self.ctx.client_soon().await, self.video.try_get_untracked().flatten()) else { return Err("disconnected".into()) };
+    async fn load_past(self, p: &Period, mine: u32, from: f64) -> Result<(), VideoProblem> {
+        let (Some(c), Some(v)) = (self.ctx.client_soon().await, self.video.try_get_untracked().flatten()) else { return Err(VideoProblem::Disconnected) };
         let pieces = self.pieces(&c, p).await?;
-        let (init, chunks) = pieces.split_first().ok_or("this period has no video")?;
+        let (init, chunks) = pieces.split_first().ok_or(VideoProblem::Gone)?;
         let keep = move |hash: &str, b: &[u8]| {
             if self.epoch.try_get_value() == Some(mine) {
                 self.here.try_update_value(|h| h.insert(hash.to_string(), Rc::from(b)));
@@ -664,9 +673,9 @@ impl V {
             keep(&init.hash, &b);
             b
         };
-        let mime = mime_of(&init).or_else(|| p.codec.as_ref().map(|c| format!("video/mp4; codecs=\"{c}\""))).ok_or("unknown codec")?;
+        let mime = mime_of(&init).or_else(|| p.codec.as_ref().map(|c| format!("video/mp4; codecs=\"{c}\""))).ok_or(VideoProblem::UnsupportedCodec)?;
         let current = move || self.epoch.try_get_value() == Some(mine);
-        let first = c.fetch(&chunks.first().ok_or("this period has no video")?.hash).await?;
+        let first = c.fetch(&chunks.first().ok_or(VideoProblem::Gone)?.hash).await?;
         if !current() {
             return Ok(());
         }
@@ -732,25 +741,25 @@ impl V {
                     v.set_src(&u);
                     util::play(&v);
                 }
-                (Err(e), _) => self.note.set(Some(past_error(&e, &self.name.get_untracked()))),
+                (Err(e), _) => self.note.set(Some(past_error(e, &self.name.get_untracked()))),
                 _ => {}
             }
         });
     }
 
     /// The summary video as a file.
-    async fn summary_bytes(self, hash: &str, day: Ms) -> Res<Vec<u8>> {
+    async fn summary_bytes(self, hash: &str, day: Ms) -> Result<Vec<u8>, VideoProblem> {
         let mp4 = self.client().ok_or("disconnected")?.fetch(hash).await?;
         Ok(saved::camera_recap(mp4, day, &self.name.get_untracked(), &self.home_name(), &self.tz()))
     }
 
     /// The summary video, as an object URL (fetched once).
-    async fn summary_url(self) -> Res<String> {
+    async fn summary_url(self) -> Result<String, VideoProblem> {
         if let Some(u) = self.sum_video.try_get_value().flatten() {
             return Ok(u);
         }
-        let (hash, day) = self.sum.try_with_untracked(|s| s.as_ref().and_then(|s| Some((s.video.clone()?, s.day)))).flatten().ok_or("this period has no video")?;
-        let u = blob_url(&self.summary_bytes(&hash, day).await?, "video/mp4").ok_or("cannot make the file")?;
+        let (hash, day) = self.sum.try_with_untracked(|s| s.as_ref().and_then(|s| Some((s.video.clone()?, s.day)))).flatten().ok_or(VideoProblem::Gone)?;
+        let u = blob_url(&self.summary_bytes(&hash, day).await?, "video/mp4").ok_or(VideoProblem::MakeFile)?;
         self.sum_video.try_set_value(Some(u.clone()));
         Ok(u)
     }
@@ -835,19 +844,19 @@ impl V {
     }
 
     /// A reply's error, as the end of "Couldn't save: …".
-    fn why(self, e: &str) -> String {
-        if e.contains("no video") {
-            "this video is gone".into()
-        } else if e.contains("agent is offline") {
-            "it's kept at home, and the home computer is offline".into()
-        } else if e.contains("camera, which is offline") {
-            format!("it's kept on {}, which is offline", self.name.try_get_untracked().unwrap_or_else(|| "the camera".into()))
-        } else if e.contains("did not arrive") {
-            "part of it didn't arrive".into()
-        } else if e.contains("cannot make") {
-            "the file couldn't be made".into()
-        } else {
-            reason(e)
+    fn why(self, error: VideoProblem) -> String {
+        match error {
+            VideoProblem::Gone => w().view_this_video_is_gone_2.into(),
+            VideoProblem::HomeOffline => w().view_its_kept_at_home_and.into(),
+            VideoProblem::CameraOffline => fill(w().view_its_kept_on_which_is, &[("name", &self.name.try_get_untracked().unwrap_or_else(|| w().view_the_camera.into()))]),
+            VideoProblem::MissingPiece => w().view_part_of_it_didnt_arrive.into(),
+            VideoProblem::MakeFile => w().view_the_file_couldnt_be_made.into(),
+            VideoProblem::BufferFull => w().player_no_room_for_more_video.into(),
+            VideoProblem::Disconnected => w().watch_the_connection_was_lost.into(),
+            VideoProblem::MissingMediaSource => w().player_this_browser_cannot_play_video.into(),
+            VideoProblem::MissingSourceBuffer => w().player_no_addsourcebuffer.into(),
+            VideoProblem::UnsupportedCodec => w().view_unknown_codec.into(),
+            VideoProblem::Other(detail) => reason(&detail),
         }
     }
 
@@ -863,7 +872,7 @@ impl V {
         spawn_local(async move {
             util::sleep(4000).await;
             self.jobs.try_update(|j| {
-                if j.get(&id).is_some_and(|j| j.line == text) {
+                if j.get(&id).is_some_and(|j| j.tone == "ok") {
                     j.remove(&id);
                 }
             });
@@ -871,14 +880,14 @@ impl V {
     }
 
     /// A job failed: "⚠ Couldn't <what>: <reason>. Try again." on its row, said at once.
-    fn failed(self, id: &str, what: &str, e: &str) {
-        let line = format!("⚠ Couldn't {what}: {}. Try again.", self.why(e));
+    fn failed(self, id: &str, template: &str, e: VideoProblem) {
+        let line = fill(template, &[("error", &self.why(e))]);
         self.ctx.frame.say(line.clone(), true);
         self.job(id, |j| *j = Job { line, tone: "err", ..Job::default() });
     }
 
     /// A period as one video file, from 0:00; the row counts the pieces fetched.
-    async fn video_bytes(self, p: &Period) -> Res<Vec<u8>> {
+    async fn video_bytes(self, p: &Period) -> Result<Vec<u8>, VideoProblem> {
         let c = self.client().ok_or("disconnected")?;
         let pieces = self.pieces(&c, p).await?;
         let mut bytes = vec![];
@@ -887,10 +896,10 @@ impl V {
                 Some(b) => bytes.extend_from_slice(&b),
                 None => bytes.extend(c.fetch(&x.hash).await?),
             }
-            self.job(&p.id, |j| j.line = format!("Getting the video ready: {}%", (i + 1) * 100 / pieces.len()));
+            self.job(&p.id, |j| j.line = fill(w().view_getting_the_video_ready, &[("value", &((i + 1) * 100 / pieces.len()))]));
         }
         if bytes.is_empty() {
-            return Err("this period has no video".into());
+            return Err(VideoProblem::Gone);
         }
         // from 0:00 in any player (recorder clips keep their place in the recording)
         let bytes = media::from_zero(&bytes).unwrap_or(bytes);
@@ -900,29 +909,29 @@ impl V {
     fn save(self, p: Period) {
         let time = hm(p.start, &self.tz());
         let file = util::file_name(&self.d.name_now(&p.camera), &stamp(p.start, &self.tz(), true), "mp4");
-        self.job(&p.id, |j| *j = Job { busy: "Saving…", line: "Getting the video ready: 0%".into(), ..Job::default() });
+        self.job(&p.id, |j| *j = Job { busy: Some(VideoJob::Save), line: w().view_getting_the_video_ready_0.into(), ..Job::default() });
         spawn_local(async move {
-            match self.video_bytes(&p).await.and_then(|b| blob_url(&b, "video/mp4").ok_or_else(|| "cannot make the file".into())) {
+            match self.video_bytes(&p).await.and_then(|b| blob_url(&b, "video/mp4").ok_or(VideoProblem::MakeFile)) {
                 Ok(url) => {
                     util::save(&url, &file);
-                    self.done(&p.id, "Look in your downloads.", format!("The {time} video is in your downloads."));
+                    self.done(&p.id, w().view_look_in_your_downloads, fill(w().view_saved_time, &[("time", &time)]));
                     // the download has its copy once it starts
                     util::sleep(60_000).await;
                     let _ = web_sys::Url::revoke_object_url(&url);
                 }
-                Err(e) => self.failed(&p.id, "save", &e),
+                Err(e) => self.failed(&p.id, w().view_save_failed, e),
             }
         });
     }
 
     /// Share in two steps: the file is made ("Preparing…"), then "Share now" opens the share
     /// sheet (browsers allow it only right after a tap). `key` names the row ("summary").
-    fn share(self, key: String, title: String, make: impl AsyncFnOnce() -> Res<Vec<JsValue>> + 'static) {
+    fn share(self, key: String, title: String, make: impl AsyncFnOnce() -> Result<Vec<JsValue>, VideoProblem> + 'static) {
         if self.jobs.with_untracked(|j| j.get(&key).is_some_and(|j| j.ready)) {
             let files = self.files.with_value(|f| f.get(&key).cloned().unwrap_or_default());
             spawn_local(async move {
                 match util::share(&files, &title).await {
-                    Err(e) if !e.contains("Abort") => self.failed(&key, "share", &e),
+                    Err(e) if !e.contains("Abort") => self.failed(&key, w().view_share_failed, e.into()),
                     _ => self.job(&key, |j| *j = Job::default()),
                 }
             });
@@ -930,11 +939,11 @@ impl V {
         }
         // made within the last minute: ready at once
         if self.files.with_value(|f| f.contains_key(&key)) {
-            self.job(&key, |j| *j = Job { line: "Ready. Tap Share now.".into(), ready: true, ..Job::default() });
+            self.job(&key, |j| *j = Job { line: w().view_ready_tap_share_now.into(), ready: true, ..Job::default() });
             focus_soon(".line2 .share");
             return;
         }
-        self.job(&key, |j| *j = Job { busy: "Preparing…", line: "Getting the video ready: 0%".into(), ..Job::default() });
+        self.job(&key, |j| *j = Job { busy: Some(VideoJob::Share), line: w().view_getting_the_video_ready_0.into(), ..Job::default() });
         spawn_local(async move {
             match make().await {
                 Ok(f) => {
@@ -944,8 +953,8 @@ impl V {
                     self.files.update_value(|m| {
                         m.insert(key.clone(), f);
                     });
-                    self.job(&key, |j| *j = Job { line: "Ready. Tap Share now.".into(), ready: true, ..Job::default() });
-                    self.ctx.frame.say("The video is ready to share.", false);
+                    self.job(&key, |j| *j = Job { line: w().view_ready_tap_share_now.into(), ready: true, ..Job::default() });
+                    self.ctx.frame.say(w().view_the_video_is_ready_to, false);
                     focus_soon(".line2 .share");
                     util::sleep(60_000).await;
                     self.files.try_update_value(|m| m.remove(&key));
@@ -955,7 +964,7 @@ impl V {
                         }
                     });
                 }
-                Err(e) => self.failed(&key, "share", &e),
+                Err(e) => self.failed(&key, w().view_share_failed, e),
             }
         });
     }
@@ -963,7 +972,7 @@ impl V {
     fn delete(self, p: Period) {
         let Some(c) = self.client() else { return };
         let time = hm(p.start, &self.tz());
-        self.job(&p.id, |j| *j = Job { busy: "Deleting…", ..Job::default() });
+        self.job(&p.id, |j| *j = Job { busy: Some(VideoJob::Delete), ..Job::default() });
         let a = Action::DeletePeriod { site: self.site(), camera: p.camera.clone(), period: p.id.clone() };
         spawn_local(async move {
             let r = c.act(a).await;
@@ -980,7 +989,7 @@ impl V {
                     let next = self.d.beside(&p, cam.as_deref(), false).or_else(|| self.d.beside(&p, cam.as_deref(), true));
                     self.confirm.close();
                     self.d.gone(&p.camera, &p.id);
-                    self.ctx.frame.say(format!("Deleted the {time} video."), false);
+                    self.ctx.frame.say(fill(w().view_deleted_the_video, &[("time", &time)]), false);
                     // the question's step is gone from the history first: else the address written next lands on it
                     for _ in 0..50 {
                         if !self.confirm.is_open_now() {
@@ -1002,7 +1011,7 @@ impl V {
                     }
                 }
                 Err(e) => {
-                    self.failed(&p.id, "delete", &e);
+                    self.failed(&p.id, w().view_delete_failed, e.into());
                     focus_soon(".askbox .keep");
                 }
             }
@@ -1010,24 +1019,95 @@ impl V {
     }
 }
 
+enum VideoProblem {
+    Gone,
+    HomeOffline,
+    CameraOffline,
+    MissingPiece,
+    MakeFile,
+    BufferFull,
+    Disconnected,
+    MissingMediaSource,
+    MissingSourceBuffer,
+    UnsupportedCodec,
+    Other(String),
+}
+
+impl From<String> for VideoProblem {
+    fn from(detail: String) -> Self {
+        // Compatibility with server and browser diagnostics that have no structured code.
+        if detail.contains("no video") {
+            Self::Gone
+        } else if detail.contains("agent is offline") {
+            Self::HomeOffline
+        } else if detail.contains("camera, which is offline") {
+            Self::CameraOffline
+        } else if detail.contains("did not arrive") {
+            Self::MissingPiece
+        } else if detail.contains("cannot make") {
+            Self::MakeFile
+        } else if detail == "disconnected" {
+            Self::Disconnected
+        } else {
+            Self::Other(detail)
+        }
+    }
+}
+
+impl From<&str> for VideoProblem {
+    fn from(detail: &str) -> Self {
+        detail.to_string().into()
+    }
+}
+
+impl From<FetchError> for VideoProblem {
+    fn from(error: FetchError) -> Self {
+        match error {
+            FetchError::Reply(detail) => detail.into(),
+            FetchError::MissingPiece => Self::MissingPiece,
+        }
+    }
+}
+
+impl From<OpenError> for VideoProblem {
+    fn from(error: OpenError) -> Self {
+        match error {
+            OpenError::MissingMediaSource => Self::MissingMediaSource,
+            OpenError::MissingSourceBuffer => Self::MissingSourceBuffer,
+            OpenError::UnsupportedCodec => Self::UnsupportedCodec,
+            OpenError::Other(detail) => detail.into(),
+        }
+    }
+}
+
+impl From<AppendError> for VideoProblem {
+    fn from(error: AppendError) -> Self {
+        match error {
+            AppendError::Full => Self::BufferFull,
+            AppendError::Browser(detail) => detail.into(),
+        }
+    }
+}
+
 /// A video's problem, on the picture.
-fn past_error(e: &str, name: &str) -> Note {
-    if e.contains("no video") {
-        note("This video is gone", "It was deleted to make room. Its picture and time stay.", false)
-    } else if e.contains("agent is offline") {
-        note("This video is on the home computer", "It plays when the home computer is back.", false)
-    } else if e.contains("camera, which is offline") {
-        note(format!("This video is on {name}"), format!("{name} is offline. It plays when it's back."), false)
-    } else if e.contains("did not arrive") {
-        note("Part of this video didn't arrive", "The connection may be slow.", true)
-    } else if e == "disconnected" {
-        note(NOT_CONNECTED, "The video plays when the connection is back.", false)
-    } else if e.contains("Media Source") {
-        note("This browser can't play these videos", "Use the latest Safari, Chrome, Edge or Firefox.", false)
-    } else if e.contains("cannot play") || e.contains("codec") {
-        note("This browser can't play this video", "Try another browser, or save it and open it in a video player.", false)
-    } else {
-        note("This video didn't play", format!("{}.", cap(&reason(e))), true)
+fn past_error(error: VideoProblem, name: &str) -> Note {
+    let unsupported = || note(w().view_this_browser_cant_play_this, w().view_try_another_browser_or_save, false);
+    let missing = || note(w().view_this_browser_cant_play_these, w().view_use_the_latest_safari_chrome, false);
+    let failed = |line| note(w().view_this_video_didnt_play, line, true);
+    match error {
+        VideoProblem::Gone => note(w().view_this_video_is_gone, w().view_it_was_deleted_to_make, false),
+        VideoProblem::HomeOffline => note(w().view_this_video_is_on_the, w().view_it_plays_when_the_home, false),
+        VideoProblem::CameraOffline => note(fill(w().view_this_video_is_on, &[("name", &name)]), fill(w().view_is_offline_it_plays_when, &[("name", &name)]), false),
+        VideoProblem::MissingPiece => note(w().view_part_of_this_video_didnt, w().view_the_connection_may_be_slow, true),
+        VideoProblem::Disconnected => lost_connection(w().view_the_video_plays_when_the),
+        VideoProblem::MissingMediaSource => missing(),
+        VideoProblem::MissingSourceBuffer => failed(w().player_context_error.into()),
+        VideoProblem::UnsupportedCodec => unsupported(),
+        VideoProblem::MakeFile => failed(w().view_make_file_sentence.into()),
+        VideoProblem::BufferFull => failed(w().view_buffer_full.into()),
+        VideoProblem::Other(detail) if detail.contains("Media Source") => missing(),
+        VideoProblem::Other(detail) if detail.contains("cannot play") || detail.contains("codec") => unsupported(),
+        VideoProblem::Other(detail) => failed(super::reason_sentence(&detail)),
     }
 }
 
@@ -1100,13 +1180,13 @@ fn view_of(v: V, nav: Nav) -> impl IntoView {
     let head = move || {
         let n = v.d.all.with(|a| a.iter().filter(|x| listed.with(|c| c.as_ref().is_none_or(|c| *c == x.p.camera))).count());
         let day = move || super::parts::day_title(v.d.day.get(), &v.tz(), ctx.now.get());
-        view! { <div class="sec-head"><h2>{day}</h2><span class="hint">{(v.d.state.get() == Load::Ready && n > 0).then(|| super::day::videos(n))}</span></div> }
+        view! { <div class="sec-head"><h2>{day}</h2><span class="hint">{(v.d.state.get() == Load::Ready && n > 0).then(|| super::day::videos(n, false))}</span></div> }
     };
     view! {
         <section class="camview" style:display=move || if nav.settings.get() { "none" } else { "" }>
             <Header back=(nav.label, nav.back) title=name id="cam-title" under=several>
                 <Show when=move || ctx.owner.get() && cam.with(Option::is_some)>
-                    <button class="bare gear" id="cv-settings" aria-label=move || format!("{} settings", name.get()) title="Settings" on:click=move |_| nav.open_settings.run(())>{icon::settings()}</button>
+                    <button class="bare gear" id="cv-settings" aria-label=move || fill(w().view_cam_settings, &[("name", &name.get())]) title=w().settings_title on:click=move |_| nav.open_settings.run(())>{icon::settings()}</button>
                 </Show>
             </Header>
             <div class="two">
@@ -1170,7 +1250,7 @@ fn follow(v: V, nav: Nav, live: bool) {
         } else if v.can_live(true) {
             v.start_live();
         } else if save_data() && v.can_live(false) {
-            v.note.set(Some(note("Pick a video below, or watch live", "Live doesn't start by itself while your browser saves data.", false)));
+            v.note.set(Some(note(w().view_pick_a_video_below_or_2, w().view_live_doesnt_start_by_itself, false)));
         }
         true
     });
@@ -1179,7 +1259,7 @@ fn follow(v: V, nav: Nav, live: bool) {
         let on = ctx.connected.get();
         untrack(|| {
             if on && prev == Some(false) {
-                let lost = v.note.with(|n| n.as_ref().is_some_and(|n| n.title == NOT_CONNECTED));
+                let lost = v.note.with(|n| n.as_ref().is_some_and(|n| n.connection_lost));
                 match v.mode.get() {
                     Mode::Past(p) if lost => v.play(p, true),
                     _ if lost => v.note.set(None),
@@ -1207,11 +1287,11 @@ fn follow(v: V, nav: Nav, live: bool) {
             match (was, on) {
                 (_, None) => v.stop_live(false),
                 (Some(false), Some(true)) if idle && v.can_live(true) => {
-                    ctx.frame.say(format!("{} is back.", v.name.get()), false);
+                    ctx.frame.say(fill(w().view_is_back, &[("name", &v.name.get())]), false);
                     v.start_live();
                 }
                 (Some(true), Some(false)) => {
-                    ctx.frame.say(format!("{} went offline.", v.name.get()), false);
+                    ctx.frame.say(fill(w().view_went_offline, &[("name", &v.name.get())]), false);
                     if idle {
                         v.note.set(None);
                     }
@@ -1249,7 +1329,7 @@ fn follow(v: V, nav: Nav, live: bool) {
 /// What the view follows of the page: its title, the tab hidden and shown, the keyboard, leaving.
 fn follow_page(v: V, nav: Nav) {
     Effect::new(move |_| {
-        let t = if nav.settings.get() { format!("{} settings · Old Phone Home Cam", v.name.get()) } else { format!("{} · Old Phone Home Cam", v.name.get()) };
+        let t = if nav.settings.get() { fill(w().title_cam_settings, &[("name", &v.name.get())]) } else { fill(w().title_home, &[("name", &v.name.get())]) };
         doc().set_title(&t);
     });
     // the page hidden (phone locked, another tab): live stops, and comes back with it
@@ -1334,8 +1414,8 @@ fn stage(v: V) -> impl IntoView {
         }
         v.frame.set(true);
         match v.mode.get_untracked() {
-            Mode::Live => v.ctx.frame.say(format!("Live from {}.", v.name.get_untracked()), false),
-            Mode::Past(p) => v.ctx.frame.say(format!("Playing {}, {}.", hm(p.start, &v.tz()), v.name.get_untracked()), false),
+            Mode::Live => v.ctx.frame.say(fill(w().view_ann_live, &[("name", &v.name.get_untracked())]), false),
+            Mode::Past(p) => v.ctx.frame.say(fill(w().view_ann_playing, &[("time", &hm(p.start, &v.tz())), ("name", &v.name.get_untracked())]), false),
             _ => {}
         }
     };
@@ -1371,19 +1451,19 @@ fn stage(v: V) -> impl IntoView {
                 <PlayBar video=v.video whole=v.stage len=Signal::derive(move || v.len.get().map(|s| s as f64)) quiet=Signal::derive(move || msg.with(Option::is_some)) />
             </Show>
             {move || v.mode.with(|m| if let Mode::Still(p) = m { Some(p.clone()) } else { None }).map(|p| view! {
-                <button class="bare bigplay" aria-label="Play" on:click=move |_| v.play(p.clone(), false)>{icon::play()}</button>
+                <button class="bare bigplay" aria-label=w().view_play on:click=move |_| v.play(p.clone(), false)>{icon::play()}</button>
             })}
             {move || msg.get().map(|(n, _)| view! {
                 <div class="msg">
                     <p class="t">{off().then(icon::offline)}<span>{n.title}</span></p>
                     {(!n.line.is_empty()).then(|| view! { <p>{n.line}</p> })}
-                    {n.retry.then(|| view! { <button class="onpic" on:click=move |_| v.retry()>"Try again"</button> })}
+                    {n.retry.then(|| view! { <button class="onpic" on:click=move |_| v.retry()>{w().try_again}</button> })}
                 </div>
             })}
             <Show when=move || live.get()>
                 <div class="livebar" class:on=shown on:click=show>
-                    <button class="onpic stopwatch" on:click=move |_| v.stop_live(true)>"Stop watching"</button>
-                    <button class="bare fs" aria-label="Full screen" title="Full screen" on:click=full>{icon::full_screen()}</button>
+                    <button class="onpic stopwatch" on:click=move |_| v.stop_live(true)>{w().view_stop_watching}</button>
+                    <button class="bare fs" aria-label=w().view_full_screen title=w().view_full_screen on:click=full>{icon::full_screen()}</button>
                 </div>
             </Show>
         </div>
@@ -1404,8 +1484,8 @@ fn line_one(v: V) -> impl IntoView {
                 <p class="what" class:live=live><b>{move || shows.get().0}</b>{move || shows.get().1}</p>
                 <Show when=move || on.with(Option::is_some)>
                     <div class="step">
-                        <button class="quiet" disabled=move || !earlier.get() on:click=move |_| v.step(false)>{icon::back()}"Earlier"</button>
-                        <button class="quiet" disabled=move || !later.get() on:click=move |_| v.step(true)>"Later"{icon::next()}</button>
+                        <button class="quiet" disabled=move || !earlier.get() on:click=move |_| v.step(false)>{icon::back()}{w().view_earlier}</button>
+                        <button class="quiet" disabled=move || !later.get() on:click=move |_| v.step(true)>{w().view_later}{icon::next()}</button>
                     </div>
                 </Show>
             </div>
@@ -1432,7 +1512,7 @@ fn line_two(v: V) -> impl IntoView {
     view! {
         <div class="line2">
             {row}
-            <Show when=move || can_go_live.get() && !v.confirm.is_open()><button class="golive" on:click=move |_| v.go_live()>"Watch live"</button></Show>
+            <Show when=move || can_go_live.get() && !v.confirm.is_open()><button class="golive" on:click=move |_| v.go_live()>{w().watch_live}</button></Show>
         </div>
     }
 }
@@ -1450,16 +1530,16 @@ fn actions(v: V, p: Period) -> impl IntoView {
         Memo::new(move |_| v.jobs.with(|j| j.get(&id).cloned().unwrap_or_default()))
     };
     let off = move || !ctx.connected.get() || v.cam.with(Option::is_none);
-    let busy = Signal::derive(move || job.with(|j| !j.busy.is_empty()));
+    let busy = Signal::derive(move || job.with(|j| j.busy.is_some()));
     let time = hm(p.start, &v.tz());
-    let label = |what: &str| format!("{what} the {time} video");
-    let (sl, shl, dl) = (label("Save"), label("Share"), label("Delete"));
+    let label = |template| fill(template, &[("time", &time)]);
+    let (sl, shl, dl) = (label(w().view_save_video), label(w().view_share_video), label(w().view_delete_video));
     let error = Signal::derive(move || job.with(|j| if j.tone == "err" { j.line.clone() } else { String::new() }));
     move || {
         let (p, sl, shl, dl) = (p.clone(), sl.clone(), shl.clone(), dl.clone());
         if v.confirm.is_open() && ctx.owner.get() {
             return view! {
-                <Ask question="Delete this video everywhere? It can't be undone." keep="Keep it" act="Delete" acting="Deleting…" busy=busy error=error off=Signal::derive(off)
+                <Ask question=w().view_delete_this_video_everywhere_it keep=w().keep_it act=w().delete acting=w().view_deleting busy=busy error=error off=Signal::derive(off)
                     on_keep=Callback::new(move |()| v.confirm.close()) on_act=Callback::new(move |()| v.delete(p.clone())) />
             }
             .into_any();
@@ -1467,11 +1547,11 @@ fn actions(v: V, p: Period) -> impl IntoView {
         let keep = if p.open {
             // one with no end yet can't be saved
             let q = p;
-            view! { <p class="hint">{move || if recording(v.d, &q) { "You can save it when it's done recording." } else { "The end is missing, so it can't be saved." }}</p> }.into_any()
+            view! { <p class="hint">{move || if recording(v.d, &q) { w().view_you_can_save_it_when } else { w().view_the_end_is_missing_so }}</p> }.into_any()
         } else {
             let (p2, p3) = (p.clone(), p.clone());
             let share = can_share().then(|| {
-                let title = format!("{} {} {}", v.name.get_untracked(), day_label(p.start, &v.tz(), util::now_ms(), false), hm(p.start, &v.tz()));
+                let title = fill(w().view_share_title, &[("name", &v.name.get_untracked()), ("date", &day_label(p.start, &v.tz(), util::now_ms(), false)), ("time", &hm(p.start, &v.tz()))]);
                 let ready = move || job.with(|j| j.ready);
                 view! {
                     <button class=move || if ready() { "share" } else { "secondary share" } disabled=move || off() || busy.get() aria-busy=move || busy.get().to_string() aria-label=shl
@@ -1479,13 +1559,13 @@ fn actions(v: V, p: Period) -> impl IntoView {
                             let (p, file) = (p3.clone(), util::file_name(&v.name.get_untracked(), &stamp(p3.start, &v.tz(), true), "mp4"));
                             v.share(p.id.clone(), title.clone(), async move || Ok(util::file(&v.video_bytes(&p).await?, &file, "video/mp4").into_iter().collect()));
                         }>
-                        {icon::share()}{move || if job.with(|j| j.busy == "Preparing…") { "Preparing…" } else if ready() { "Share now" } else { "Share" }}
+                        {icon::share()}{move || if job.with(|j| j.busy == Some(VideoJob::Share)) { w().view_preparing } else if ready() { w().view_share_now } else { w().view_share }}
                     </button>
                 }
             });
             view! {
                 <button class="secondary" disabled=move || off() || busy.get() aria-busy=move || busy.get().to_string() aria-label=sl on:click=move |_| v.save(p2.clone())>
-                    {icon::save()}{move || if job.with(|j| j.busy == "Saving…") { "Saving…" } else { "Save" }}
+                    {icon::save()}{move || if job.with(|j| j.busy == Some(VideoJob::Save)) { w().view_saving } else { w().save }}
                 </button>
                 {share}
             }
@@ -1494,7 +1574,7 @@ fn actions(v: V, p: Period) -> impl IntoView {
         view! {
             {keep}
             <Show when=move || ctx.owner.get()>
-                <button class="quiet del" id="cv-del" disabled=off aria-label=dl.clone() on:click=move |_| v.confirm.open()>"Delete"</button>
+                <button class="quiet del" id="cv-del" disabled=off aria-label=dl.clone() on:click=move |_| v.confirm.open()>{w().delete}</button>
             </Show>
             {job_line(job)}
         }
@@ -1512,11 +1592,11 @@ fn can_share() -> bool {
 fn own_film(v: V) -> impl IntoView {
     move || {
         let s = v.sum.get().filter(|_| v.mode.with(|m| !matches!(m, Mode::Summary(_))))?;
-        let words = if s.video.is_some() { "The day in 10 seconds" } else { "The day in one picture" };
+        let template = if s.video.is_some() { w().view_film_camera } else { w().view_picture_camera };
         Some(view! {
             <button type="button" class="bare recapline" on:click=move |_| v.play_summary()>
                 <span class="pic">{s.url.map(|u| view! { <img src=u alt="" /> })}{s.video.is_some().then(|| view! { <span class="go">{icon::play()}</span> })}</span>
-                <span class="t">{format!("{}: {}", v.name.get(), words.to_lowercase())}</span>
+                <span class="t">{fill(template, &[("name", &v.name.get())])}</span>
                 <span class="go">{icon::next()}</span>
             </button>
         })
@@ -1534,22 +1614,22 @@ fn film_actions(v: V, s: Sum) -> impl IntoView {
     let save = move |_| {
         if !has_video {
             util::save(&url, &pic);
-            return v.done("summary", "Look in your downloads.", "The picture is in your downloads.".into());
+            return v.done("summary", w().view_look_in_your_downloads, w().view_the_picture_is_in_your.into());
         }
         let vid = vid.clone();
         spawn_local(async move {
             match v.summary_url().await {
                 Ok(u) => {
                     util::save(&u, &vid);
-                    v.done("summary", "Look in your downloads.", "The film is in your downloads.".into());
+                    v.done("summary", w().view_look_in_your_downloads, w().view_the_film_is_in_your.into());
                 }
-                Err(e) => v.failed("summary", "save", &e),
+                Err(e) => v.failed("summary", w().view_save_failed, e),
             }
         });
     };
     let share = move |_| {
         let (pic_name, vid_name, s) = (file("jpg"), file("mp4"), s.clone());
-        let title = format!("{} {}", v.name.get_untracked(), day_label(s.day, &v.tz(), util::now_ms(), false));
+        let title = fill(w().view_recap_share_title, &[("name", &v.name.get_untracked()), ("date", &day_label(s.day, &v.tz(), util::now_ms(), false))]);
         v.share("summary".into(), title, async move || {
             let c = v.client().ok_or("disconnected")?;
             Ok(match (s.video, s.pic) {
@@ -1561,12 +1641,12 @@ fn film_actions(v: V, s: Sum) -> impl IntoView {
             .collect())
         });
     };
-    let busy = move || job.with(|j| !j.busy.is_empty());
+    let busy = move || job.with(|j| j.busy.is_some());
     let ready = move || job.with(|j| j.ready);
     view! {
-        <button class="secondary" disabled=busy on:click=save>{icon::save()}"Save"</button>
+        <button class="secondary" disabled=busy on:click=save>{icon::save()}{w().save}</button>
         {can_share().then(|| view! {
-            <button class=move || if ready() { "share" } else { "secondary share" } disabled=busy on:click=share>{icon::share()}{move || if busy() { "Preparing…" } else if ready() { "Share now" } else { "Share" }}</button>
+            <button class=move || if ready() { "share" } else { "secondary share" } disabled=busy on:click=share>{icon::share()}{move || if busy() { w().view_preparing } else if ready() { w().view_share_now } else { w().view_share }}</button>
         })}
         {job_line(job)}
     }

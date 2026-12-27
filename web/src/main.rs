@@ -1,6 +1,8 @@
 //! The homecam web app: pick a home (found on this network, or from a link), then use this
 //! device as one of its cameras, or watch.
 
+use crate::words::w;
+
 mod cache;
 mod camera;
 mod campage;
@@ -15,6 +17,7 @@ mod sound;
 mod start;
 mod util;
 mod watch;
+mod words;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -255,11 +258,11 @@ fn UnsavedDialog(frame: Frame) -> impl IntoView {
         <Show when=move || frame.pending_leave.with(Option::is_some)>
             <div class="modal-backdrop" on:click=move |_| stay() on:keydown=keys>
                 <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="unsaved-title" on:click=|e| e.stop_propagation()>
-                    <h2 id="unsaved-title">"Unsaved changes"</h2>
-                    <p>"Your changes in Video kept haven't been saved yet."</p>
+                    <h2 id="unsaved-title">{w().main_unsaved_changes}</h2>
+                    <p>{w().main_your_changes_in_video_kept}</p>
                     <div class="actions">
-                        <button type="button" id="unsaved-stay" on:click=move |_| stay()>"Stay"</button>
-                        <button type="button" class="danger-secondary" on:click=leave>"Leave without saving"</button>
+                        <button type="button" id="unsaved-stay" on:click=move |_| stay()>{w().main_stay}</button>
+                        <button type="button" class="danger-secondary" on:click=leave>{w().main_leave_without_saving}</button>
                     </div>
                 </div>
             </div>
@@ -296,7 +299,7 @@ fn TopBar(frame: Frame) -> impl IntoView {
             <header class="topbar" class:embedded=frame.embedded><div class="row">
                 {if frame.embedded {
                     view! {
-                        <span class="wifi-pill"><i class="dot ok" aria-hidden="true"></i>"Home Wi-Fi"</span>
+                        <span class="wifi-pill"><i class="dot ok" aria-hidden="true"></i>{w().main_home_wi_fi}</span>
                     }.into_any()
                 } else {
                     (move || if filming() {
@@ -308,12 +311,12 @@ fn TopBar(frame: Frame) -> impl IntoView {
                 <div class="owner-ctl">
                     // the app has its own tab for the account's, but none on the home Wi-Fi
                     <Show when=move || !filming() && if frame.lan.get() { frame.owner.get() == OwnerCtl::Owner } else { !frame.embedded && frame.cloud_signed_in.get() }>
-                        <A href="/settings" attr:class="nav-link" on:click=nav_guarded("/settings")>"Settings"</A>
+                        <A href="/settings" attr:class="nav-link" on:click=nav_guarded("/settings")>{w().settings_title}</A>
                     </Show>
                     {move || match frame.owner.get() {
                     OwnerCtl::None | OwnerCtl::Owner => None,
                     OwnerCtl::LogIn { open } => Some(view! {
-                        <button id="owner-btn" class="quiet" aria-expanded=if open { "true" } else { "false" } on:click=click>"Owner log in"</button>
+                        <button id="owner-btn" class="quiet" aria-expanded=if open { "true" } else { "false" } on:click=click>{w().owner_log_in}</button>
                     }),
                 }}</div>
             </div></header>
@@ -344,6 +347,7 @@ fn TopBar(frame: Frame) -> impl IntoView {
 }
 
 fn main() {
+    words::init();
     console_error_panic_hook::set_once();
     layer::listen();
     // the placeholder the page came with
@@ -388,7 +392,7 @@ fn main() {
                 <RouteSync />
                 <TopBar frame=frame />
                 <main>
-                    <Routes fallback=|| "not found">
+                    <Routes fallback=|| w().route_not_found>
                         <Route path=path!("/") view=start::Start/>
                         <Route path=path!("/camera") view=campage::CameraPage/>
                         <Route path=path!("/watch") view=watch::Watch/>

@@ -1,10 +1,12 @@
 //! Parts every page of the homes shares: its header, and words.
 
+use crate::words::{fill, w};
+
 use leptos::prelude::*;
 use leptos_router::components::A;
 use proto::Ms;
 
-use super::time::{DAY, hm, midnight, short_day};
+use super::time::{hm, midnight, short_day};
 use super::{Ctx, focus_soon, icon};
 use crate::util;
 
@@ -31,9 +33,9 @@ pub(super) fn Header(
         <header class="bar">
             {match back {
                 Some((to, go)) => view! {
-                    <button class="bare back" aria-label=move || format!("Back to {}", to.get()) title=move || to.get() on:click=move |_| go.run(())>{icon::back()}</button>
+                    <button class="bare back" aria-label=move || fill(w().parts_back_to, &[("value", &to.get())]) title=move || to.get() on:click=move |_| go.run(())>{icon::back()}</button>
                 }.into_any(),
-                None => view! { <a class="mark" href="/watch" aria-label="Old Phone Home Cam, to the top" on:click=top><img src="/icons/icon.svg" alt="" width="28" height="28" /></a> }.into_any(),
+                None => view! { <a class="mark" href="/watch" aria-label=w().parts_old_phone_home_cam_to on:click=top><img src="/icons/icon.svg" alt="" width="28" height="28" /></a> }.into_any(),
             }}
             <h1 id=id tabindex="-1" class:first=is_first>
                 <span translate="no">{title}</span>
@@ -56,9 +58,10 @@ pub(super) fn HomeControl() -> impl IntoView {
     };
     move || {
         if ctx.owner.get() {
-            (!util::in_app() || ctx.lan.get()).then(|| view! { <A href=util::settings_url() attr:class="gear" attr:aria-label="Settings" attr:title="Settings">{icon::settings()}</A> }.into_any())
+            (!util::in_app() || ctx.lan.get())
+                .then(|| view! { <A href=util::settings_url() attr:class="gear" attr:aria-label=w().settings_title attr:title=w().settings_title>{icon::settings()}</A> }.into_any())
         } else {
-            ctx.lan.get().then(|| view! { <button id="owner-btn" class="quiet" aria-haspopup="dialog" on:click=click>"Owner log in"</button> }.into_any())
+            ctx.lan.get().then(|| view! { <button id="owner-btn" class="quiet" aria-haspopup="dialog" on:click=click>{w().owner_log_in}</button> }.into_any())
         }
     }
 }
@@ -66,35 +69,21 @@ pub(super) fn HomeControl() -> impl IntoView {
 /// "10:24", "Fri 25 Dec, 12:23": since when, in the home's time zone.
 pub(super) fn since(ms: Ms, tz: &str) -> String {
     let today = midnight(util::now_ms(), tz);
-    if ms >= today { hm(ms, tz) } else { format!("{}, {}", short_day(ms, tz), hm(ms, tz)) }
+    if ms >= today { hm(ms, tz) } else { fill(w().date_at_time, &[("date", &short_day(ms, tz)), ("time", &hm(ms, tz))]) }
 }
-
-pub(super) use crate::util::cap;
 
 /// "a", "a and b", "a, b and c"
 pub(super) fn and(words: &[String]) -> String {
     match words {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [rest @ .., last] => fill(w().list_and, &[("first", &rest.join(w().list_separator)), ("and", &w().and), ("last", last)]),
     }
 }
 
 /// "Tuesday 22 December": a day's title; "Today", "Yesterday".
 pub(super) fn day_title(day: Ms, tz: &str, now: Ms) -> String {
-    let today = midnight(now, tz);
-    if day >= today {
-        return "Today".into();
-    }
-    if day >= midnight(today - DAY / 2, tz) {
-        return "Yesterday".into();
-    }
-    let c = super::time::clock(day, tz);
-    let n = proto::days_from_civil(c[0], c[1], c[2]).rem_euclid(7) as usize;
-    let wd = ["Thursday", "Friday", "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday"][n];
-    let mon = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][(c[1] - 1).clamp(0, 11) as usize];
-    let year = if c[0] == super::time::clock(now, tz)[0] { String::new() } else { format!(" {}", c[0]) };
-    format!("{wd} {} {mon}{year}", c[2])
+    super::time::day_title(day, tz, now, false)
 }
 
 /// A question in place of what it's about, before something that can't be undone: what goes, "Keep it"
