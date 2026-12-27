@@ -24,6 +24,22 @@ designed when the page is built. Decided 2026-12-15.
 | **Launch** | Live as soon as it's built, with no waitlist. It assumes the public repo (without the server code), the AI-agent README, the APK download and the hosted home exist |
 | **Language** | English |
 
+## Languages and currencies (2026-12-27)
+
+- Five languages: English at `/`, Spanish `/es/`, Brazilian Portuguese `/pt/`, German `/de/`, French
+  `/fr/`. Chosen for reach per language: English, plus Spanish and Portuguese (Android-heavy,
+  price-driven Latin America), plus German and French (Europe's paying, privacy-minded buyers).
+- All page text is in `i18n/<lang>.toml` of the site; install guides and doors are
+  `content/install/<name>.<lang>.md` and `content/join/<name>.<lang>.md`. A new English sentence
+  needs its four translations, or that language shows nothing for it (the build warns with
+  `--printI18nWarnings`). Each language has its own search phrases in its title and headline.
+- Privacy and terms stay English only; the footer links to them from every language.
+- Prices by language: English and Spanish in US dollars ($3 / $29, more room $2 / $19);
+  Portuguese in reais (R$ 15 / R$ 149, R$ 10 / R$ 99); German and French in euros (3 € / 29 €,
+  2 € / 19 €). A note under the plans names the other two and says the payment page shows any
+  other currency. The comparison table stays in US dollars in every language, since it compares
+  US prices. Stripe setup: the server repo's `docs/STRIPE-SETUP.md`, "Currencies".
+
 ## Search
 
 - **Title:** Old Phone Home Cam: turn old phones into free home security cameras
