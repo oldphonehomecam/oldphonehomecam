@@ -628,7 +628,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
                 }
                 Step::Refused { status: why, approving: a, wait_s } => {
                     approving = a;
-                    status.conn.set(if a { Conn::Waiting } else { Conn::Refused(why.trim_start_matches(w().camera_refused).to_string()) });
+                    status.conn.set(if a { Conn::Waiting } else { Conn::Refused(why.trim_start_matches("the agent refused: ").to_string()) });
                     sleep(wait_s as i32 * 1000).await;
                     break;
                 }

@@ -37,7 +37,7 @@
 
     <!-- Home Wi-Fi setup -->
     <string name="setup_home_address">Home address</string>
-    <string name="setup_home_address_help">Like 192.168.1.10:8766. Found under Open at home.</string>
+    <string name="setup_home_address_help">Like 192.168.1.10:8766. Found under “Watch on your home Wi-Fi”.</string>
     <string name="setup_manual_address">Enter address manually</string>
     <string name="setup_home_computer">Set up a home computer (free)</string>
     <string name="setup_computer_missing">Couldn\'t find a home computer on this Wi-Fi. Tap below to enter its address.</string>
@@ -102,7 +102,7 @@
     <string name="web_update_action">Update it</string>
     <string name="web_share_failed">Couldn\'t share the video</string>
     <string name="web_allow_saving">Allow saving, then save it again</string>
-    <string name="web_update_help">Watching needs a newer \"Android System WebView\" than this phone has (%1$d). The camera works without it.</string>
+    <string name="web_update_help">Watching needs a newer “Android System WebView” than this phone has (%1$d). The camera works without it.</string>
     <string name="web_video_saved">Saved %1$s to Downloads</string>
     <string name="web_video_not_saved">Couldn\'t save %1$s</string>
     <string name="web_default_download_filename" translatable="false">homecam-download</string>
@@ -190,13 +190,13 @@
 
     <!-- Sign-in and pairing errors -->
     <string name="setup_pair_failed">Pairing failed.</string>
-    <string name="setup_sign_in_failed">Sign in failed.</string>
+    <string name="setup_sign_in_failed">Sign-in failed.</string>
     <string name="setup_login_again">Log in again with the owner password.</string>
-    <string name="setup_no_homes">No homes on this account yet — create one on /account.</string>
+    <string name="setup_no_homes">No homes on this account yet. Create one in Settings.</string>
     <string name="setup_server_status">The server answered %1$d.</string>
     <string name="setup_server_https">The server\'s address starts with https://.</string>
-    <string name="setup_server_login_failed">The server did not log in.</string>
-    <string name="setup_server_unreachable">Cannot reach the server: %1$s.</string>
-    <string name="setup_server_unreachable_no_detail">Cannot reach the server.</string>
+    <string name="setup_server_login_failed">The server didn\'t log you in.</string>
+    <string name="setup_server_unreachable">Can\'t reach the server: %1$s.</string>
+    <string name="setup_server_unreachable_no_detail">Can\'t reach the server.</string>
     <string name="setup_error_warning">⚠ %1$s</string>
 </resources>

@@ -104,7 +104,8 @@ pub struct Words {
     pub watch_now: &'static str,
     pub watch_one_moment: &'static str,
     pub watch_plus: &'static str,
-    pub watch_put_away: &'static str,
+    pub watch_put_away_one: &'static str,
+    pub watch_put_away_other: &'static str,
     pub watch_read_only: &'static str,
     pub watch_start_it_again: &'static str,
     pub watch_that_camera_isnt_in_this: &'static str,
@@ -292,7 +293,8 @@ pub struct Words {
     pub day_hour_status: &'static str,
     pub day_more: &'static str,
     pub day_more_from: &'static str,
-    pub day_new: &'static str,
+    pub day_new_one: &'static str,
+    pub day_new_other: &'static str,
     pub day_no_picture: &'static str,
     pub day_no_videos_from_on: &'static str,
     pub day_no_videos_from_yet_today: &'static str,
@@ -974,7 +976,6 @@ pub struct Words {
 
     // Camera engine
     pub camera_no_2d_context: &'static str,
-    pub camera_refused: &'static str,
     pub camera_resolution_error: &'static str,
     pub camera_the_browser_dropped_the_camera: &'static str,
     pub camera_the_camera_gave_no_video: &'static str,
@@ -1072,6 +1073,7 @@ pub struct Words {
     pub date_today_inline: &'static str,
     pub date_yesterday: &'static str,
     pub date_yesterday_inline: &'static str,
+    pub decimal_sep: &'static str,
     pub duration_pair: &'static str,
     pub hours_one: &'static str,
     pub hours_other: &'static str,
@@ -1088,6 +1090,7 @@ pub struct Words {
     pub seconds_short: &'static str,
     pub seconds_zero: &'static str,
     pub size_gb: &'static str,
+    pub thousands_sep: &'static str,
     pub time_hours_ago: &'static str,
     pub time_just_now: &'static str,
     pub time_minutes_ago: &'static str,
@@ -1245,6 +1248,28 @@ pub fn choose(choice: Option<Lang>) -> bool {
     saved.is_ok() && window.location().reload().is_ok()
 }
 
+/// Format a whole number with the active language's thousands separator.
+pub fn whole(n: u64) -> String {
+    whole_with(n, w().thousands_sep)
+}
+
+fn whole_with(n: u64, sep: &str) -> String {
+    let s = n.to_string();
+    if s.len() <= 3 || sep.is_empty() {
+        return s;
+    }
+    let mut out = String::with_capacity(s.len() + (s.len() - 1) / 3 * sep.len());
+    let first = s.len() % 3;
+    let mut idx = if first == 0 { 3 } else { first };
+    out.push_str(&s[..idx]);
+    while idx < s.len() {
+        out.push_str(sep);
+        out.push_str(&s[idx..idx + 3]);
+        idx += 3;
+    }
+    out
+}
+
 /// Substitute placeholders in one pass. Values are inserted verbatim, including any braces.
 pub fn fill(template: &str, values: &[(&str, &dyn Display)]) -> String {
     let mut result = String::with_capacity(template.len());
@@ -1296,7 +1321,7 @@ pub fn rich(template: &str, mut value: impl FnMut(&str) -> Option<leptos::prelud
 
 #[cfg(test)]
 mod tests {
-    use super::{Lang, fill, preferred_language};
+    use super::{Lang, fill, preferred_language, whole_with};
 
     #[test]
     fn saved_choice_wins_and_browser_preferences_keep_their_order() {
@@ -1318,5 +1343,36 @@ mod tests {
     #[test]
     fn placeholders_can_be_reordered_repeated_and_contain_braces() {
         assert_eq!(fill("{time} · {name}, {n} / {n}", &[("name", &"Entrée {n}"), ("n", &7), ("time", &"13:24")]), "13:24 · Entrée {n}, 7 / 7");
+    }
+
+    #[test]
+    fn whole_numbers_use_each_languages_thousands_separator() {
+        assert_eq!(whole_with(999, Lang::En.words().thousands_sep), "999");
+        assert_eq!(whole_with(1234, Lang::En.words().thousands_sep), "1,234");
+        assert_eq!(whole_with(1_234_567, Lang::Es.words().thousands_sep), "1.234.567");
+        assert_eq!(whole_with(1_234_567, Lang::Pt.words().thousands_sep), "1.234.567");
+        assert_eq!(whole_with(1_234_567, Lang::De.words().thousands_sep), "1.234.567");
+        assert_eq!(whole_with(1_234_567, Lang::Fr.words().thousands_sep), "1\u{202f}234\u{202f}567");
+    }
+
+    #[test]
+    fn all_five_languages_have_localized_tables_and_calendars() {
+        let en = Lang::En.words();
+        for lang in Lang::ALL {
+            let w = lang.words();
+            assert!(!w.decimal_sep.is_empty());
+            assert!(!w.thousands_sep.is_empty());
+            assert_eq!(w.months_long.len(), 12);
+            assert_eq!(w.months_short.len(), 12);
+            assert_eq!(w.weekdays_long.len(), 7);
+            assert_eq!(w.weekdays_short.len(), 7);
+            if lang != Lang::En {
+                assert_ne!(w.start_turn_an_old_phone_into, en.start_turn_an_old_phone_into);
+                assert_ne!(w.health_things_to_check, en.health_things_to_check);
+                assert_ne!(w.login_owner_password, en.login_owner_password);
+                assert_ne!(w.weekdays_long[0], en.weekdays_long[0]);
+                assert_ne!(w.months_long[0], en.months_long[0]);
+            }
+        }
     }
 }

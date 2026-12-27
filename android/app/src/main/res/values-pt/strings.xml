@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation and watching -->
+    <string name="tab_watch">Ver</string>
+    <string name="tab_camera">Câmera</string>
+    <string name="tab_camera_active">● Câmera</string>
+    <string name="tab_settings">Ajustes</string>
+    <string name="watch_searching">Procurando sua casa neste Wi-Fi…</string>
+    <string name="watch_check_wifi">Confira se você está no Wi-Fi de casa e se o computador de casa está ligado.</string>
+    <string name="try_again">Tentar de novo</string>
+    <string name="watch_open_in_browser">Abrir página local no navegador</string>
+    <string name="watch_home_missing">Não encontramos sua casa neste Wi-Fi</string>
+    <string name="watch_home_title">Ver %1$s no Wi-Fi de casa</string>
+    <string name="watch_local_address">Este computador de casa usa um endereço Wi-Fi local (%1$s). Abra no navegador para ver neste Wi-Fi.</string>
+
+    <!-- Pairing and sign-in -->
+    <string name="setup_cloud_account">Tenho uma conta na nuvem</string>
+    <string name="setup_use_wifi">Usar o computador de casa neste Wi-Fi</string>
+    <string name="setup_scan_qr">Ler código QR</string>
+    <string name="setup_cancel_qr">Cancelar leitura do QR</string>
+    <string name="setup_qr_help">Leia o código QR em Ver ou Ajustes no seu outro aparelho.</string>
+    <string name="setup_qr_aim">Aponte para o código QR em Ver ou em Ajustes</string>
+    <string name="setup_server_address">Endereço do servidor</string>
+    <string name="setup_owner_password">Senha do dono</string>
+    <string name="setup_password_help">Ou entre com sua senha em vez do código QR.</string>
+    <string name="setup_code">Código de 6 dígitos</string>
+    <string name="setup_code_help">Do seu app autenticador.</string>
+    <string name="setup_sign_in">Entrar e vincular</string>
+    <string name="setup_custom_server">Usar um servidor próprio</string>
+    <string name="setup_hide_custom_server">Ocultar servidor próprio</string>
+    <string name="setup_pairing">Vinculando…</string>
+    <string name="setup_signing_in">Entrando…</string>
+    <string name="setup_password_required">⚠ Digite a senha do dono.</string>
+    <string name="setup_choose_home">Escolha uma casa</string>
+    <string name="setup_code_required">Digite o código de 6 dígitos do seu app autenticador.</string>
+    <string name="setup_default_server">Padrão: %1$s</string>
+
+    <!-- Home Wi-Fi setup -->
+    <string name="setup_home_address">Endereço de casa</string>
+    <string name="setup_home_address_help">Como 192.168.1.10:8766. Fica em “Ver no Wi-Fi de casa”.</string>
+    <string name="setup_manual_address">Digitar endereço manualmente</string>
+    <string name="setup_home_computer">Configurar um computador de casa (grátis)</string>
+    <string name="setup_computer_missing">Não encontramos um computador de casa neste Wi-Fi. Toque abaixo para digitar o endereço.</string>
+    <string name="setup_searching_computer">Procurando um computador de casa neste Wi-Fi…</string>
+    <string name="setup_searching_home">Procurando sua casa…</string>
+    <string name="setup_home_unreachable">⚠ Não foi possível conectar a um computador de casa neste Wi-Fi. Confira o endereço e se o computador de casa está ligado.</string>
+    <string name="setup_home_found">%1$s encontrada neste Wi-Fi (%2$s).</string>
+
+    <!-- Camera setup and preview -->
+    <string name="camera_setup_title">Usar este celular como câmera</string>
+    <string name="camera_preview_description">O que a câmera vê</string>
+    <string name="camera_viewer_badge">Alguém está assistindo</string>
+    <string name="camera_switch_front">Mudar para a câmera frontal</string>
+    <string name="camera_switch_back">Mudar para a câmera traseira</string>
+    <string name="camera_name">Nome da câmera</string>
+    <string name="camera_name_help">Onde ela fica, como Porta da frente. A família vê esse nome.</string>
+    <string name="camera_start">Iniciar câmera</string>
+    <string name="camera_switch_home">Trocar de casa ou conta</string>
+    <string name="camera_battery_optimization">O Android pode parar a câmera para economizar bateria.</string>
+    <string name="camera_battery_optimization_help">Na lista, escolha Old Phone Home Cam e depois “Não otimizar” (ou “Sem restrições”) para que ela continue gravando.</string>
+    <string name="camera_open_battery_settings">Abrir lista de bateria</string>
+    <string name="camera_tip_place">Deixe o celular deitado e ligado na tomada.</string>
+    <string name="camera_tip_point">Aponte para o que você quer acompanhar.</string>
+    <string name="camera_screen_off_help">Ela continua gravando com a tela desligada. Pare aqui ou pela notificação.</string>
+    <string name="camera_not_recording">Não está gravando</string>
+    <string name="camera_permission_blocked">Old Phone Home Cam não pode usar a câmera</string>
+    <string name="camera_permission_settings_help">Nos ajustes do Android, abra “Permissões”, depois “Câmera” e escolha “Permitir durante o uso do app”.</string>
+    <string name="camera_open_settings">Abrir ajustes</string>
+    <string name="camera_permission_needed">Old Phone Home Cam precisa da câmera</string>
+    <string name="camera_permission_help">Quando o Android perguntar, escolha “Durante o uso do app”. “Apenas desta vez” faz perguntar de novo toda vez.</string>
+    <string name="camera_allow">Permitir a câmera</string>
+    <string name="camera_missing">Nenhuma câmera encontrada</string>
+    <string name="camera_missing_help">Este celular não tem uma câmera que o app possa usar.</string>
+    <string name="camera_busy">A câmera está em uso</string>
+    <string name="camera_busy_help">Outro app pode estar usando a câmera. Feche esse app e tente de novo.</string>
+    <string name="camera_name_required">⚠ Dê um nome a esta câmera.</string>
+    <string name="camera_name_too_long">⚠ Use no máximo 60 caracteres.</string>
+    <string name="camera_tip_bullet">"•  %1$s"</string>
+    <string name="camera_for_cloud_home">Para %1$s · Nuvem</string>
+    <string name="camera_for_wifi_home">Para %1$s · Wi-Fi de casa</string>
+
+    <!-- Camera status and details -->
+    <string name="camera_stop">Parar câmera</string>
+    <string name="camera_announce_on">Câmera ligada.</string>
+    <string name="camera_announce_off">Câmera desligada.</string>
+    <string name="camera_recording_badge">Gravando</string>
+    <string name="camera_on_badge">Ligada</string>
+    <string name="camera_notifications_off">As notificações do Old Phone Home Cam estão desativadas.</string>
+    <string name="camera_notifications_help">Com a tela desligada, a notificação é o único sinal de que ela está gravando.</string>
+    <string name="camera_allow_notifications">Permitir notificações</string>
+    <string name="camera_details_show">Mostrar ▾</string>
+    <string name="camera_details_hide">Ocultar ▴</string>
+    <string name="camera_details">Detalhes</string>
+    <string name="camera_off_notice">A câmera está desligada.</string>
+    <string name="camera_off_help">Este celular não está gravando.</string>
+    <string name="camera_stopped_notice">A câmera parou sozinha.</string>
+
+    <!-- Web viewer and downloads -->
+    <string name="web_load_failed">Não foi possível carregar a página</string>
+    <string name="web_server_unreachable">Não foi possível conectar ao servidor.</string>
+    <string name="web_update_title">Atualize a visualização da web deste celular</string>
+    <string name="web_update_action">Atualizar</string>
+    <string name="web_share_failed">Não foi possível compartilhar o vídeo</string>
+    <string name="web_allow_saving">Permita salvar e tente salvar de novo</string>
+    <string name="web_update_help">Para assistir é preciso uma versão mais nova do “Android System WebView” do que a deste celular (%1$d). A câmera funciona sem isso.</string>
+    <string name="web_video_saved">%1$s salvo em Downloads</string>
+    <string name="web_video_not_saved">Não foi possível salvar %1$s</string>
+
+    <!-- Camera notifications -->
+    <string name="notification_stopped_channel">Câmera parada</string>
+    <string name="notification_stopped_channel_description">Quando o Android parou a câmera e é preciso tocar para iniciar de novo.</string>
+    <string name="notification_camera_off">Câmera desligada</string>
+    <string name="notification_camera_off_named">Câmera desligada · %1$s</string>
+    <string name="notification_app_updated">O app foi atualizado. Toque para iniciar a câmera de novo.</string>
+    <string name="notification_phone_restarted">O celular reiniciou. Toque para iniciar a câmera de novo.</string>
+    <string name="camera_on">Câmera ligada</string>
+    <string name="notification_connecting">Conectando ao computador de casa…</string>
+    <string name="notification_camera_channel_description">Aparece enquanto este celular funciona como câmera, com um botão para parar.</string>
+    <string name="notification_named_camera">%1$s · %2$s</string>
+
+    <!-- Camera status messages -->
+    <string name="camera_paused">Câmera pausada</string>
+    <string name="camera_recording_video">Gravando um vídeo</string>
+    <string name="camera_in_use">Outro app está usando a câmera.</string>
+    <string name="camera_connecting">Conectando…</string>
+    <string name="camera_waiting">Aguardando aprovação. Enquanto isso, grava aqui.</string>
+    <string name="camera_videos_wait">Por enquanto, os vídeos ficam esperando neste celular.</string>
+    <string name="camera_watching_live">Alguém está vendo ao vivo.</string>
+    <string name="camera_movement">Algo se mexeu. Ela grava até tudo ficar parado.</string>
+    <string name="camera_waiting_for_movement">Grava um vídeo quando algo se mexe.</string>
+    <string name="camera_in_use_help">Nada é gravado até esse app liberar a câmera. Ela volta a gravar sozinha.</string>
+    <string name="camera_waiting_help">O dono aprova na página da casa. Até lá, ela grava aqui e envia os vídeos depois.</string>
+    <string name="camera_home_away">Não foi possível conectar à sua casa.</string>
+    <string name="camera_home_away_help">Ela continua gravando aqui e envia os vídeos quando voltar.</string>
+    <string name="camera_home_refused">Sua casa recusou esta câmera.</string>
+    <string name="camera_waiting_for_owner">Aguardando o dono aprovar %1$s.</string>
+    <string name="camera_voice_play_failed">o celular não conseguiu reproduzir</string>
+
+    <!-- Camera details -->
+    <string name="details_home">Casa</string>
+    <string name="details_waiting">Aguardando aprovação do dono</string>
+    <string name="details_retrying">Sem conexão com sua casa, tentando de novo</string>
+    <string name="details_refused">Recusada</string>
+    <!-- The count is shown separately. English uses the same heading for all counts. -->
+    <plurals name="details_videos">
+        <item quantity="one">Vídeos desde o início</item>
+        <item quantity="other">Vídeos desde o início</item>
+    </plurals>
+    <string name="details_outbox">Aguardando envio</string>
+    <string name="details_outbox_empty">Nada</string>
+    <string name="details_picture">Imagem</string>
+    <string name="details_picture_starting">Iniciando…</string>
+    <string name="details_power">Energia</string>
+    <string name="details_camera_id">ID da câmera</string>
+    <string name="details_sending_to">Enviando para %1$s</string>
+    <string name="details_outbox_size">%1$.1f MB</string>
+
+    <!-- Camera power notices and details -->
+    <string name="power_low_battery_help">Ligue na tomada: a câmera para quando a bateria acaba.</string>
+    <string name="power_hot">Este celular está quente.</string>
+    <string name="power_hot_help">Ele grava em qualidade menor para esfriar. Tire do sol ou afaste do calor.</string>
+    <string name="power_saver">Na bateria: grava em qualidade menor.</string>
+    <string name="power_saver_help">Ligue na tomada para ter qualidade máxima.</string>
+    <string name="power_low_battery">A bateria está fraca (%1$d%%).</string>
+    <string name="power_details_unknown">Sem informação</string>
+    <string name="power_details_hot">Quente</string>
+    <string name="power_details_saver">Qualidade menor para economizar bateria</string>
+    <string name="power_details_hot_saver">Quente, qualidade menor para economizar bateria</string>
+    <string name="power_details_battery">Bateria %1$d%%</string>
+    <string name="power_details_battery_hot">Bateria %1$d%%, quente</string>
+    <string name="power_details_battery_saver">Bateria %1$d%%, qualidade menor para economizar bateria</string>
+    <string name="power_details_battery_hot_saver">Bateria %1$d%%, quente, qualidade menor para economizar bateria</string>
+    <string name="power_details_charging">Bateria %1$d%%, carregando</string>
+    <string name="power_details_charging_hot">Bateria %1$d%%, carregando, quente</string>
+    <string name="power_details_charging_saver">Bateria %1$d%%, carregando, qualidade menor para economizar bateria</string>
+    <string name="power_details_charging_hot_saver">Bateria %1$d%%, carregando, quente, qualidade menor para economizar bateria</string>
+
+    <!-- Camera stopped -->
+    <string name="camera_stopped_replaced">Esta câmera foi iniciada de novo em outro lugar. Inicie de novo abaixo.</string>
+    <string name="camera_stopped_update">Ela parou quando o app foi atualizado. Inicie de novo abaixo.</string>
+    <string name="camera_stopped_restart">Ela parou quando o celular reiniciou. Inicie de novo abaixo.</string>
+    <string name="camera_stopped_android">O Android parou a câmera. Inicie de novo abaixo.</string>
+    <string name="camera_stopped_permission">O Android parou a câmera e não deixou usá-la de novo. Inicie de novo abaixo.</string>
+    <string name="camera_stopped_removed">O dono removeu esta câmera da casa. Se iniciar de novo, ela vai aguardar a aprovação do dono. Inicie de novo abaixo.</string>
+    <string name="camera_stopped_storage">Este celular não conseguiu salvar os vídeos (%1$s). Inicie de novo abaixo.</string>
+    <string name="camera_stopped_encoder">Este celular não conseguiu codificar o vídeo. Inicie de novo abaixo.</string>
+    <string name="camera_stopped_start">Não foi possível iniciar (%1$s). Inicie de novo abaixo.</string>
+    <string name="camera_stopped_other">%1$s Inicie de novo abaixo.</string>
+
+    <!-- Sign-in and pairing errors -->
+    <string name="setup_pair_failed">Não foi possível vincular.</string>
+    <string name="setup_sign_in_failed">Não foi possível entrar.</string>
+    <string name="setup_login_again">Entre de novo com a senha do dono.</string>
+    <string name="setup_no_homes">Ainda não há casas nesta conta. Crie uma em Ajustes.</string>
+    <string name="setup_server_status">O servidor respondeu %1$d.</string>
+    <string name="setup_server_https">O endereço do servidor começa com https://.</string>
+    <string name="setup_server_login_failed">O servidor não iniciou sua sessão.</string>
+    <string name="setup_server_unreachable">Não foi possível conectar ao servidor: %1$s.</string>
+    <string name="setup_server_unreachable_no_detail">Não foi possível conectar ao servidor.</string>
+    <string name="setup_error_warning">⚠ %1$s</string>
+</resources>

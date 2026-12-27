@@ -167,12 +167,7 @@ pub(super) fn recap_file(camera: &str, day: Ms, tz: &str, ext: &str) -> String {
 /// "1,234.5 GB"
 pub(super) fn gb(bytes: u64) -> String {
     let tenths = (bytes as f64 / f64::from(1u32 << 30) * 10.0).round() as u64;
-    let mut whole = (tenths / 10).to_string();
-    let mut i = whole.len();
-    while i > 3 {
-        i -= 3;
-        whole.insert(i, ',');
-    }
+    let whole = crate::words::whole(tenths / 10);
     fill(w().size_gb, &[("whole", &whole), ("decimal", &(tenths % 10))])
 }
 

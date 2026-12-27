@@ -79,7 +79,9 @@ pub(crate) fn left() -> Option<String> {
 }
 
 fn mb(b: u64) -> String {
-    fill(w().cam_queue_mb, &[("size", &format!("{:.1}", b as f64 / 1e6))])
+    let tenths = (b as f64 / 1e6 * 10.0).round() as u64;
+    let whole = crate::words::whole(tenths / 10);
+    fill(w().cam_queue_mb, &[("size", &format!("{whole}{}{}", w().decimal_sep, tenths % 10))])
 }
 
 /// "It keeps a video when something moves, and a picture every minute.": as the owner set it.

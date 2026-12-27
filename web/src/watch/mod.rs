@@ -1452,7 +1452,13 @@ fn Home(
                         </div>
                         <Show when=move || !away.with(Vec::is_empty)>
                             <button type="button" class="quiet" aria-expanded=move || show_away.get().to_string() on:click=move |_| show_away.update(|s| *s = !*s)>
-                                {move || { let n = away.with(Vec::len); fill(w().watch_put_away, &[("count", &(fill(if crate::words::lang().one(n as i64) { w().watch_camera_one } else { w().watch_camera_other }, &[("n", &n)]))), ("arrow", &(if show_away.get() { "▴" } else { "▾" }))]) }}
+                                {move || {
+                                    let n = away.with(Vec::len);
+                                    let one = crate::words::lang().one(n as i64);
+                                    let count = fill(if one { w().watch_camera_one } else { w().watch_camera_other }, &[("n", &n)]);
+                                    let template = if one { w().watch_put_away_one } else { w().watch_put_away_other };
+                                    fill(template, &[("count", &count), ("arrow", &(if show_away.get() { "▴" } else { "▾" }))])
+                                }}
                             </button>
                             <Show when=move || show_away.get()>
                                 <div class="tiles"><For each=move || away.get() key=Clone::clone let:id><Tile home=home id=id today=today open=open_camera /></For></div>

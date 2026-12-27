@@ -963,8 +963,10 @@ pub(super) fn Videos(
     };
     let shapes = || (0..6).map(|_| view! { <div class="vid"><span class="pic sk"></span><span class="cap"><i class="sk"></i></span></div> }).collect_view();
     view! {
-        {move || (news.get() > 0).then(|| view! {
-            <button class="secondary news" on:click=move |_| { d.show_news(); util::window().scroll_to_with_x_and_y(0.0, 0.0); }>{fill(w().day_new, &[("value", &videos(news.get(), false))])}</button>
+        {move || (news.get() > 0).then(|| {
+            let n = news.get();
+            let template = if crate::words::lang().one(n as i64) { w().day_new_one } else { w().day_new_other };
+            view! { <button class="secondary news" on:click=move |_| { d.show_news(); util::window().scroll_to_with_x_and_y(0.0, 0.0); }>{fill(template, &[("value", &videos(n, false))])}</button> }
         })}
         {move || missing().into_iter().map(|w| view! { <p class="listnote">{w}</p> }).collect_view()}
         {failed}
