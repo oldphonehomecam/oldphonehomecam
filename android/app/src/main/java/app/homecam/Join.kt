@@ -75,7 +75,8 @@ object Join {
             if (body.trim().equals("code needed", ignoreCase = true)) throw CodeNeeded()
             throw responseError(status, body)
         }
-        val cookie = cookies.firstOrNull { it.startsWith("hc_session=") }
+        // "__Host-hc_session" on HTTPS (a name only the server's own address can set), else "hc_session"
+        val cookie = cookies.firstOrNull { it.startsWith("__Host-hc_session=") || it.startsWith("hc_session=") }
             ?: throw DisplayError(R.string.setup_server_login_failed)
         return cookie.substringBefore(';')
     }
