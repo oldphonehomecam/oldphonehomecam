@@ -192,4 +192,6 @@ significant_drop_tightening = "allow"
 future_not_send = "allow"
 # Leptos #[component] makes an empty enum per component
 empty_enums = "allow"
+# the page's state is handles of signals: Copy, and moved into each closure, whatever its size
+large_types_passed_by_value = "allow"
 redundant_pub_crate = "allow"

@@ -1,10 +1,5 @@
 //! Changes the account's password, or adds one.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::state::ctx::Ctx;
 use crate::adapters::page::focus_soon;
 use leptos::prelude::*;

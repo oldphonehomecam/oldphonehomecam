@@ -1,10 +1,5 @@
 //! Putting a camera away, or removing it.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::settings::camera_set::{CameraSet, REMOVE};
 use crate::actions::settings::camera_store::camera_ref;
 use crate::actions::settings::gone::Gone;

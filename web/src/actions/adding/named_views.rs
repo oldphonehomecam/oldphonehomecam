@@ -1,10 +1,5 @@
 //! Adds what a Wi-Fi camera sees, by the names the owner gave.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::adding::ask_wifi::ask_wifi;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::reasons::reason;

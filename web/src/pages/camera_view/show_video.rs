@@ -13,7 +13,7 @@ use leptos::prelude::*;
 impl V {
     /// The video on the stage.
     pub(crate) fn video_on(self) -> Option<Recording> {
-        self.mode.with(|m| {
+        self.stage.mode.with(|m| {
             if let Mode::Still(p) | Mode::Past(p) = m {
                 Some(p.clone())
             } else {

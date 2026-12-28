@@ -1,10 +1,5 @@
 //! The line about a home's yesterday, on the first page.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::recap::read_recap::{kept_recap, read_recap, seen_key};
 use crate::actions::recap::recap_words::film_seconds;
 use crate::actions::recap::recaps::Recaps;

@@ -1,10 +1,5 @@
 //! "Use for all 5 cameras": the same choice for the home's other cameras, and back again.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::saving::change::{Change, Store};
 use crate::actions::saving::kept::still_missing;
 use crate::actions::saving::progress::ChoiceKind;

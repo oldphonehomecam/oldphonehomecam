@@ -1,10 +1,5 @@
 //! The login form's state, shared by the page and the panel.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::frame::Frame;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::login_errors::wait_line;

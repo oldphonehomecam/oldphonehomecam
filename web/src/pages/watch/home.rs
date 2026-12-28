@@ -1,10 +1,5 @@
 //! One home of the first page.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::checks::open_checks::Checks;
 use crate::actions::recap::recaps::Recaps;
 use crate::actions::state::ctx::Ctx;

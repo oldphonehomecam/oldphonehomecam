@@ -1,10 +1,5 @@
 //! The day the page shows: of which home, its videos, and what the server made of it.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::day_times::day_ms;
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::recap::read_recap::{kept_recap, read_recap, seen_key};

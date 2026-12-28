@@ -1,10 +1,5 @@
 //! When a home's day starts and ends, and what moved in it.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::wording::times::{hm, hms};
 use crate::adapters::home_clock::{DAY, clock, midnight};

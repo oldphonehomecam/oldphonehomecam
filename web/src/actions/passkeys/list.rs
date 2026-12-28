@@ -1,10 +1,5 @@
 //! The account's passkeys: read, added, removed.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::passkeys::browser_answer::PasskeyError;
 use crate::actions::passkeys::ceremonies::add_passkey;
 use crate::actions::state::ctx::Ctx;

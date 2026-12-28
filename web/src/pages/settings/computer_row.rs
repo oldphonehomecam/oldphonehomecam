@@ -1,10 +1,5 @@
 //! A home's computer, and a code to link one.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::settings::home_change::{home_row_title, home_url};
 use crate::actions::settings::op::Op;
 use crate::actions::state::ctx::Ctx;

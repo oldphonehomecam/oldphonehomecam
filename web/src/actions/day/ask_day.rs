@@ -1,10 +1,5 @@
 //! What the pages ask of a day: its cameras, its videos, the one beside another.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::day_videos::DayVideos;
 use crate::adapters::clock;
 use crate::adapters::home_clock::midnight;

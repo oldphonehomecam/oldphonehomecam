@@ -1,10 +1,5 @@
 //! What the camera view follows while it's open.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::adapters::page::focus_soon;
 use crate::locales::w;
 use crate::models::stage::{Mode, note};
@@ -24,8 +19,8 @@ pub(crate) fn follow(v: V, nav: Nav, live: bool) {
     Effect::new(move |_| {
         ctx.connects.track();
         if v.d.is_today() || v.all.get() {
-            v.sum.set(None);
-            v.sum_of.set_value(None);
+            v.film.sum.set(None);
+            v.film.sum_of.set_value(None);
         } else {
             v.read_summary();
         }
@@ -35,8 +30,8 @@ pub(crate) fn follow(v: V, nav: Nav, live: bool) {
     follow_camera(v);
     // the owner's controls go: an open question closes
     Effect::new(move |_| {
-        if !ctx.owner.get() && v.confirm.is_open_now() {
-            v.confirm.close();
+        if !ctx.owner.get() && v.saving.confirm.is_open_now() {
+            v.saving.confirm.close();
         }
     });
     follow_settings(v, nav);
@@ -46,7 +41,7 @@ pub(crate) fn follow(v: V, nav: Nav, live: bool) {
 pub(crate) fn live_on_open(v: V, live: bool) {
     let ctx = v.ctx;
     Effect::new(move |done: Option<bool>| {
-        if done == Some(true) || v.video.get().is_none() {
+        if done == Some(true) || v.stage.video.get().is_none() {
             return done.unwrap_or(false);
         }
         if done.is_none() {
@@ -58,12 +53,12 @@ pub(crate) fn live_on_open(v: V, live: bool) {
         if !ctx.fresh.get() {
             return false;
         }
-        if untrack(|| v.mode.get() != Mode::Idle) {
+        if untrack(|| v.stage.mode.get() != Mode::Idle) {
             // a video was picked meanwhile
         } else if v.can_live(true) {
             v.start_live();
         } else if save_data() && v.can_live(false) {
-            v.note.set(Some(note(
+            v.stage.note.set(Some(note(
                 w().view.pick_a_video_below_or_2,
                 w().view.live_doesnt_start_by_itself,
                 false,

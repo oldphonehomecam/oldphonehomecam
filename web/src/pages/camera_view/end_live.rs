@@ -45,14 +45,14 @@ impl V {
     pub(crate) fn end_live(self, c: &Client, n: Note) {
         self.stop_live(false);
         if c.closed.get() {
-            self.resume.set_value(true);
+            self.stage.resume.set_value(true);
         } else {
             self.ctx.frame.say(
                 fill(w().view.announce_note, &[("title", &n.title), ("detail", &n.line)]),
                 true,
             );
         }
-        self.note.set(Some(n));
+        self.stage.note.set(Some(n));
     }
 
     /// "Watch live": now, whatever day the list showed.
@@ -68,7 +68,7 @@ impl V {
 
     /// "Try again": the video again, else live.
     pub(crate) fn retry(self) {
-        match self.mode.get_untracked() {
+        match self.stage.mode.get_untracked() {
             Mode::Past(p) => self.play(p, true),
             _ => self.start_live(),
         }

@@ -1,10 +1,5 @@
 //! The window to add a camera.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::adding::look_out::cameras_in;
 use crate::actions::layer::Layer;
 use crate::actions::state::ctx::Ctx;

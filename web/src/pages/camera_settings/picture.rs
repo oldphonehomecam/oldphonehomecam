@@ -1,10 +1,5 @@
 //! A camera's quality, what it says of who moves, and how its picture is turned.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::settings::camera_set::{CameraSet, LOOK, QUALITY};
 use crate::components::choices::choices;
 use crate::components::fold::Fold;

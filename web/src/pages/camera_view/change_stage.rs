@@ -11,26 +11,26 @@ use std::collections::HashMap;
 impl V {
     /// The stage starts on something new: what it did stops. The new request's number.
     pub(crate) fn reset(self, mode: Mode) -> u32 {
-        self.epoch.update_value(|e| *e += 1);
+        self.playback.epoch.update_value(|e| *e += 1);
         // something new on the stage: live paused earlier no longer comes back over it
-        self.resume.set_value(false);
-        self.player.set_value(None);
-        self.here.set_value(HashMap::new());
-        if self.confirm.is_open_now() {
-            self.confirm.close();
+        self.stage.resume.set_value(false);
+        self.playback.player.set_value(None);
+        self.playback.here.set_value(HashMap::new());
+        if self.saving.confirm.is_open_now() {
+            self.saving.confirm.close();
         }
-        self.note.set(None);
-        for s in [self.frame, self.slow, self.ended] {
+        self.stage.note.set(None);
+        for s in [self.stage.frame, self.stage.slow, self.stage.ended] {
             s.set(false);
         }
-        self.len.set(None);
-        self.poster.set(None);
-        self.mode.set(mode);
-        let mine = self.epoch.get_value();
+        self.stage.len.set(None);
+        self.stage.poster.set(None);
+        self.stage.mode.set(mode);
+        let mine = self.playback.epoch.get_value();
         spawn_local(async move {
             clock::sleep(1000).await;
-            if self.epoch.try_get_value() == Some(mine) {
-                self.slow.try_set(true);
+            if self.playback.epoch.try_get_value() == Some(mine) {
+                self.stage.slow.try_set(true);
             }
         });
         mine
@@ -38,14 +38,14 @@ impl V {
 
     /// Stop loading and playing; the last frame stays.
     pub(crate) fn halt(self) {
-        self.epoch.try_update_value(|e| *e += 1);
-        if let Some(v) = self.video.try_get_untracked().flatten() {
+        self.playback.epoch.try_update_value(|e| *e += 1);
+        if let Some(v) = self.stage.video.try_get_untracked().flatten() {
             let _ = v.pause();
         }
     }
 
     pub(crate) fn stop_live(self, by_hand: bool) {
-        if self.mode.try_get_untracked() != Some(Mode::Live) {
+        if self.stage.mode.try_get_untracked() != Some(Mode::Live) {
             return;
         }
         if let (Some(c), Some(id)) = (
@@ -55,9 +55,9 @@ impl V {
             c.watch(&self.home_id(), &id, None);
         }
         self.halt();
-        self.mode.set(Mode::Idle);
+        self.stage.mode.set(Mode::Idle);
         if by_hand {
-            self.note.set(None);
+            self.stage.note.set(None);
             self.ctx.frame.say(w().view.live_stopped, false);
         }
     }

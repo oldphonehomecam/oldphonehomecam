@@ -1,10 +1,5 @@
 //! Is everything all right? In a sentence, under the home's name.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::checks::open_checks::Checks;
 use crate::actions::checks::sentence::sentence;
 use crate::actions::day::day_videos::DayVideos;

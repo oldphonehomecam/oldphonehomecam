@@ -1,10 +1,5 @@
 //! What the camera view follows of the page: its title, the tab, the keyboard, leaving.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::adapters::page::visible;
 use crate::adapters::{page, video_element};
 use crate::components::playbar::gestures::fill_screen;
@@ -32,13 +27,13 @@ pub(crate) fn follow_page(v: V, nav: Nav) {
     // the page hidden (phone locked, another tab): live stops, and comes back with it
     let seen = window_event_listener_untyped("visibilitychange", move |_| {
         if visible() {
-            if v.resume.get_value() && !nav.settings.get_untracked() && v.can_live(false) {
-                v.resume.set_value(false);
+            if v.stage.resume.get_value() && !nav.settings.get_untracked() && v.can_live(false) {
+                v.stage.resume.set_value(false);
                 v.start_live();
             }
-        } else if v.mode.get_untracked() == Mode::Live {
+        } else if v.stage.mode.get_untracked() == Mode::Live {
             v.stop_live(false);
-            v.resume.set_value(true);
+            v.stage.resume.set_value(true);
         }
     });
     // closing the tab: tell the camera now, not when the connection times out
@@ -49,7 +44,7 @@ pub(crate) fn follow_page(v: V, nav: Nav) {
             h.remove();
         }
         v.stop_live(false);
-        if let Some(u) = v.sum_video.try_get_value().flatten() {
+        if let Some(u) = v.film.sum_video.try_get_value().flatten() {
             let _ = web_sys::Url::revoke_object_url(&u);
         }
     });
@@ -62,7 +57,7 @@ pub(crate) fn on_key(v: V, nav: Nav, e: &leptos::ev::KeyboardEvent) {
         || e.alt_key()
         || e.meta_key()
         || nav.settings.get_untracked()
-        || v.confirm.is_open_now()
+        || v.saving.confirm.is_open_now()
     {
         return;
     }
@@ -83,14 +78,16 @@ pub(crate) fn on_key(v: V, nav: Nav, e: &leptos::ev::KeyboardEvent) {
         }
         return;
     }
-    let Some(video) = v.video.get_untracked() else { return };
-    let past = matches!(v.mode.get_untracked(), Mode::Past(_) | Mode::Summary(_));
+    let Some(video) = v.stage.video.get_untracked() else {
+        return;
+    };
+    let past = matches!(v.stage.mode.get_untracked(), Mode::Past(_) | Mode::Summary(_));
     match (e.key().as_str(), e.shift_key()) {
         ("ArrowLeft", true) => v.step(false),
         ("ArrowRight", true) => v.step(true),
         ("ArrowLeft", false) if past => video.set_current_time((video.current_time() - 10.0).max(0.0)),
         ("ArrowRight", false) if past => video.set_current_time(video.current_time() + 10.0),
-        (" ", _) => match v.mode.get_untracked() {
+        (" ", _) => match v.stage.mode.get_untracked() {
             Mode::Still(p) => v.play(p, false),
             _ if past && video.paused() => video_element::play(&video),
             _ if past => {
@@ -99,7 +96,7 @@ pub(crate) fn on_key(v: V, nav: Nav, e: &leptos::ev::KeyboardEvent) {
             _ => return,
         },
         ("f" | "F", _) => {
-            if let Some(s) = v.stage.get_untracked() {
+            if let Some(s) = v.stage.area.get_untracked() {
                 fill_screen(&s, &video);
             }
         }

@@ -13,11 +13,11 @@ use leptos::prelude::*;
 impl V {
     /// The picture's message, and whether the picture dims under it.
     pub(crate) fn message(self) -> Option<(Note, bool)> {
-        if let Some(n) = self.note.get() {
+        if let Some(n) = self.stage.note.get() {
             return Some((n, true));
         }
-        let (frame, slow) = (self.frame.get(), self.slow.get());
-        match self.mode.get() {
+        let (frame, slow) = (self.stage.frame.get(), self.stage.slow.get());
+        match self.stage.mode.get() {
             Mode::Idle if !self.d.is_today() => {
                 let none = self.d.state.get() == Load::Ready;
                 none.then(|| {
@@ -59,8 +59,8 @@ impl V {
     /// What the stage shows, in a line: its strong part, and the rest.
     pub(crate) fn shows(self) -> (String, String) {
         let tz = self.tz();
-        match self.mode.get() {
-            Mode::Live if self.frame.get() => (w().view.live.into(), String::new()),
+        match self.stage.mode.get() {
+            Mode::Live if self.stage.frame.get() => (w().view.live.into(), String::new()),
             Mode::Live => (String::new(), w().view.connecting.into()),
             Mode::Still(p) | Mode::Past(p) => {
                 let mut rest = vec![];

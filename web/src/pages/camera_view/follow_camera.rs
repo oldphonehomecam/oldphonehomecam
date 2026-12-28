@@ -1,10 +1,5 @@
 //! The connection, the camera and its settings change under the view: what plays follows.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::adapters::page::focus_soon;
 use crate::locales::{fill, w};
 use crate::models::stage::Mode;
@@ -19,14 +14,14 @@ pub(crate) fn follow_connection(v: V, nav: Nav) {
         let on = ctx.connected.get();
         untrack(|| {
             if on && prev == Some(false) {
-                let lost = v.note.with(|n| n.as_ref().is_some_and(|n| n.connection_lost));
-                match v.mode.get() {
+                let lost = v.stage.note.with(|n| n.as_ref().is_some_and(|n| n.connection_lost));
+                match v.stage.mode.get() {
                     Mode::Past(p) if lost => v.play(p, true),
-                    _ if lost => v.note.set(None),
+                    _ if lost => v.stage.note.set(None),
                     _ => {}
                 }
-                if v.resume.get_value() && !nav.settings.get() && v.can_live(false) {
-                    v.resume.set_value(false);
+                if v.stage.resume.get_value() && !nav.settings.get() && v.can_live(false) {
+                    v.stage.resume.set_value(false);
                     v.start_live();
                 }
             }
@@ -47,7 +42,7 @@ pub(crate) fn follow_camera(v: V) {
         }
         let was = prev.filter(|p| p.0 == id).and_then(|p| p.1);
         untrack(|| {
-            let idle = v.mode.get() == Mode::Idle && v.d.is_today();
+            let idle = v.stage.mode.get() == Mode::Idle && v.d.is_today();
             match (was, on) {
                 (_, None) => v.stop_live(false),
                 (Some(false), Some(true)) if idle && v.can_live(true) => {
@@ -58,7 +53,7 @@ pub(crate) fn follow_camera(v: V) {
                     ctx.frame
                         .say(fill(w().view.went_offline, &[("name", &v.name.get())]), false);
                     if idle {
-                        v.note.set(None);
+                        v.stage.note.set(None);
                     }
                 }
                 _ => {}
@@ -73,13 +68,13 @@ pub(crate) fn follow_settings(v: V, nav: Nav) {
     Effect::new(move |prev: Option<bool>| {
         let open = nav.settings.get();
         untrack(|| {
-            if open && v.mode.get() == Mode::Live {
+            if open && v.stage.mode.get() == Mode::Live {
                 v.stop_live(false);
-                v.resume.set_value(true);
+                v.stage.resume.set_value(true);
             } else if !open && prev == Some(true) {
                 focus_soon("#cv-settings");
-                if v.resume.get_value() && v.can_live(false) {
-                    v.resume.set_value(false);
+                if v.stage.resume.get_value() && v.can_live(false) {
+                    v.stage.resume.set_value(false);
                     v.start_live();
                 }
             }

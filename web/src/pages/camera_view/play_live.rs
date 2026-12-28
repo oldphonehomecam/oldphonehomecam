@@ -18,7 +18,7 @@ impl V {
     /// Live video: the camera's fragments, rebuilt from their parts and appended in order, until
     /// stopped or the video stops coming.
     pub(crate) fn start_live(self) {
-        let (Some(c), Some(video)) = (self.client(), self.video.get_untracked()) else {
+        let (Some(c), Some(video)) = (self.client(), self.stage.video.get_untracked()) else {
             return;
         };
         let mine = self.reset(Mode::Live);
@@ -27,7 +27,7 @@ impl V {
         spawn_local(async move {
             let mut opened = false;
             let began = clock::mono();
-            while self.epoch.try_get_value() == Some(mine) {
+            while self.playback.epoch.try_get_value() == Some(mine) {
                 if let Some(n) = self.live_trouble(&c, opened, last.get(), began, &name) {
                     self.end_live(&c, n);
                     break;
@@ -40,11 +40,11 @@ impl V {
                             return;
                         }
                         opened = true;
-                    } else if opened && let Some(pl) = self.player.try_get_value().flatten() {
+                    } else if opened && let Some(pl) = self.playback.player.try_get_value().flatten() {
                         let _ = pl.append(&bytes).await;
                     }
                 }
-                if opened && let Some(pl) = self.player.try_get_value().flatten() {
+                if opened && let Some(pl) = self.playback.player.try_get_value().flatten() {
                     pl.follow().await;
                 }
                 clock::sleep(100).await;
@@ -94,17 +94,17 @@ impl V {
         if let Ok(pl) = &pl {
             let _ = pl.append(init).await;
         }
-        if self.epoch.try_get_value() != Some(mine) {
+        if self.playback.epoch.try_get_value() != Some(mine) {
             return false;
         }
         match pl {
             Ok(pl) => {
-                self.player.set_value(Some(Rc::new(pl)));
+                self.playback.player.set_value(Some(Rc::new(pl)));
                 true
             }
             Err(e) => {
                 self.stop_live(false);
-                self.note.set(Some(past_error(&e, name)));
+                self.stage.note.set(Some(past_error(&e, name)));
                 false
             }
         }

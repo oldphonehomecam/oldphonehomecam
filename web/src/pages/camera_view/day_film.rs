@@ -14,27 +14,27 @@ use leptos::task::spawn_local;
 
 impl V {
     pub(crate) fn play_summary(self) {
-        let Some(s) = self.sum.get_untracked() else { return };
-        if self.mode.get_untracked() == Mode::Summary(s.day) {
+        let Some(s) = self.film.sum.get_untracked() else { return };
+        if self.stage.mode.get_untracked() == Mode::Summary(s.day) {
             return;
         }
         self.stop_live(false);
         let mine = self.reset(Mode::Summary(s.day));
-        self.poster.set(s.url.clone());
+        self.stage.poster.set(s.url.clone());
         if s.video.is_none() {
             return;
         }
         spawn_local(async move {
             let r = self.summary_url().await;
-            if self.epoch.try_get_value() != Some(mine) {
+            if self.playback.epoch.try_get_value() != Some(mine) {
                 return;
             }
-            match (r, self.video.get_untracked()) {
+            match (r, self.stage.video.get_untracked()) {
                 (Ok(u), Some(v)) => {
                     v.set_src(&u);
                     video_element::play(&v);
                 }
-                (Err(e), _) => self.note.set(Some(past_error(&e, &self.name.get_untracked()))),
+                (Err(e), _) => self.stage.note.set(Some(past_error(&e, &self.name.get_untracked()))),
                 _ => {}
             }
         });
@@ -54,16 +54,17 @@ impl V {
 
     /// The summary video, as an object URL (fetched once).
     pub(crate) async fn summary_url(self) -> Result<String, VideoProblem> {
-        if let Some(u) = self.sum_video.try_get_value().flatten() {
+        if let Some(u) = self.film.sum_video.try_get_value().flatten() {
             return Ok(u);
         }
         let (hash, day) = self
+            .film
             .sum
             .try_with_untracked(|s| s.as_ref().and_then(|s| Some((s.video.clone()?, s.day))))
             .flatten()
             .ok_or(VideoProblem::Gone)?;
         let u = blob_url(&self.summary_bytes(&hash, day).await?, "video/mp4")?;
-        self.sum_video.try_set_value(Some(u.clone()));
+        self.film.sum_video.try_set_value(Some(u.clone()));
         Ok(u)
     }
 }

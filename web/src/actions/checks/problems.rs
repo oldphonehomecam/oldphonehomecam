@@ -1,10 +1,5 @@
 //! What needs a look in a home, the worst first.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::homes::plan::{next_month, plan_ended};
 use crate::actions::state::computer_offline::computer_offline;
 use crate::actions::state::ctx::Ctx;

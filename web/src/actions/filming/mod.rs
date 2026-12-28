@@ -33,4 +33,5 @@ pub(crate) mod stop_camera;
 pub(crate) mod take_step;
 pub(crate) mod this_camera;
 pub(crate) mod uploader;
+pub(crate) mod viewfinder;
 pub(crate) mod web_out;

@@ -1,10 +1,5 @@
 //! Where a camera's videos are kept: as the home's, or in places of its own.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::settings::camera_set::{CameraSet, WHERE};
 use crate::actions::wording::places::{places_question, places_words};
 use crate::components::choices::choices;

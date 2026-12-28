@@ -11,7 +11,7 @@ use leptos::task::spawn_local;
 
 impl V {
     pub(crate) fn job(self, id: &str, f: impl FnOnce(&mut Job)) {
-        self.jobs.try_update(|j| f(j.entry(id.to_string()).or_default()));
+        self.saving.jobs.try_update(|j| f(j.entry(id.to_string()).or_default()));
     }
 
     /// A job ended well: its line for a while (`text`), and said.
@@ -27,7 +27,7 @@ impl V {
         let id = id.to_string();
         spawn_local(async move {
             clock::sleep(4000).await;
-            self.jobs.try_update(|j| {
+            self.saving.jobs.try_update(|j| {
                 if j.get(&id).is_some_and(|j| j.tone == "ok") {
                     j.remove(&id);
                 }

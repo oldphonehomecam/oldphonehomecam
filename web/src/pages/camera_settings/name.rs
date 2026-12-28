@@ -1,10 +1,5 @@
 //! A camera's picture and its name.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::settings::camera_set::{CameraSet, NAME};
 use crate::adapters::page::focus_soon;
 use crate::locales::w;

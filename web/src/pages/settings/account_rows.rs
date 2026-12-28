@@ -1,10 +1,5 @@
 //! The account: who this is, the other devices, logging out.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::settings::op::Op;
 use crate::actions::wording::account_answers::logged_out;

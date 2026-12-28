@@ -25,8 +25,10 @@ impl V {
                     && self.d.fresh_without(&p)
                 {
                     self.halt();
-                    self.mode.set(Mode::Idle);
-                    self.note.set(Some(note(w().view.this_video_was_deleted, "", false)));
+                    self.stage.mode.set(Mode::Idle);
+                    self.stage
+                        .note
+                        .set(Some(note(w().view.this_video_was_deleted, "", false)));
                 }
             });
             return;
@@ -54,7 +56,8 @@ impl V {
                 (None, _) if !self.d.read_now() => {}
                 (None, Then::Video(..)) => {
                     self.then.set_value(None);
-                    self.note
+                    self.stage
+                        .note
                         .set(Some(note(w().view.this_video_is_gone, w().view.it_was_deleted, false)));
                 }
                 (None, Then::Newest) => self.then.set_value(None),
@@ -63,12 +66,12 @@ impl V {
     }
 
     pub(crate) fn picture_of(self, p: &Recording) {
-        let (mine, pic) = (self.epoch.get_value(), p.picture.clone());
+        let (mine, pic) = (self.playback.epoch.get_value(), p.picture.clone());
         spawn_local(async move {
             if let (Some(c), Some(h)) = (self.ctx.client_soon().await, pic) {
                 let u = self.ctx.pics.url(&c, &h).await;
-                if self.epoch.try_get_value() == Some(mine) {
-                    self.poster.try_set(u);
+                if self.playback.epoch.try_get_value() == Some(mine) {
+                    self.stage.poster.try_set(u);
                 }
             }
         });

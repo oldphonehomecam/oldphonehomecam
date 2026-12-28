@@ -1,10 +1,5 @@
 //! Takes a passkey off the account.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::account_answers::refused;
 use crate::adapters::http;

@@ -1,10 +1,5 @@
 //! A camera in the list.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::homes::newest_picture::newest_still;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;

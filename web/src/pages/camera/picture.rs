@@ -11,12 +11,12 @@ impl ThisCamera {
     /// The camera's picture, or why there's none.
     pub(crate) fn stage(self) -> impl IntoView {
         let msg = move || {
-            let (t, l) = match self.preview.get() {
-                Preview::Opening if self.stuck.get() => (
+            let (t, l) = match self.viewfinder.preview.get() {
+                Preview::Opening if self.viewfinder.stuck.get() => (
                     w().camera_trouble.the_camera_hasnt_opened,
                     w().camera_trouble.if_you_chose_allow_try.to_string(),
                 ),
-                Preview::Opening if self.slow.get() => (
+                Preview::Opening if self.viewfinder.slow.get() => (
                     w().camera_page.opening_the_camera,
                     w().camera_trouble.if_your_browser_asks_to.to_string(),
                 ),
@@ -42,7 +42,7 @@ impl ThisCamera {
                     w().camera_trouble.browsers_allow_the_camera_only.to_string(),
                 ),
             };
-            let insecure = self.preview.get() == Preview::No(NoCamera::Insecure);
+            let insecure = self.viewfinder.preview.get() == Preview::No(NoCamera::Insecure);
             let secure = insecure
                 .then(|| {
                     self.home
@@ -50,7 +50,8 @@ impl ThisCamera {
                         .and_then(|f| crate::actions::homes::camera_address::camera_href(&f))
                 })
                 .flatten();
-            let again = (self.blocked() && !insecure) || (self.stuck.get() && self.preview.get() == Preview::Opening);
+            let again = (self.viewfinder.blocked() && !insecure)
+                || (self.viewfinder.stuck.get() && self.viewfinder.preview.get() == Preview::Opening);
             Some(view! {
                 <div class="msg" id="camera-msg">
                     <span class="t">{t}</span>
@@ -66,12 +67,12 @@ impl ThisCamera {
         };
         view! {
             <div class="stage camera-stage">
-                <video node_ref=self.video class:mirror=move || self.lens.get() == "user" autoplay muted playsinline aria-label=w().camera_page.what_the_camera_sees></video>
-                <div class="dim" class:on=move || self.blocked() || (self.slow.get() && self.preview.get() == Preview::Opening)></div>
+                <video node_ref=self.viewfinder.video class:mirror=move || self.viewfinder.lens.get() == "user" autoplay muted playsinline aria-label=w().camera_page.what_the_camera_sees></video>
+                <div class="dim" class:on=move || self.viewfinder.blocked() || (self.viewfinder.slow.get() && self.viewfinder.preview.get() == Preview::Opening)></div>
                 {msg}
-                <Show when=move || { self.lenses.get() > 1 && !self.on.get() && self.preview.get() == Preview::Showing }>
+                <Show when=move || { self.viewfinder.lenses.get() > 1 && !self.on.get() && self.viewfinder.preview.get() == Preview::Showing }>
                     <button class="onpic lens" on:click=move |_| self.switch()>
-                        {move || if self.lens.get() == "user" { w().camera_page.switch_to_back_camera } else { w().camera_page.switch_to_front_camera }}
+                        {move || if self.viewfinder.lens.get() == "user" { w().camera_page.switch_to_back_camera } else { w().camera_page.switch_to_front_camera }}
                     </button>
                 </Show>
             </div>

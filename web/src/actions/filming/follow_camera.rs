@@ -19,7 +19,7 @@ impl ThisCamera {
         retry_when_allowed(&self);
         on_cleanup(move || {
             set_runs(false);
-            if let Some(s) = self.stream.try_get_value().flatten() {
+            if let Some(s) = self.viewfinder.stream.try_get_value().flatten() {
                 close_camera(&s);
             }
         });
@@ -39,7 +39,7 @@ impl ThisCamera {
             if opened == Some(true) {
                 return true;
             }
-            let ready = self.home.get().is_some() && self.video.get().is_some();
+            let ready = self.home.get().is_some() && self.viewfinder.video.get().is_some();
             if ready {
                 self.show();
             }
@@ -50,7 +50,7 @@ impl ThisCamera {
     /// It was on, or just got its login: on by itself, once the camera and the home are there.
     pub(crate) fn on_by_itself(self, down: RwSignal<bool>) {
         Effect::new(move |_| {
-            if self.preview.get() != Preview::Showing
+            if self.viewfinder.preview.get() != Preview::Showing
                 || self.home.get().is_none()
                 || !(self.searched.get() || down.get())
             {

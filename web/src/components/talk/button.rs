@@ -1,10 +1,5 @@
 //! The button to talk with, under the live video.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::state::ctx::Ctx;
 use crate::actions::talk::talking::{TalkNow, Talking};
 use crate::adapters::clock::mono;

@@ -1,10 +1,5 @@
 //! The cameras to choose a day's videos from.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::day_videos::DayVideos;
 use crate::locales::w;
 use crate::models::day_list::Load;

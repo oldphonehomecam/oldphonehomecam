@@ -1,10 +1,5 @@
 //! The account's login, from outside.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::login::fields::LoginFields;
 use crate::actions::passkeys::browser_answer::can_use_passkeys;
 use crate::adapters::page;

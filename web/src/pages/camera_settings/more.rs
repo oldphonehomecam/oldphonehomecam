@@ -1,10 +1,5 @@
 //! A camera's voice, and the settings few people change.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::settings::camera_set::CameraSet;
 use crate::components::choices::choices;
 use crate::components::fold::Fold;

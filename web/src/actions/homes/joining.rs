@@ -1,10 +1,5 @@
 //! A camera that asks to join, and the owner's answer.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::layer::Layer;
 use crate::actions::settings::camera_store::camera_ref;
 use crate::actions::state::ctx::Ctx;

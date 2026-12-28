@@ -17,6 +17,7 @@ pub(crate) mod lines;
 pub(crate) mod list_came;
 pub(crate) mod nav;
 pub(crate) mod open_view;
+pub(crate) mod parts;
 pub(crate) mod play_live;
 pub(crate) mod play_past;
 pub(crate) mod read_film;

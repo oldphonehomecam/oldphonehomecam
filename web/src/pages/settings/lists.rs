@@ -1,10 +1,5 @@
 //! What is under the cameras in Settings: times and emails, the account, and what is rarely needed.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::state::home_ctx::HomeCtx;
 use crate::components::computers::rows::ComputerRows;

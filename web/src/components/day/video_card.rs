@@ -1,10 +1,5 @@
 //! One video of a day's list.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::ask_day::is_recording;
 use crate::actions::day::day_times::video_secs;
 use crate::actions::day::day_videos::DayVideos;

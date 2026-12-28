@@ -1,10 +1,5 @@
 //! How a camera and the home computer's disk are, in words.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::dates::short_day;
 use crate::actions::wording::lengths::gb;

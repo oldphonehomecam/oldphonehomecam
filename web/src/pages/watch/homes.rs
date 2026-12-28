@@ -1,10 +1,5 @@
 //! The first page once the homes are known: its header, its notices, and each home.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::checks::open_checks::Checks;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;

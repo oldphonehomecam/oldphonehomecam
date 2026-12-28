@@ -1,10 +1,5 @@
 //! A day's videos, by hour.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::wording::videos::videos;
 use crate::adapters::page;

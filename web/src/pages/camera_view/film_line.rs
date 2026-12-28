@@ -1,10 +1,5 @@
 //! The line that plays the day's film, and its Save and Share.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::wording::days::day_label;
 use crate::actions::wording::lengths::recap_file;
 use crate::adapters::{clock, files};
@@ -22,9 +17,10 @@ use leptos::task::spawn_local;
 pub(crate) fn own_film(v: V) -> impl IntoView {
     move || {
         let s = v
+            .film
             .sum
             .get()
-            .filter(|_| v.mode.with(|m| !matches!(m, Mode::Summary(_))))?;
+            .filter(|_| v.stage.mode.with(|m| !matches!(m, Mode::Summary(_))))?;
         let template = if s.video.is_some() {
             w().view.film_camera
         } else {
@@ -42,7 +38,7 @@ pub(crate) fn own_film(v: V) -> impl IntoView {
 
 /// Save and share that film.
 pub(crate) fn film_actions(v: V, s: Sum) -> impl IntoView {
-    let job = Memo::new(move |_| v.jobs.with(|j| j.get("summary").cloned().unwrap_or_default()));
+    let job = Memo::new(move |_| v.saving.jobs.with(|j| j.get("summary").cloned().unwrap_or_default()));
     let has_video = s.video.is_some();
     let (name, tz) = (v.name.get_untracked(), v.tz());
     let file = move |ext| recap_file(&name, s.day, &tz, ext);

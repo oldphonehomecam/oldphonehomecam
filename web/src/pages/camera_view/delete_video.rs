@@ -35,7 +35,7 @@ impl V {
             }
             match r {
                 Ok(()) => {
-                    self.jobs.update(|j| {
+                    self.saving.jobs.update(|j| {
                         j.remove(&p.id);
                     });
                     // the next one takes its place on the stage, still: the older, else the newer
@@ -44,14 +44,14 @@ impl V {
                         .d
                         .beside(&p, camera.as_deref(), false)
                         .or_else(|| self.d.beside(&p, camera.as_deref(), true));
-                    self.confirm.close();
+                    self.saving.confirm.close();
                     self.d.gone(&p.camera, &p.id);
                     self.ctx
                         .frame
                         .say(fill(w().video_file.deleted_the_video, &[("time", &time)]), false);
                     // the question's step is gone from the history first: else the address written next lands on it
                     for _ in 0..50 {
-                        if !self.confirm.is_open_now() {
+                        if !self.saving.confirm.is_open_now() {
                             break;
                         }
                         clock::sleep(20).await;

@@ -1,10 +1,5 @@
 //! The technical details under the things to check.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::camera_states::{camera_activity, camera_now, space};

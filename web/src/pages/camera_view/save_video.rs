@@ -24,7 +24,7 @@ impl V {
         let pieces = self.pieces(&c, p).await?;
         let mut bytes = vec![];
         for (i, x) in pieces.iter().enumerate() {
-            match self.here.try_with_value(|h| h.get(&x.hash).cloned()).flatten() {
+            match self.playback.here.try_with_value(|h| h.get(&x.hash).cloned()).flatten() {
                 Some(b) => bytes.extend_from_slice(&b),
                 None => bytes.extend(c.fetch(&x.hash).await?),
             }
@@ -85,8 +85,9 @@ impl V {
         title: String,
         make: impl AsyncFnOnce() -> Result<Vec<JsValue>, VideoProblem> + 'static,
     ) {
-        if self.jobs.with_untracked(|j| j.get(&key).is_some_and(|j| j.ready)) {
-            let files = self.files.with_value(|f| f.get(&key).cloned().unwrap_or_default());
+        let (jobs, files) = (self.saving.jobs, self.saving.files);
+        if jobs.with_untracked(|j| j.get(&key).is_some_and(|j| j.ready)) {
+            let files = files.with_value(|f| f.get(&key).cloned().unwrap_or_default());
             spawn_local(async move {
                 match files::share(&files, &title).await {
                     Err(e) if e != Failure::Cancelled => self.failed(&key, w().video_file.share_failed, &e.into()),
@@ -96,14 +97,8 @@ impl V {
             return;
         }
         // made within the last minute: ready at once
-        if self.files.with_value(|f| f.contains_key(&key)) {
-            self.job(&key, |j| {
-                *j = Job {
-                    line: w().video_file.ready_tap_share_now.into(),
-                    ready: true,
-                    ..Job::default()
-                }
-            });
+        if files.with_value(|f| f.contains_key(&key)) {
+            self.job(&key, share_now);
             focus_soon(".line2 .share");
             return;
         }
@@ -120,21 +115,15 @@ impl V {
                     if !self.alive() {
                         return;
                     }
-                    self.files.update_value(|m| {
+                    files.update_value(|m| {
                         m.insert(key.clone(), f);
                     });
-                    self.job(&key, |j| {
-                        *j = Job {
-                            line: w().video_file.ready_tap_share_now.into(),
-                            ready: true,
-                            ..Job::default()
-                        }
-                    });
+                    self.job(&key, share_now);
                     self.ctx.frame.say(w().video_file.the_video_is_ready_to, false);
                     focus_soon(".line2 .share");
                     clock::sleep(60_000).await;
-                    self.files.try_update_value(|m| m.remove(&key));
-                    self.jobs.try_update(|j| {
+                    files.try_update_value(|m| m.remove(&key));
+                    jobs.try_update(|j| {
                         if j.get(&key).is_some_and(|j| j.ready) {
                             j.remove(&key);
                         }
@@ -144,6 +133,15 @@ impl V {
             }
         });
     }
+}
+
+/// The file is ready: "Share now".
+fn share_now(j: &mut Job) {
+    *j = Job {
+        line: w().video_file.ready_tap_share_now.into(),
+        ready: true,
+        ..Job::default()
+    };
 }
 
 /// This browser can hand a video file to the share sheet.

@@ -1,10 +1,5 @@
 //! How current the things to check are.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::checks::open_checks::Checks;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::times::since;

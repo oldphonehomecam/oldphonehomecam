@@ -1,10 +1,5 @@
 //! What the address asks for, and the login, as they change.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::state::ctx::Ctx;
 use crate::adapters::page::set_title;

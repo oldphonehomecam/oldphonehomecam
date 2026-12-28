@@ -1,10 +1,5 @@
 //! When an ended plan's videos go, and when viewing starts anew.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::dates::month_day;
 use crate::adapters::clock;

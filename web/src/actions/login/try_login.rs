@@ -1,10 +1,5 @@
 //! One try to log in.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::connection::owner_login::lan_login_key;
 use crate::actions::state::ctx::Ctx;
 use crate::adapters::http;

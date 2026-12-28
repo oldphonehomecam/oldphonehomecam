@@ -13,8 +13,10 @@ use std::rc::Rc;
 impl V {
     /// A piece of the video on the stage, kept for saving it.
     pub(crate) fn keep_piece(self, mine: u32, hash: &str, b: &[u8]) {
-        if self.epoch.try_get_value() == Some(mine) {
-            self.here.try_update_value(|h| h.insert(hash.to_string(), Rc::from(b)));
+        if self.playback.epoch.try_get_value() == Some(mine) {
+            self.playback
+                .here
+                .try_update_value(|h| h.insert(hash.to_string(), Rc::from(b)));
         }
     }
 
@@ -27,7 +29,7 @@ impl V {
         mut parts: Parts,
         mine: u32,
     ) -> Result<(), VideoProblem> {
-        let current = move || self.epoch.try_get_value() == Some(mine);
+        let current = move || self.playback.epoch.try_get_value() == Some(mine);
         while current() {
             let now = pl.now();
             if let Some(i) = parts.next(now, |t| pl.has(t)) {

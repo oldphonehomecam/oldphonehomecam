@@ -1,10 +1,5 @@
 //! A day at a glance: how many videos each hour has.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::wording::times::hour_short;
 use crate::adapters::clock::now_ms;

@@ -1,10 +1,5 @@
 //! The stage: the video, or a picture, with what is on it.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::wording::times::hm;
 use crate::adapters::clock;
 use crate::components::icon;
@@ -18,45 +13,43 @@ use leptos::task::spawn_local;
 
 /// The stage: the video, or a picture, with what it is on it.
 pub(crate) fn stage(v: V) -> impl IntoView {
+    let st = v.stage;
     let msg = Memo::new(move |_| v.message());
-    let is_past = move || v.mode.with(|m| matches!(m, Mode::Past(_) | Mode::Summary(_)));
+    let is_past = move || st.mode.with(|m| matches!(m, Mode::Past(_) | Mode::Summary(_)));
     let of_a_day = move || {
-        v.mode
+        st.mode
             .with(|m| matches!(m, Mode::Still(_) | Mode::Past(_) | Mode::Summary(_)))
     };
     let poster = move || {
         if of_a_day() {
-            v.poster.get()
+            st.poster.get()
         } else {
             v.ctx.pics.latest.with(|m| m.get(&v.id.get()).map(|p| p.0.clone()))
         }
     };
     let dim = move || msg.with(|m| m.as_ref().is_some_and(|m| m.1));
-    let off = move || msg.with(Option::is_some) && v.mode.with(|m| *m == Mode::Idle);
-    let live = Memo::new(move |_| v.mode.with(|m| *m == Mode::Live) && v.frame.get() && msg.with(Option::is_none));
+    let off = move || msg.with(Option::is_some) && st.mode.with(|m| *m == Mode::Idle);
+    let live = Memo::new(move |_| st.mode.with(|m| *m == Mode::Live) && st.frame.get() && msg.with(Option::is_none));
     let playing = move |_| {
-        if v.frame.get_untracked() {
+        if st.frame.get_untracked() {
             return;
         }
-        v.frame.set(true);
-        match v.mode.get_untracked() {
-            Mode::Live => v
-                .ctx
-                .frame
-                .say(fill(w().view.ann_live, &[("name", &v.name.get_untracked())]), false),
-            Mode::Past(p) => v.ctx.frame.say(
-                fill(
-                    w().view.ann_playing,
-                    &[("time", &hm(p.start, &v.tz())), ("name", &v.name.get_untracked())],
-                ),
-                false,
-            ),
+        st.frame.set(true);
+        let name = v.name.get_untracked();
+        match st.mode.get_untracked() {
+            Mode::Live => v.ctx.frame.say(fill(w().view.ann_live, &[("name", &name)]), false),
+            Mode::Past(p) => {
+                let time = hm(p.start, &v.tz());
+                v.ctx
+                    .frame
+                    .say(fill(w().view.ann_playing, &[("time", &time), ("name", &name)]), false);
+            }
             _ => {}
         }
     };
-    let ended = move |_| v.ended.set(v.mode.with_untracked(|m| matches!(m, Mode::Past(_))));
+    let ended = move |_| st.ended.set(st.mode.with_untracked(|m| matches!(m, Mode::Past(_))));
     let full = move |_| {
-        if let (Some(s), Some(x)) = (v.stage.get_untracked(), v.video.get_untracked()) {
+        if let (Some(s), Some(x)) = (st.area.get_untracked(), st.video.get_untracked()) {
             fill_screen(&s, &x);
         }
     };
@@ -78,14 +71,14 @@ pub(crate) fn stage(v: V) -> impl IntoView {
         });
     };
     view! {
-        <div class="stage" class:off=off node_ref=v.stage>
-            <video node_ref=v.video playsinline muted on:playing=playing on:ended=ended on:seeking=move |_| v.ended.set(false)></video>
-            {move || (!v.frame.get()).then(|| poster().map(|u| view! { <img class="poster" src=u alt="" /> }))}
+        <div class="stage" class:off=off node_ref=st.area>
+            <video node_ref=st.video playsinline muted on:playing=playing on:ended=ended on:seeking=move |_| st.ended.set(false)></video>
+            {move || (!st.frame.get()).then(|| poster().map(|u| view! { <img class="poster" src=u alt="" /> }))}
             <div class="dim" class:on=dim></div>
-            <Show when=move || is_past() && v.frame.get()>
-                <PlayBar video=v.video whole=v.stage len=Signal::derive(move || v.len.get().map(|s| s as f64)) quiet=Signal::derive(move || msg.with(Option::is_some)) />
+            <Show when=move || is_past() && st.frame.get()>
+                <PlayBar video=st.video whole=st.area len=Signal::derive(move || st.len.get().map(|s| s as f64)) quiet=Signal::derive(move || msg.with(Option::is_some)) />
             </Show>
-            {move || v.mode.with(|m| if let Mode::Still(p) = m { Some(p.clone()) } else { None }).map(|p| view! {
+            {move || st.mode.with(|m| if let Mode::Still(p) = m { Some(p.clone()) } else { None }).map(|p| view! {
                 <button class="bare bigplay" aria-label=w().view.play on:click=move |_| v.play(p.clone(), false)>{icon::play()}</button>
             })}
             {move || msg.get().map(|(n, _)| view! {

@@ -1,10 +1,5 @@
 //! A camera, live or on a day: the stage and its lines, and the day beside it.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::day_times::day_ms;
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::state::ctx::Ctx;

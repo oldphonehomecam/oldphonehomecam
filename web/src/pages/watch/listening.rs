@@ -1,10 +1,5 @@
 //! What keeps the first page current while it shows, and where it opens.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::recap::recaps::Recaps;
 use crate::actions::state::ctx::Ctx;
 use crate::adapters::address::{address, param};

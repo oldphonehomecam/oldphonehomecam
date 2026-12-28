@@ -1,10 +1,5 @@
 //! One home as its parts see it: its listing and its health, kept current.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::state::ctx::Ctx;
 use crate::adapters::interval::Interval;
 use crate::adapters::other_computers::keep_others;

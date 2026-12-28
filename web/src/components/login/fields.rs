@@ -1,10 +1,5 @@
 //! The login form's fields and button, the same in the page and the panel.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::login::fields::LoginFields;
 use crate::locales::w;
 use leptos::prelude::*;

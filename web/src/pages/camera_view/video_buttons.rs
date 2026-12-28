@@ -1,10 +1,5 @@
 //! Save, Share and Delete under a video.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::ask_day::is_recording;
 use crate::actions::wording::days::day_label;
 use crate::actions::wording::times::hm;
@@ -26,7 +21,7 @@ pub(crate) fn actions(v: V, p: Recording) -> impl IntoView {
     let ctx = v.ctx;
     let job = {
         let id = p.id.clone();
-        Memo::new(move |_| v.jobs.with(|j| j.get(&id).cloned().unwrap_or_default()))
+        Memo::new(move |_| v.saving.jobs.with(|j| j.get(&id).cloned().unwrap_or_default()))
     };
     let off = move || !ctx.connected.get() || v.camera.with(Option::is_none);
     let busy = Signal::derive(move || job.with(|j| j.busy.is_some()));
@@ -40,10 +35,10 @@ pub(crate) fn actions(v: V, p: Recording) -> impl IntoView {
     let error = Signal::derive(move || job.with(|j| if j.tone == "err" { j.line.clone() } else { String::new() }));
     move || {
         let (p, sl, shl, dl) = (p.clone(), sl.clone(), shl.clone(), dl.clone());
-        if v.confirm.is_open() && ctx.owner.get() {
+        if v.saving.confirm.is_open() && ctx.owner.get() {
             return view! {
                 <Ask question=w().video_file.delete_this_video_everywhere_it keep=w().shared.keep_it act=w().shared.delete acting=w().video_file.deleting busy=busy error=error off=Signal::derive(off)
-                    on_keep=Callback::new(move |()| v.confirm.close()) on_act=Callback::new(move |()| v.delete(p.clone())) />
+                    on_keep=Callback::new(move |()| v.saving.confirm.close()) on_act=Callback::new(move |()| v.delete(p.clone())) />
             }
             .into_any();
         }
@@ -77,7 +72,7 @@ pub(crate) fn actions(v: V, p: Recording) -> impl IntoView {
         view! {
             {keep}
             <Show when=move || ctx.owner.get()>
-                <button class="quiet del" id="cv-del" disabled=off aria-label=dl.clone() on:click=move |_| v.confirm.open()>{w().shared.delete}</button>
+                <button class="quiet del" id="cv-del" disabled=off aria-label=dl.clone() on:click=move |_| v.saving.confirm.open()>{w().shared.delete}</button>
             </Show>
             {job_line(job)}
         }

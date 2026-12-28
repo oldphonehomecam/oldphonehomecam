@@ -13,17 +13,18 @@ impl V {
     pub(crate) fn read_summary(self) {
         let (camera, d) = (self.id.get(), self.d.day.get());
         if self
+            .film
             .sum_of
             .with_value(|s| s.as_ref().is_some_and(|s| s.0 == camera && s.1 == d))
         {
             return;
         }
         let Some(c) = self.client() else { return };
-        self.sum_of.set_value(Some((camera.clone(), d)));
-        self.sum.set(None);
-        if let Some(u) = self.sum_video.get_value() {
+        self.film.sum_of.set_value(Some((camera.clone(), d)));
+        self.film.sum.set(None);
+        if let Some(u) = self.film.sum_video.get_value() {
             let _ = web_sys::Url::revoke_object_url(&u);
-            self.sum_video.set_value(None);
+            self.film.sum_video.set_value(None);
         }
         let q = Query::Recaps {
             home_id: self.home_id(),
@@ -53,11 +54,12 @@ impl V {
                 None => None,
             };
             if self
+                .film
                 .sum_of
                 .try_with_value(|s| s.as_ref().is_some_and(|s| s.0 == camera && s.1 == d))
                 == Some(true)
             {
-                self.sum.set(Some(Sum {
+                self.film.sum.set(Some(Sum {
                     day: d,
                     pic,
                     url,

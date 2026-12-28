@@ -1,10 +1,5 @@
 //! What the first page is called, on its tab and behind Back.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::day::day_times::day_ms;
 use crate::actions::recap::recaps::Recaps;
 use crate::actions::state::ctx::Ctx;

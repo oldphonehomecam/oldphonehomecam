@@ -1,10 +1,5 @@
 //! What a login does to the first page, and the owner's control over it.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::frame::{OwnerCtl, Tone};
 use crate::actions::layer::Layer;

@@ -46,7 +46,7 @@ impl ThisCamera {
 
     /// "Start camera": check the name, then start. `by_person`: pressed, not turned back on.
     pub(crate) fn start(self, by_person: bool) {
-        let (Some(home_id), Some(video)) = (self.home.get_untracked(), self.video.get_untracked()) else {
+        let (Some(home_id), Some(video)) = (self.home.get_untracked(), self.viewfinder.video.get_untracked()) else {
             return;
         };
         if self.starting.get_untracked() {
@@ -71,11 +71,11 @@ impl ThisCamera {
         self.starting.set(true);
         self.status.reset();
         spawn_local(async move {
-            let opened = match self.stream.get_value() {
+            let opened = match self.viewfinder.stream.get_value() {
                 Some(st) => Ok(st),
-                None => open_camera(&self.lens.get_untracked()).await,
+                None => open_camera(&self.viewfinder.lens.get_untracked()).await,
             };
-            self.stream.set_value(None);
+            self.viewfinder.stream.set_value(None);
             match opened {
                 Ok(st) => match start_filming(home_id.id, n, video, st, self.status, by_person).await {
                     Ok(r) => {
@@ -98,7 +98,7 @@ impl ThisCamera {
                         self.show();
                     }
                 },
-                Err(e) => self.preview.set(Preview::No(e)),
+                Err(e) => self.viewfinder.preview.set(Preview::No(e)),
             }
             self.starting.set(false);
         });

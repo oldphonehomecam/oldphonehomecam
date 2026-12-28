@@ -34,8 +34,8 @@ impl ThisCamera {
             <div class="camera-bar">
                 <Show when=move || self.on.get() fallback=move || view! {
                     <p class="field-error" role="alert">{move || self.start_err.get()}</p>
-                    <button type="submit" form="camera-form" id="camera-start" disabled=move || self.blocked() || self.starting.get() aria-busy=move || self.starting.get().to_string()
-                        aria-describedby=move || if self.blocked() { "camera-msg" } else { "" }>
+                    <button type="submit" form="camera-form" id="camera-start" disabled=move || self.viewfinder.blocked() || self.starting.get() aria-busy=move || self.starting.get().to_string()
+                        aria-describedby=move || if self.viewfinder.blocked() { "camera-msg" } else { "" }>
                         {move || if self.starting.get() { w().camera_page.starting } else { w().camera_page.start_camera }}
                     </button>
                 }>

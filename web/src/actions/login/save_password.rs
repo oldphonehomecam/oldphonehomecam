@@ -1,10 +1,5 @@
 //! Saves the account's changed password.
 
-#![allow(
-    clippy::large_types_passed_by_value,
-    reason = "handles of signals are Copy, and move into each closure"
-)]
-
 use crate::actions::login::password_change::PasswordChange;
 use crate::actions::wording::account_answers::logged_out;
 use crate::actions::wording::login_errors::login_failure;
