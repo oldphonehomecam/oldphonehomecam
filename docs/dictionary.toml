@@ -7,6 +7,7 @@ skip = [
   '^docs/DICTIONARY\.md$',
   '^docs/(QA|PROOFS|ROADMAP|SPEED-RESEARCH)\.md$',
   '^docs/design/',
+  '^docs/ux/',
   '^docs/legal/',                                  # as the website shows them
   '^get\.sh$',                                     # installs older releases too, by their own names
   '^tools/rules/terms\.py$',
@@ -30,24 +31,27 @@ fine = [
   '(?i)same-?site',
   '(?i)cross-site',
   '(?i)session_?storage',
-  '(?i)user[-_]?(select|verification|verified|present|handle|gesture)',
+  '(?i)user[-_ ]?(select|verification|verified|present|handle|gesture)',
   '(?i)get_?user_?media\w*',
   'clip-path|clipToOutline|ClipData|clipData|overflow(-[xy])?: clip',
-  'PublicKeyCredentialUserEntity|"user"|\buser:',
+  'PublicKeyCredentialUserEntity|"user"',
   # systemd, Linux, Windows, Docker
-  '--user\b|systemd user|user (services?|units?)|\.config/systemd/user|%u\b|USER=|\$USER|graphical-session\S*',
+  '--user\b|systemd user|user (services?|units?)|\.config/systemd/user|%u\b|multi-user\.target|\w*(USER|User)[=:]|\$USER|graphical-session\S*',
   'systemd/user|show-user|user-rotation|user\.home|snapshot\.debian',
   # whoever a file or a program belongs to on a computer, and a ready-made camera's own login
   "(?i)\\b(this|its|that|every|normal|home's|their) users?\\b",
   '(?i)user[- ]names?',
-  '(?i)windows-user|<user>|<windows-user>',
+  'windows-user|<user>',
   # AI agents that install or change the program
   'AGENTS\.md|AI (coding )?agents?|an? AI agent|an agent\)',
   '(?i)self-hosted',
   # the login cookie's name, which the privacy policy tells
   'hc_session',
-  # RTSP's own word
+  # RTSP's own word, a payment page's, and ffmpeg's `clip(value, least, most)`
   'RTSP session',
+  '(?i)(checkout|portal)[._ /]?sessions?',
+  '(?i)(billing|trial|paid|of the|end of the|first|current)[ _]period(?!s with)',
+  'clip\(\(?(iw|ih|t)\b',
   # to stand, not how a camera is mounted
   '(?i)\b(it|they|phone|camera|cameras|cameras mostly|address|whatever|sign|page|each|picture|which|that|side|videos|for it|now) stands?\b|\bstands? (for|in|on|out|still|with|first|before|alone|by|up)\b',
 ]
