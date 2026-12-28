@@ -9,9 +9,6 @@ android/app/src/main/res/values-es/strings.xml 177
 android/app/src/main/res/values-fr/strings.xml 177
 android/app/src/main/res/values-pt/strings.xml 177
 android/app/src/main/res/values/strings.xml 178
-crates/domain/src/models/piece.rs 111
-crates/protocol/src/models/message.rs 130
-install.sh 396
 web/src/camera.rs 850
 web/src/campage.rs 704
 web/src/client.rs 194

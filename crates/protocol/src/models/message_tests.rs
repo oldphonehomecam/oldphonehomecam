@@ -13,3 +13,12 @@ fn messages_are_tagged_json() {
     let old = r#"{"t":"welcome","home_id":"h","home_name":"Home","tz":"UTC","owner":false,"settings":null,"codecs":[]}"#;
     assert!(matches!(Msg::from_json(old), Ok(m @ Msg::Welcome { hour12: false, .. }) if m.to_json() == old));
 }
+
+#[test]
+fn what_the_owner_says_travels_flat() {
+    let say = Msg::Say(Say { id: 7, sound: "AA==".into(), volume: 70 });
+    assert_eq!(say.to_json(), r#"{"t":"say","id":7,"sound":"AA==","volume":70}"#);
+    let said = r#"{"t":"said","id":7}"#;
+    assert_eq!(Msg::from_json(said), Ok(Msg::Said(Said { id: 7, error: None })));
+    assert_eq!(Msg::Said(Said { id: 7, error: None }).to_json(), said);
+}

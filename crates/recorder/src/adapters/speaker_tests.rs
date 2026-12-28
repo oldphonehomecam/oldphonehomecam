@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use protocol::voice::BUSY;
-use protocol::Msg;
+use protocol::{Msg, Said};
 
 use crate::adapters::speaker::Heard;
 use crate::models::voice::Voice;
@@ -17,8 +17,8 @@ fn one_at_a_time() {
     assert_eq!(h.next(Duration::ZERO).unwrap().pcm, [1]);
     h.answer(None);
     say(2);
-    let busy = Msg::Said { id: 2, error: Some(BUSY.into()) };
-    assert_eq!(h.answers(), [Msg::Said { id: 1, error: None }, busy]);
+    let busy = Msg::Said(Said { id: 2, error: Some(BUSY.into()) });
+    assert_eq!(h.answers(), [Msg::Said(Said { id: 1, error: None }), busy]);
     // the first is over
     assert!(h.next(Duration::ZERO).is_none());
     say(3);
@@ -26,5 +26,5 @@ fn one_at_a_time() {
     h.answer(Some("no speaker".into()));
     // said once
     h.answer(None);
-    assert_eq!(h.answers(), [Msg::Said { id: 3, error: Some("no speaker".into()) }]);
+    assert_eq!(h.answers(), [Msg::Said(Said { id: 3, error: Some("no speaker".into()) })]);
 }

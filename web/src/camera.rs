@@ -661,7 +661,7 @@ async fn speak(speaker: Rc<Speaker>, link: Rc<Link>, status: Status, id: u32, vo
     let plays = error.is_none();
     status.needs_tap.try_set(matches!(error, Some(SpeakError::NeedsTap)));
     let error = error.map(SpeakError::wire_text);
-    let _ = link.send(&Msg::Said { id, error });
+    let _ = link.send(&Msg::Said(protocol::Said { id, error }));
     if plays {
         status.speaking.try_set(true);
         sleep((pcm.len() as f64 / f64::from(protocol::voice::RATE) * 1000.0) as i32).await;

@@ -1,16 +1,11 @@
 //! The messages between cameras, viewers, home computers and the cloud: JSON text frames.
 
+use crate::models::cameras::Cameras;
 use crate::models::request::{Action, Query, WifiAct};
-use domain::{Camera, CameraRetention, CameraSettings, Health, Piece, Power, Retention};
+use crate::models::role::Role;
+use crate::models::say::{Said, Say};
+use domain::{CameraRetention, CameraSettings, Health, Piece, Power};
 use serde::{Deserialize, Serialize};
-
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
-#[serde(rename_all = "lowercase")]
-pub enum Role {
-    Camera,
-    Viewer,
-    Computer,
-}
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -114,12 +109,7 @@ pub enum Msg {
     },
     /// home computer -> server: the home's cameras and the codecs its viewers can decode, on connect
     /// and whenever they change
-    Cameras {
-        cameras: Vec<Camera>,
-        codecs: Vec<String>,
-        #[serde(default)]
-        retention: Retention,
-    },
+    Cameras(Cameras),
     /// home computer -> server: how the home is doing, once a minute
     Health(Health),
     /// camera -> home computer: its battery and heat, when they change
@@ -136,32 +126,8 @@ pub enum Msg {
     CameraRetention {
         retention: Option<CameraRetention>,
     },
-    /// home computer -> camera: play this now (see [`voice`]), at `volume` percent
-    Say {
-        id: u32,
-        sound: String,
-        volume: u8,
-    },
-    /// camera -> home computer: `Say` `id` started to play, or why it can't
-    Said {
-        id: u32,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        error: Option<String>,
-    },
-}
-
-impl Msg {
-    pub fn to_json(&self) -> String {
-        serde_json::to_string(self).expect("messages serialize")
-    }
-    pub fn from_json(s: &str) -> Result<Self, String> {
-        serde_json::from_str(s).map_err(|e| e.to_string())
-    }
-    /// The reply to request `id`: its data, or the error.
-    pub fn reply(id: u32, r: Result<serde_json::Value, String>) -> Self {
-        match r {
-            Ok(data) => Self::Reply { id, ok: true, error: None, data },
-            Err(e) => Self::Reply { id, ok: false, error: Some(e), data: serde_json::Value::Null },
-        }
-    }
+    /// home computer -> camera: play this now
+    Say(Say),
+    /// camera -> home computer: the answer to `Say`, once it starts to play
+    Said(Said),
 }

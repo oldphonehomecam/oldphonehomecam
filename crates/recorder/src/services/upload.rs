@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use domain::CameraRetention;
-use protocol::Msg;
+use protocol::{Msg, Say};
 
 use crate::models::step::{Pending, Step};
 
@@ -91,7 +91,7 @@ impl<P: Pending> Upload<P> {
             }
             Msg::Home { certificates } => Step::Home(certificates),
             Msg::Watch { on, .. } => Step::Live(on),
-            Msg::Say { id, sound, volume } => protocol::voice::decode(&sound).map_or(Step::Nothing, |pcm| Step::Say { id, volume, pcm }),
+            Msg::Say(Say { id, sound, volume }) => protocol::voice::decode(&sound).map_or(Step::Nothing, |pcm| Step::Say { id, volume, pcm }),
             Msg::Forget { recording, .. } => {
                 self.inflight.retain(|_, p| p.piece().recording.as_deref() != Some(recording.as_str()));
                 Step::Forget(recording)

@@ -2,6 +2,7 @@ pub mod camera;
 pub mod hash;
 pub mod health;
 pub mod home;
+pub mod kind;
 pub mod piece;
 #[cfg(test)]
 mod piece_tests;

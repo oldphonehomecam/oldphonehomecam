@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use protocol::{Msg, Role};
+use protocol::{Msg, Role, Said};
 use shared::receive_pieces::Inbox;
 use shared::token;
 use tokio::sync::mpsc;
@@ -69,7 +69,7 @@ impl Conn {
             (Msg::Power(p), Some(Role::Camera)) => {
                 self.computer.power.lock().expect("power lock").insert(self.device.clone(), p);
             }
-            (Msg::Said { id, error }, Some(Role::Camera)) => self.computer.voices.said(&self.device, id, error),
+            (Msg::Said(Said { id, error }), Some(Role::Camera)) => self.computer.voices.said(&self.device, id, error),
             (Msg::Query { id, query }, Some(Role::Viewer)) if can_watch => self.query(id, &query).await,
             (Msg::Watch { camera, on, .. }, Some(Role::Viewer)) if can_watch => self.watch(camera, on).await,
             (Msg::Do { id, action }, Some(_)) => self.act(id, action).await,

@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use protocol::Msg;
+use protocol::{Msg, Say};
 use tokio::sync::oneshot;
 
 /// a camera on a slow link gets the message within this, or it didn't work
@@ -57,7 +57,7 @@ impl Voices {
         let (tx, answer) = oneshot::channel();
         let key = (camera.to_string(), id);
         self.waiting.lock().expect("voices lock").insert(key.clone(), tx);
-        Ok((Msg::Say { id, sound, volume: volume.min(100) }, Asked { key, answer }))
+        Ok((Msg::Say(Say { id, sound, volume: volume.min(100) }), Asked { key, answer }))
     }
 
     /// Whether the camera started to play it.

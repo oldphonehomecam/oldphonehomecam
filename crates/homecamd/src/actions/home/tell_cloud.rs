@@ -1,6 +1,6 @@
 //! What the home computer tells and asks the server.
 
-use protocol::Msg;
+use protocol::{Cameras, Msg};
 
 use crate::actions::home::this_computer::ThisComputer;
 use crate::adapters::cloud::connect::LinkOut;
@@ -35,6 +35,6 @@ impl ThisComputer {
 
     pub(crate) async fn announce_cameras(&self) {
         let info = self.home_info();
-        self.to_cloud(LinkOut::Text(Msg::Cameras { cameras: info.cameras, codecs: info.codecs, retention: info.retention }.to_json())).await;
+        self.to_cloud(LinkOut::Text(Msg::Cameras(Cameras { cameras: info.cameras, codecs: info.codecs, retention: info.retention }).to_json())).await;
     }
 }

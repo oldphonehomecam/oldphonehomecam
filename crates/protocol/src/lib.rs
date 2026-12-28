@@ -10,4 +10,4 @@
 
 pub mod models;
 
-pub use models::{computer, frame::*, message::*, request::*, version::*, voice};
+pub use models::{cameras::*, computer, frame::*, message::*, request::*, role::*, say::*, version::*, voice};

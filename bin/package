@@ -77,7 +77,7 @@ END
   local to="$work/$name/oldphonehomecam"
   mkdir -p "$to/bin" "$to/target/release"
   cp "$rel/homecamd" "$to/target/release/homecamd"
-  cp -R "$ROOT/systemd" "$ROOT/install.sh" "$ROOT/LICENSE" "$to/"
+  cp -R "$ROOT/systemd" "$ROOT/install.sh" "$ROOT/installer" "$ROOT/LICENSE" "$to/"
   cp "$ROOT/bin/homecamd" "$to/bin/"
   printf 'arch=%s\ncommit=%s\nlibc=musl-static\n' "$arch" "$commit" >"$to/PREBUILT"
   tar -C "$work/$name" --owner=0 --group=0 -czf "$OUT/oldphonehomecam-linux-$name.tar.gz" oldphonehomecam

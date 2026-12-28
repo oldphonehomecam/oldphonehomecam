@@ -2,4 +2,4 @@
 
 pub mod models;
 
-pub use models::{camera::*, hash::*, health::*, home::*, piece::*, recap::*, recording::*, retention::*, time::*, wifi::*};
+pub use models::{camera::*, hash::*, health::*, home::*, kind::*, piece::*, recap::*, recording::*, retention::*, time::*, wifi::*};
