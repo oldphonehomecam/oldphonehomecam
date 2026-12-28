@@ -62,9 +62,9 @@ Cameras:
 ```text
  CAPTURE                     HOME (1 per house)                 OUR SERVER (paid, optional)
 ┌────────────────────┐      ┌───────────────────────┐         ┌──────────────────────────┐
-│ Android app        │      │ homecamd-computer        │         │ homecamd-server          │
+│ Android app        │      │ homecamd-computer     │         │ homecamd-server          │
 │ browser camera     │─────►│  store, approvals,    │────────►│  owner login, homes,     │
-│ homecamd-camera    │◄─────│  watching at home,    │◄────────│  off-home_id copy,          │
+│ homecamd-camera    │◄─────│  watching at home,    │◄────────│  off-home copy,          │
 │  all on camcore    │ live │  live view, health    │ outside │  outside watching        │
 └────────────────────┘      ├───────────────────────┤ viewing └────────────▲─────────────┘
                             │ homecamd-recaps       │                      │
