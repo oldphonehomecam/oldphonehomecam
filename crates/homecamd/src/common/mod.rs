@@ -19,7 +19,7 @@ pub fn program(role: &str) -> Option<std::path::PathBuf> {
     p.exists().then_some(p)
 }
 
-/// Command to start a built-in role (`agent`, `camera`, `recaps`, `tray`, `service`): prefers a
+/// Command to start a built-in role (`computer`, `camera`, `recaps`, `tray`, `service`): prefers a
 /// dedicated `homecamd-<role>` binary next to this one, else falls back to the multi-call
 /// `homecamd <role>` binary (so a single binary with zero symlinks works everywhere).
 pub fn role_command(role: &'static str) -> Option<(std::path::PathBuf, Option<&'static str>)> {

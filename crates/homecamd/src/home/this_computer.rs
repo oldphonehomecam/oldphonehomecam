@@ -1,4 +1,4 @@
-//! The agent's state: the store, the connected cameras, live video, clips pulled from cameras,
+//! The home computer's state: the store, the connected cameras, live video, videos pulled from cameras,
 //! the link to the server; and what the owner's actions do to them.
 
 use std::collections::{HashMap, HashSet};
@@ -6,19 +6,19 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
-use proto::{Action, CameraHealth, CameraSettings, Health, Hold, Keep, Kind, Ms, Msg, Places, Power, SiteInfo};
+use proto::{Action, CameraHealth, CameraRetention, CameraSettings, Health, HomeInfo, Kind, Ms, Msg, Power, Retention, StoragePlaces};
 use store::db::Store;
 use tokio::sync::{mpsc, Notify};
 
-use super::session::{self, Out};
-use crate::common::live::{Live, Watcher};
+use super::connection::{self, Out};
+use crate::common::live::{Live, Viewer};
 use crate::common::marks::{self, approved, approved_key, removed_key};
 use crate::common::sync;
 use crate::common::voice::Voices;
 use crate::common::{auth, now_ms};
 
-/// kv prefix of LAN owner sessions (token hash -> expiry, unix seconds)
-pub(super) const LAN_SESSION: &str = "lan_session:";
+/// kv prefix of LAN owner logins (token hash -> expiry, unix seconds)
+pub(super) const LAN_LOGIN: &str = "lan_login:";
 
 /// What the link to the server carries out.
 pub(super) enum LinkOut {
@@ -26,12 +26,12 @@ pub(super) enum LinkOut {
     Bin(Bytes),
 }
 
-pub(super) struct Agent {
-    pub(super) site: String,
+pub(super) struct ThisComputer {
+    pub(super) home_id: String,
     pub(super) store: Mutex<Store>,
     pub(super) store_root: std::path::PathBuf,
     pub(super) lan_ip: IpAddr,
-    /// online cameras: their session's sender, to tell them to stream live
+    /// online cameras: their connection's sender, to tell them to stream live
     pub(super) cameras: Mutex<HashMap<String, mpsc::Sender<Out>>>,
     pub(super) lives: Mutex<HashMap<String, Arc<Live>>>,
     /// what the owner says to them
@@ -42,7 +42,7 @@ pub(super) struct Agent {
     /// questions asked of the server over the link, waiting for its reply: by id
     pub(super) asks: Mutex<HashMap<u32, tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>>>,
     pub(super) next_ask: std::sync::atomic::AtomicU32,
-    /// clips held on a camera that someone is waiting for: their frames go straight through
+    /// videos held on a camera that someone is waiting for: their frames go straight through
     pub(super) pulls: Mutex<HashMap<String, Vec<Waiter>>>,
     pub(super) forward: Notify,
     /// a camera came or went: send the health report again
@@ -53,9 +53,9 @@ pub(super) struct Agent {
     /// UTC ms
     pub(super) started: Ms,
     /// the server it is linked to while it is in charge, and the token
-    pub(super) server: Mutex<Option<(String, String)>>,
+    pub(super) cloud: Mutex<Option<(String, String)>>,
     /// the home's other computers
-    pub(super) peers: super::peers::Peers,
+    pub(super) computers: super::computers::Computers,
     /// where it serves the app on the LAN: plain HTTP, HTTPS
     pub(super) serves: (Option<SocketAddr>, Option<SocketAddr>),
     /// its address outside the home network (`Config::public`)
@@ -68,27 +68,27 @@ pub(super) struct Agent {
     pub(super) wifi: super::wifi::Wifi,
 }
 
-/// Who waits for a clip pulled from a camera.
+/// Who waits for a video pulled from a camera.
 #[derive(Clone)]
 pub(super) enum Waiter {
     Viewer(mpsc::Sender<Out>),
     Server(mpsc::Sender<LinkOut>),
 }
 
-impl Agent {
+impl ThisComputer {
     /// Ask the server a question about this home (a day recap: only the server makes them); an
     /// error when it isn't linked or doesn't answer within 10 s.
-    pub(super) async fn ask_server(&self, query: proto::Query) -> Result<serde_json::Value, String> {
-        let tx = self.link.lock().expect("link lock").clone().ok_or("not linked to a server")?;
+    pub(super) async fn ask_cloud(&self, query: proto::Query) -> Result<serde_json::Value, String> {
+        let tx = self.link.lock().expect("link lock").clone().ok_or("not linked to the cloud")?;
         let id = self.next_ask.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let (done, answer) = tokio::sync::oneshot::channel();
         self.asks.lock().expect("asks lock").insert(id, done);
         let r = async {
-            tx.send(LinkOut::Text(Msg::Query { id, query }.to_json())).await.map_err(|_| "the server link closed".to_string())?;
+            tx.send(LinkOut::Text(Msg::Query { id, query }.to_json())).await.map_err(|_| "the cloud link closed".to_string())?;
             match tokio::time::timeout(std::time::Duration::from_secs(10), answer).await {
                 Ok(Ok(r)) => r,
-                Ok(Err(_)) => Err("the server link closed".into()),
-                Err(_) => Err("the server didn't answer".into()),
+                Ok(Err(_)) => Err("the cloud link closed".into()),
+                Err(_) => Err("the cloud didn't answer".into()),
             }
         }
         .await;
@@ -109,28 +109,28 @@ impl Agent {
     }
 
     /// Where the home's video is kept (the owner's storage setting).
-    pub(super) fn keep(&self) -> Keep {
-        self.get("keep").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
+    pub(super) fn retention(&self) -> Retention {
+        self.get("retention").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
     }
 
     /// Where one camera's video is kept.
-    pub(super) fn places(&self, camera: &str) -> Places {
-        let settings = self.store.lock().expect("store lock").camera(&self.site, camera).ok().flatten().map_or_else(CameraSettings::default, |c| c.settings);
-        self.keep().places_for(&settings)
+    pub(super) fn places(&self, camera: &str) -> StoragePlaces {
+        let settings = self.store.lock().expect("store lock").camera(&self.home_id, camera).ok().flatten().map_or_else(CameraSettings::default, |c| c.settings);
+        self.retention().places_for(&settings)
     }
 
-    /// Tell a connected camera (or all) whether to keep its clips.
-    pub(super) async fn send_hold(&self, camera: Option<&str>) {
-        let keep = self.keep();
+    /// Tell a connected camera (or all) whether to keep its videos.
+    pub(super) async fn send_camera_retention(&self, camera: Option<&str>) {
+        let retention = self.retention();
         let txs: Vec<(String, mpsc::Sender<Out>)> =
             self.cameras.lock().expect("cameras lock").iter().filter(|(id, _)| camera.is_none_or(|c| c == id.as_str())).map(|(id, tx)| (id.clone(), tx.clone())).collect();
         for (id, tx) in txs {
-            let hold = self.places(&id).camera.then_some(Hold { gb: keep.camera_gb, days: keep.camera_days });
-            let _ = tx.send(Out::Text(Msg::Hold { hold }.to_json())).await;
+            let retention = self.places(&id).camera.then_some(CameraRetention { gb: retention.camera_gb, days: retention.camera_days });
+            let _ = tx.send(Out::Text(Msg::CameraRetention { retention }.to_json())).await;
         }
     }
 
-    /// Someone wants a clip held on its camera: ask the camera, and pass its frames to them.
+    /// Someone wants a video held on its camera: ask the camera, and pass its frames to them.
     pub(super) async fn pull(&self, hash: &str, who: Waiter) -> Result<(), String> {
         let piece = self.store.lock().expect("store lock").piece(hash).map_err(|e| e.to_string())?;
         let Some(p) = piece.filter(|p| p.held) else { return Err("not stored here".into()) };
@@ -140,7 +140,7 @@ impl Agent {
         tx.send(Out::Text(Msg::Want { hashes: vec![hash.to_string()] }.to_json())).await.map_err(|_| "the camera just went offline".to_string())
     }
 
-    /// A frame from a camera: true if it was a pulled clip's (passed on, not stored).
+    /// A frame from a camera: true if it was a pulled video's (passed on, not stored).
     pub(super) async fn pulled_frame(&self, h: &proto::Bin, len: usize, frame: &Bytes) -> bool {
         let Some(waiters) = sync::pull_waiters(&self.pulls, h, len) else { return false };
         for w in waiters {
@@ -156,19 +156,19 @@ impl Agent {
         true
     }
 
-    pub(super) fn has_server(&self) -> bool {
-        self.server.lock().expect("server lock").is_some()
+    pub(super) fn has_cloud(&self) -> bool {
+        self.cloud.lock().expect("cloud lock").is_some()
     }
 
     /// This machine's address on the home network now.
     pub(super) fn lan_ip(&self) -> IpAddr {
-        session::lan_ip().unwrap_or(self.lan_ip)
+        connection::lan_ip().unwrap_or(self.lan_ip)
     }
 
-    pub(super) fn site_info(&self) -> SiteInfo {
+    pub(super) fn home_info(&self) -> HomeInfo {
         let online: Vec<String> = self.cameras.lock().expect("cameras lock").keys().cloned().collect();
         let st = self.store.lock().expect("store lock");
-        let mut cameras = st.cameras(&self.site).unwrap_or_default();
+        let mut cameras = st.cameras(&self.home_id).unwrap_or_default();
         let recognises = super::sight::program().is_some();
         // a camera is online while connected; a Wi-Fi camera's recorder always is, so there it counts
         // whether the camera gives video
@@ -179,20 +179,20 @@ impl Agent {
             c.recognises = recognises;
         }
         drop(st);
-        SiteInfo { id: self.site.clone(), name: self.site_name(), tz: self.site_tz(), cameras, codecs: self.codecs(), keep: self.keep(), server: self.has_server(), hour12: self.hour12() }
+        HomeInfo { id: self.home_id.clone(), name: self.home_name(), tz: self.home_tz(), cameras, codecs: self.codecs(), retention: self.retention(), cloud: self.has_cloud(), hour12: self.hour12() }
     }
 
     /// How the home is doing (the health page).
     pub(super) fn health(&self) -> Health {
         let computers = self.computers();
-        let cams = self.site_info().cameras;
+        let cameras = self.home_info().cameras;
         let power = self.power.lock().expect("power lock").clone();
         let st = self.store.lock().expect("store lock");
-        let span = |camera: Option<&str>, kind| st.span(&self.site, camera, kind).unwrap_or_default();
-        let cameras = cams
+        let span = |camera: Option<&str>, kind| st.span(&self.home_id, camera, kind).unwrap_or_default();
+        let cameras = cameras
             .into_iter()
             .map(|c| CameraHealth {
-                last_period: span(Some(&c.id), Kind::Period).1,
+                last_recording: span(Some(&c.id), Kind::Recording).1,
                 last_still: span(Some(&c.id), Kind::Still).1,
                 power: power.get(&c.id).copied(),
                 retired: c.settings.retired,
@@ -205,12 +205,12 @@ impl Agent {
             .collect();
         Health {
             at: now_ms(),
-            agent_online: true,
-            agent_started: self.started,
-            disk: crate::common::floor::disk(&st, &self.site),
-            server_disk: None,
-            server_linked: self.has_server().then(|| self.link.lock().expect("link lock").is_some()),
-            unsent: if self.has_server() { st.unforwarded_count().unwrap_or(0) } else { 0 },
+            computer_online: true,
+            computer_started: self.started,
+            disk: crate::common::floor::disk(&st, &self.home_id),
+            cloud_disk: None,
+            cloud_linked: self.has_cloud().then(|| self.link.lock().expect("link lock").is_some()),
+            unsent: if self.has_cloud() { st.unforwarded_count().unwrap_or(0) } else { 0 },
             cameras,
             lan: self.lan_urls(),
             computers,
@@ -247,22 +247,22 @@ impl Agent {
         format!("{scheme}://{}", SocketAddr::new(ip, a.port()))
     }
 
-    pub(super) fn site_name(&self) -> String {
-        self.get("site_name").unwrap_or_else(|| self.site.clone())
+    pub(super) fn home_name(&self) -> String {
+        self.get("home_name").unwrap_or_else(|| self.home_id.clone())
     }
 
     /// The home's timezone: as the server set it, else this machine's.
-    pub(super) fn site_tz(&self) -> String {
-        self.get("site_tz").or_else(local_tz).unwrap_or_default()
+    pub(super) fn home_tz(&self) -> String {
+        self.get("home_tz").or_else(local_tz).unwrap_or_default()
     }
 
     fn hour12(&self) -> bool {
         marks::hour12(&self.store.lock().expect("store lock"))
     }
 
-    /// What a browser session hears once it is in.
+    /// What a browser connection hears once it is in.
     pub(super) fn welcome(&self, owner: bool, settings: Option<CameraSettings>) -> Msg {
-        Msg::Welcome { site: self.site.clone(), site_name: self.site_name(), tz: self.site_tz(), owner, settings, codecs: self.codecs(), hour12: self.hour12() }
+        Msg::Welcome { home_id: self.home_id.clone(), home_name: self.home_name(), tz: self.home_tz(), owner, settings, codecs: self.codecs(), hour12: self.hour12() }
     }
 
     /// Codec families every viewer seen in the last 30 days can decode (H.264 if none known).
@@ -306,10 +306,10 @@ impl Agent {
 
     pub(super) fn camera_joins(&self, id: &str, label: &str) -> (String, CameraSettings, bool, bool) {
         let mut st = self.store.lock().expect("store lock");
-        let existing = st.camera(&self.site, id).ok().flatten();
+        let existing = st.camera(&self.home_id, id).ok().flatten();
         let label = if label.trim().is_empty() { "Camera" } else { label.trim() };
         let name = existing.as_ref().map_or_else(|| label.chars().take(60).collect(), |c| c.name.clone());
-        let settings = st.upsert_camera(&self.site, id, &name, None, Some(now_ms())).map_or_else(|_| CameraSettings::default(), |c| c.settings);
+        let settings = st.upsert_camera(&self.home_id, id, &name, None, Some(now_ms())).map_or_else(|_| CameraSettings::default(), |c| c.settings);
         let approved = st.get(&approved_key(id)).ok().flatten().is_some() || st.get("owner").ok().flatten().is_none();
         if approved {
             let _ = st.set(&approved_key(id), "1");
@@ -324,7 +324,7 @@ impl Agent {
         let _ = self.store.lock().expect("store lock").set(&format!("viewer:{device}"), &v.to_string());
     }
 
-    pub(super) async fn to_server(&self, m: LinkOut) {
+    pub(super) async fn to_cloud(&self, m: LinkOut) {
         let link = self.link.lock().expect("link lock").clone();
         if let Some(l) = link {
             let _ = l.send(m).await;
@@ -332,30 +332,30 @@ impl Agent {
     }
 
     pub(super) async fn announce_cameras(&self) {
-        let info = self.site_info();
-        self.to_server(LinkOut::Text(Msg::Cameras { cameras: info.cameras, codecs: info.codecs, keep: info.keep }.to_json())).await;
+        let info = self.home_info();
+        self.to_cloud(LinkOut::Text(Msg::Cameras { cameras: info.cameras, codecs: info.codecs, retention: info.retention }.to_json())).await;
     }
 
-    /// The owner deleted a period (here, or on the server: `to_server` false): drop it, and pass
+    /// The owner deleted a recording (here, or on the server: `to_cloud` false): drop it, and pass
     /// the delete on to the server and to the camera, once.
-    pub(super) async fn forget(&self, camera: &str, period: &str, to_server: bool) -> Result<(), String> {
+    pub(super) async fn forget(&self, camera: &str, recording: &str, to_cloud: bool) -> Result<(), String> {
         let fresh = {
-            let tz = marks::zone(&self.site_tz());
+            let tz = marks::zone(&self.home_tz());
             let mut st = self.store.lock().expect("store lock");
             // that day's recap is built again without it
-            if !marks::is_deleted(&st, &self.site, camera, period) {
-                if let Ok(Some(p)) = st.period(&self.site, camera, period) {
+            if !marks::is_deleted(&st, &self.home_id, camera, recording) {
+                if let Ok(Some(p)) = st.recording(&self.home_id, camera, recording) {
                     if let Err(e) = marks::forget(&mut st, camera, p.start, &tz) {
                         eprintln!("homecamd: recap of {camera}: {e}");
                     }
                 }
             }
-            marks::drop_deleted(&mut st, &self.site, camera, period).map_err(|e| e.to_string())?
+            marks::drop_deleted(&mut st, &self.home_id, camera, recording).map_err(|e| e.to_string())?
         };
         if fresh {
-            let m = Msg::Forget { camera: camera.into(), period: period.into() }.to_json();
-            if to_server {
-                self.to_server(LinkOut::Text(m.clone())).await;
+            let m = Msg::Forget { camera: camera.into(), recording: recording.into() }.to_json();
+            if to_cloud {
+                self.to_cloud(LinkOut::Text(m.clone())).await;
             }
             let tx = self.cameras.lock().expect("cameras lock").get(camera).cloned();
             if let Some(tx) = tx {
@@ -367,36 +367,36 @@ impl Agent {
 
     /// The deletes of the last days, of one camera or all, as messages to send on a (re)connect.
     pub(super) fn recent_forgets(&self, camera: Option<&str>) -> Vec<String> {
-        let all = marks::recent_deletes(&mut self.store.lock().expect("store lock"), &self.site);
-        all.into_iter().filter(|(cam, _)| camera.is_none_or(|c| c == cam)).map(|(camera, period)| Msg::Forget { camera, period }.to_json()).collect()
+        let all = marks::recent_deletes(&mut self.store.lock().expect("store lock"), &self.home_id);
+        all.into_iter().filter(|(id, _)| camera.is_none_or(|c| c == id)).map(|(camera, recording)| Msg::Forget { camera, recording }.to_json()).collect()
     }
 
     /// Apply an owner action; returns an error message on failure.
     pub(super) async fn act(&self, action: Action) -> Result<(), String> {
         let r = match action {
             Action::Login { .. } | Action::Resume { .. } => Ok(()),
-            Action::SetKeep { keep, .. } => {
-                if !keep.places.somewhere(self.has_server()) {
+            Action::SetRetention { retention, .. } => {
+                if !retention.places.somewhere(self.has_cloud()) {
                     return Err("tick at least one place to keep the video".into());
                 }
-                let r = self.store.lock().expect("store lock").set("keep", &serde_json::to_string(&keep).expect("keep serializes"));
-                self.send_hold(None).await;
+                let r = self.store.lock().expect("store lock").set("retention", &serde_json::to_string(&retention).expect("retention serializes"));
+                self.send_camera_retention(None).await;
                 r
             }
             Action::SetCamera { camera, name, settings } => {
-                if settings.keep.is_some_and(|p| !p.somewhere(self.has_server())) {
+                if settings.places.is_some_and(|p| !p.somewhere(self.has_cloud())) {
                     return Err("tick at least one place to keep this camera's video".into());
                 }
-                let r = self.store.lock().expect("store lock").upsert_camera(&self.site, &camera, &name, Some(&settings), None).map(|_| ());
+                let r = self.store.lock().expect("store lock").upsert_camera(&self.home_id, &camera, &name, Some(&settings), None).map(|_| ());
                 if r.is_ok() {
                     self.sight_changed.notify_one();
                     // a connected camera gets its new settings at once
                     let tx = self.cameras.lock().expect("cameras lock").get(&camera).cloned();
                     if let Some(tx) = tx {
                         let w = Msg::Welcome {
-                            site: self.site.clone(),
-                            site_name: self.get("site_name").unwrap_or_default(),
-                            tz: self.get("site_tz").unwrap_or_default(),
+                            home_id: self.home_id.clone(),
+                            home_name: self.get("home_name").unwrap_or_default(),
+                            tz: self.get("home_tz").unwrap_or_default(),
                             owner: false,
                             settings: Some(settings),
                             codecs: self.codecs(),
@@ -404,7 +404,7 @@ impl Agent {
                         };
                         let _ = tx.send(Out::Text(w.to_json())).await;
                     }
-                    self.send_hold(Some(&camera)).await;
+                    self.send_camera_retention(Some(&camera)).await;
                 }
                 r
             }
@@ -414,11 +414,11 @@ impl Agent {
                     let mut st = self.store.lock().expect("store lock");
                     let _ = st.delete_key(&approved_key(&camera));
                     let _ = st.set(&removed_key(&camera), "1");
-                    st.remove_camera(&self.site, &camera)
+                    st.remove_camera(&self.home_id, &camera)
                 };
                 // and off it goes: it has to be approved again to come back
-                let session = self.cameras.lock().expect("cameras lock").remove(&camera);
-                if let Some(tx) = session {
+                let connection = self.cameras.lock().expect("cameras lock").remove(&camera);
+                if let Some(tx) = connection {
                     let _ = tx.send(Out::Text(Msg::Error { message: "the owner removed this camera".into() }.to_json())).await;
                 }
                 self.sight_changed.notify_one();
@@ -431,8 +431,8 @@ impl Agent {
             }
             Action::Computer { computer, what, .. } => return self.act_on_computer(&computer, what),
             Action::Say { camera, sound, volume, .. } => return self.say(&camera, sound, volume).await,
-            Action::DeletePeriod { camera, period, .. } => {
-                let r = self.forget(&camera, &period, true).await;
+            Action::DeleteRecording { camera, recording, .. } => {
+                let r = self.forget(&camera, &recording, true).await;
                 self.announce_cameras().await;
                 return r;
             }
@@ -444,15 +444,15 @@ impl Agent {
     /// Play what the owner says on a camera: done once it starts to play.
     async fn say(&self, camera: &str, sound: String, volume: Option<u8>) -> Result<(), String> {
         let tx = self.cameras.lock().expect("cameras lock").get(camera).cloned().ok_or("the camera is offline")?;
-        let own = self.store.lock().expect("store lock").camera(&self.site, camera).ok().flatten().and_then(|c| c.settings.voice);
+        let own = self.store.lock().expect("store lock").camera(&self.home_id, camera).ok().flatten().and_then(|c| c.settings.voice);
         let (msg, asked) = self.voices.ask(camera, sound, volume.or(own).unwrap_or(proto::voice::VOLUME))?;
         // one that just went away: the wait ends by itself
         let _ = tx.send(Out::Text(msg.to_json())).await;
         self.voices.answer(asked).await
     }
 
-    /// A watcher of a camera's live video; tells the camera to stream if it is the first.
-    pub(super) async fn start_watching(&self, camera: &str) -> Watcher {
+    /// A viewer of a camera's live video; tells the camera to stream if it is the first.
+    pub(super) async fn start_watching(&self, camera: &str) -> Viewer {
         let (w, first) = {
             let mut lives = self.lives.lock().expect("lives lock");
             lives.entry(camera.to_string()).or_default().watch()
@@ -481,16 +481,16 @@ impl Agent {
     async fn tell_camera(&self, camera: &str, on: bool) {
         let tx = self.cameras.lock().expect("cameras lock").get(camera).cloned();
         if let Some(tx) = tx {
-            let _ = tx.send(Out::Text(Msg::Watch { site: self.site.clone(), camera: camera.into(), on }.to_json())).await;
+            let _ = tx.send(Out::Text(Msg::Watch { home_id: self.home_id.clone(), camera: camera.into(), on }.to_json())).await;
         }
     }
 
-    /// The owner's password verifier, from the server; a new password ends the LAN sessions of
+    /// The owner's password verifier, from the server; a new password ends the LAN logins of
     /// the old one.
     pub(super) fn set_owner(&self, verifier: &str) {
         let mut st = self.store.lock().expect("store lock");
         if st.get("owner").ok().flatten().as_deref() != Some(verifier) {
-            for (k, _) in st.get_prefix(LAN_SESSION).unwrap_or_default() {
+            for (k, _) in st.get_prefix(LAN_LOGIN).unwrap_or_default() {
                 let _ = st.delete_key(&k);
             }
         }
@@ -498,10 +498,10 @@ impl Agent {
     }
 
     /// The home's name, timezone and clock, as the server has them.
-    pub(super) fn set_site(&self, name: &str, tz: &str, hour12: bool) {
+    pub(super) fn set_home(&self, name: &str, tz: &str, hour12: bool) {
         let mut st = self.store.lock().expect("store lock");
-        let _ = st.set("site_name", name);
-        let _ = st.set("site_tz", tz);
+        let _ = st.set("home_name", name);
+        let _ = st.set("home_tz", tz);
         let _ = st.set(marks::HOUR12, if hour12 { "1" } else { "0" });
     }
 }

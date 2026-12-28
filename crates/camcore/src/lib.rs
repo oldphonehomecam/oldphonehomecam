@@ -1,14 +1,14 @@
 //! camcore: the recording core of every homecam camera. It records exactly the same way on
-//! every device: periods with movement at full quality with pre-roll, a picture of each
-//! period's peak, stills between periods, live video on request (see [`rec`]).
+//! every device: recordings with movement at full quality with pre-roll, a picture of each
+//! recording's peak, stills between recordings, live video on request (see [`rec`]).
 //!
 //! The device supplies frames, an encoder and storage. With the `native` feature (Android,
 //! Linux) camcore also keeps the outbox in files, holds the camera's key and runs the link to
-//! the home's agent ([`Camera`]); the browser builds without it and does those itself. Both
-//! follow the same exchange with the agent ([`uplink`]).
+//! the home computer ([`Camera`]); the browser builds without it and does those itself. Both
+//! follow the same exchange with the home computer ([`upload`]).
 
 pub mod rec;
-pub mod uplink;
+pub mod upload;
 
 pub use rec::{effective, Out, Rec, Want};
 

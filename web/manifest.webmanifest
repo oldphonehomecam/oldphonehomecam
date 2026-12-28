@@ -1,6 +1,6 @@
 {
   "name": "Old Phone Home Cam",
-  "short_name": "Home Cam",
+  "short_name": "Home Camera",
   "description": "Your home's cameras: watch, and use this device as a camera.",
   "start_url": "/",
   "scope": "/",

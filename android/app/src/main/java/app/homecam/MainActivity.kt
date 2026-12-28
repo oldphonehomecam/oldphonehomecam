@@ -51,7 +51,7 @@ import org.json.JSONObject
 /**
  * The app's one screen: this phone as a camera for either your Cloud Account (default, 1 QR scan
  * or password sign-in, no home computer needed) or Local Wi-Fi (self-hosted home computer, no
- * account needed). Recording runs in [CamService], so it goes on with the screen off.
+ * account needed). Recording runs in [CameraService], so it goes on with the screen off.
  */
 class MainActivity : AppCompatActivity() {
     private enum class Mode { Cloud, Local }
@@ -105,10 +105,10 @@ class MainActivity : AppCompatActivity() {
     // Local Wi-Fi setup
     private lateinit var localBox: LinearLayout
     private lateinit var foundLine: TextView
-    private lateinit var agentToggle: Button
+    private lateinit var computerToggle: Button
     private lateinit var guide: Button
-    private lateinit var agentBox: View
-    private lateinit var agent: EditText
+    private lateinit var computerBox: View
+    private lateinit var computer: EditText
 
     // Ready-to-record controls (camera name + Start + Switch home)
     private lateinit var readyBox: LinearLayout
@@ -127,10 +127,10 @@ class MainActivity : AppCompatActivity() {
     private val qrExec = Executors.newSingleThreadExecutor()
 
     private var mode = Mode.Local
-    private var pendingCameraSite: String? = null
+    private var pendingCameraHome: String? = null
     private var editHome = false
     private var showCustomServer = false
-    private var showManualAgent = false
+    private var showManualComputer = false
     private var needCode = false
 
     @Volatile private var scanningQr = false
@@ -176,7 +176,7 @@ class MainActivity : AppCompatActivity() {
         webPanel = WebPanel(
             this,
             ui,
-            onOpenCamera = { site -> runOnUiThread { openCameraForSite(site) } },
+            onOpenCamera = { homeId -> runOnUiThread { openCameraForHome(homeId) } },
             onRouteChanged = { path -> syncTabFromRoute(path) }
         )
         lanWatchBox = buildLanWatchBox()
@@ -223,7 +223,7 @@ class MainActivity : AppCompatActivity() {
                 else -> Tab.Camera
             }
 
-            CamService.running != null || intent?.getBooleanExtra(Restarted.START, false) == true -> Tab.Camera
+            CameraService.running != null || intent?.getBooleanExtra(Restarted.START, false) == true -> Tab.Camera
 
             // a new phone is here to become a camera
             else -> when (prefs.getString("tab", "camera")) {
@@ -360,12 +360,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun openCameraForSite(site: String?) {
-        if (!site.isNullOrBlank()) {
-            pendingCameraSite = site
+    private fun openCameraForHome(homeId: String?) {
+        if (!homeId.isNullOrBlank()) {
+            pendingCameraHome = homeId
             mode = Mode.Cloud
-            val currentSite = prefs.getString("site", "") ?: ""
-            if (currentSite != site) {
+            val currentHome = prefs.getString("home_id", "") ?: ""
+            if (currentHome != homeId) {
                 editHome = true
             }
         }
@@ -395,8 +395,8 @@ class MainActivity : AppCompatActivity() {
         }
         if (leavingCamera) {
             stopQrScan()
-            if (CamService.running != null) {
-                CamService.running?.showOn(null)
+            if (CameraService.running != null) {
+                CameraService.running?.showOn(null)
             } else {
                 releasePreview()
             }
@@ -422,8 +422,8 @@ class MainActivity : AppCompatActivity() {
             Tab.Camera -> {
                 lanWatchBox.visibility = View.GONE
                 webPanel.view.visibility = View.GONE
-                if (CamService.running != null) {
-                    CamService.running?.showOn(preview.surfaceProvider)
+                if (CameraService.running != null) {
+                    CameraService.running?.showOn(preview.surfaceProvider)
                 }
                 refresh()
             }
@@ -432,7 +432,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun styleNav() {
-        val recording = CamService.running != null
+        val recording = CameraService.running != null
         navCamera.text = if (recording) getString(R.string.tab_camera_active) else getString(R.string.tab_camera)
         // a home on the Wi-Fi needs no account
         navAccount.visibility = if (mode == Mode.Cloud) View.VISIBLE else View.GONE
@@ -448,7 +448,7 @@ class MainActivity : AppCompatActivity() {
         previewOn = false
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
-            if (tab != Tab.Camera && CamService.running == null) {
+            if (tab != Tab.Camera && CameraService.running == null) {
                 runCatching { future.get().unbindAll() }
             }
         }, ContextCompat.getMainExecutor(this))
@@ -464,7 +464,7 @@ class MainActivity : AppCompatActivity() {
         i.removeExtra(Restarted.START)
         main.post {
             selectTab(Tab.Camera)
-            if (CamService.running == null && !prefs.getString("site", "").isNullOrEmpty()) begin()
+            if (CameraService.running == null && !prefs.getString("home_id", "").isNullOrEmpty()) begin()
         }
     }
 
@@ -497,7 +497,7 @@ class MainActivity : AppCompatActivity() {
             val r = (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(id)?.rotation ?: return
             if (id != Display.DEFAULT_DISPLAY || r == last) return
             last = r
-            if (CamService.running == null) {
+            if (CameraService.running == null) {
                 previewOn = false
                 refresh()
             }
@@ -601,23 +601,23 @@ class MainActivity : AppCompatActivity() {
         // Local Wi-Fi setup (self-hosted, no account needed)
         foundLine = ui.text("")
         val (box, a) = ui.field(getString(R.string.setup_home_address), getString(R.string.setup_home_address_help), uri = true)
-        agentBox = box.apply { visibility = View.GONE }
-        agent = a.apply {
-            val saved = prefs.getString("agent", "") ?: ""
+        computerBox = box.apply { visibility = View.GONE }
+        computer = a.apply {
+            val saved = prefs.getString("computer", "") ?: ""
             setText(saved.split(' ').firstOrNull { !it.contains("/ws/camera") && !it.startsWith("https://") } ?: "")
         }
-        agentToggle = ui.button(getString(R.string.setup_manual_address), Ui.Kind.Quiet) {
-            showManualAgent = !showManualAgent
+        computerToggle = ui.button(getString(R.string.setup_manual_address), Ui.Kind.Quiet) {
+            showManualComputer = !showManualComputer
             refresh()
-            if (showManualAgent) agent.requestFocus()
+            if (showManualComputer) computer.requestFocus()
         }
         localBox = ui.column().apply {
             background = ui.round(ui.surface, 14)
             setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16))
             visibility = View.GONE
             addView(foundLine)
-            addView(agentBox, ui.gap(top = 8))
-            addView(agentToggle, ui.gap(top = 6, w = ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(computerBox, ui.gap(top = 8))
+            addView(computerToggle, ui.gap(top = 6, w = ViewGroup.LayoutParams.WRAP_CONTENT))
             guide = guideButton()
             addView(guide, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -734,9 +734,9 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         previewOn = false
         webPanel.onResume()
-        if (CamService.running != null) {
+        if (CameraService.running != null) {
             selectTab(Tab.Camera, save = false)
-            CamService.running?.showOn(preview.surfaceProvider)
+            CameraService.running?.showOn(preview.surfaceProvider)
         }
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(turns, main)
         discover.start()
@@ -750,7 +750,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         discover.stop()
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(turns)
-        CamService.running?.showOn(null)
+        CameraService.running?.showOn(null)
         webPanel.onPause()
         main.removeCallbacksAndMessages(null)
         super.onStop()
@@ -782,10 +782,10 @@ class MainActivity : AppCompatActivity() {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GUIDE))) }
     }
 
-    private fun isPaired(): Boolean = !prefs.getString("site", "").isNullOrEmpty() && !prefs.getString("agent", "").isNullOrEmpty()
+    private fun isPaired(): Boolean = !prefs.getString("home_id", "").isNullOrEmpty() && !prefs.getString("computer", "").isNullOrEmpty()
 
     private fun refresh() {
-        val svc = CamService.running
+        val svc = CameraService.running
         val on = svc != null
         styleNav()
         if (tab != Tab.Camera) {
@@ -874,7 +874,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showOff() {
         watching.visibility = View.GONE
-        val ended = CamService.ended ?: prefs.getString("ended", null) ?: if (prefs.getBoolean("on", false)) "killed" else null
+        val ended = CameraService.ended ?: prefs.getString("ended", null) ?: if (prefs.getBoolean("on", false)) "killed" else null
         if (offNotice.tag != ended) {
             offNotice.tag = ended
             offNotice.removeAllViews()
@@ -913,9 +913,9 @@ class MainActivity : AppCompatActivity() {
             looked -> getString(R.string.setup_computer_missing)
             else -> getString(R.string.setup_searching_computer)
         }
-        agentBox.visibility = if (showManualAgent || (f == null && looked)) View.VISIBLE else View.GONE
+        computerBox.visibility = if (showManualComputer || (f == null && looked)) View.VISIBLE else View.GONE
         guide.visibility = if (f == null && looked) View.VISIBLE else View.GONE
-        agentToggle.visibility = if (agentBox.visibility == View.VISIBLE && !showManualAgent) View.GONE else View.VISIBLE
+        computerToggle.visibility = if (computerBox.visibility == View.VISIBLE && !showManualComputer) View.GONE else View.VISIBLE
 
         if (!previewOn || boundForQr != scanningQr) showPreview()
         badge.visibility = if (previewOn && msg.visibility == View.GONE) View.VISIBLE else View.GONE
@@ -958,7 +958,7 @@ class MainActivity : AppCompatActivity() {
         val wantQr = scanningQr
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
-            if (CamService.running != null) return@addListener
+            if (CameraService.running != null) return@addListener
             try {
                 val prov = future.get()
                 val back = prov.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)
@@ -1050,8 +1050,8 @@ class MainActivity : AppCompatActivity() {
         scanQrBtn.text = getString(R.string.setup_pairing)
         thread {
             val res = runCatching {
-                val camId = Native.cameraId(filesDir.resolve("cam").path)
-                Join.pair(qr.server, qr.token, camId)
+                val cameraId = Native.cameraId(filesDir.resolve("camera").path)
+                Join.pair(qr.server, qr.token, cameraId)
             }
             runOnUiThread {
                 qrBusy = false
@@ -1059,7 +1059,7 @@ class MainActivity : AppCompatActivity() {
                 scanQrBtn.text = getString(R.string.setup_scan_qr)
                 res.onSuccess { paired ->
                     val endpoint = "${qr.server.trimEnd('/')}${paired.wsPath}"
-                    finishCloudPair(qr.server, endpoint, paired.site, paired.siteName)
+                    finishCloudPair(qr.server, endpoint, paired.homeId, paired.homeName)
                 }.onFailure {
                     showCloudError(it, R.string.setup_pair_failed)
                     refresh()
@@ -1084,7 +1084,7 @@ class MainActivity : AppCompatActivity() {
             val r = runCatching {
                 val srv = Join.server(srvText)
                 val login = Join.login(srv, pass, c, webPanel.deviceCookie(srv))
-                val cookie = login.session
+                val cookie = login.cookie
                 webPanel.syncCookie(srv, cookie)
                 // the server keeps its device cookie 400 days
                 login.device?.let { webPanel.syncCookie(srv, it, 400L * 86_400) }
@@ -1097,9 +1097,9 @@ class MainActivity : AppCompatActivity() {
                     password.setText("")
                     code.setText("")
                     needCode = false
-                    val preferred = pendingCameraSite?.let { want -> homes.firstOrNull { it.id == want } }
+                    val preferred = pendingCameraHome?.let { want -> homes.firstOrNull { it.id == want } }
                     if (preferred != null) {
-                        pendingCameraSite = null
+                        pendingCameraHome = null
                         pairCloudHome(srv, cookie, preferred)
                     } else if (homes.size == 1) {
                         pairCloudHome(srv, cookie, homes[0])
@@ -1141,7 +1141,7 @@ class MainActivity : AppCompatActivity() {
         signInBtn.isEnabled = false
         signInBtn.text = getString(R.string.setup_pairing)
         thread {
-            val r = runCatching { Join.join(srv, cookie, home.id, Native.cameraId(filesDir.resolve("cam").path)) }
+            val r = runCatching { Join.join(srv, cookie, home.id, Native.cameraId(filesDir.resolve("camera").path)) }
             runOnUiThread {
                 signInDone()
                 r.onSuccess {
@@ -1151,11 +1151,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun finishCloudPair(srv: String, cloudUrl: String, site: String, homeName: String) {
+    private fun finishCloudPair(srv: String, cloudUrl: String, homeId: String, homeName: String) {
         prefs.edit()
             .putString("server", srv)
-            .putString("agent", cloudUrl)
-            .putString("site", site)
+            .putString("computer", cloudUrl)
+            .putString("home_id", homeId)
             .putString("home", homeName)
             .putString("mode", "cloud")
             .remove("ended")
@@ -1206,13 +1206,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun stopCamera() {
-        CamService.ended = ""
-        stopService(Intent(this, CamService::class.java))
+        CameraService.ended = ""
+        stopService(Intent(this, CameraService::class.java))
         refresh()
         start.post { start.requestFocus() }
     }
 
-    private fun typedAgent(): String = agent.text.toString().trim().let { if (it.isEmpty() || it.startsWith("http")) it else "http://$it" }
+    private fun typedComputer(): String =
+        computer.text.toString().trim().let { if (it.isEmpty() || it.startsWith("http")) it else "http://$it" }
 
     private fun showError(v: TextView, text: String?) {
         v.text = text ?: ""
@@ -1237,16 +1238,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Fast path: already paired to Cloud -> start recording immediately (no 10s LAN scan!)
-        val savedAgent = prefs.getString("agent", "") ?: ""
-        val savedSite = prefs.getString("site", "") ?: ""
+        val savedComputer = prefs.getString("computer", "") ?: ""
+        val savedHomeId = prefs.getString("home_id", "") ?: ""
         val savedHome = prefs.getString("home", "") ?: ""
-        if (!editHome && savedSite.isNotEmpty() && savedAgent.contains("/ws/camera")) {
-            go(savedAgent, savedSite, savedHome, "cloud")
+        if (!editHome && savedHomeId.isNotEmpty() && savedComputer.contains("/ws/camera")) {
+            go(savedComputer, savedHomeId, savedHome, "cloud")
             return
         }
 
-        // Local Wi-Fi path: discover LAN agent (10 s) or start with saved LAN home
-        val a = (if (agentBox.visibility == View.VISIBLE) typedAgent() else "").ifEmpty { found?.url ?: typedAgent() }
+        // Local Wi-Fi path: discover LAN home computer (10 s) or start with saved LAN home
+        val a = (if (computerBox.visibility == View.VISIBLE) typedComputer() else "").ifEmpty { found?.url ?: typedComputer() }
         start.isEnabled = false
         start.text = getString(R.string.setup_searching_home)
         thread {
@@ -1264,10 +1265,10 @@ class MainActivity : AppCompatActivity() {
                 when {
                     home != null -> go(secureFirst(home, addr), home.getString("id"), home.getString("name"), "local")
 
-                    savedSite.isNotEmpty() && !editHome -> go(addresses(listOf(addr, savedAgent)), savedSite, savedHome, "local")
+                    savedHomeId.isNotEmpty() && !editHome -> go(addresses(listOf(addr, savedComputer)), savedHomeId, savedHome, "local")
 
                     else -> {
-                        showManualAgent = true
+                        showManualComputer = true
                         showError(nameErr, getString(R.string.setup_home_unreachable))
                         refresh()
                     }
@@ -1294,20 +1295,20 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun go(agents: String, site: String, home: String, connMode: String) {
+    private fun go(computers: String, homeId: String, home: String, connMode: String) {
         stopQrScan()
         editHome = false
         prefs.edit()
-            .putString("agent", agents)
+            .putString("computer", computers)
             .putString("name", name.text.toString().trim())
-            .putString("site", site)
+            .putString("home_id", homeId)
             .putString("home", home)
             .putString("mode", connMode)
             .remove("ended")
             .apply()
-        CamService.ended = null
-        ContextCompat.startForegroundService(this, Intent(this, CamService::class.java))
-        main.postDelayed({ CamService.running?.showOn(preview.surfaceProvider) }, 500)
+        CameraService.ended = null
+        ContextCompat.startForegroundService(this, Intent(this, CameraService::class.java))
+        main.postDelayed({ CameraService.running?.showOn(preview.surfaceProvider) }, 500)
         refresh()
     }
 

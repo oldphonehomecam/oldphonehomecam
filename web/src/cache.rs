@@ -76,11 +76,11 @@ pub fn clear() {
 }
 
 /// A home's recap of a day.
-pub fn recap(site: &str, day: &str) -> String {
-    format!("day:recap:{site}:{day}")
+pub fn recap(home_id: &str, day: &str) -> String {
+    format!("day:recap:{home_id}:{day}")
 }
 
 /// A home's videos of the day that starts at `day`, all its cameras'.
-pub fn videos(site: &str, day: Ms) -> String {
-    format!("day:all:{site}:{day}")
+pub fn videos(home_id: &str, day: Ms) -> String {
+    format!("day:all:{home_id}:{day}")
 }

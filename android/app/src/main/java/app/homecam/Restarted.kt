@@ -26,7 +26,7 @@ class Restarted : BroadcastReceiver() {
 
     override fun onReceive(ctx: Context, intent: Intent) {
         val prefs = ctx.getSharedPreferences("homecam", Context.MODE_PRIVATE)
-        if (!prefs.getBoolean("on", false) || CamService.running != null) return
+        if (!prefs.getBoolean("on", false) || CameraService.running != null) return
         val update = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         if (!update && prefs.getInt("boot", -1) == bootCount(ctx)) {
             prefs.edit().putBoolean("on", false).putString("ended", "").apply()

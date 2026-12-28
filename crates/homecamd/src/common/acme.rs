@@ -1,6 +1,6 @@
 //! TLS: certificates from files, or from an ACME CA (Let's Encrypt), renewed after 60 days: the
-//! server's with the HTTP-01 check served on port 80, an agent's home name with the DNS-01 check
-//! (a TXT its server answers); the agent's self-signed one; and serving an app over TLS.
+//! server's with the HTTP-01 check served on port 80, a home computer's home name with the DNS-01 check
+//! (a TXT its server answers); the home computer's self-signed one; and serving an app over TLS.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -52,7 +52,7 @@ impl Certs {
 /// A self-signed certificate for this machine on the home network (its address, its host name,
 /// `<host>.local`, localhost), made once and kept in `dir`. Browsers warn about it once.
 pub fn self_signed(dir: &Path, ip: std::net::IpAddr) -> Result<Arc<Certs>, Error> {
-    let (crt, key) = (dir.join("agent-tls.crt"), dir.join("agent-tls.key"));
+    let (crt, key) = (dir.join("computer-tls.crt"), dir.join("computer-tls.key"));
     if !crt.exists() || !key.exists() {
         let host = os::host_name().unwrap_or_default();
         let mut names = vec!["localhost".to_string(), ip.to_string()];
@@ -196,16 +196,16 @@ impl Acme {
     }
 }
 
-/// Serve `app` over TLS on `listener` (HTTP/2 and 1.1), with each request's peer address.
+/// Serve `app` over TLS on `listener` (HTTP/2 and 1.1), with each request's other computer address.
 pub async fn serve_tls(listener: tokio::net::TcpListener, tls: Arc<rustls::ServerConfig>, app: axum::Router) -> std::io::Result<()> {
     let tls = tokio_rustls::TlsAcceptor::from(tls);
     loop {
-        let Ok((tcp, peer)) = listener.accept().await else { continue };
+        let Ok((tcp, caller)) = listener.accept().await else { continue };
         let (tls, app) = (tls.clone(), app.clone());
         tokio::spawn(async move {
             let Ok(Ok(stream)) = tokio::time::timeout(Duration::from_secs(10), tls.accept(tcp)).await else { return };
             let svc = tower::ServiceExt::map_request(app, move |mut r: hyper::Request<hyper::body::Incoming>| {
-                r.extensions_mut().insert(axum::extract::ConnectInfo(peer));
+                r.extensions_mut().insert(axum::extract::ConnectInfo(caller));
                 r
             });
             let svc = hyper_util::service::TowerToHyperService::new(svc);

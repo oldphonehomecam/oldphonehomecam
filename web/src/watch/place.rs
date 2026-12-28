@@ -16,7 +16,7 @@ use crate::util;
 /// Tell the server where a camera is: `to` a home by its id, or a new one by its name. `done`
 /// gets that home's name; the list is read again.
 fn say(ctx: Ctx, op: Op, home: HomeCtx, camera: String, to: Result<String, String>, done: impl FnOnce(String) + 'static) {
-    let url = format!("/api/homes/{}/cameras/{camera}/place", home.site.with_untracked(|s| s.id.clone()));
+    let url = format!("/api/homes/{}/cameras/{camera}/place", home.info.with_untracked(|s| s.id.clone()));
     let body = match to {
         Ok(id) => serde_json::json!({ "home": id }),
         Err(name) => serde_json::json!({ "new": name, "tz": util::browser_tz() }),
@@ -73,23 +73,23 @@ pub(super) fn PlaceQuestion(home: HomeCtx, ask: PlaceAsk) -> impl IntoView {
     let naming = RwSignal::new(false);
     let PlaceAsk { camera, name, like } = ask;
     let id = StoredValue::new(camera);
-    let cam = StoredValue::new(name);
+    let camera = StoredValue::new(name);
     let answer = move |to: Result<String, String>| {
-        let stays = to.as_ref().ok() == Some(&home.site.with_untracked(|s| s.id.clone()));
+        let stays = to.as_ref().ok() == Some(&home.info.with_untracked(|s| s.id.clone()));
         say(ctx, op, home, id.get_value(), to, move |place| {
-            let cam = cam.get_value();
-            ctx.frame.say(if stays { fill(w().place_stays_here, &[("cam", &cam)]) } else { fill(w().place_is_in_now, &[("cam", &cam), ("place", &place)]) }, false);
+            let camera = camera.get_value();
+            ctx.frame.say(if stays { fill(w().place_stays_here, &[("camera", &camera)]) } else { fill(w().place_is_in_now, &[("camera", &camera), ("place", &place)]) }, false);
         });
     };
-    let same = move |_| answer(Ok(home.site.with_untracked(|s| s.id.clone())));
+    let same = move |_| answer(Ok(home.info.with_untracked(|s| s.id.clone())));
     // another place this account already has, on that same Wi-Fi
-    let known = like.and_then(|id| ctx.sites.with_untracked(|v| v.iter().find(|s| s.id == id).map(|s| (id, s.name.clone()))));
+    let known = like.and_then(|id| ctx.homes.with_untracked(|v| v.iter().find(|s| s.id == id).map(|s| (id, s.name.clone()))));
     let line = known.as_ref().map_or_else(|| w().place_is_it_in_another_place.to_string(), |(_, n)| fill(w().place_its_on_the_same_wi, &[("n", &n)]));
     let yes = StoredValue::new(known);
     view! {
-        <div class="notice info place-ask" role="group" aria-label=fill(w().place_where_is, &[("value", &cam.get_value())])>
+        <div class="notice info place-ask" role="group" aria-label=fill(w().place_where_is, &[("value", &camera.get_value())])>
             <div class="text">
-                <p class="l1">{fill(w().place_is_on_another_wi_fi, &[("value", &cam.get_value())])}</p>
+                <p class="l1">{fill(w().place_is_on_another_wi_fi, &[("value", &camera.get_value())])}</p>
                 " "
                 <p class="l2">{line}</p>
             </div>
@@ -132,7 +132,7 @@ pub(super) fn PlaceQuestions(home: HomeCtx, #[prop(optional, into)] only: Option
 /// In a camera's settings, when there are several places: which one it is in. A home computer's
 /// cameras are where that computer is.
 #[component]
-pub(super) fn PlaceSetting(home: HomeCtx, cam: Memo<Option<Camera>>, moved: Callback<Gone>, #[prop(into)] off: Signal<bool>) -> impl IntoView {
+pub(super) fn PlaceSetting(home: HomeCtx, camera: Memo<Option<Camera>>, moved: Callback<Gone>, #[prop(into)] off: Signal<bool>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let op = Op::new();
     let naming = RwSignal::new(false);
@@ -141,14 +141,14 @@ pub(super) fn PlaceSetting(home: HomeCtx, cam: Memo<Option<Camera>>, moved: Call
         op.err.set(String::new());
         naming.set(false);
         if let Some(s) = select.get_untracked() {
-            s.set_value(&home.site.with_untracked(|s| s.id.clone()));
+            s.set_value(&home.info.with_untracked(|s| s.id.clone()));
             let _ = s.focus();
         }
     });
-    let id = move || cam.with_untracked(|c| c.as_ref().map(|c| (c.id.clone(), c.name.clone())));
+    let id = move || camera.with_untracked(|c| c.as_ref().map(|c| (c.id.clone(), c.name.clone())));
     let shown = Memo::new(move |_| {
-        let one = cam.with(|c| c.as_ref().map(|c| c.id.clone()));
-        ctx.sites.with(|v| v.len() > 1) && one.is_some_and(|id| home.meta(ctx).is_some_and(|m| m.movable.contains(&id)))
+        let one = camera.with(|c| c.as_ref().map(|c| c.id.clone()));
+        ctx.homes.with(|v| v.len() > 1) && one.is_some_and(|id| home.meta(ctx).is_some_and(|m| m.movable.contains(&id)))
     });
     let go = move |to: Result<String, String>| {
         let Some((id, name)) = id() else { return };
@@ -158,16 +158,16 @@ pub(super) fn PlaceSetting(home: HomeCtx, cam: Memo<Option<Camera>>, moved: Call
         let to = event_target_value(&e);
         op.err.set(String::new());
         naming.set(to.is_empty());
-        if !to.is_empty() && to != home.site.with_untracked(|s| s.id.clone()) {
+        if !to.is_empty() && to != home.info.with_untracked(|s| s.id.clone()) {
             go(Ok(to));
         }
     };
     let options = move || {
-        let here = home.site.with(|s| s.id.clone());
-        ctx.sites.get().into_iter().map(|s| view! { <option value=s.id.clone() selected=s.id == here>{s.name}</option> }).collect_view()
+        let here = home.info.with(|s| s.id.clone());
+        ctx.homes.get().into_iter().map(|s| view! { <option value=s.id.clone() selected=s.id == here>{s.name}</option> }).collect_view()
     };
     let open = RwSignal::new(false);
-    let line = Signal::derive(move || fill(w().place_in_its_videos_move_with, &[("name", &home.site.with(|s| s.name.clone()))]));
+    let line = Signal::derive(move || fill(w().place_in_its_videos_move_with, &[("name", &home.info.with(|s| s.name.clone()))]));
     view! {
         <Show when=move || shown.get()>
             <li>

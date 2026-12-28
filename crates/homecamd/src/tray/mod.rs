@@ -3,7 +3,7 @@
 //! home runs here, amber when the home isn't running; its menu stops and starts the webcam in one
 //! click and opens the home's page. A notification says when the webcam starts, with "Stop".
 //! It reads the webcam's state from systemd (`homecam-camera.service`) and the home's from the
-//! agent's `/api/status`.
+//! home computer's `/api/status`.
 
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -20,7 +20,7 @@ const CAMERA_UNIT: &str = "homecam-camera.service";
 pub struct State {
     /// this computer's webcam: None if it isn't set up here, else whether it is on
     pub camera: Option<bool>,
-    /// the home, as the agent says: None if the agent doesn't answer
+    /// the home, as the home computer says: None if the home computer doesn't answer
     pub home: Option<Home>,
 }
 
@@ -36,28 +36,28 @@ pub struct Home {
 
 pub struct Sign {
     pub state: State,
-    /// the webcam's name (`CAM_NAME`)
-    pub cam_name: String,
+    /// the webcam's name (`CAMERA_NAME`)
+    pub camera_name: String,
     /// the home's page on this computer
     pub page: String,
 }
 
 /// "Kitchen camera", or "This computer's camera" when it has no name.
-fn cam_label(name: &str) -> String {
+fn camera_label(name: &str) -> String {
     format!("{} camera", if name.is_empty() { "This computer's" } else { name })
 }
 
 impl Sign {
-    fn cam(&self) -> String {
-        cam_label(&self.cam_name)
+    fn camera(&self) -> String {
+        camera_label(&self.camera_name)
     }
 
     /// The first line: what matters most.
     fn headline(&self) -> String {
         match (self.state.camera, &self.state.home) {
-            (Some(true), _) => format!("● {} is on", self.cam()),
+            (Some(true), _) => format!("● {} is on", self.camera()),
             (_, None) => "homecam isn't running".into(),
-            (Some(false), _) => format!("{} is off", self.cam()),
+            (Some(false), _) => format!("{} is off", self.camera()),
             (None, Some(h)) => format!("homecam · {}", h.name),
         }
     }
@@ -68,7 +68,7 @@ impl Sign {
         if h.spare {
             return format!("{} · spare computer", h.name);
         }
-        let cams = match (h.online, h.cameras) {
+        let cameras = match (h.online, h.cameras) {
             (_, 0) => "no cameras yet".to_string(),
             (1, 1) => "1 camera online".into(),
             (k, n) if k == n => format!("{n} cameras online"),
@@ -79,7 +79,7 @@ impl Sign {
             1 => ", 1 waiting to join".into(),
             w => format!(", {w} waiting to join"),
         };
-        format!("{} · {cams}{waiting}", h.name)
+        format!("{} · {cameras}{waiting}", h.name)
     }
 }
 
@@ -132,21 +132,21 @@ impl Tray for Sign {
 
 /// Run the sign until killed: read the state every 2 s (5 s when no local webcam is set up),
 /// and say when the webcam starts.
-pub async fn run(cam_name: String, port: u16) -> Result<(), String> {
-    let has_cam = !cam_name.is_empty();
-    let every = Duration::from_secs(if has_cam { 2 } else { 5 });
+pub async fn run(camera_name: String, port: u16) -> Result<(), String> {
+    let has_camera = !camera_name.is_empty();
+    let every = Duration::from_secs(if has_camera { 2 } else { 5 });
     let page = format!("http://localhost:{port}/");
-    let sign = Sign { state: read(port, has_cam).await, cam_name: cam_name.clone(), page };
+    let sign = Sign { state: read(port, has_camera).await, camera_name: camera_name.clone(), page };
     // the bar may come up after this service: wait for it rather than fail
     let handle = sign.assume_sni_available(true).spawn().await.map_err(|e| e.to_string())?;
     let mut was_on = false;
     // the open "is on" notification, closed once the camera stops (it would mislead)
     let shown = Arc::new(Mutex::new(None::<u32>));
     loop {
-        let now = read(port, has_cam).await;
+        let now = read(port, has_camera).await;
         let on = now.camera == Some(true);
         if on && !was_on {
-            notify_on(&cam_name, shown.clone());
+            notify_on(&camera_name, shown.clone());
         } else if !on && was_on {
             let id = shown.lock().expect("notification lock").take();
             if let Some(id) = id {
@@ -165,8 +165,8 @@ pub async fn run(cam_name: String, port: u16) -> Result<(), String> {
     }
 }
 
-async fn read(port: u16, has_cam: bool) -> State {
-    State { camera: if has_cam { camera_state() } else { None }, home: home(port).await }
+async fn read(port: u16, has_camera: bool) -> State {
+    State { camera: if has_camera { camera_state() } else { None }, home: home(port).await }
 }
 
 /// The webcam's unit: None if it isn't installed here.
@@ -178,7 +178,7 @@ fn camera_state() -> Option<bool> {
     (load == "loaded").then_some(matches!(active, "active" | "activating" | "reloading"))
 }
 
-/// The agent's `/api/status` on this computer (plain HTTP/1.0, one request).
+/// The home computer's `/api/status` on this computer (plain HTTP/1.0, one request).
 async fn home(port: u16) -> Option<Home> {
     let get = async {
         let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.ok()?;
@@ -206,8 +206,8 @@ fn open(url: &str) {
 
 /// "Kitchen camera is on", with "Stop camera" (which stops it). `notify-send` prints the
 /// notification's id (kept in `shown`), then, once it closes, the action chosen, if any.
-fn notify_on(cam_name: &str, shown: Arc<Mutex<Option<u32>>>) {
-    let title = format!("{} is on", cam_label(cam_name));
+fn notify_on(camera_name: &str, shown: Arc<Mutex<Option<u32>>>) {
+    let title = format!("{} is on", camera_label(camera_name));
     let child = tokio::process::Command::new("notify-send")
         .args(["--app-name=homecam", "--icon=camera-web", "--print-id", "--action=stop=Stop camera", &title, "It records a video when something moves. The red dot on the bar shows it's on."])
         .stdout(std::process::Stdio::piped())
@@ -271,8 +271,8 @@ fn icon(look: Look, size: i32) -> Icon {
 
 const TRAY_USAGE: &str = "usage:
   homecamd-tray
-      the tray icon of this computer's homecam. Environment: AGENT_HTTP (the agent's port on
-      this computer, e.g. 0.0.0.0:8766) and CAM_NAME (this computer's webcam, if it has one)";
+      the tray icon of this computer's homecam. Environment: HTTP_ADDR (the home computer's port on
+      this computer, e.g. 0.0.0.0:8766) and CAMERA_NAME (this computer's webcam, if it has one)";
 
 /// Command-line entrypoint for the `tray` role (invoked by `homecamd-tray` and `homecamd tray`).
 pub fn cli_main(args: &[String]) {
@@ -280,9 +280,9 @@ pub fn cli_main(args: &[String]) {
     if !args.is_empty() {
         die(TRAY_USAGE);
     }
-    let port = opt_env("AGENT_HTTP").and_then(|a| a.rsplit(':').next().and_then(|p| p.parse().ok())).unwrap_or(8766);
+    let port = opt_env("HTTP_ADDR").and_then(|a| a.rsplit(':').next().and_then(|p| p.parse().ok())).unwrap_or(8766);
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
-    if let Err(e) = rt.block_on(run(opt_env("CAM_NAME").unwrap_or_default(), port)) {
+    if let Err(e) = rt.block_on(run(opt_env("CAMERA_NAME").unwrap_or_default(), port)) {
         die(&format!("no tray on this desktop: {e}"));
     }
 }
@@ -292,7 +292,7 @@ mod tests {
     use super::*;
 
     fn sign(camera: Option<bool>, home: Option<Home>) -> Sign {
-        Sign { state: State { camera, home }, cam_name: "Kitchen".into(), page: String::new() }
+        Sign { state: State { camera, home }, camera_name: "Kitchen".into(), page: String::new() }
     }
 
     fn flat(online: u64, cameras: u64, waiting: u64) -> Home {

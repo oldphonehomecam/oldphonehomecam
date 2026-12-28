@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Runs one homecam program with this machine's settings (~/.config/homecam/homecam.env, written
 # by install.sh):
-#   bin/homecamd agent|camera|recaps|tray|see [args]
+#   bin/homecamd computer|camera|recaps|tray|see [args]
 #   bin/homecamd camera stop|start|status   this computer's webcam (homecam-camera.service)
-# The agent's link to a server (SERVER_URL, AGENT_TOKEN, from `homecamd-server add-site`) is kept
-# out of the repository, in ~/.config/homecam/agent.env (chmod 600).
-# Caller-provided overrides (e.g. AGENT_HTTP=... bin/homecamd agent) take precedence over homecam.env.
+# The home computer's link to a server (CLOUD_URL, COMPUTER_TOKEN, from `homecamd-server add-home`) is kept
+# out of the repository, in ~/.config/homecam/cloud.env (chmod 600).
+# Caller-provided overrides (e.g. HTTP_ADDR=... bin/homecamd computer) take precedence over homecam.env.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-role="${1:?usage: homecamd agent|camera|recaps|tray|see [args]}"
+role="${1:?usage: homecamd computer|camera|recaps|tray|see [args]}"
 shift
 if [[ $role == camera && ${1:-} =~ ^(stop|start|status)$ ]]; then
   exec systemctl --user "$1" homecam-camera.service
@@ -21,24 +21,24 @@ ENV_FILE="${HOMECAM_ENV:-$CONF/homecam.env}"
 }
 # Preserve explicit caller overrides for common runtime settings
 declare -A _caller=()
-for _k in STORE_DIR SITE INDEX_FILE AGENT_HTTP AGENT_HTTPS NAMES_SERVER WEB_DIR PUBLIC_URL; do
+for _k in STORE_DIR HOME_ID INDEX_FILE HTTP_ADDR HTTPS_ADDR NAMES_SERVER WEB_DIR PUBLIC_URL; do
   if [[ -v $_k ]]; then _caller[$_k]="${!_k}"; fi
 done
 set -a
 source "$ENV_FILE"
-AGENT_ENV="${HOMECAM_AGENT_ENV:-$CONF/agent.env}"
-if [[ $role == agent && -f "$AGENT_ENV" ]]; then source "$AGENT_ENV"; fi
+CLOUD_ENV="${HOMECAM_CLOUD_ENV:-$CONF/cloud.env}"
+if [[ $role == computer && -f "$CLOUD_ENV" ]]; then source "$CLOUD_ENV"; fi
 set +a
 for _k in "${!_caller[@]}"; do
   export "$_k=${_caller[$_k]}"
 done
 unset _caller _k
 if [[ $role == camera ]]; then
-  # this machine's webcam, sending to the agent on this machine
-  export AGENT_URL="${AGENT_URL:-http://127.0.0.1:${AGENT_HTTP##*:}}"
+  # this machine's webcam, sending to the home computer on this machine
+  export COMPUTER_URL="${COMPUTER_URL:-http://127.0.0.1:${HTTP_ADDR##*:}}"
 fi
 # Prefer the multi-call single binary for built-in roles; fall back to dedicated binaries
-if [[ -x "$ROOT/target/release/homecamd" && $role =~ ^(agent|camera|recaps|tray|service)$ ]]; then
+if [[ -x "$ROOT/target/release/homecamd" && $role =~ ^(computer|camera|recaps|tray|service)$ ]]; then
   exec "$ROOT/target/release/homecamd" "$role" "$@"
 fi
 exec "$ROOT/target/release/homecamd-$role" "$@"

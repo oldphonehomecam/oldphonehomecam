@@ -1,7 +1,7 @@
 //! What the home's programs leave for each other in the store's key-value table: which
-//! cameras the owner approved (the agent sets it; recaps read it), which days' recaps are
-//! built from what (recaps set it; the agent clears a day when the owner deletes from it), and
-//! which periods the owner deleted lately (so every place drops them, and late pieces of them
+//! cameras the owner approved (the home computer sets it; recaps read it), which days' recaps are
+//! built from what (recaps set it; the home computer clears a day when the owner deletes from it), and
+//! which recordings the owner deleted lately (so every place drops them, and late pieces of them
 //! are not stored again).
 
 use jiff::tz::TimeZone;
@@ -32,8 +32,8 @@ pub fn zone(name: &str) -> TimeZone {
     TimeZone::get(name).unwrap_or_else(|_| TimeZone::system())
 }
 
-/// Set to 1 when the owner's account wants times as "2:05 PM" (the agent hears it from the server).
-pub const HOUR12: &str = "site_hour12";
+/// Set to 1 when the owner's account wants times as "2:05 PM" (the home computer hears it from the server).
+pub const HOUR12: &str = "home_hour12";
 
 /// How this home's times are written.
 pub fn hour12(st: &Store) -> bool {
@@ -54,40 +54,40 @@ pub fn forget(store: &mut Store, camera: &str, at: Ms, tz: &TimeZone) -> Result<
 /// How long a delete is remembered and passed on (to a store or camera that was away).
 const DELETE_DAYS: i64 = 7;
 
-fn deleted_key(site: &str, camera: &str, period: &str) -> String {
-    format!("deleted:{site}/{camera}/{period}")
+fn deleted_key(home_id: &str, camera: &str, recording: &str) -> String {
+    format!("deleted:{home_id}/{camera}/{recording}")
 }
 
-/// The owner deleted this period.
-pub fn mark_deleted(store: &mut Store, site: &str, camera: &str, period: &str) -> Result<(), Error> {
-    Ok(store.set(&deleted_key(site, camera, period), &crate::common::now_ms().to_string())?)
+/// The owner deleted this recording.
+pub fn mark_deleted(store: &mut Store, home_id: &str, camera: &str, recording: &str) -> Result<(), Error> {
+    Ok(store.set(&deleted_key(home_id, camera, recording), &crate::common::now_ms().to_string())?)
 }
 
-pub fn is_deleted(store: &Store, site: &str, camera: &str, period: &str) -> bool {
-    store.get(&deleted_key(site, camera, period)).ok().flatten().is_some()
+pub fn is_deleted(store: &Store, home_id: &str, camera: &str, recording: &str) -> bool {
+    store.get(&deleted_key(home_id, camera, recording)).ok().flatten().is_some()
 }
 
-/// Drop a period the owner deleted and remember the delete. False when it was deleted here
+/// Drop a recording the owner deleted and remember the delete. False when it was deleted here
 /// already (a delete coming back around), so it is passed on only once.
-pub fn drop_deleted(store: &mut Store, site: &str, camera: &str, period: &str) -> Result<bool, Error> {
-    if is_deleted(store, site, camera, period) {
+pub fn drop_deleted(store: &mut Store, home_id: &str, camera: &str, recording: &str) -> Result<bool, Error> {
+    if is_deleted(store, home_id, camera, recording) {
         return Ok(false);
     }
-    store.delete_period(site, camera, period)?;
-    mark_deleted(store, site, camera, period)?;
+    store.delete_recording(home_id, camera, recording)?;
+    mark_deleted(store, home_id, camera, recording)?;
     Ok(true)
 }
 
-/// A home's deletes of the last days, (camera, period); older ones (of any home) are forgotten.
-pub fn recent_deletes(store: &mut Store, of_site: &str) -> Vec<(String, String)> {
+/// A home's deletes of the last days, (camera, recording); older ones (of any home) are forgotten.
+pub fn recent_deletes(store: &mut Store, of_home: &str) -> Vec<(String, String)> {
     let since = crate::common::now_ms() - DELETE_DAYS * 86_400_000;
     let mut out = vec![];
     for (k, v) in store.get_prefix("deleted:").unwrap_or_default() {
         let parts: Vec<&str> = k.trim_start_matches("deleted:").splitn(3, '/').collect();
         match (v.parse::<i64>(), parts.as_slice()) {
-            (Ok(t), &[site, camera, period]) if t >= since => {
-                if site == of_site {
-                    out.push((camera.into(), period.into()));
+            (Ok(t), &[home_id, camera, recording]) if t >= since => {
+                if home_id == of_home {
+                    out.push((camera.into(), recording.into()));
                 }
             }
             _ => {
@@ -109,12 +109,12 @@ mod tests {
         let d = std::env::temp_dir().join(format!("homecamd-marks-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let mut st = Store::open(&d).unwrap();
-        let chunk = |n: u8| Piece::new("h", "cam", Kind::Chunk, 1000 + i64::from(n), 2000, Some("p1"), u32::from(n), &[n]);
+        let chunk = |n: u8| Piece::new("h", "camera", Kind::Chunk, 1000 + i64::from(n), 2000, Some("p1"), u32::from(n), &[n]);
         st.put(&chunk(0), &[0]).unwrap();
-        assert!(drop_deleted(&mut st, "h", "cam", "p1").unwrap(), "first time: dropped, pass it on");
-        assert!(!drop_deleted(&mut st, "h", "cam", "p1").unwrap(), "coming back around: nothing to pass on");
-        assert_eq!(st.pieces("h", "cam", Kind::Chunk, 0, i64::MAX).unwrap(), [] as [Piece; 0]);
-        assert_eq!(recent_deletes(&mut st, "h"), vec![("cam".into(), "p1".into())]);
+        assert!(drop_deleted(&mut st, "h", "camera", "p1").unwrap(), "first time: dropped, pass it on");
+        assert!(!drop_deleted(&mut st, "h", "camera", "p1").unwrap(), "coming back around: nothing to pass on");
+        assert_eq!(st.pieces("h", "camera", Kind::Chunk, 0, i64::MAX).unwrap(), [] as [Piece; 0]);
+        assert_eq!(recent_deletes(&mut st, "h"), vec![("camera".into(), "p1".into())]);
         assert_eq!(recent_deletes(&mut st, "other"), [] as [(String, String); 0]);
 
         // a piece of it the camera still had: acknowledged so it lets go, but not stored

@@ -275,9 +275,9 @@ pub fn download_json(filename: &str, content: &str) {
 
 /// Copy text to the clipboard if supported by the browser.
 pub fn copy_text(text: &str) {
-    let clip = get(&window().navigator(), "clipboard");
-    if !clip.is_undefined() {
-        call(&clip, "writeText", &JsValue::from_str(text));
+    let video = get(&window().navigator(), "clipboard");
+    if !video.is_undefined() {
+        call(&video, "writeText", &JsValue::from_str(text));
     }
 }
 

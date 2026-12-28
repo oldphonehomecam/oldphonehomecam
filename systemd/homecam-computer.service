@@ -1,0 +1,15 @@
+[Unit]
+Description=homecam: the home's store and its page on the Wi-Fi (homecamd-computer)
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+# Settings: ~/.config/homecam/homecam.env (from install.sh; else this checkout's homecam.env)
+# and ~/.config/homecam/cloud.env (CLOUD_URL, COMPUTER_TOKEN). Cameras and viewers on the LAN
+# reach its page on HTTP_ADDR and HTTPS_ADDR; open those TCP ports to the LAN.
+ExecStart=%h/projects/homecam/bin/homecamd computer
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

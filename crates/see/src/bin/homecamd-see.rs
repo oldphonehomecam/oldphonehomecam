@@ -1,5 +1,5 @@
 //! homecamd-see: recognises what moved, for the cameras whose owner turned that on. Its own
-//! low-priority process: the agent starts it, and shares the home's store with it. It reads a
+//! low-priority process: the home computer starts it, and shares the home's store with it. It reads a
 //! recording's picture and writes the record again with what it saw; that goes to the server like
 //! any record. The pictures go nowhere.
 
@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use proto::{Kind, Look, Ms, Period, Piece};
+use proto::{Kind, Ms, Piece, Recognition, Recording};
 use see::model::{self, Error, Model};
 use see::Picture;
 use store::db::Store;
@@ -43,14 +43,14 @@ fn approved(st: &Store, camera: &str) -> bool {
     !camera.starts_with("k-") || st.get(&format!("camera_ok:{camera}")).ok().flatten().is_some()
 }
 
-fn is_deleted(st: &Store, site: &str, camera: &str, period: &str) -> bool {
-    st.get(&format!("deleted:{site}/{camera}/{period}")).ok().flatten().is_some()
+fn is_deleted(st: &Store, home_id: &str, camera: &str, recording: &str) -> bool {
+    st.get(&format!("deleted:{home_id}/{camera}/{recording}")).ok().flatten().is_some()
 }
 
 const USAGE: &str = "usage:
   homecamd-see
-      recognise what moves on the cameras that have it on (the agent starts this).
-      Environment: STORE_DIR, SITE and INDEX_FILE (as the agent's); SEE_MODEL_URL (optional:
+      recognise what moves on the cameras that have it on (the computer starts this).
+      Environment: STORE_DIR, HOME_ID and INDEX_FILE (as the computer's); SEE_MODEL_URL (optional:
       where to get the model)
   homecamd-see try <model dir> <picture.jpg> [x0,y0,x1,y1]...
       what it sees in a picture, where something moved (shares of its width and height; none:
@@ -61,12 +61,12 @@ const EVERY: Duration = Duration::from_secs(3);
 const BACK: Ms = 24 * 3_600_000;
 
 /// Finished recordings of the last day that nobody looked at, on cameras that want it.
-fn waiting(st: &Store, site: &str, unreadable: &HashSet<String>) -> Result<Vec<Period>, Error> {
+fn waiting(st: &Store, home_id: &str, unreadable: &HashSet<String>) -> Result<Vec<Recording>, Error> {
     let now = now_ms();
     let mut out = vec![];
-    for c in st.cameras(site)?.iter().filter(|c| c.settings.recognise && approved(st, &c.id)) {
-        let new = st.periods(site, &c.id, now - BACK, now)?;
-        out.extend(new.into_iter().filter(|p| p.is_movement() && !p.open && p.look.is_none() && p.picture.as_ref().is_some_and(|h| !unreadable.contains(h) && st.has(h).unwrap_or(false))));
+    for c in st.cameras(home_id)?.iter().filter(|c| c.settings.recognise && approved(st, &c.id)) {
+        let new = st.recordings(home_id, &c.id, now - BACK, now)?;
+        out.extend(new.into_iter().filter(|p| p.is_movement() && !p.open && p.recognition.is_none() && p.picture.as_ref().is_some_and(|h| !unreadable.contains(h) && st.has(h).unwrap_or(false))));
     }
     // what happened last first
     out.sort_by_key(|p| std::cmp::Reverse(p.start));
@@ -74,18 +74,18 @@ fn waiting(st: &Store, site: &str, unreadable: &HashSet<String>) -> Result<Vec<P
 }
 
 /// The record again, with what was seen: nothing, if the owner deleted it or it changed meanwhile.
-fn keep(st: &mut Store, was: &Period, look: Look) -> Result<(), Error> {
-    if is_deleted(st, &was.site, &was.camera, &was.id) || st.period(&was.site, &was.camera, &was.id)?.as_ref() != Some(was) {
+fn keep(st: &mut Store, was: &Recording, recognition: Recognition) -> Result<(), Error> {
+    if is_deleted(st, &was.home_id, &was.camera, &was.id) || st.recording(&was.home_id, &was.camera, &was.id)?.as_ref() != Some(was) {
         return Ok(());
     }
-    let p = Period { rev: was.rev + 1, look: Some(look), ..was.clone() };
+    let p = Recording { rev: was.rev + 1, recognition: Some(recognition), ..was.clone() };
     let json = serde_json::to_vec(&p)?;
-    st.put(&Piece::new(&p.site, &p.camera, Kind::Period, p.start, p.end, Some(&p.id), p.rev, &json), &json)?;
+    st.put(&Piece::new(&p.home_id, &p.camera, Kind::Recording, p.start, p.end, Some(&p.id), p.rev, &json), &json)?;
     Ok(())
 }
 
-fn pass(st: &mut Store, site: &str, models: &Path, unreadable: &mut HashSet<String>) -> Result<(), Error> {
-    let waiting = waiting(st, site, unreadable)?;
+fn pass(st: &mut Store, home_id: &str, models: &Path, unreadable: &mut HashSet<String>) -> Result<(), Error> {
+    let waiting = waiting(st, home_id, unreadable)?;
     if waiting.is_empty() {
         return Ok(());
     }
@@ -95,7 +95,7 @@ fn pass(st: &mut Store, site: &str, models: &Path, unreadable: &mut HashSet<Stri
         let hash = p.picture.clone().unwrap_or_default();
         let picture = st.read(&hash).ok().flatten().ok_or_else(|| "its file is gone".to_string()).and_then(|b| Picture::jpeg(&b));
         match picture {
-            Ok(picture) => keep(st, &p, Look { by: model::NAME.into(), seen: see::look(&model, &picture, &p.boxes)? })?,
+            Ok(picture) => keep(st, &p, Recognition { by: model::NAME.into(), sightings: see::look(&model, &picture, &p.boxes)? })?,
             Err(e) => {
                 eprintln!("homecamd-see: the picture of {}/{}: {e}", p.camera, p.id);
                 unreadable.insert(hash);
@@ -126,15 +126,15 @@ fn main() {
             r.unwrap_or_else(|e| die(&e.to_string()));
         }
         None => {
-            // recording and the agent come first
+            // recording and the home computer come first
             os::lowest_priority();
             end_with_parent(|| std::process::exit(0));
-            let (root, site) = (PathBuf::from(need_env("STORE_DIR", USAGE)), need_env("SITE", USAGE));
+            let (root, home_id) = (PathBuf::from(need_env("STORE_DIR", USAGE)), need_env("HOME_ID", USAGE));
             let mut st = open_store(&root);
             let mut unreadable = HashSet::new();
             let mut wait = EVERY;
             loop {
-                match pass(&mut st, &site, &root.join("models"), &mut unreadable) {
+                match pass(&mut st, &home_id, &root.join("models"), &mut unreadable) {
                     Ok(()) => wait = EVERY,
                     Err(e) => {
                         // no internet for the model, say: it needn't ask every 3 seconds

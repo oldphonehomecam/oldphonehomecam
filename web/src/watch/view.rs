@@ -12,14 +12,14 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Camera, Kind, Ms, Period, Piece, Query};
+use proto::{Action, Camera, Kind, Ms, Piece, Query, Recording};
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::day::{Chips, DayStrip, DayVideos, Hours, Load, Vid, Videos, day_ms, focus_vid, recording, seen_words};
 use super::health::{computer_offline, offline_words, plan_ended};
 use super::parts::{Ask, Header, since};
 use super::playbar::{PlayBar, fill_screen};
-use super::settings::{CamSettings, Gone};
+use super::settings::{CameraSettingsPage, Gone};
 use super::talk::Talk;
 use super::time::{DAY, day_label, hm, midnight, recap_file, stamp};
 use super::{Ctx, HomeCtx, Want, blob_url, focus_soon, icon, reason, replace_url, saved, visible};
@@ -37,8 +37,8 @@ enum Mode {
     Idle,
     Live,
     /// one of the day's videos, still: nobody asked to play it yet
-    Still(Period),
-    Past(Period),
+    Still(Recording),
+    Past(Recording),
     /// the camera's own film of the day starting then (its home computer made it)
     Summary(Ms),
 }
@@ -108,13 +108,13 @@ struct V {
     ctx: Ctx,
     home: HomeCtx,
     /// the home's id: its own, to stop live video with when the page goes and `home` before it
-    site: StoredValue<String>,
+    home_id: StoredValue<String>,
     /// the camera on the stage
     id: RwSignal<String>,
     /// the list under it shows every camera's videos
     all: RwSignal<bool>,
     /// none once it was removed
-    cam: Memo<Option<Camera>>,
+    camera: Memo<Option<Camera>>,
     name: Memo<String>,
     d: DayVideos,
     at: StoredValue<String>,
@@ -181,14 +181,14 @@ enum Got {
 }
 
 /// A recording's pieces on its own clock, from 0:00.
-struct Clip {
+struct Parts {
     /// from, to, s
     at: Vec<(f64, f64)>,
     got: Vec<Got>,
     ahead: f64,
 }
 
-impl Clip {
+impl Parts {
     fn new(chunks: &[Piece]) -> Self {
         let zero = chunks.first().map_or(0, |c| c.t0);
         let secs = |t: Ms| (t - zero) as f64 / 1000.0;
@@ -250,15 +250,15 @@ impl Clip {
 
 impl V {
     fn tz(self) -> String {
-        self.home.site.with_untracked(|s| s.tz.clone())
+        self.home.info.with_untracked(|s| s.tz.clone())
     }
 
     fn home_name(self) -> String {
-        self.home.site.with_untracked(|s| s.name.clone())
+        self.home.info.with_untracked(|s| s.name.clone())
     }
 
-    fn site(self) -> String {
-        self.site.get_value()
+    fn home_id(self) -> String {
+        self.home_id.get_value()
     }
 
     fn client(self) -> Option<Rc<Client>> {
@@ -273,7 +273,7 @@ impl V {
     /// When live can't be watched now, said on the picture: what, and what to do.
     fn blocked(self) -> Option<Note> {
         let name = self.name.get();
-        let Some((online, retired, seen)) = self.cam.with(|c| c.as_ref().map(|c| (c.online, c.settings.retired, c.seen))) else {
+        let Some((online, retired, seen)) = self.camera.with(|c| c.as_ref().map(|c| (c.online, c.settings.retired, c.seen))) else {
             return Some(note(fill(w().view_was_removed, &[("name", &name)]), "", false));
         };
         let tz = self.tz();
@@ -345,7 +345,7 @@ impl V {
     }
 
     /// The video on the stage.
-    fn video_on(self) -> Option<Period> {
+    fn video_on(self) -> Option<Recording> {
         self.mode.with(|m| if let Mode::Still(p) | Mode::Past(p) = m { Some(p.clone()) } else { None })
     }
 
@@ -394,8 +394,8 @@ impl V {
     /// The video beside the one on the stage, from the cameras the list shows.
     fn step(self, later: bool) {
         let Some(p) = untrack(|| self.video_on()) else { return };
-        let cam = untrack(|| self.listed());
-        if let Some(v) = self.d.beside(&p, cam.as_deref(), later) {
+        let camera = untrack(|| self.listed());
+        if let Some(v) = self.d.beside(&p, camera.as_deref(), later) {
             let sel = super::day::vid_sel(&v.p);
             self.show_video(v, true);
             request_animation_frame(move || {
@@ -450,7 +450,7 @@ impl V {
         });
     }
 
-    fn picture_of(self, p: &Period) {
+    fn picture_of(self, p: &Recording) {
         let (mine, pic) = (self.epoch.get_value(), p.picture.clone());
         spawn_local(async move {
             if let (Some(c), Some(h)) = (self.ctx.client_soon().await, pic) {
@@ -502,7 +502,7 @@ impl V {
             return;
         }
         if let (Some(c), Some(id)) = (self.ctx.client.try_get_untracked().flatten(), self.id.try_get_untracked()) {
-            c.watch(&self.site(), &id, None);
+            c.watch(&self.home_id(), &id, None);
         }
         self.halt();
         self.mode.set(Mode::Idle);
@@ -523,7 +523,7 @@ impl V {
         let (q, l) = (queue.clone(), last.clone());
         let mut init_flag = false;
         c.watch(
-            &self.site(),
+            &self.home_id(),
             &self.id.get_untracked(),
             Some(Box::new(move |h, payload| {
                 l.set(util::mono());
@@ -626,16 +626,16 @@ impl V {
         }
     }
 
-    /// A period's pieces, in order.
-    async fn pieces(self, c: &Client, p: &Period) -> Res<Vec<Piece>> {
-        let site = self.site.try_get_value().ok_or("disconnected")?;
-        let mut v: Vec<Piece> = c.query(Query::PeriodPieces { site, camera: p.camera.clone(), period: p.id.clone() }).await?;
+    /// A recording's pieces, in order.
+    async fn pieces(self, c: &Client, p: &Recording) -> Res<Vec<Piece>> {
+        let home_id = self.home_id.try_get_value().ok_or("disconnected")?;
+        let mut v: Vec<Piece> = c.query(Query::RecordingPieces { home_id, camera: p.camera.clone(), recording: p.id.clone() }).await?;
         v.sort_by_key(|x| x.seq);
         Ok(v)
     }
 
-    /// Play a period on the stage (`again`: even if it is the one already there).
-    fn play(self, p: Period, again: bool) {
+    /// Play a recording on the stage (`again`: even if it is the one already there).
+    fn play(self, p: Recording, again: bool) {
         if !again && self.mode.with_untracked(|m| matches!(m, Mode::Past(q) if q.id == p.id)) {
             return;
         }
@@ -657,9 +657,9 @@ impl V {
         });
     }
 
-    /// Play a period from `from`: its first piece, then those around where it plays, wherever the
+    /// Play a recording from `from`: its first piece, then those around where it plays, wherever the
     /// person goes in it, until something else is on the stage.
-    async fn load_past(self, p: &Period, mine: u32, from: f64) -> Result<(), VideoProblem> {
+    async fn load_past(self, p: &Recording, mine: u32, from: f64) -> Result<(), VideoProblem> {
         let (Some(c), Some(v)) = (self.ctx.client_soon().await, self.video.try_get_untracked().flatten()) else { return Err(VideoProblem::Disconnected) };
         let pieces = self.pieces(&c, p).await?;
         let (init, chunks) = pieces.split_first().ok_or(VideoProblem::Gone)?;
@@ -680,39 +680,39 @@ impl V {
             return Ok(());
         }
         keep(&chunks[0].hash, &first);
-        let mut clip = Clip::new(chunks);
+        let mut parts = Parts::new(chunks);
         if !p.open {
-            self.len.try_set(Some((clip.secs() as i64).max(1)));
+            self.len.try_set(Some((parts.secs() as i64).max(1)));
         }
         let pl = Rc::new(Player::open(&v, &mime).await?);
         pl.append(&init).await?;
         self.player.set_value(Some(pl.clone()));
         pl.start_at_zero(&init, &first);
         pl.append(&first).await?;
-        pl.set_length(clip.secs()).await;
+        pl.set_length(parts.secs()).await;
         pl.seek_start();
         if from > 0.0 {
             pl.go(from);
         }
         while current() {
             let now = pl.now();
-            if let Some(i) = clip.next(now, |t| pl.has(t)) {
+            if let Some(i) = parts.next(now, |t| pl.has(t)) {
                 let b = c.fetch(&chunks[i].hash).await?;
                 keep(&chunks[i].hash, &b);
                 if current() {
-                    clip.put(&pl, &b).await?;
+                    parts.put(&pl, &b).await?;
                 }
                 continue;
             }
             // nothing more to fetch for here: over a hole in the recording, if it's in one
             // (it stops a hair before what it has ends)
             if !pl.has(now + 0.15)
-                && now + 0.5 < clip.secs()
+                && now + 0.5 < parts.secs()
                 && let Some(t) = pl.next_after(now)
             {
                 pl.go(t);
             }
-            if clip.end_is_here(|t| pl.has(t)) && !pl.finished() {
+            if parts.end_is_here(|t| pl.has(t)) && !pl.finished() {
                 pl.finish();
             }
             util::sleep(150).await;
@@ -777,7 +777,7 @@ impl V {
             let _ = web_sys::Url::revoke_object_url(&u);
             self.sum_video.set_value(None);
         }
-        let q = Query::Recaps { site: self.site(), camera: camera.clone(), from: d, to: d + DAY / 2 };
+        let q = Query::Recaps { home_id: self.home_id(), camera: camera.clone(), from: d, to: d + DAY / 2 };
         spawn_local(async move {
             let pieces: Vec<Piece> = match c.query(q).await {
                 Ok(p) => p,
@@ -886,8 +886,8 @@ impl V {
         self.job(id, |j| *j = Job { line, tone: "err", ..Job::default() });
     }
 
-    /// A period as one video file, from 0:00; the row counts the pieces fetched.
-    async fn video_bytes(self, p: &Period) -> Result<Vec<u8>, VideoProblem> {
+    /// A recording as one video file, from 0:00; the row counts the pieces fetched.
+    async fn video_bytes(self, p: &Recording) -> Result<Vec<u8>, VideoProblem> {
         let c = self.client().ok_or("disconnected")?;
         let pieces = self.pieces(&c, p).await?;
         let mut bytes = vec![];
@@ -901,12 +901,12 @@ impl V {
         if bytes.is_empty() {
             return Err(VideoProblem::Gone);
         }
-        // from 0:00 in any player (recorder clips keep their place in the recording)
+        // from 0:00 in any player (recorder videos keep their place in the recording)
         let bytes = media::from_zero(&bytes).unwrap_or(bytes);
         Ok(saved::recording(bytes, p, &self.d.name_now(&p.camera), &self.home_name(), &self.tz()))
     }
 
-    fn save(self, p: Period) {
+    fn save(self, p: Recording) {
         let time = hm(p.start, &self.tz());
         let file = util::file_name(&self.d.name_now(&p.camera), &stamp(p.start, &self.tz(), true), "mp4");
         self.job(&p.id, |j| *j = Job { busy: Some(VideoJob::Save), line: w().view_getting_the_video_ready_0.into(), ..Job::default() });
@@ -969,11 +969,11 @@ impl V {
         });
     }
 
-    fn delete(self, p: Period) {
+    fn delete(self, p: Recording) {
         let Some(c) = self.client() else { return };
         let time = hm(p.start, &self.tz());
         self.job(&p.id, |j| *j = Job { busy: Some(VideoJob::Delete), ..Job::default() });
-        let a = Action::DeletePeriod { site: self.site(), camera: p.camera.clone(), period: p.id.clone() };
+        let a = Action::DeleteRecording { home_id: self.home_id(), camera: p.camera.clone(), recording: p.id.clone() };
         spawn_local(async move {
             let r = c.act(a).await;
             if !self.alive() {
@@ -985,8 +985,8 @@ impl V {
                         j.remove(&p.id);
                     });
                     // the next one takes its place on the stage, still: the older, else the newer
-                    let cam = untrack(|| self.listed());
-                    let next = self.d.beside(&p, cam.as_deref(), false).or_else(|| self.d.beside(&p, cam.as_deref(), true));
+                    let camera = untrack(|| self.listed());
+                    let next = self.d.beside(&p, camera.as_deref(), false).or_else(|| self.d.beside(&p, camera.as_deref(), true));
                     self.confirm.close();
                     self.d.gone(&p.camera, &p.id);
                     self.ctx.frame.say(fill(w().view_deleted_the_video, &[("time", &time)]), false);
@@ -1038,7 +1038,7 @@ impl From<String> for VideoProblem {
         // Compatibility with server and browser diagnostics that have no structured code.
         if detail.contains("no video") {
             Self::Gone
-        } else if detail.contains("agent is offline") {
+        } else if detail.contains("home computer is offline") {
             Self::HomeOffline
         } else if detail.contains("camera, which is offline") {
             Self::CameraOffline
@@ -1113,15 +1113,15 @@ fn past_error(error: VideoProblem, name: &str) -> Note {
 
 #[component]
 #[allow(clippy::needless_pass_by_value, reason = "Leptos props are owned")]
-pub(super) fn CamView(home: HomeCtx, want: Want, nav: Nav) -> impl IntoView {
+pub(super) fn CameraView(home: HomeCtx, want: Want, nav: Nav) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let id = RwSignal::new(want.camera.clone());
-    let cam = Memo::new(move |_| home.site.with(|s| s.cameras.iter().find(|c| id.with(|id| c.id == *id) && !c.pending).cloned()));
-    let name = Memo::new(move |prev: Option<&String>| cam.with(|c| c.as_ref().map(|c| c.name.clone())).or_else(|| prev.cloned()).unwrap_or_default());
-    let tz = home.site.with_untracked(|s| s.tz.clone());
+    let camera = Memo::new(move |_| home.info.with(|s| s.cameras.iter().find(|c| id.with(|id| c.id == *id) && !c.pending).cloned()));
+    let name = Memo::new(move |prev: Option<&String>| camera.with(|c| c.as_ref().map(|c| c.name.clone())).or_else(|| prev.cloned()).unwrap_or_default());
+    let tz = home.info.with_untracked(|s| s.tz.clone());
     let today = midnight(util::now_ms(), &tz);
     let start = want.day.as_deref().and_then(|d| day_ms(d, &tz)).filter(|&d| d <= today).unwrap_or(today);
-    let v = V::new(ctx, home, id, cam, name, DayVideos::follow(ctx, home, start), nav.at);
+    let v = V::new(ctx, home, id, camera, name, DayVideos::follow(ctx, home, start), nav.at);
     v.all.set(want.all);
     v.then.set_value(want.video.clone().map(|id| Then::Video(id, want.play)).or_else(|| (start != today).then_some(Then::Newest)));
     follow(v, nav, want.video.is_none() && start == today);
@@ -1130,14 +1130,14 @@ pub(super) fn CamView(home: HomeCtx, want: Want, nav: Nav) -> impl IntoView {
 }
 
 impl V {
-    fn new(ctx: Ctx, home: HomeCtx, id: RwSignal<String>, cam: Memo<Option<Camera>>, name: Memo<String>, d: DayVideos, at: StoredValue<String>) -> Self {
+    fn new(ctx: Ctx, home: HomeCtx, id: RwSignal<String>, camera: Memo<Option<Camera>>, name: Memo<String>, d: DayVideos, at: StoredValue<String>) -> Self {
         Self {
             ctx,
             home,
-            site: StoredValue::new(home.site.with_untracked(|s| s.id.clone())),
+            home_id: StoredValue::new(home.info.with_untracked(|s| s.id.clone())),
             id,
             all: RwSignal::new(false),
-            cam,
+            camera,
             name,
             d,
             at,
@@ -1168,8 +1168,8 @@ impl V {
 /// The view's parts: the header, the stage with its two lines, the day; and the settings screen in
 /// front when open.
 fn view_of(v: V, nav: Nav) -> impl IntoView {
-    let (ctx, home, cam, name) = (v.ctx, v.home, v.cam, v.name);
-    let several = Signal::derive(move || if ctx.sites.with(|s| s.len() > 1) { home.site.with(|s| s.name.clone()) } else { String::new() });
+    let (ctx, home, camera, name) = (v.ctx, v.home, v.camera, v.name);
+    let several = Signal::derive(move || if ctx.homes.with(|s| s.len() > 1) { home.info.with(|s| s.name.clone()) } else { String::new() });
     let listed = Signal::derive(move || v.listed());
     let playing = Signal::derive(move || v.video_on().map(|p| (p.camera, p.id)));
     let open = Callback::new(move |x: Vid| {
@@ -1184,9 +1184,9 @@ fn view_of(v: V, nav: Nav) -> impl IntoView {
     };
     view! {
         <section class="camview" style:display=move || if nav.settings.get() { "none" } else { "" }>
-            <Header back=(nav.label, nav.back) title=name id="cam-title" under=several>
-                <Show when=move || ctx.owner.get() && cam.with(Option::is_some)>
-                    <button class="bare gear" id="cv-settings" aria-label=move || fill(w().view_cam_settings, &[("name", &name.get())]) title=w().settings_title on:click=move |_| nav.open_settings.run(())>{icon::settings()}</button>
+            <Header back=(nav.label, nav.back) title=name id="camera-title" under=several>
+                <Show when=move || ctx.owner.get() && camera.with(Option::is_some)>
+                    <button class="bare gear" id="cv-settings" aria-label=move || fill(w().view_camera_settings, &[("name", &name.get())]) title=w().settings_title on:click=move |_| nav.open_settings.run(())>{icon::settings()}</button>
                 </Show>
             </Header>
             <div class="two">
@@ -1201,16 +1201,16 @@ fn view_of(v: V, nav: Nav) -> impl IntoView {
                 <div class="then">
                     <div class="daybox">
                         <DayStrip d=v.d go=Callback::new(move |to| v.set_day(to)) />
-                        <Chips d=v.d cam=listed pick=Callback::new(move |c| v.choose(c)) />
+                        <Chips d=v.d camera=listed pick=Callback::new(move |c| v.choose(c)) />
                         {head}
-                        <Hours d=v.d cam=listed />
+                        <Hours d=v.d camera=listed />
                     </div>
-                    <Videos d=v.d cam=listed playing=playing open=open all=Callback::new(move |()| v.choose(None)) />
+                    <Videos d=v.d camera=listed playing=playing open=open all=Callback::new(move |()| v.choose(None)) />
                 </div>
             </div>
         </section>
         <Show when=move || nav.settings.get() && ctx.owner.get()>
-            <CamSettings home=home cam=cam name=name back=nav.close_settings gone=nav.gone />
+            <CameraSettingsPage home=home camera=camera name=name back=nav.close_settings gone=nav.gone />
         </Show>
     }
 }
@@ -1237,7 +1237,7 @@ fn follow(v: V, nav: Nav, live: bool) {
             return done.unwrap_or(false);
         }
         if done.is_none() {
-            focus_soon("#cam-title");
+            focus_soon("#camera-title");
         }
         if !live {
             return true;
@@ -1276,7 +1276,7 @@ fn follow(v: V, nav: Nav, live: bool) {
     // the camera goes offline, comes back, or is removed while it's looked at
     Effect::new(move |prev: Option<(String, Option<bool>)>| {
         let id = v.id.get();
-        let on = v.cam.with(|c| c.as_ref().map(|c| c.online));
+        let on = v.camera.with(|c| c.as_ref().map(|c| c.online));
         // kept from last time, it says nothing about now
         if !ctx.fresh.get() {
             return prev.unwrap_or((id, on));
@@ -1329,7 +1329,7 @@ fn follow(v: V, nav: Nav, live: bool) {
 /// What the view follows of the page: its title, the tab hidden and shown, the keyboard, leaving.
 fn follow_page(v: V, nav: Nav) {
     Effect::new(move |_| {
-        let t = if nav.settings.get() { fill(w().title_cam_settings, &[("name", &v.name.get())]) } else { fill(w().title_home, &[("name", &v.name.get())]) };
+        let t = if nav.settings.get() { fill(w().title_camera_settings, &[("name", &v.name.get())]) } else { fill(w().title_home, &[("name", &v.name.get())]) };
         doc().set_title(&t);
     });
     // the page hidden (phone locked, another tab): live stops, and comes back with it
@@ -1496,7 +1496,7 @@ fn line_one(v: V) -> impl IntoView {
 /// What can be done to it: talk while live; save, share or delete a video; and the way to live.
 fn line_two(v: V) -> impl IntoView {
     let ctx = v.ctx;
-    let talks = Memo::new(move |_| ctx.owner.get() && !util::in_app() && v.cam.with(|c| c.as_ref().is_some_and(|c| c.talks && !v.home.cam_fixed_from_here(ctx, &c.id))));
+    let talks = Memo::new(move |_| ctx.owner.get() && !util::in_app() && v.camera.with(|c| c.as_ref().is_some_and(|c| c.talks && !v.home.camera_fixed_from_here(ctx, &c.id))));
     let is_live = Memo::new(move |_| v.mode.with(|m| *m == Mode::Live));
     let can_go_live = Memo::new(move |_| !is_live.get() && v.blocked().is_none());
     let on = Memo::new(move |_| v.video_on());
@@ -1507,7 +1507,7 @@ fn line_two(v: V) -> impl IntoView {
         if let Mode::Summary(_) = v.mode.get() {
             return v.sum.get().map(|s| film_actions(v, s).into_any());
         }
-        (is_live.get() && talks.get()).then(|| view! { <Talk site=v.site() id=v.id.get() name=v.name /> }.into_any())
+        (is_live.get() && talks.get()).then(|| view! { <Talk home_id=v.home_id() id=v.id.get() name=v.name /> }.into_any())
     };
     view! {
         <div class="line2">
@@ -1523,13 +1523,13 @@ fn job_line(job: Memo<Job>) -> impl IntoView {
 }
 
 /// Save, Share and Delete (the owner) of the video on the stage, or Delete's question.
-fn actions(v: V, p: Period) -> impl IntoView {
+fn actions(v: V, p: Recording) -> impl IntoView {
     let ctx = v.ctx;
     let job = {
         let id = p.id.clone();
         Memo::new(move |_| v.jobs.with(|j| j.get(&id).cloned().unwrap_or_default()))
     };
-    let off = move || !ctx.connected.get() || v.cam.with(Option::is_none);
+    let off = move || !ctx.connected.get() || v.camera.with(Option::is_none);
     let busy = Signal::derive(move || job.with(|j| j.busy.is_some()));
     let time = hm(p.start, &v.tz());
     let label = |template| fill(template, &[("time", &time)]);

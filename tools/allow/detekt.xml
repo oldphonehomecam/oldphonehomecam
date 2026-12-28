@@ -2,8 +2,8 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ComplexCondition:CamService.kt$CamService$enc == null || enc.w != img.width || enc.h != img.height || enc.fps != fps</ID>
-    <ID>CyclomaticComplexMethod:CamService.kt$CamService$private fun bind()</ID>
+    <ID>ComplexCondition:CameraService.kt$CameraService$enc == null || enc.w != img.width || enc.h != img.height || enc.fps != fps</ID>
+    <ID>CyclomaticComplexMethod:CameraService.kt$CameraService$private fun bind()</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$@SuppressLint("BatteryLife") private fun offView(): LinearLayout</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$override fun onCreate(saved: Bundle?)</ID>
     <ID>CyclomaticComplexMethod:MainActivity.kt$MainActivity$private fun begin()</ID>
@@ -18,19 +18,19 @@
     <ID>LongMethod:MainActivity.kt$MainActivity$private fun showPreview()</ID>
     <ID>LongParameterList:Native.kt$Native$(h: Long, tUs: Long, data: ByteBuffer, off: Int, len: Int, key: Boolean)</ID>
     <ID>LongParameterList:Native.kt$Native$(h: Long, tUs: Long, y: ByteBuffer, w: Int, ht: Int, stride: Int)</ID>
-    <ID>LoopWithTooManyJumpStatements:CamService.kt$Encoder$while</ID>
-    <ID>MemberNameEqualsClassName:Join.kt$Join$fun join(server: String, cookie: String, site: String, camera: String)</ID>
-    <ID>NestedBlockDepth:CamService.kt$Encoder$private fun drainLoop()</ID>
-    <ID>NestedBlockDepth:CamService.kt$private fun copy(src: ImageProxy, dst: Image)</ID>
-    <ID>SwallowedException:CamService.kt$CamService$e: RuntimeException</ID>
-    <ID>SwallowedException:CamService.kt$Encoder$e: IllegalStateException</ID>
+    <ID>LoopWithTooManyJumpStatements:CameraService.kt$Encoder$while</ID>
+    <ID>MemberNameEqualsClassName:Join.kt$Join$fun join(server: String, cookie: String, homeId: String, camera: String)</ID>
+    <ID>NestedBlockDepth:CameraService.kt$Encoder$private fun drainLoop()</ID>
+    <ID>NestedBlockDepth:CameraService.kt$private fun copy(src: ImageProxy, dst: Image)</ID>
+    <ID>SwallowedException:CameraService.kt$CameraService$e: RuntimeException</ID>
+    <ID>SwallowedException:CameraService.kt$Encoder$e: IllegalStateException</ID>
     <ID>SwallowedException:MainActivity.kt$MainActivity$e: IllegalArgumentException</ID>
     <ID>SwallowedException:MainActivity.kt$MainActivity$e: IllegalStateException</ID>
     <ID>SwallowedException:MainActivity.kt$MainActivity$e: java.util.concurrent.ExecutionException</ID>
     <ID>ThrowsCount:Join.kt$Join$fun login(server: String, password: String, code: String, device: String?): Login</ID>
-    <ID>TooGenericExceptionCaught:CamService.kt$CamService$e: RuntimeException</ID>
-    <ID>TooGenericExceptionCaught:CamService.kt$Speaker$e: RuntimeException</ID>
-    <ID>TooManyFunctions:CamService.kt$CamService : LifecycleService</ID>
+    <ID>TooGenericExceptionCaught:CameraService.kt$CameraService$e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:CameraService.kt$Speaker$e: RuntimeException</ID>
+    <ID>TooManyFunctions:CameraService.kt$CameraService : LifecycleService</ID>
     <ID>TooManyFunctions:Join.kt$Join</ID>
     <ID>TooManyFunctions:MainActivity.kt$MainActivity : AppCompatActivity</ID>
     <ID>TooManyFunctions:Native.kt$Native</ID>

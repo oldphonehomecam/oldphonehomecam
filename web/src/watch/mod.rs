@@ -1,4 +1,4 @@
-//! Watching: on the home network straight from the agent (anyone may watch; changes need the
+//! Watching: on the home network straight from the home computer (anyone may watch; changes need the
 //! owner password), from anywhere else through the server (the owner, logged in).
 //! The home overview (each home's status, its cameras, the owner's jobs), and a camera's view.
 
@@ -12,13 +12,13 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
-use proto::{Action, Health, Ms, Query, SiteInfo};
+use proto::{Action, Health, HomeInfo, Ms, Query};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::{JsCast, JsValue};
 
 mod account;
 pub(crate) mod auth;
-mod cam;
+mod camera;
 mod computers;
 mod day;
 mod health;
@@ -47,7 +47,7 @@ use crate::{Banner, Frame, OwnerCtl, Tone};
 
 pub use self::prefs::SettingsPage;
 
-use self::cam::{JoinRequests, Tile};
+use self::camera::{JoinRequests, Tile};
 use self::computers::ComputerAsks;
 use self::day::{DayStrip, DayVideos, Hours, Vid, Videos};
 use self::health::{Checks, ChecksSheet, Sentence};
@@ -58,7 +58,7 @@ use self::place::PlaceQuestions;
 use self::recap::{DayPage, RecapLine, Recaps};
 use self::settings::Gone;
 use self::time::{DAY, midnight, stamp};
-use self::view::{CamView, Nav};
+use self::view::{CameraView, Nav};
 
 pub(super) const READ_ONLY_GRACE_SECS: u64 = 30 * 86_400;
 
@@ -70,7 +70,7 @@ pub(super) fn blob_url(bytes: &[u8], mime: &str) -> Option<String> {
     web_sys::Url::create_object_url_with_blob(&b).ok()
 }
 
-/// The page's session with its store (none until connected).
+/// The page's connection with its store (none until connected).
 pub(super) type ClientSig = RwSignal<Option<Rc<Client>>, LocalStorage>;
 
 /// Pictures by hash, as object URLs, and each camera's newest one (its card's).
@@ -105,13 +105,13 @@ impl Pics {
     }
 
     /// Record a camera's latest still URL and revoke any superseded still URL for that camera.
-    pub(super) fn replace_latest(self, cam_id: &str, hash: &str, url: &str, at: Ms) {
+    pub(super) fn replace_latest(self, camera_id: &str, hash: &str, url: &str, at: Ms) {
         let old_hash = self.latest_hash.try_update_value(|m| {
-            let prev = m.insert(cam_id.to_string(), hash.to_string());
+            let prev = m.insert(camera_id.to_string(), hash.to_string());
             prev.filter(|p| p != hash)
         });
         self.latest.try_update(|m| {
-            m.insert(cam_id.to_string(), (url.to_string(), at));
+            m.insert(camera_id.to_string(), (url.to_string(), at));
         });
         if let Some(Some(prev_h)) = old_hash {
             let still_used = self.latest_hash.try_with_value(|m| m.values().any(|v| v == &prev_h)).unwrap_or(false);
@@ -210,9 +210,9 @@ pub(super) struct HomeMeta {
     #[serde(default)]
     pub mode: String,
     #[serde(default)]
-    pub has_agent: bool,
+    pub has_computer: bool,
     #[serde(default)]
-    pub agent_connected: bool,
+    pub computer_connected: bool,
     #[serde(default)]
     pub direct_cameras_online: usize,
     /// where its daily recap is emailed; none when the server sends none
@@ -228,27 +228,27 @@ pub(super) struct HomeMeta {
 }
 
 impl HomeMeta {
-    pub(super) fn is_hosted_only(&self) -> bool {
-        self.mode == "hosted" && !self.has_agent
+    pub(super) fn is_cloud_only(&self) -> bool {
+        self.mode == "cloud" && !self.has_computer
     }
 
     pub(super) fn is_hybrid_partial_offline(&self) -> bool {
-        !self.is_hosted_only() && !self.agent_connected && self.direct_cameras_online > 0
+        !self.is_cloud_only() && !self.computer_connected && self.direct_cameras_online > 0
     }
 }
 
-/// What the whole overview shares: the session, the homes, and the page's state.
+/// What the whole overview shares: the connection, the homes, and the page's state.
 #[derive(Clone, Copy)]
 pub(super) struct Ctx {
     pub client: ClientSig,
     pub pics: Pics,
     pub frame: Frame,
     pub owner: RwSignal<bool>,
-    /// watching on the home Wi-Fi (the agent's own page), not through the server
+    /// watching on the home Wi-Fi (the home computer's own page), not through the server
     pub lan: RwSignal<bool>,
     /// cloud plan limits & grace metadata from `/api/me`
     pub account: RwSignal<AccountInfo>,
-    /// topology metadata per site id from `GET /api/homes`
+    /// topology metadata per home id from `GET /api/homes`
     pub home_meta: RwSignal<HashMap<String, HomeMeta>>,
     /// true once a still fetch failed due to monthly viewing limit
     pub quota_hit: RwSignal<bool>,
@@ -258,7 +258,7 @@ pub(super) struct Ctx {
     pub starting: RwSignal<bool>,
     /// the list was read on this connection (not kept from before)
     pub fresh: RwSignal<bool>,
-    pub sites: RwSignal<Vec<SiteInfo>>,
+    pub homes: RwSignal<Vec<HomeInfo>>,
     /// the list was read at least once
     pub loaded: RwSignal<bool>,
     /// list reads so far (cards fetch newer pictures on each)
@@ -290,10 +290,10 @@ impl Ctx {
         let Some(c) = self.client.get_untracked() else { return false };
         let lan = self.lan.get_untracked();
         let metas = async { if lan { None } else { util::fetch_text("/api/homes", None).await.ok() } };
-        let (list, metas) = futures::future::join(c.sites(), metas).await;
+        let (list, metas) = futures::future::join(c.homes(), metas).await;
         // the one the account had first comes first
         let Ok(list) = list else { return false };
-        cache::put("sites", &list);
+        cache::put("homes", &list);
         if let Some(rows) = metas.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
             cache::put("homes", &rows);
             self.home_meta.try_set(home_metas(rows));
@@ -307,7 +307,7 @@ impl Ctx {
                 t.entry(id.clone()).or_insert(now);
             }
         });
-        self.sites.try_set(list);
+        self.homes.try_set(list);
         self.listed_at.try_set(util::now_ms());
         self.listed.try_update(|n| *n += 1);
         self.loaded.try_set(true);
@@ -317,8 +317,8 @@ impl Ctx {
 
     /// What this browser saw last time, until the server answers.
     fn restore(self) {
-        let (Some((_, me)), Some((at, sites))) = (cache::get::<serde_json::Value>("me"), cache::get::<Vec<SiteInfo>>("sites")) else { return };
-        if sites.is_empty() {
+        let (Some((_, me)), Some((at, homes))) = (cache::get::<serde_json::Value>("me"), cache::get::<Vec<HomeInfo>>("homes")) else { return };
+        if homes.is_empty() {
             return;
         }
         let lan = me["lan"].as_bool().unwrap_or(false);
@@ -328,8 +328,8 @@ impl Ctx {
         if let Some((_, rows)) = cache::get("homes") {
             self.home_meta.set(home_metas(rows));
         }
-        time::use_clock(sites.first().is_some_and(|s| s.hour12));
-        self.sites.set(sites);
+        time::use_clock(homes.first().is_some_and(|s| s.hour12));
+        self.homes.set(homes);
         self.listed_at.set(at);
         self.loaded.set(true);
     }
@@ -339,12 +339,12 @@ impl Ctx {
         cache::clear();
         self.loaded.try_set(false);
         self.fresh.try_set(false);
-        self.sites.try_set(vec![]);
+        self.homes.try_set(vec![]);
         self.home_meta.try_set(HashMap::new());
         self.pics.revoke_all();
     }
 
-    /// The session, waiting for it while the page opens.
+    /// The connection, waiting for it while the page opens.
     pub(super) async fn client_soon(self) -> Option<Rc<Client>> {
         loop {
             if let Some(c) = self.client.try_get_untracked().flatten() {
@@ -379,7 +379,7 @@ fn home_metas(rows: serde_json::Value) -> HashMap<String, HomeMeta> {
 /// One home as its parts see it: its listing (kept current) and its health.
 #[derive(Clone, Copy)]
 pub(super) struct HomeCtx {
-    pub site: Memo<SiteInfo>,
+    pub info: Memo<HomeInfo>,
     pub health: RwSignal<Option<Health>>,
     /// a health reload is on its way
     pub checking: RwSignal<bool>,
@@ -391,20 +391,20 @@ impl HomeCtx {
     /// The home `id` of the list, its health read on each connect, on coming back to the page,
     /// then every minute while the page is in view.
     pub(super) fn follow(ctx: Ctx, id: String) -> Self {
-        let first = ctx.sites.with_untracked(|v| v.iter().find(|s| s.id == id).cloned()).unwrap_or_else(|| SiteInfo {
+        let first = ctx.homes.with_untracked(|v| v.iter().find(|s| s.id == id).cloned()).unwrap_or_else(|| HomeInfo {
             id: id.clone(),
             name: String::new(),
             tz: String::new(),
             cameras: vec![],
             codecs: vec![],
-            keep: proto::Keep::default(),
-            server: false,
+            retention: proto::Retention::default(),
+            cloud: false,
             hour12: false,
         });
-        let site = Memo::new(move |prev: Option<&SiteInfo>| ctx.sites.with(|v| v.iter().find(|s| s.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| first.clone()));
-        let home = Self { site, health: RwSignal::new(None), checking: RwSignal::new(false), check_failed: RwSignal::new(false) };
+        let info = Memo::new(move |prev: Option<&HomeInfo>| ctx.homes.with(|v| v.iter().find(|s| s.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| first.clone()));
+        let home = Self { info, health: RwSignal::new(None), checking: RwSignal::new(false), check_failed: RwSignal::new(false) };
         // a camera that came or went shows on its card: the bell says the same
-        let online = Memo::new(move |_| site.with(|s| s.cameras.iter().filter(|c| c.online).map(|c| c.id.clone()).collect::<Vec<_>>()));
+        let online = Memo::new(move |_| info.with(|s| s.cameras.iter().filter(|c| c.online).map(|c| c.id.clone()).collect::<Vec<_>>()));
         Effect::new(move |_| {
             ctx.connects.track();
             // read, not only tracked: a memo nobody read doesn't wake its followers
@@ -432,10 +432,10 @@ impl HomeCtx {
         if !ctx.connected.get_untracked() {
             return;
         }
-        let site = self.site.with_untracked(|s| s.id.clone());
+        let home_id = self.info.with_untracked(|s| s.id.clone());
         self.checking.set(true);
         spawn_local(async move {
-            match c.query::<Health>(Query::Health { site }).await {
+            match c.query::<Health>(Query::Health { home_id }).await {
                 Ok(h) => {
                     if ctx.lan.get_untracked() {
                         util::keep_others(h.computers.iter().flat_map(|c| &c.urls));
@@ -452,28 +452,28 @@ impl HomeCtx {
     }
 
     pub(super) fn tz(self) -> String {
-        self.site.with(|s| s.tz.clone())
+        self.info.with(|s| s.tz.clone())
     }
 
     pub(super) fn meta(self, ctx: Ctx) -> Option<HomeMeta> {
-        let id = self.site.with(|s| s.id.clone());
+        let id = self.info.with(|s| s.id.clone());
         ctx.home_meta.with(|m| m.get(&id).cloned())
     }
 
-    /// True when this is a hosted-only Cloud home (no home computer linked).
-    pub(super) fn is_hosted_only(self, ctx: Ctx) -> bool {
+    /// True when this is a cloud-only Cloud home (no home computer linked).
+    pub(super) fn is_cloud_only(self, ctx: Ctx) -> bool {
         if ctx.lan.get() {
             return false;
         }
         if let Some(m) = self.meta(ctx) {
-            return m.is_hosted_only();
+            return m.is_cloud_only();
         }
-        self.health.with(|h| h.as_ref().is_some_and(|h| h.agent_online && h.agent_started == 0 && h.lan.is_empty()))
+        self.health.with(|h| h.as_ref().is_some_and(|h| h.computer_online && h.computer_started == 0 && h.lan.is_empty()))
     }
 
-    /// Count of online direct cloud cameras when a linked/hybrid home's home computer is offline.
-    pub(super) fn hybrid_offline_cloud_cams(self, ctx: Ctx) -> usize {
-        if ctx.lan.get() || self.is_hosted_only(ctx) {
+    /// Count of online direct cloud cameras when a linked/hybrid home computer is offline.
+    pub(super) fn hybrid_offline_cloud_cameras(self, ctx: Ctx) -> usize {
+        if ctx.lan.get() || self.is_cloud_only(ctx) {
             return 0;
         }
         self.meta(ctx).map_or(0, |m| if m.is_hybrid_partial_offline() { m.direct_cameras_online } else { 0 })
@@ -482,24 +482,24 @@ impl HomeCtx {
     /// A home made on the web with a home computer: from outside, our server answers for that computer
     /// and doesn't pass changes on. They are made at home.
     pub(super) fn fixed_from_here(self, ctx: Ctx) -> bool {
-        !ctx.lan.get() && self.meta(ctx).is_some_and(|m| m.mode == "hosted" && m.has_agent)
+        !ctx.lan.get() && self.meta(ctx).is_some_and(|m| m.mode == "cloud" && m.has_computer)
     }
 
     /// Of a camera: whether that holds for it (those that record straight to the cloud are ours).
-    pub(super) fn cam_fixed_from_here(self, ctx: Ctx, camera: &str) -> bool {
+    pub(super) fn camera_fixed_from_here(self, ctx: Ctx, camera: &str) -> bool {
         self.fixed_from_here(ctx) && self.meta(ctx).is_none_or(|m| !m.movable.iter().any(|c| c == camera))
     }
 
     /// Seen from outside, the home computer is offline (the server's last word).
     pub(super) fn offline(self) -> bool {
-        self.health.with(|h| h.as_ref().is_some_and(|h| !h.agent_online))
+        self.health.with(|h| h.as_ref().is_some_and(|h| !h.computer_online))
     }
 
     /// Why an owner action can't be done now, if it can't: (not connected, home offline).
     pub(super) fn blocked(self, ctx: Ctx) -> Option<bool> {
         if !ctx.connected.get() {
             Some(true)
-        } else if !self.is_hosted_only(ctx) && self.offline() {
+        } else if !self.is_cloud_only(ctx) && self.offline() {
             Some(false)
         } else {
             None
@@ -517,7 +517,7 @@ pub(super) fn reason_sentence(e: &str) -> String {
 }
 
 fn reason_words(e: &str, sentence: bool) -> String {
-    // Older peers send diagnostic text rather than structured error codes.
+    // Older other computers send diagnostic text rather than structured error codes.
     let l = e.to_lowercase();
     if e == proto::voice::BUSY {
         w().talk_already_playing.into()
@@ -525,14 +525,14 @@ fn reason_words(e: &str, sentence: bool) -> String {
         w().sound_its_page_needs_a_tap.into()
     } else if e == crate::words::en::EN.sound_its_browser_couldnt_play_it {
         w().sound_its_browser_couldnt_play_it.into()
-    } else if l.contains("offline") && (l.contains("agent") || l.contains("home")) {
+    } else if l.contains("offline") && (l.contains("computer") || l.contains("home")) {
         if sentence { w().error_home_offline } else { w().watch_the_home_is_offline }.into()
     } else if l == "disconnected" {
         if sentence { w().error_connection_lost } else { w().watch_the_connection_was_lost }.into()
-    } else if l.contains("owner password") || l.contains("owner session") || l.contains("log in") {
+    } else if l.contains("owner password") || l.contains("owner login") || l.contains("log in") {
         if sentence { w().error_owner_ended } else { w().watch_your_owner_login_has_ended }.into()
     } else {
-        // Preserve the existing display of raw browser and peer diagnostics.
+        // Preserve the existing display of raw browser and other computer diagnostics.
         let mut c = e.trim_end_matches('.').chars();
         let Some(first) = c.next() else { return String::new() };
         if sentence { first.to_uppercase().chain(c).collect() } else { first.to_lowercase().chain(c).collect() }
@@ -551,7 +551,7 @@ pub(crate) fn focus(sel: &str) -> bool {
 
 /// What finds a camera's card (the button that opens it).
 pub(super) fn card_sel(id: &str) -> String {
-    format!("button.tile[data-cam=\"{id}\"]")
+    format!("button.tile[data-camera=\"{id}\"]")
 }
 
 /// The page matches this media query.
@@ -588,7 +588,7 @@ fn hash() -> String {
     util::window().location().hash().unwrap_or_default()
 }
 
-/// Current `/watch` path + query (without `#...`), used when returning from `<CamView>`.
+/// Current `/watch` path + query (without `#...`), used when returning from `<CameraView>`.
 fn watch_base_url() -> String {
     let search = util::window().location().search().unwrap_or_default();
     if search.is_empty() { "/watch".into() } else { format!("/watch{search}") }
@@ -677,7 +677,7 @@ async fn connect(known: bool) -> Result<(Rc<Client>, bool, AccountInfo, bool), C
         return Err(e);
     }
     // somebody else's homes were kept here
-    if cache::get::<serde_json::Value>("me").is_some_and(|(_, was)| was["uid"] != me["uid"]) {
+    if cache::get::<serde_json::Value>("me").is_some_and(|(_, was)| was["account_id"] != me["account_id"]) {
         cache::clear();
     }
     cache::put("me", &me);
@@ -692,7 +692,7 @@ async fn connect(known: bool) -> Result<(Rc<Client>, bool, AccountInfo, bool), C
 /// The page's connection and what it brought, for the app's whole life: `/watch` and Settings
 /// share it, and going from one to the other finds it as it was.
 #[derive(Clone, Copy)]
-pub struct Session {
+pub struct Watching {
     ctx: Ctx,
     conn: Connection,
     /// pages that use it now (two for a moment, when one replaces the other), and changes of that
@@ -703,7 +703,7 @@ pub struct Session {
 /// left this long, the connection closes
 const AWAY_MS: i32 = 120_000;
 
-impl Session {
+impl Watching {
     pub fn new(frame: Frame) -> Self {
         cache::prune();
         let ctx = Ctx {
@@ -718,7 +718,7 @@ impl Session {
             connected: RwSignal::new(false),
             starting: RwSignal::new(false),
             fresh: RwSignal::new(false),
-            sites: RwSignal::new(vec![]),
+            homes: RwSignal::new(vec![]),
             loaded: RwSignal::new(false),
             listed: RwSignal::new(0),
             listed_at: RwSignal::new(0),
@@ -786,21 +786,21 @@ impl Session {
 #[allow(clippy::too_many_lines, reason = "top-level watch overview orchestrates signals, routing, and modals")]
 pub fn Watch() -> impl IntoView {
     let frame = expect_context::<Frame>();
-    let session = expect_context::<Session>();
-    let Session { ctx, conn, .. } = session;
+    let watching = expect_context::<Watching>();
+    let Watching { ctx, conn, .. } = watching;
     let (need_login, free_gate) = (conn.need_login, conn.free_gate);
     provide_context(ctx);
     let recaps = Recaps::new();
     provide_context(recaps);
     // the day page shown, by home: a new day keeps the page, another home makes a new one
-    let recap_home = Memo::new(move |_| recaps.open.with(|o| o.as_ref().map(|o| o.0.site.with(|s| s.id.clone()))));
+    let recap_home = Memo::new(move |_| recaps.open.with(|o| o.as_ref().map(|o| o.0.info.with(|s| s.id.clone()))));
     // the first connection is taking a while
     let slow = RwSignal::new(false);
-    // (site_id, site_name, opener_selector)
+    // (home_id, home_name, opener_selector)
     let add_modal = RwSignal::new(Option::<(String, String, String)>::None);
     let adding = Layer::new();
 
-    session.enter();
+    watching.enter();
     spawn_local(async move {
         util::sleep(1000).await;
         slow.try_set(true);
@@ -829,14 +829,14 @@ pub fn Watch() -> impl IntoView {
     });
 
     // an address with a home in it (the daily email's, an older link's): down to that home
-    let several = Memo::new(move |_| ctx.sites.with(|v| v.len() > 1));
-    let to_home = StoredValue::new(util::param("site").filter(|_| address().is_none()));
+    let several = Memo::new(move |_| ctx.homes.with(|v| v.len() > 1));
+    let to_home = StoredValue::new(util::param("home_id").filter(|_| address().is_none()));
     Effect::new(move |_| {
         if !ctx.loaded.get() || !several.get() {
             return;
         }
         let Some(id) = to_home.get_value() else { return };
-        if ctx.sites.with(|v| v.first().is_some_and(|s| s.id == id)) || ctx.fresh.get() {
+        if ctx.homes.with(|v| v.first().is_some_and(|s| s.id == id)) || ctx.fresh.get() {
             to_home.set_value(None);
         }
         request_animation_frame(move || {
@@ -854,7 +854,7 @@ pub fn Watch() -> impl IntoView {
         vis_listener.remove();
         ticker.set_value(None);
         conn.open_panel.set_value(None);
-        session.leave();
+        watching.leave();
         if let Some(d) = util::window().document() {
             d.set_title("Old Phone Home Cam");
         }
@@ -866,7 +866,7 @@ pub fn Watch() -> impl IntoView {
     let show = Callback::new(move |(home, w): (HomeCtx, Want)| screen.show(home, w));
     let label = Signal::derive(move || {
         recaps.open.with(|o| o.as_ref().map(|(h, d)| (h.tz(), d.clone()))).map_or_else(
-            || ctx.sites.with(|v| if let [one] = v.as_slice() { one.name.clone() } else { w().watch_your_cameras.into() }),
+            || ctx.homes.with(|v| if let [one] = v.as_slice() { one.name.clone() } else { w().watch_your_cameras.into() }),
             |(tz, day)| day::day_ms(&day, &tz).map_or(day, |ms| day_title(ms, &tz, ctx.now.get())),
         )
     });
@@ -881,7 +881,7 @@ pub fn Watch() -> impl IntoView {
             }
         });
         frame.say(w().watch_logged_in_as_the_owner, false);
-        focus_soon(if screen.open.with_untracked(Option::is_some) { "#cam-title" } else { "#page-title" });
+        focus_soon(if screen.open.with_untracked(Option::is_some) { "#camera-title" } else { "#page-title" });
     });
     let in_from_outside = greet_after_login(ctx, &conn);
     let close_panel = Callback::new(move |()| panel.close());
@@ -898,11 +898,11 @@ pub fn Watch() -> impl IntoView {
         }
         after.set_value(None);
     });
-    let open_add_modal = Callback::new(move |(site_id, site_name, opener): (String, String, String)| {
-        add_modal.set(Some((site_id, site_name, opener)));
+    let open_add_modal = Callback::new(move |(home_id, home_name, opener): (String, String, String)| {
+        add_modal.set(Some((home_id, home_name, opener)));
         adding.open();
     });
-    // "+ Add a camera" in Settings leads here: /watch?site=…#add
+    // "+ Add a camera" in Settings leads here: /watch?home=…#add
     Effect::new(move |done: Option<bool>| {
         if done == Some(true) || !ctx.loaded.get() || !ctx.owner.get() {
             return done.unwrap_or(false);
@@ -911,16 +911,16 @@ pub fn Watch() -> impl IntoView {
         if l.hash().unwrap_or_default() != "#add" {
             return true;
         }
-        let want = util::param("site");
-        let site = ctx.sites.with_untracked(|v| v.iter().find(|s| want.as_deref().is_none_or(|w| s.id == w)).map(|s| (s.id.clone(), s.name.clone())));
+        let want = util::param("home_id");
+        let found = ctx.homes.with_untracked(|v| v.iter().find(|s| want.as_deref().is_none_or(|w| s.id == w)).map(|s| (s.id.clone(), s.name.clone())));
         replace_url(&format!("{}{}", l.pathname().unwrap_or_default(), l.search().unwrap_or_default()));
-        if let Some((id, name)) = site {
+        if let Some((id, name)) = found {
             open_add_modal.run((id, name, "#page-title".into()));
         }
         true
     });
     // came here from this device's running camera page, which stopped it: say so (DESIGN §7)
-    let left_cam = RwSignal::new(crate::campage::left());
+    let left_camera = RwSignal::new(crate::campage::left());
     let close_add_modal = Callback::new(move |added: Option<String>| {
         after.set_value(added);
         adding.close();
@@ -935,7 +935,7 @@ pub fn Watch() -> impl IntoView {
     let lines = RwSignal::new(Vec::<(String, Checks)>::new());
     provide_context(Lines(lines));
     let gate = move || need_login.get() || free_gate.get();
-    let title = Signal::derive(move || ctx.sites.with(|v| if let [one] = v.as_slice() { one.name.clone() } else { w().your_cameras.into() }));
+    let title = Signal::derive(move || ctx.homes.with(|v| if let [one] = v.as_slice() { one.name.clone() } else { w().your_cameras.into() }));
 
     view! {
         // the owner's log-in panel, above whichever screen shows
@@ -955,7 +955,7 @@ pub fn Watch() -> impl IntoView {
             <Show when=move || !gate() && ctx.loaded.get()>
                 <Header title=title id="page-title"><HomeControl /></Header>
                 {move || screen.notice.get().map(|(tone, l1, l2)| notice(tone, l1, l2, Some((w().ok, close_notice))))}
-                {move || left_cam.get().map(|url| {
+                {move || left_camera.get().map(|url| {
                     let again = Callback::new(move |()| {
                         let _ = util::window().location().assign(&url);
                     });
@@ -968,20 +968,20 @@ pub fn Watch() -> impl IntoView {
                         </For>
                     </div>
                 </Show>
-                <Show when=move || ctx.sites.with(Vec::is_empty)>
+                <Show when=move || ctx.homes.with(Vec::is_empty)>
                     <NoHome on_made=on_home_made />
                 </Show>
-                <For each=move || ctx.sites.get() key=|s| s.id.clone() let:site>
-                    <Home site=site several=several open=open wanted=screen.wanted show=show on_add_cam=open_add_modal />
+                <For each=move || ctx.homes.get() key=|s| s.id.clone() let:info>
+                    <Home info=info several=several open=open wanted=screen.wanted show=show on_add_camera=open_add_modal />
                 </For>
             </Show>
         </div>
-        {move || screen.open.get().map(|(home, want)| view! { <CamView home=home want=want nav=nav /> })}
+        {move || screen.open.get().map(|(home, want)| view! { <CameraView home=home want=want nav=nav /> })}
         <div style:display=move || if screen.open.with(Option::is_some) { "none" } else { "" }>
             {move || recap_home.get().and_then(|_| recaps.open.get_untracked()).map(|(home, _)| view! { <DayPage home=home /> })}
         </div>
-        {move || add_modal.get().map(|(site_id, site_name, _)| view! {
-            <AddCameraModal site_id=site_id site_name=site_name on_close=close_add_modal />
+        {move || add_modal.get().map(|(home_id, home_name, _)| view! {
+            <AddCameraModal home_id=home_id home_name=home_name on_close=close_add_modal />
         })}
     }
 }
@@ -1008,7 +1008,7 @@ fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let op = prefs::Op::new();
     let add = move |_| {
-        let body = serde_json::json!({ "name": w().watch_home, "tz": util::browser_tz(), "mode": "hosted" }).to_string();
+        let body = serde_json::json!({ "name": w().watch_home, "tz": util::browser_tz(), "mode": "cloud" }).to_string();
         op.run(w().watch_create_home_failed, async move { util::fetch_method("POST", "/api/homes", Some(&body)).await }, move |body| {
             let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
             on_made.run((v["id"].as_str().unwrap_or_default().into(), w().watch_home.into()));
@@ -1030,7 +1030,7 @@ fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
             }
             .into_any()
         } else {
-            view! { <div class="empty"><h2>{w().watch_no_cameras_yet}</h2><p>{w().watch_install_old_phone_home_cam}</p></div> }.into_any()
+            view! { <div class="empty"><h2>{w().watch_no_cameras_yet}</h2><p>{w().watch_install_old_phone_home_camera}</p></div> }.into_any()
         }
     }
 }
@@ -1048,7 +1048,7 @@ fn greet_after_login(ctx: Ctx, conn: &Connection) -> Callback<()> {
                 // the camera the address names opens a moment after the homes
                 for _ in 0..30 {
                     if focus(if address().is_some() {
-                        "#cam-title"
+                        "#camera-title"
                     } else if recap::address().is_some() {
                         "#day-title"
                     } else {
@@ -1160,7 +1160,7 @@ fn home_title(ctx: Ctx, open: RwSignal<Option<(HomeCtx, Want)>>, recaps: Recaps,
         let t = if free_gate.get() {
             w().watch_watch_on_your_home_wi_2.into()
         } else {
-            ctx.sites.with(|s| match s.as_slice() {
+            ctx.homes.with(|s| match s.as_slice() {
                 [one] => fill(w().title_home, &[("name", &one.name)]),
                 _ => w().watch_your_cameras_old_phone_home.into(),
             })
@@ -1225,7 +1225,7 @@ impl Screen {
             if !ctx.loaded.get() {
                 return;
             }
-            let found = ctx.sites.with(|v| v.iter().flat_map(|h| &h.cameras).find(|c| c.id == id).map(|c| (c.name.clone(), c.pending)));
+            let found = ctx.homes.with(|v| v.iter().flat_map(|h| &h.cameras).find(|c| c.id == id).map(|c| (c.name.clone(), c.pending)));
             let note = match found {
                 // the list kept from last time may lack it: the new one says
                 None if !ctx.fresh.get() => return,
@@ -1271,7 +1271,7 @@ impl Screen {
 
     /// From a tile or a video's picture.
     fn open(self, home: HomeCtx, w: Want) {
-        let sel = w.video.as_ref().map_or_else(|| card_sel(&w.camera), |v| format!(".vid[data-cam=\"{}\"][data-id=\"{v}\"]", w.camera));
+        let sel = w.video.as_ref().map_or_else(|| card_sel(&w.camera), |v| format!(".vid[data-camera=\"{}\"][data-id=\"{v}\"]", w.camera));
         self.came_from.set_value((util::window().scroll_y().unwrap_or(0.0), sel));
         push_url(&w.url());
         self.pushed.set_value((true, false));
@@ -1339,8 +1339,8 @@ impl Screen {
     fn gone(self, g: &Gone) {
         self.ctx.frame.say(g.said(), false);
         self.came_from.update_value(|c| c.1.clear());
-        let (cam, set) = self.pushed.get_value();
-        if cam {
+        let (camera, set) = self.pushed.get_value();
+        if camera {
             history_go(-1 - i32::from(set));
         } else {
             replace_url(&watch_base_url());
@@ -1366,30 +1366,30 @@ fn Skeleton(connecting: Signal<bool>) -> impl IntoView {
 #[component]
 #[allow(clippy::too_many_lines, reason = "a page's parts in their order")]
 fn Home(
-    site: SiteInfo,
+    info: HomeInfo,
     several: Memo<bool>,
     open: Callback<(HomeCtx, Want)>,
     wanted: RwSignal<Option<Want>>,
     show: Callback<(HomeCtx, Want)>,
-    on_add_cam: Callback<(String, String, String)>,
+    on_add_camera: Callback<(String, String, String)>,
 ) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let recaps = expect_context::<Recaps>();
-    let id = site.id;
-    let add_btn_id = StoredValue::new(format!("add-cam-{id}"));
+    let id = info.id;
+    let add_btn_id = StoredValue::new(format!("add-camera-{id}"));
     let home = HomeCtx::follow(ctx, id.clone());
-    let site = home.site;
+    let info = home.info;
     // a camera of this home the address asked for opens
     Effect::new(move |_| {
         let Some(w) = wanted.get() else { return };
-        if site.with(|s| s.cameras.iter().any(|c| c.id == w.camera && !c.pending)) {
+        if info.with(|s| s.cameras.iter().any(|c| c.id == w.camera && !c.pending)) {
             wanted.set(None);
             show.run((home, w));
         }
     });
     // each in its place, by name: people find a camera by where it is
     let order = Memo::new(move |_| {
-        site.with(|s| {
+        info.with(|s| {
             let mut v: Vec<_> = s.cameras.iter().filter(|c| !c.pending).map(|c| (c.name.to_lowercase(), c.id.clone(), c.settings.retired)).collect();
             v.sort();
             v
@@ -1398,10 +1398,10 @@ fn Home(
     let used = Memo::new(move |_| order.with(|v| v.iter().filter(|c| !c.2).map(|c| c.1.clone()).collect::<Vec<_>>()));
     let away = Memo::new(move |_| order.with(|v| v.iter().filter(|c| c.2).map(|c| c.1.clone()).collect::<Vec<_>>()));
     let show_away = RwSignal::new(false);
-    let has_cams = Memo::new(move |_| site.with(|s| !s.cameras.is_empty()));
+    let has_cameras = Memo::new(move |_| info.with(|s| !s.cameras.is_empty()));
     let any = Memo::new(move |_| order.with(|v| !v.is_empty()));
 
-    let today = DayVideos::follow(ctx, home, midnight(util::now_ms(), &home.site.with_untracked(|s| s.tz.clone())));
+    let today = DayVideos::follow(ctx, home, midnight(util::now_ms(), &home.info.with_untracked(|s| s.tz.clone())));
     // midnight passed with the page open: the new day
     Effect::new(move |_| {
         let now = today.today();
@@ -1417,13 +1417,13 @@ fn Home(
     });
     let open_camera = Callback::new(move |id: String| open.run((home, Want { camera: id, ..Want::default() })));
     let open_vid = Callback::new(move |v: Vid| open.run((home, Want::video(&v, None, true))));
-    let open_day = Callback::new(move |day: Ms| recaps.show(home, stamp(day, &home.site.with_untracked(|s| s.tz.clone()), false), false));
+    let open_day = Callback::new(move |day: Ms| recaps.show(home, stamp(day, &home.info.with_untracked(|s| s.tz.clone()), false), false));
     let add = move || {
-        let (sid, sname) = site.with_untracked(|s| (s.id.clone(), s.name.clone()));
-        on_add_cam.run((sid, sname, format!("#{}", add_btn_id.get_value())));
+        let (sid, sname) = info.with_untracked(|s| (s.id.clone(), s.name.clone()));
+        on_add_camera.run((sid, sname, format!("#{}", add_btn_id.get_value())));
     };
     let can_add = move || ctx.owner.get() && !ctx.is_read_only();
-    let title = StoredValue::new(add_btn_id.with_value(|b| b.replace("add-cam", "home")));
+    let title = StoredValue::new(add_btn_id.with_value(|b| b.replace("add-camera", "home")));
     // its clock differs from this device's: what time it is there
     let clock_there = move || {
         let (tz, now) = (home.tz(), ctx.now.get());
@@ -1431,9 +1431,9 @@ fn Home(
     };
 
     view! {
-        <section class="home" data-home=move || site.with(|s| s.id.clone()) aria-labelledby=title.get_value()>
+        <section class="home" data-home=move || info.with(|s| s.id.clone()) aria-labelledby=title.get_value()>
             {move || several.get().then(|| view! {
-                <div class="home-head"><h2 id=title.get_value() translate="no">{move || site.with(|s| s.name.clone())}</h2><span class="hint">{clock_there}</span></div>
+                <div class="home-head"><h2 id=title.get_value() translate="no">{move || info.with(|s| s.name.clone())}</h2><span class="hint">{clock_there}</span></div>
             })}
             <Show when=move || !several.get()><Sentence n=checks named=Signal::stored(false) last=(today, open_vid) /></Show>
             <ChecksSheet n=checks open_camera=open_camera />
@@ -1473,7 +1473,7 @@ fn Home(
                     </div>
                 </div>
             </Show>
-            <Show when=move || !has_cams.get()>
+            <Show when=move || !has_cameras.get()>
                 <FirstCamera home=home id=add_btn_id.get_value() />
             </Show>
             // the files themselves are on the home computer: its own page only
@@ -1503,7 +1503,7 @@ fn TodayList(home: HomeCtx, today: DayVideos, several: Memo<bool>, open: Callbac
     // few today: some of yesterday's, so that midnight doesn't cut the evening off
     let few = Memo::new(move |_| ready.get() && n.get() < 6);
     let yesterday = move || {
-        let tz = home.site.with_untracked(|s| s.tz.clone());
+        let tz = home.info.with_untracked(|s| s.tz.clone());
         let before = DayVideos::follow(ctx, home, midnight(today.day.get_untracked() - DAY / 2, &tz));
         let some = Memo::new(move |_| before.all.with(|v| v.iter().take(6usize.saturating_sub(n.get())).cloned().collect::<Vec<_>>()));
         view! {
@@ -1529,8 +1529,8 @@ fn TodayList(home: HomeCtx, today: DayVideos, several: Memo<bool>, open: Callbac
             .into_any()
         } else {
             view! {
-                <div class="daybox">{head()}<Hours d=today cam=none /></div>
-                <Videos d=today cam=none playing=playing open=open all=nothing said=true />
+                <div class="daybox">{head()}<Hours d=today camera=none /></div>
+                <Videos d=today camera=none playing=playing open=open all=nothing said=true />
                 <Show when=move || few.get()>{yesterday}</Show>
             }
             .into_any()
@@ -1547,7 +1547,7 @@ struct Connection {
     free_gate: RwSignal<bool>,
     /// a newer connection loop ends an older one (and leaving the page ends both)
     generation: StoredValue<u32>,
-    /// whether the agent serves this page, once known
+    /// whether the home computer serves this page, once known
     lan_page: StoredValue<Option<bool>>,
     open_panel: StoredValue<Option<Callback<()>>>,
     /// the notice over the login page: why it shows (none on a first visit)
@@ -1590,10 +1590,10 @@ impl Connection {
         let ctx = self.ctx;
         if ctx.lan.get_untracked() {
             if let Some(c) = ctx.client.get_untracked() {
-                util::local_set(&lan_session_key(&c), "");
+                util::local_set(&lan_login_key(&c), "");
             }
             ctx.owner.set(false);
-            // a new session, without the owner's
+            // a new connection, without the owner's
             self.restart();
         } else {
             util::fetch_text("/api/logout", Some("{}")).await?;
@@ -1603,7 +1603,7 @@ impl Connection {
         Ok(())
     }
 
-    /// A new session in place of this one, quietly (what shows stays).
+    /// A new connection in place of this one, quietly (what shows stays).
     fn restart(self) {
         let old = self.ctx.client.get_untracked();
         self.start();
@@ -1739,8 +1739,8 @@ impl Connection {
     }
 }
 
-/// Is this session the owner's? Through the server, its login; on the agent's page, the owner
-/// session this browser kept (forgotten once it no longer works: then the second answer is
+/// Is this connection the owner's? Through the server, its login; on the home computer's page, the owner
+/// login this browser kept (forgotten once it no longer works: then the second answer is
 /// true, the login has ended).
 async fn is_owner(c: &Client) -> (bool, bool) {
     if matches!(&*c.welcome.borrow(), Some(proto::Msg::Welcome { owner: true, .. })) {
@@ -1749,15 +1749,15 @@ async fn is_owner(c: &Client) -> (bool, bool) {
     if !c.is_lan() {
         return (false, false);
     }
-    let Some(token) = util::local_get(&lan_session_key(c)).filter(|t| !t.is_empty()) else { return (false, false) };
+    let Some(token) = util::local_get(&lan_login_key(c)).filter(|t| !t.is_empty()) else { return (false, false) };
     let ok = c.act(Action::Resume { token }).await.is_ok();
     if !ok {
-        util::local_set(&lan_session_key(c), "");
+        util::local_set(&lan_login_key(c), "");
     }
     (ok, !ok)
 }
 
-/// Where this browser keeps its owner session with a home's agent.
-pub(super) fn lan_session_key(c: &Client) -> String {
-    format!("hc_owner:{}", c.site())
+/// Where this browser keeps its owner login with a home computer.
+pub(super) fn lan_login_key(c: &Client) -> String {
+    format!("hc_owner:{}", c.home_id())
 }

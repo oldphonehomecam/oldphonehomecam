@@ -19,9 +19,9 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use super::agent::Agent;
 use super::files::percent_decode;
 use super::onvif;
+use super::this_computer::ThisComputer;
 use crate::common::marks::{approved_key, removed_key};
 use crate::common::rtsp::{self, Source};
 use crate::common::{auth, now_ms};
@@ -36,7 +36,7 @@ const USUAL: [(&str, Option<&str>); 7] = [
     ("/stream1", Some("/stream2")),
     ("/h264Preview_01_main", Some("/h264Preview_01_sub")),
     ("/Streaming/Channels/101", Some("/Streaming/Channels/102")),
-    ("/cam/realmonitor?channel=1&subtype=0", Some("/cam/realmonitor?channel=1&subtype=1")),
+    ("/camera/realmonitor?channel=1&subtype=0", Some("/camera/realmonitor?channel=1&subtype=1")),
     ("/videoMain", Some("/videoSub")),
     ("/live/ch00_0", Some("/live/ch00_1")),
     ("/", None),
@@ -91,7 +91,7 @@ impl Wifi {
                 address: rtsp::parts(&k.source.view).map_or_default(|p| p.0.to_string()),
                 view: k.source.view.clone(),
                 size: k.source.size,
-                user: k.source.login.user.clone(),
+                login_name: k.source.login.login_name.clone(),
                 trouble: k.trouble,
             })
             .collect()
@@ -162,24 +162,24 @@ async fn stop(recorder: Option<Recorder>) {
 }
 
 /// The recorders of all the home has.
-pub(super) fn start_all(agent: &Arc<Agent>) {
-    let ids: Vec<String> = agent.wifi.kept.lock().expect("wifi lock").keys().cloned().collect();
+pub(super) fn start_all(computer: &Arc<ThisComputer>) {
+    let ids: Vec<String> = computer.wifi.kept.lock().expect("wifi lock").keys().cloned().collect();
     for id in ids {
-        start(agent, &id);
+        start(computer, &id);
     }
 }
 
 /// Start one's recorder (its last one is stopped).
-fn start(agent: &Arc<Agent>, id: &str) {
+fn start(computer: &Arc<ThisComputer>, id: &str) {
     // cameras here send to this computer's own page, which knows who is in charge of the home
-    let Some(http) = agent.serves.0 else { return eprintln!("homecamd: Wi-Fi cameras need the page at AGENT_HTTP") };
+    let Some(http) = computer.serves.0 else { return eprintln!("homecamd: Wi-Fi cameras need the page at HTTP_ADDR") };
     let ip = if http.ip().is_unspecified() { IpAddr::from([127, 0, 0, 1]) } else { http.ip() };
     let to = format!("http://{ip}:{}", http.port());
-    let mut kept = agent.wifi.kept.lock().expect("wifi lock");
+    let mut kept = computer.wifi.kept.lock().expect("wifi lock");
     let Some(k) = kept.get_mut(id) else { return };
     let (tell, told) = watch::channel(());
     let last = k.recorder.take();
-    let recording = record(agent.clone(), id.to_string(), k.dir.clone(), to, told);
+    let recording = record(computer.clone(), id.to_string(), k.dir.clone(), to, told);
     // one at a time: they'd share the folder
     k.recorder = Some((
         tell,
@@ -192,7 +192,7 @@ fn start(agent: &Arc<Agent>, id: &str) {
 
 /// Keep a camera's recorder running, and note what it says is wrong with the camera, until told to
 /// stop.
-async fn record(agent: Arc<Agent>, id: String, dir: PathBuf, to: String, mut told: watch::Receiver<()>) {
+async fn record(computer: Arc<ThisComputer>, id: String, dir: PathBuf, to: String, mut told: watch::Receiver<()>) {
     let Some((program, sub)) = crate::common::role_command("camera") else {
         return eprintln!("homecamd: homecamd-camera isn't next to this program: Wi-Fi cameras need it");
     };
@@ -201,7 +201,7 @@ async fn record(agent: Arc<Agent>, id: String, dir: PathBuf, to: String, mut tol
         if let Some(sub) = sub {
             cmd.arg(sub);
         }
-        cmd.env_remove("AGENT_TOKEN").env("AGENT_URL", &to).env("CAM_NAME", "Wi-Fi camera").env("CAMERA_DIR", &dir).env("WIFI_CAMERA", dir.join(FILE)).env("SPEAKER", "off");
+        cmd.env_remove("COMPUTER_TOKEN").env("COMPUTER_URL", &to).env("CAMERA_NAME", "Wi-Fi camera").env("CAMERA_DIR", &dir).env("WIFI_CAMERA", dir.join(FILE)).env("SPEAKER", "off");
         // it ends when its input closes: when it's told to stop, and with this program, however that ends
         cmd.env("END_WITH_PARENT", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true);
         match cmd.spawn() {
@@ -210,7 +210,7 @@ async fn record(agent: Arc<Agent>, id: String, dir: PathBuf, to: String, mut tol
                 loop {
                     tokio::select! {
                         line = lines.next_line() => match line {
-                            Ok(Some(l)) => if let Ok(t) = serde_json::from_str::<Option<WifiTrouble>>(&l) { note(&agent, &id, t).await },
+                            Ok(Some(l)) => if let Ok(t) = serde_json::from_str::<Option<WifiTrouble>>(&l) { note(&computer, &id, t).await },
                             _ => break,
                         },
                         _ = told.changed() => {
@@ -234,9 +234,9 @@ async fn record(agent: Arc<Agent>, id: String, dir: PathBuf, to: String, mut tol
 }
 
 /// A camera without video counts as offline, whatever its recorder says.
-async fn note(agent: &Agent, id: &str, trouble: Option<WifiTrouble>) {
+async fn note(computer: &ThisComputer, id: &str, trouble: Option<WifiTrouble>) {
     let was = {
-        let mut kept = agent.wifi.kept.lock().expect("wifi lock");
+        let mut kept = computer.wifi.kept.lock().expect("wifi lock");
         let Some(k) = kept.get_mut(id) else { return };
         std::mem::replace(&mut k.trouble, trouble)
     };
@@ -247,25 +247,25 @@ async fn note(agent: &Agent, id: &str, trouble: Option<WifiTrouble>) {
         Some(t) => {
             eprintln!("homecamd: Wi-Fi camera {id} gives no video ({t:?})");
             if was.is_none() {
-                let mut st = agent.store.lock().expect("store lock");
-                if let Some(c) = st.camera(&agent.site, id).ok().flatten() {
-                    let _ = st.upsert_camera(&agent.site, id, &c.name, None, Some(now_ms()));
+                let mut st = computer.store.lock().expect("store lock");
+                if let Some(c) = st.camera(&computer.home_id, id).ok().flatten() {
+                    let _ = st.upsert_camera(&computer.home_id, id, &c.name, None, Some(now_ms()));
                 }
             }
         }
         None => eprintln!("homecamd: Wi-Fi camera {id} gives video again"),
     }
-    agent.health_changed.notify_one();
-    agent.announce_cameras().await;
+    computer.health_changed.notify_one();
+    computer.announce_cameras().await;
 }
 
 /// What the owner asked, at home.
-pub(super) async fn act(agent: &Arc<Agent>, what: WifiAct) -> Result<serde_json::Value, String> {
+pub(super) async fn act(computer: &Arc<ThisComputer>, what: WifiAct) -> Result<serde_json::Value, String> {
     let json = |v: serde_json::Result<serde_json::Value>| v.map_err(|e| e.to_string());
     match what {
         WifiAct::Find => {
-            let found = onvif::find(agent.lan_ip()).await.map_err(|e| format!("this computer couldn't ask the network: {e}"))?;
-            let have = agent.wifi.list();
+            let found = onvif::find(computer.lan_ip()).await.map_err(|e| format!("this computer couldn't ask the network: {e}"))?;
+            let have = computer.wifi.list();
             let mut found: Vec<WifiFound> = found
                 .into_iter()
                 .map(|f| {
@@ -277,7 +277,7 @@ pub(super) async fn act(agent: &Arc<Agent>, what: WifiAct) -> Result<serde_json:
             json(serde_json::to_value(found))
         }
         WifiAct::Look { address, login } => json(serde_json::to_value(look(&address, &login).await?)),
-        WifiAct::List => json(serde_json::to_value(agent.wifi.list())),
+        WifiAct::List => json(serde_json::to_value(computer.wifi.list())),
         WifiAct::Add { view, small, size, login, name, camera } => {
             let name = name.trim();
             if name.is_empty() || name.chars().count() > 60 {
@@ -292,21 +292,21 @@ pub(super) async fn act(agent: &Arc<Agent>, what: WifiAct) -> Result<serde_json:
                 return Err("that isn't a camera's picture".into());
             }
             let again = camera.is_some();
-            let (id, others) = agent.wifi.keep(camera, Source { view, small, size, login })?;
+            let (id, others) = computer.wifi.keep(camera, Source { view, small, size, login })?;
             {
                 // the owner adds it: nothing left to approve
-                let mut st = agent.store.lock().expect("store lock");
-                let known = st.camera(&agent.site, &id).ok().flatten();
+                let mut st = computer.store.lock().expect("store lock");
+                let known = st.camera(&computer.home_id, &id).ok().flatten();
                 if known.is_none() || !again {
-                    st.upsert_camera(&agent.site, &id, name, None, Some(now_ms())).map_err(|e| e.to_string())?;
+                    st.upsert_camera(&computer.home_id, &id, name, None, Some(now_ms())).map_err(|e| e.to_string())?;
                 }
                 let _ = st.delete_key(&removed_key(&id));
                 st.set(&approved_key(&id), "1").map_err(|e| e.to_string())?;
             }
             for id in others.iter().chain([&id]) {
-                start(agent, id);
+                start(computer, id);
             }
-            agent.announce_cameras().await;
+            computer.announce_cameras().await;
             Ok(serde_json::Value::String(id))
         }
     }
@@ -334,7 +334,7 @@ async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, String> {
     if address.starts_with("rtsp://") {
         // often copied with its login inside
         let (inside, bare) = split_login(address);
-        let login = if login.user.is_empty() { inside.unwrap_or_else(|| login.clone()) } else { login.clone() };
+        let login = if login.login_name.is_empty() { inside.unwrap_or_else(|| login.clone()) } else { login.clone() };
         let (host, ..) = rtsp::parts(&bare).ok_or("that isn't a camera's address")?;
         at_home(host).await?;
         return Ok(match picture(&bare, &login).await {
@@ -389,14 +389,14 @@ async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, String> {
     none(last)
 }
 
-/// `rtsp://user:password@host/…` in its two parts.
+/// `rtsp://login_name:password@host/…` in its two parts.
 fn split_login(view: &str) -> (Option<WifiLogin>, String) {
     let rest = view.strip_prefix("rtsp://").unwrap_or(view);
     let end = rest.find('/').unwrap_or(rest.len());
     let Some(at) = rest[..end].rfind('@') else { return (None, view.to_string()) };
     let plain = |s: &str| percent_decode(s).unwrap_or_else(|| s.to_string());
-    let (user, password) = rest[..at].split_once(':').unwrap_or((&rest[..at], ""));
-    (Some(WifiLogin { user: plain(user), password: plain(password) }), format!("rtsp://{}", &rest[at + 1..]))
+    let (login_name, password) = rest[..at].split_once(':').unwrap_or((&rest[..at], ""));
+    (Some(WifiLogin { login_name: plain(login_name), password: plain(password) }), format!("rtsp://{}", &rest[at + 1..]))
 }
 
 /// The first picture of a video, small enough for the page (a JPEG, base64), and the video's size.
@@ -437,11 +437,11 @@ mod tests {
     use super::*;
 
     fn source(view: &str, password: &str) -> Source {
-        Source { view: view.into(), small: Some(format!("{view}-small")), size: (1280, 720), login: WifiLogin { user: "me".into(), password: password.into() } }
+        Source { view: view.into(), small: Some(format!("{view}-small")), size: (1280, 720), login: WifiLogin { login_name: "me".into(), password: password.into() } }
     }
 
     #[tokio::test]
-    async fn logins_are_kept_for_this_user_only_and_go_with_the_camera() {
+    async fn logins_are_kept_for_this_account_only_and_go_with_the_camera() {
         use std::os::unix::fs::PermissionsExt;
         let store = std::env::temp_dir().join(format!("homecam-wifi-{}", std::process::id()));
         let w = Wifi::load(&store);
@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn a_whole_address_brings_its_login() {
         let (l, v) = split_login("rtsp://me:a%40b@10.0.0.2:554/s?u=x@y");
-        assert_eq!((l.unwrap(), v.as_str()), (WifiLogin { user: "me".into(), password: "a@b".into() }, "rtsp://10.0.0.2:554/s?u=x@y"));
+        assert_eq!((l.unwrap(), v.as_str()), (WifiLogin { login_name: "me".into(), password: "a@b".into() }, "rtsp://10.0.0.2:554/s?u=x@y"));
         assert_eq!(split_login("rtsp://10.0.0.2/s"), (None, "rtsp://10.0.0.2/s".into()));
     }
 }

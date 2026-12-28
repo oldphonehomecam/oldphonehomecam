@@ -2,7 +2,7 @@
 
 What "everything still works" means, case by case. Originally written 2026-12-13 (A–J) and expanded
 2026-12-27 (K–Q) to cover the December 2026 redesign, five-language localization, Wi-Fi/ONVIF
-cameras, multi-computer failover, hosted cloud mode, one-way voice, object recognition, recap
+cameras, multi-computer failover, cloud homes, one-way voice, object recognition, recap
 emails, plans/billing, and Windows/Pi support. Results of each run go in [QA.md](QA.md); this
 file only says what to test and what must happen. Add a case whenever a feature lands or a bug is
 found (the bug's case stays, as a regression check).
@@ -12,15 +12,15 @@ found (the bug's case stays, as a regression check).
 | Env | What | How to reach it |
 |---|---|---|
 | **AUTO** | The code's own checks | `./check.sh` (linters for every file type, our own rules, all tests) |
-| **PAIR** | A throwaway test server (`127.0.0.1:3095`) and agent (`:3096` http, `:3097` https) from `target/release`, stores in `~/.cache/homecam-e2e-*`, headless Chrome with a fake camera playing kitchen footage | the QA harness scripts (outside the repo); both stopped by PID after |
-| **HOME** | The kitchen, our real home: `homecam-agent` (`:8766`), `homecam-camera`, `homecam-recaps`, `homecam-prune.timer` | `http://home-computer:8766/watch`; `journalctl --user -u homecam-*` |
+| **PAIR** | A throwaway test server (`127.0.0.1:3095`) and home computer (`:3096` http, `:3097` https) from `target/release`, stores in `~/.cache/homecam-e2e-*`, headless Chrome with a fake camera playing kitchen footage | the QA harness scripts (outside the repo); both stopped by PID after |
+| **HOME** | The kitchen, our real home: `homecam-computer` (`:8766`), `homecam-camera`, `homecam-recaps`, `homecam-prune.timer` | `http://home-computer:8766/watch`; `journalctl --user -u homecam-*` |
 | **SRV** | Our server: `https://api.oldphonehomecam.com` (VPS, Caddy in front, `homecam-server` unit), linked to the kitchen | a browser outside the home network (or headless Chrome mapping the name to the VPS) |
 | **EMU** | The Android app on the emulator (`emulator-5560`) | `adb`; the emulator reaches this machine as `10.0.2.2` |
 | **PHONE** | The owner's phone with the app (a Pixel, Android 17), joined to HOME as "Phone" | `adb` over USB; settings a test changes are put back |
 | **DEV** | Real devices: other phones, phone browsers, Safari, Firefox | by hand (the owner) |
 
 Rules for HOME and SRV: they hold real footage. Tests there only read, watch, or do things that
-are undone right after (a setting changed and put back). Never delete a real period; deletes are
+are undone right after (a setting changed and put back). Never delete a real recording; deletes are
 tested on PAIR. Kill test processes by the PID that owns the port, never by name.
 
 Severity when a case fails: **High** (footage lost, silent failure, a security hole, a core
@@ -41,29 +41,29 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | # | Case | Env | Expected |
 |---|---|---|---|
 | B1 | Running, connected | HOME | unit active; log "connected to Home"; Health lists Kitchen online with a recent picture |
-| B2 | Periods with pre-roll and post-roll | HOME | a recent period's clip starts about 10 s before its first movement and ends about 5 s after; the record has a picture |
-| B3 | One still a minute between periods | HOME | stills in the store about 60 s apart for the last hour |
-| B4 | Agent restart | HOME | the camera says "not connected … retrying", then "connected" within about 10 s; no piece lost (outbox empties) |
+| B2 | Recordings with pre-roll and post-roll | HOME | a recent recording's video starts about 10 s before its first movement and ends about 5 s after; the record has a picture |
+| B3 | One still a minute between recordings | HOME | stills in the store about 60 s apart for the last hour |
+| B4 | Home computer restart | HOME | the camera says "not connected … retrying", then "connected" within about 10 s; no piece lost (outbox empties) |
 | B5 | Resource use | HOME | the camera stays near 10% of a core and under 300 MB |
-| B6 | Outbox delivers after an outage | PAIR | camera recording while its agent is down for a minute: pieces wait, and arrive once the agent is back |
+| B6 | Outbox delivers after an outage | PAIR | camera recording while its home computer is down for a minute: pieces wait, and arrive once the home computer is back |
 
-## C. Agent (`homecamd-agent`)
+## C. Home computer (`homecamd-computer`)
 
 | # | Case | Env | Expected |
 |---|---|---|---|
-| C1 | Starts on its store | HOME, PAIR | "agent for site … store …"; `homecam.json` names the home; the LAN page answers |
-| C2 | The index matches the files | HOME | counts by kind look sane; every period has a record and a picture; no file missing for a sampled period |
+| C1 | Starts on its store | HOME, PAIR | "home computer for home … store …"; `homecam.json` names the home; the LAN page answers |
+| C2 | The index matches the files | HOME | counts by kind look sane; every recording has a record and a picture; no file missing for a sampled recording |
 | C3 | Disk floor | HOME | free space is above the floor (larger of 10% and 20 GB), as Health says |
 | C4 | Days limit (Video kept) | PAIR | a days limit removes older video, keeps the list and pictures |
-| C5 | Health on the LAN | HOME | agent started time, disk, server link up with its count to send, each camera, "At home" links |
+| C5 | Health on the LAN | HOME | home computer started time, disk, server link up with its count to send, each camera, "At home" links |
 | C6 | Approval | PAIR | a new camera waits ("pending") until the owner approves; then its video arrives |
-| C7 | Remove a camera | PAIR | gone from the list; its session is cut off at once |
-| C8 | Owner login on the LAN | PAIR | wrong password refused; right one gives owner actions; the session survives a reload (30 days) |
+| C7 | Remove a camera | PAIR | gone from the list; its connection is cut off at once |
+| C8 | Owner login on the LAN | PAIR | wrong password refused; right one gives owner actions; the login survives a reload (30 days) |
 | C9 | Login rate limit | PAIR | after 5 wrong tries, a 429 with a wait, even for the right password |
 | C10 | Size caps and bad pieces | PAIR | an oversized piece is refused before upload; a piece whose bytes don't match its hash is dropped and logged |
-| C11 | Unknown or broken messages | PAIR | ignored; the session goes on |
-| C12 | LAN-only rule | PAIR | a no-login session from outside the agent's subnet gets nothing |
-| C13 | Delete reaches everywhere | PAIR | an owner delete removes the period on the agent, the server and the camera; a store that was away catches up when it returns |
+| C11 | Unknown or broken messages | PAIR | ignored; the connection goes on |
+| C12 | LAN-only rule | PAIR | a no-login connection from outside the home computer's subnet gets nothing |
+| C13 | Delete reaches everywhere | PAIR | an owner delete removes the recording on the home computer, the server and the camera; a store that was away catches up when it returns |
 
 ## D. Recaps (`homecamd-recaps`)
 
@@ -81,19 +81,19 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | E1 | HTTPS and the app | SRV | a valid Let's Encrypt certificate; `/watch` loads; `/api/me` says `{"owner":false}` before login |
 | E2 | Owner login | SRV | a wrong password is refused; the right one logs in; the cookie is HttpOnly, Secure, SameSite=Strict |
 | E3 | Login rate limit | PAIR (not on SRV: it locks the real owner out) | 429 after 5 wrong tries |
-| E4 | Agent link | SRV | the kitchen agent says "linked"; Health shows "Server linked"; the count to send drains to 0 |
-| E5 | Wrong agent token | PAIR | refused (401) after a delay; nothing stored |
+| E4 | Home computer link | SRV | the kitchen home computer says "linked"; Health shows "Server linked"; the count to send drains to 0 |
+| E5 | Wrong home computer token | PAIR | refused (401) after a delay; nothing stored |
 | E6 | What is forwarded follows Video kept | SRV, PAIR | Home only: the list, pictures, stills and recaps go to the server, the video does not |
-| E7 | **Watch a past period from outside** (video kept at home only) | SRV, PAIR | it plays: the server asks the agent and passes the video through, keeping nothing. If the agent is offline: a clear message, never endless loading |
-| E8 | Watch a past period from outside (video kept on the server) | PAIR | it plays from the server's copy, also while the agent is offline |
-| E9 | Watch a past period kept on the camera only | PAIR | it plays through agent and server from the camera; camera offline: "on the camera, offline" |
+| E7 | **Watch a past recording from outside** (video kept at home only) | SRV, PAIR | it plays: the server asks the home computer and passes the video through, keeping nothing. If the home computer is offline: a clear message, never endless loading |
+| E8 | Watch a past recording from outside (video kept on the server) | PAIR | it plays from the server's copy, also while the home computer is offline |
+| E9 | Watch a past recording kept on the camera only | PAIR | it plays through home computer and server from the camera; camera offline: "on the camera, offline" |
 | E10 | Live from outside | SRV | live starts within a few seconds; video plays |
-| E11 | Health from outside | SRV | the agent's last report (fresh within a minute) plus the server's disk; cameras offline when the agent is away |
-| E12 | Server restart | PAIR | the agent links again within seconds; nothing lost |
-| E13 | Agent offline | PAIR | outside view shows the home offline and its cameras offline; past periods kept on the server still play |
-| E14 | Owner actions from outside | PAIR | rename a camera, change Video kept, approve: they reach the agent; refused without login |
-| E15 | Joining a camera through the server | PAIR, EMU | `/api/homes` lists the home with its LAN addresses; `/api/join` approves the camera on the agent now, or when the agent links |
-| E16 | Other sites on the VPS | SRV | Caddy's other sites answer as before (the homecam block is the only change) |
+| E11 | Health from outside | SRV | the home computer's last report (fresh within a minute) plus the server's disk; cameras offline when the home computer is away |
+| E12 | Server restart | PAIR | the home computer links again within seconds; nothing lost |
+| E13 | Home computer offline | PAIR | outside view shows the home offline and its cameras offline; past recordings kept on the server still play |
+| E14 | Owner actions from outside | PAIR | rename a camera, change Video kept, approve: they reach the home computer; refused without login |
+| E15 | Joining a camera through the server | PAIR, EMU | `/api/homes` lists the home with its LAN addresses; `/api/join` approves the camera on the home computer now, or when the home computer links |
+| E16 | Other homes on the VPS | SRV | Caddy's other homes answer as before (the homecam block is the only change) |
 | E17 | Deploy | SRV | the server deploy builds, copies, restarts, and `/api/me` answers |
 
 ## F. Viewer (the web app's watch mode)
@@ -102,15 +102,15 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 |---|---|---|---|
 | F1 | Home list | HOME, SRV | the home with Health and Video kept; camera cards with their latest picture, online first |
 | F2 | Days | HOME, SRV | ‹ day / day › move through days in the home's timezone; days without footage say so |
-| F3 | Periods | HOME, SRV | each period: time, length, picture with movement boxes |
-| F4 | Play a period | HOME, SRV | plays from the start to the end without stalls; another period switches cleanly |
-| F5 | A period across a recording segment boundary | HOME | one timeline, no jump back |
-| F6 | Save a period | HOME, SRV | one MP4 that plays in a normal player |
+| F3 | Recordings | HOME, SRV | each recording: time, length, picture with movement boxes |
+| F4 | Play a recording | HOME, SRV | plays from the start to the end without stalls; another recording switches cleanly |
+| F5 | A recording across a recording segment boundary | HOME | one timeline, no jump back |
+| F6 | Save a recording | HOME, SRV | one MP4 that plays in a normal player |
 | F7 | Live | HOME, SRV | live starts; "Live" pressed again or leaving stops the camera's stream within a second |
 | F8 | Live with the camera gone | PAIR | after 8 s with no frame: says so, never a frozen "live" |
-| F9 | Link lost | PAIR | "connection lost", reconnects by itself (LAN: keeps trying the agent and offers the login) |
+| F9 | Link lost | PAIR | "connection lost", reconnects by itself (LAN: keeps trying the home computer and offers the login) |
 | F10 | Camera settings | PAIR | name, quality, keep override saved and applied by the camera |
-| F11 | Video kept panel | SRV, PAIR | shows the home's places and days; Save changes it on the agent |
+| F11 | Video kept panel | SRV, PAIR | shows the home's places and days; Save changes it on the home computer |
 | F12 | Old camera ("Kitchen (before Dec 12)") | HOME, SRV | its past days and recaps still browse and play |
 | F13 | Phone size | HOME | usable at a phone's width (Pixel 7) |
 | F14 | Times | PAIR | in the home's timezone, whatever the browser's |
@@ -119,12 +119,12 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 
 | # | Case | Env | Expected |
 |---|---|---|---|
-| G1 | Camera on the agent's HTTPS page | PAIR | finds the home, waits for approval, records periods with pre-roll, uploads |
-| G2 | Reload mid-period | PAIR | the period closes with all its chunks |
+| G1 | Camera on the home computer's HTTPS page | PAIR | finds the home, waits for approval, records recordings with pre-roll, uploads |
+| G2 | Reload mid-recording | PAIR | the recording closes with all its chunks |
 | G3 | Camera track ends | PAIR | stops and says why within 16 s |
 | G4 | Second tab | PAIR | "⚠ This browser already runs a camera in another tab. Use that tab, or close it and try again." |
-| G5 | Agent away | PAIR | records into the outbox; delivers when the agent is back |
-| G6 | Start twice, Stop | PAIR | one session; Stop resets the status |
+| G5 | Home computer away | PAIR | records into the outbox; delivers when the home computer is back |
+| G6 | Start twice, Stop | PAIR | one connection; Stop resets the status |
 | G7 | Real phone browsers, Safari, Firefox | DEV | by hand |
 
 ## H. Android app
@@ -137,14 +137,14 @@ or a silent failure if it breaks; run those first.
 
 | # | Case | Pri | How | Expected |
 |---|---|---|---|---|
-| H1 | Install and start with the agent found | 1 | `adb install -r`; open | connects; the owner approves; video arrives |
-| H2 | Agent not found, phone joined before | 1 | agent stopped; Start | starts after 10 s, records into itself, sends once the agent is back |
-| H3 | Agent not found, new phone | 2 | `pm clear com.oldphonehomecam.app`; agent stopped | offers the server; login, pick the home, joined; keeps looking for the home |
-| H4 | Join while the agent is down | 2 | as H3 | the approval lands when the agent links; video arrives after |
+| H1 | Install and start with the home computer found | 1 | `adb install -r`; open | connects; the owner approves; video arrives |
+| H2 | Home computer not found, phone joined before | 1 | home computer stopped; Start | starts after 10 s, records into itself, sends once the home computer is back |
+| H3 | Home computer not found, new phone | 2 | `pm clear com.oldphonehomecam.app`; home computer stopped | offers the server; login, pick the home, joined; keeps looking for the home |
+| H4 | Join while the home computer is down | 2 | as H3 | the approval lands when the home computer links; video arrives after |
 | H8 | Found on this Wi-Fi | 1 | `pm clear`; open on the home Wi-Fi | "Looking for your home on this Wi-Fi…", then "Found <home> on this Wi-Fi (<ip>)." in a few seconds; only the name is typed |
-| H9 | Nothing announces | 2 | agent stopped, or mDNS blocked | after 8 s "Couldn't find a home on this Wi-Fi. Type the home computer's address." and the field shows |
+| H9 | Nothing announces | 2 | home computer stopped, or mDNS blocked | after 8 s "Couldn't find a home on this Wi-Fi. Type the home computer's address." and the field shows |
 | H10 | Announced but the port is closed (firewall) | 2 | `ufw deny` 8766 for a moment | Start waits 10 s, then the server offer; no endless "Looking…" |
-| H11 | Two homes on one Wi-Fi | 3 | a second test agent with another name | the found line names one; "Enter the address yourself" reaches the other; never joins a home without showing its name |
+| H11 | Two homes on one Wi-Fi | 3 | a second test home computer with another name | the found line names one; "Enter the address yourself" reaches the other; never joins a home without showing its name |
 | H12 | Typed address forms | 2 | `192.168.x.y`, `:8766`, `http://…/`, `homecam-home.local`, an `https://` address, junk | the plain ones work; https and junk get a clear error, not a hang |
 | H13 | Camera name | 3 | empty, 61 characters, emoji, `<b>x</b>`, same name as another camera | empty and too long refused under the field; the rest shown as typed on the watch page, never as HTML |
 | H14 | Server path errors | 2 | wrong password, 2FA on and off, wrong code, server down, no homes, two homes | each says what to do; "Which home?" lists both; the password field is cleared after |
@@ -166,7 +166,7 @@ or a silent failure if it breaks; run those first.
 
 | # | Case | Pri | How | Expected |
 |---|---|---|---|---|
-| H23 | Movement makes a video | 1 | wave in front of it | "Recording a video", then a period on the watch page with picture and video that plays |
+| H23 | Movement makes a video | 1 | wave in front of it | "Recording a video", then a recording on the watch page with picture and video that plays |
 | H24 | Turning the phone | 1 | `cmd window fixed-to-user-rotation enabled`; `cmd window user-rotation lock 0..3` | the screen follows; videos upright (standing 1080×1440); a turn opens no recording; a turn mid-video lands when it ends and the video decodes to the end |
 | H25 | Another app takes the camera | 1 | open the Camera app while it records | not a frozen silent camera: it says the camera is busy or stopped, the owner sees it, and it comes back (or says how) when the other app closes |
 | H26 | Phone call or video call | 2 | call the phone; a video call app | as H25 for the call; recording resumes after |
@@ -175,7 +175,7 @@ or a silent failure if it breaks; run those first.
 | H29 | Owner changes settings while it records | 2 | quality, fps, pictures between, keep | applied when the open video ends; that video stays one size and plays |
 | H30 | Pictures between videos | 3 | "a picture every N s" | stills arrive at that rate, right side up |
 | H31 | Low light and a bright window | 3 | lights off / point at a window | no endless video from noise or exposure; the picture is usable |
-| H32 | Long movement | 2 | a fan or TV in view for 15 min | periods are capped and cut, not one endless video held on the phone |
+| H32 | Long movement | 2 | a fan or TV in view for 15 min | recordings are capped and cut, not one endless video held on the phone |
 
 ### H-d. Screen off, power and heat
 
@@ -196,7 +196,7 @@ or a silent failure if it breaks; run those first.
 |---|---|---|---|---|
 | H39 | Wi-Fi drops while recording | 1 | `svc wifi disable` for 2 min | "Can't reach the home computer… sends the videos when it's back"; all of it arrives after |
 | H40 | Long outage, outbox fills | 1 | Wi-Fi off for hours with movement | oldest dropped at the cap with a clear count; the phone never fills up |
-| H41 | Agent restarts | 1 | `systemctl --user restart homecam-agent` | reconnects in seconds; nothing lost |
+| H41 | Home computer restarts | 1 | `systemctl --user restart homecam-computer` | reconnects in seconds; nothing lost |
 | H42 | The home computer's address changes | 1 | DHCP or the laptop on another network | the joined phone finds the home again by itself (the announcement or the server), not stuck on "Can't reach" |
 | H43 | Phone away on mobile data | 2 | Wi-Fi off, data on | records into itself; nothing sent over data unless the home is reachable; sends on return |
 | H44 | Guest Wi-Fi with client isolation | 3 | a guest network | says it can't find or reach the home, with the next step |
@@ -212,7 +212,7 @@ or a silent failure if it breaks; run those first.
 | H49 | App updated while on | 1 | `adb install -r` while recording | after the update the screen says it's off and why; the open video isn't lost |
 | H50 | Phone restarts | 1 | reboot | decide: starts by itself, or the owner and the phone show it off; today nothing starts |
 | H51 | Stop from the notification | 1 | Stop camera in the shade | stops at once; the screen shows "The camera is off." |
-| H52 | Start twice fast, Stop then Start | 2 | double tap | one camera session; the agent sees one connection |
+| H52 | Start twice fast, Stop then Start | 2 | double tap | one recording camera; the home computer sees one connection |
 | H53 | Dark/light switch, font size, display size | 3 | Quick settings; Display size largest; Font 200% | no restart of a running camera; nothing cut off; Stop always on screen |
 | H54 | Split screen and pop-up window | 3 | open in split screen | layout holds; the camera keeps running when the other app takes focus |
 | H55 | TalkBack | 3 | TalkBack on | every control named; status read out when it changes |
@@ -222,7 +222,7 @@ or a silent failure if it breaks; run those first.
 | # | Case | Pri | How | Expected |
 |---|---|---|---|---|
 | H56 | Live view of the phone | 1 | open it on the watch page | live in seconds; "Someone is watching" on the phone; it ends when the viewer leaves |
-| H57 | Tall video in the viewer | 2 | a standing phone's period | plays whole with bars on the sides; the card picture is cropped, not stretched; recap tile not stretched |
+| H57 | Tall video in the viewer | 2 | a standing phone's recording | plays whole with bars on the sides; the card picture is cropped, not stretched; recap tile not stretched |
 | H58 | Health shows the phone | 2 | battery, on battery, hot | Health lines match the phone's Details |
 | H59 | Owner renames the camera | 3 | rename on the watch page | the phone's screen and notification use the new name |
 | H60 | Retired camera starts again | 3 | Retired, then Start on the phone | decide: it comes back as active, or is refused with words |
@@ -235,7 +235,7 @@ or a silent failure if it breaks; run those first.
 | I1 | Owner actions without login | PAIR, SRV | refused on the LAN and outside |
 | I2 | A camera files pieces under another camera's id | PAIR | refused |
 | I3 | Keyless or wrongly signed camera Hello | PAIR | refused |
-| I4 | Secrets | HOME, SRV | `agent.env` mode 600; the token never in logs; the server's store and env readable only by their users |
+| I4 | Secrets | HOME, SRV | `cloud.env` mode 600; the token never in logs; the server's store and env readable only by their users |
 | I5 | Cleartext | EMU | the app allows plain HTTP only to the emulator host and localhost |
 | I6 | A fake home announced on the Wi-Fi | PHONE | another machine announces `_homecam._tcp` with the same name: a new phone shows the address it found and never joins anything without the owner seeing it; a joined phone keeps its home |
 | I7 | The phone's camera key and server login | PHONE | the key and cookie stay in the app's private folder, left out of backups and device transfer; `adb backup` gets neither |
@@ -244,7 +244,7 @@ or a silent failure if it breaks; run those first.
 
 | # | Case | Env | Expected |
 |---|---|---|---|
-| J1 | Units | HOME | agent, camera, recaps, viewer active; prune timer waiting; no failed unit |
+| J1 | Units | HOME | home computer, camera, recaps, viewer active; prune timer waiting; no failed unit |
 | J2 | Old recordings viewer | HOME | `http://127.0.0.1:8765` lists and plays the old 24/7 recordings |
 | J3 | Prune | HOME | old 24/7 recordings older than 30 days are gone; nothing newer |
 | J4 | Server unit | SRV | active, restarts on failure, runs as `homecam`, logs clean |
@@ -254,9 +254,9 @@ or a silent failure if it breaks; run those first.
 
 | # | Case | Env | Expected |
 |---|---|---|---|
-| K1 | First-time LAN setup (`/setup`) | PAIR | Fresh agent without owner password: empty name, short password (<10 chars), and mismatch show inline `⚠` errors keeping input; valid setup shows `"{name} is ready"` and sets `no_owner: false` |
+| K1 | First-time LAN setup (`/setup`) | PAIR | Fresh home computer without owner password: empty name, short password (<10 chars), and mismatch show inline `⚠` errors keeping input; valid setup shows `"{name} is ready"` and sets `no_owner: false` |
 | K2 | Unprotected LAN health warning | PAIR | Before password is set: Health headline shows `"Anyone on this Wi-Fi can add a camera"`; owner settings prompt to set it on `localhost:8766` |
-| K3 | Start page (`/`) offline honesty (`P1`) | PAIR | At home with agent down: shows LAN offline strip, never falls back to the cloud start page |
+| K3 | Start page (`/`) offline honesty (`P1`) | PAIR | At home with home computer down: shows LAN offline strip, never falls back to the cloud start page |
 | K4 | Health headline priority (`M1–M4`) | PAIR | Priority holds: Checking → Not known (grey ring) → Plan ended → Home computer offline (+ cloud cameras still work) → No video kept → N offline → No picture → Viewing used up → No owner password → All N cameras are on + Last movement |
 | K5 | Timeline picking and anti-jump (`T1–T7`, `R7`) | PAIR | <6 videos today appends Yesterday until 6; >12 videos shows 3/hour + `"N more"` with newest 6 always shown; new video arriving while scrolled shows `"N new"` pill without jumping; hidden >30 min refreshes Today |
 | K6 | Save-on-tap (`R5`) and Undo (`R6`) | PAIR | Settings choices update immediately, coalesce rapid edits, show `"Saving…"` → `"✓ Saved · Undo"`, and Undo restores; offline camera says `"gets it when it's back"`; connection lost says `"Not known if it was saved"`; 15 s shows `"No answer yet"` |
@@ -303,16 +303,16 @@ or a silent failure if it breaks; run those first.
 | O3 | Voice edge cases & gates | PAIR | Concurrent talk returns busy message; plain HTTP explains HTTPS mic rule; untapped browser camera asks `"Let it speak"`; non-owner & legacy cameras hide Talk |
 | O4 | Object recognition (`homecamd-see`) | PAIR, HOME | Per-camera toggle runs locally (pictures never leave home), labels Person/Pet/Bird/Vehicle, boosts recap ranking, hidden on cloud-only cameras, and recovers cleanly if worker crashes |
 
-## P. Hosted cloud mode, places, recap emails, plans & Play compliance
+## P. Cloud cloud mode, places, recap emails, plans & Play compliance
 
 | # | Case | Env | Expected |
 |---|---|---|---|
-| P1 | Hosted home (no home PC) | PAIR, SRV | Android camera paired via QR uploads straight to server/S3; live and playback work with no home agent |
+| P1 | Cloud home (no home PC) | PAIR, SRV | Android camera paired via QR uploads straight to server/S3; live and playback work without a home computer |
 | P2 | Camera place detection (`place_asks`) | PAIR | Newly approved cloud camera from a different public IP triggers `"Is it in another place?"`; moving transfers camera + recordings to the target/new home |
 | P3 | Daily recap emails (Resend) | PAIR, SRV | 08:00 home-timezone email with active day's links and account's 12h/24h clock; quiet day sends nothing; toggle off and custom recipient respected |
 | P4 | Plan states & quotas | PAIR | `free` blocks outside watching (LAN still free); `read_only` grants 30-day watch/download grace with no new recording/live/edits; exhausted monthly egress stops outside viewing until 1st of next month while recording and LAN stay unaffected |
 | P5 | Google Play compliance (`in_app()`) | PAIR, PHONE | Inside Android WebView (`AndroidHomecam` present), plan names, upgrade prompts, and external payment links are hidden (`"This account is paused"` instead of `"Your plan ended"`) |
-| P6 | Password change, logout others & GDPR | PAIR | Password change syncs to linked agents, invalidates other browser sessions, and leaves cameras recording; `"Download my data"` exports JSON; `"Delete my account"` warns if paid plan is active and erases S3 + local + SQLite |
+| P6 | Password change, logout others & GDPR | PAIR | Password change syncs to linked home computers, ends the other browsers' logins, and leaves cameras recording; `"Download my data"` exports JSON; `"Delete my account"` warns if paid plan is active and erases S3 + local + SQLite |
 | P7 | Stripe webhooks & pre-payment claim | PAIR | Invalid signature and >5 min replay rejected; duplicate `event.id` deduplicated; `pending_plans` claimed on first Firebase sign-in |
 
 ## Q. Cross-browser, Windows, Raspberry Pi & deploy rollback

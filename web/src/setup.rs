@@ -9,15 +9,15 @@ use leptos::task::spawn_local;
 use crate::util;
 use crate::watch::{focus_soon, icon};
 
-/// `site`: the home's id, for the owner's session this browser keeps.
+/// `home_id`: the home's id, for the owner's login this browser keeps.
 #[component]
-pub fn SetUp(site: String) -> impl IntoView {
+pub fn SetUp(home_id: String) -> impl IntoView {
     let (name, password, again) = (RwSignal::new(w().setup_home.to_string()), RwSignal::new(String::new()), RwSignal::new(String::new()));
     let (shown, busy) = (RwSignal::new(false), RwSignal::new(false));
     let error = RwSignal::new(None::<(&'static str, String)>);
     // the address for the phones, once done
     let done = RwSignal::new(None::<Option<String>>);
-    let site = StoredValue::new(site);
+    let home_id = StoredValue::new(home_id);
     let submit = move |e: leptos::ev::SubmitEvent| {
         e.prevent_default();
         if busy.get_untracked() {
@@ -45,7 +45,7 @@ pub fn SetUp(site: String) -> impl IntoView {
             busy.set(false);
             match r.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).map_err(|e| e.to_string())) {
                 Ok(v) => {
-                    util::local_set(&format!("hc_owner:{}", site.get_value()), v["session"].as_str().unwrap_or_default());
+                    util::local_set(&format!("hc_owner:{}", home_id.get_value()), v["login"].as_str().unwrap_or_default());
                     crate::net::forget_me();
                     // the plain address is short enough to type on a phone
                     let urls = v["urls"].as_array().cloned().unwrap_or_default();

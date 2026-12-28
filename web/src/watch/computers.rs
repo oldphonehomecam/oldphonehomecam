@@ -33,9 +33,9 @@ impl Say {
         }
         self.busy.set(true);
         self.err.set(String::new());
-        let site = self.home.site.with_untracked(|s| s.id.clone());
+        let home_id = self.home.info.with_untracked(|s| s.id.clone());
         spawn_local(async move {
-            match c.act(Action::Computer { site, computer: id, what }).await {
+            match c.act(Action::Computer { home_id, computer: id, what }).await {
                 Ok(()) => {
                     self.ctx.frame.say(done, false);
                     // its report says the new state a moment later

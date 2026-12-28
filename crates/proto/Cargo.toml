@@ -1,6 +1,6 @@
 [package]
 name = "proto"
-description = "homecam wire format: pieces, periods and messages (native and wasm)"
+description = "homecam wire format: pieces, recordings and messages (native and wasm)"
 edition.workspace = true
 version.workspace = true
 license.workspace = true

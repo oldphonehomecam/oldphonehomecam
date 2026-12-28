@@ -1,5 +1,5 @@
 //! Keeping the home's programs running where there's no systemd (`homecamd-service`, on Windows): it
-//! reads the home's settings, starts the agent and the recaps next to it, starts again one that ended,
+//! reads the home's settings, starts the home computer and the recaps next to it, starts again one that ended,
 //! and writes what they say to files.
 
 use std::collections::BTreeMap;
@@ -9,7 +9,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
-const PROGRAMS: [&str; 2] = ["agent", "recaps"];
+const PROGRAMS: [&str; 2] = ["computer", "recaps"];
 /// a log starts over past this, keeping the last one
 const LOG_MOST: u64 = 5 << 20;
 
@@ -27,12 +27,12 @@ pub fn settings(text: &str) -> BTreeMap<String, String> {
 pub fn new_settings(store: &Path) -> String {
     format!(
         "# This home's settings, written by the installer. Restart the service \"Old Phone Home Cam\" to use a change.\r\n\
-         SITE=home-{}\r\n\
+         HOME_ID=home-{}\r\n\
          # where the video is kept\r\n\
          STORE_DIR=\"{}\"\r\n\
          # the home's page on the Wi-Fi: plain HTTP to watch, HTTPS for cameras too\r\n\
-         AGENT_HTTP=0.0.0.0:8766\r\n\
-         AGENT_HTTPS=0.0.0.0:8767\r\n\
+         HTTP_ADDR=0.0.0.0:8766\r\n\
+         HTTPS_ADDR=0.0.0.0:8767\r\n\
          # a name and a real certificate for that HTTPS page, so browsers don't warn (empty: none)\r\n\
          NAMES_SERVER=https://api.oldphonehomecam.com\r\n\
          # \"no\" lets this computer go to sleep by itself, and the home with it\r\n\
@@ -137,9 +137,9 @@ mod tests {
 
     #[test]
     fn reads_settings_as_the_installers_write_them() {
-        let s = settings("# a comment\nSITE=home-1\r\nSTORE_DIR=\"D:\\My videos\\Old Phone Home Cam\"\n\nNAMES_SERVER=\nX=a=b\n");
+        let s = settings("# a comment\nHOME_ID=home-1\r\nSTORE_DIR=\"D:\\My videos\\Old Phone Home Cam\"\n\nNAMES_SERVER=\nX=a=b\n");
         let get = |k: &str| s.get(k).map(String::as_str);
-        assert_eq!((get("SITE"), get("STORE_DIR")), (Some("home-1"), Some(r"D:\My videos\Old Phone Home Cam")));
+        assert_eq!((get("HOME_ID"), get("STORE_DIR")), (Some("home-1"), Some(r"D:\My videos\Old Phone Home Cam")));
         assert_eq!((get("NAMES_SERVER"), get("X"), s.len()), (Some(""), Some("a=b"), 4));
     }
 
@@ -147,8 +147,8 @@ mod tests {
     fn a_new_home_has_its_own_id_and_reads_back() {
         let s = settings(&new_settings(Path::new(r"D:\Old Phone Home Cam")));
         assert_eq!(s["STORE_DIR"], r"D:\Old Phone Home Cam");
-        assert!(store::db::safe_id(&s["SITE"]) && s["SITE"].len() == 13);
-        assert_ne!(s["SITE"], settings(&new_settings(Path::new("x")))["SITE"]);
+        assert!(store::db::safe_id(&s["HOME_ID"]) && s["HOME_ID"].len() == 13);
+        assert_ne!(s["HOME_ID"], settings(&new_settings(Path::new("x")))["HOME_ID"]);
     }
 
     /// Two scripts stand in for the programs: one ends by itself, both end when told.
@@ -158,12 +158,12 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!("homecam-service-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        for (name, what) in [("agent", "echo agent $SITE; cat >/dev/null; echo agent done"), ("recaps", "echo recaps; exit 3")] {
+        for (name, what) in [("computer", "echo computer $HOME_ID; cat >/dev/null; echo computer done"), ("recaps", "echo recaps; exit 3")] {
             let f = dir.join(format!("homecamd-{name}"));
             std::fs::write(&f, format!("#!/bin/sh\n{what}\n")).unwrap();
             std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        std::fs::write(dir.join("env"), "SITE=home-1\n").unwrap();
+        std::fs::write(dir.join("env"), "HOME_ID=home-1\n").unwrap();
         let (tell, told) = std::sync::mpsc::channel();
         let d = dir.clone();
         let t = std::thread::spawn(move || keep(&d, &d.join("env"), &d.join("logs"), &told));
@@ -171,7 +171,7 @@ mod tests {
         drop(tell);
         t.join().unwrap().unwrap();
         let said = |n: &str| std::fs::read_to_string(dir.join(format!("logs/{n}.log"))).unwrap();
-        assert_eq!(said("agent"), "agent home-1\nagent done\n");
+        assert_eq!(said("computer"), "computer home-1\ncomputer done\n");
         assert_eq!(said("recaps"), "recaps\nrecaps\n", "started again after 5 s");
         std::fs::remove_dir_all(dir).unwrap();
     }

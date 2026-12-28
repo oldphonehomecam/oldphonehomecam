@@ -6,7 +6,7 @@ use crate::words::{fill, rich, w};
 
 use super::auth::{self, ChoosePassword, NewPassword};
 use super::passkeys;
-use super::{Ctx, address, day, focus, focus_soon, hash, lan_session_key};
+use super::{Ctx, address, day, focus, focus_soon, hash, lan_login_key};
 use crate::{Frame, net, util};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -111,7 +111,7 @@ async fn try_login(at_home: Option<Ctx>, email: &str, password: &str, code: Stri
             Refusal::of(&e)
         })?;
         if let Some(t) = token.as_str() {
-            util::local_set(&lan_session_key(&c), t);
+            util::local_set(&lan_login_key(&c), t);
         }
         return Ok(false);
     }

@@ -6,7 +6,7 @@ use crate::words::{fill, w};
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{CameraDay, DayRecap, DayVideo, Moment, Ms, Query};
+use proto::{CameraRecap, DayRecap, DayVideo, Moment, Ms, Query};
 use wasm_bindgen::JsValue;
 
 use super::day::{Chips, DayStrip, DayVideos, Hours, Load, Vid, Videos, crop_style, day_ms, parse_day, videos};
@@ -55,8 +55,8 @@ pub(super) fn address() -> Option<Asked> {
     Some((home, day?, only))
 }
 
-fn url(site: &str, day: &str, only: Option<&str>) -> String {
-    format!("#recap={day}&home={site}{}", only.map_or_default(|c| format!("&only={c}")))
+fn url(home_id: &str, day: &str, only: Option<&str>) -> String {
+    format!("#recap={day}&home={home_id}{}", only.map_or_default(|c| format!("&only={c}")))
 }
 
 impl Recaps {
@@ -83,7 +83,7 @@ impl Recaps {
                 }
             }
             Some((home, day, only)) => match r.open.get_untracked() {
-                Some((h, was)) if home.as_ref().is_none_or(|s| h.site.with_untracked(|x| &x.id == s)) => {
+                Some((h, was)) if home.as_ref().is_none_or(|s| h.info.with_untracked(|x| &x.id == s)) => {
                     if was != day {
                         r.open.set(Some((h, day)));
                     }
@@ -104,7 +104,7 @@ impl Recaps {
     /// From a home's strip of days, or its recap line (`play`: the film too).
     pub(super) fn show(self, home: HomeCtx, day: String, play: bool) {
         self.scroll.set_value(util::window().scroll_y().unwrap_or(0.0));
-        push_url(&url(&home.site.with_untracked(|s| s.id.clone()), &day, None));
+        push_url(&url(&home.info.with_untracked(|s| s.id.clone()), &day, None));
         self.pushed.set_value(true);
         self.play.set_value(play);
         self.only.set(None);
@@ -116,7 +116,7 @@ impl Recaps {
     /// Another day, or another camera, in place.
     fn go(self, day: String, only: Option<String>) {
         let Some((home, was)) = self.open.get_untracked() else { return };
-        replace_url(&url(&home.site.with_untracked(|s| s.id.clone()), &day, only.as_deref()));
+        replace_url(&url(&home.info.with_untracked(|s| s.id.clone()), &day, only.as_deref()));
         self.only.set(only);
         if was != day {
             self.open.set(Some((home, day)));
@@ -149,17 +149,17 @@ fn span_words(g: [Ms; 2], r: &DayRecap, tz: &str) -> String {
 }
 
 /// No footage from the camera all day.
-fn off_all_day(c: &CameraDay, r: &DayRecap) -> bool {
+fn off_all_day(c: &CameraRecap, r: &DayRecap) -> bool {
     c.videos == 0 && c.gaps.iter().any(|g| g[0] <= r.start + 60_000 && g[1] >= r.end - 60_000)
 }
 
 /// How long a camera was off that day, ms.
-fn off_ms(c: &CameraDay) -> Ms {
+fn off_ms(c: &CameraRecap) -> Ms {
     c.gaps.iter().map(|g| g[1] - g[0]).sum()
 }
 
 /// "Bedroom was off 02:10–05:40.", "Kitchen was off all day."
-fn off_line(c: &CameraDay, r: &DayRecap, tz: &str) -> String {
+fn off_line(c: &CameraRecap, r: &DayRecap, tz: &str) -> String {
     if off_all_day(c, r) {
         return fill(w().recap_was_off_all_day, &[("name", &c.name)]);
     }
@@ -198,10 +198,10 @@ fn MomentPic(m: Moment, name: String, tz: String, open: Callback<Want>, day: Str
     let time = hm(m.start, &tz);
     let secs = ((m.end - m.start) / 1000).max(1);
     let label = fill(w().recap_moment_label, &[("time", &time), ("name", &name), ("duration", &length(secs, true))]);
-    let (camera, period) = (m.camera.clone(), m.period.clone());
-    let click = move |_| open.run(Want { camera: camera.clone(), day: Some(day.clone()), video: Some(period.clone()), all: true, settings: false, play: true });
+    let (camera, recording) = (m.camera.clone(), m.recording.clone());
+    let click = move |_| open.run(Want { camera: camera.clone(), day: Some(day.clone()), video: Some(recording.clone()), all: true, settings: false, play: true });
     view! {
-        <button class="bare vid" data-cam=m.camera data-id=m.period on:click=click aria-label=label>
+        <button class="bare vid" data-camera=m.camera data-id=m.recording on:click=click aria-label=label>
             <span class="pic"><span class="shot" class:sk=move || src.with(Option::is_none)>{move || shown(src).map(|u| view! { <img src=u alt="" style=style.clone() /> })}</span><span class="go">{icon::play()}</span></span>
             <span class="cap"><span class="when"><b>{time}</b></span><span translate="no">{name}</span></span>
         </button>
@@ -209,10 +209,10 @@ fn MomentPic(m: Moment, name: String, tz: String, open: Callback<Want>, day: Str
 }
 
 /// Ask the server for a home's day; `None` when it has none (or isn't a server).
-async fn read(ctx: Ctx, site: String, day: String) -> Result<Option<DayRecap>, String> {
+async fn read(ctx: Ctx, home_id: String, day: String) -> Result<Option<DayRecap>, String> {
     let c = ctx.client_soon().await.ok_or("disconnected")?;
-    let key = cache::recap(&site, &day);
-    let r = c.query::<Option<DayRecap>>(Query::DayRecap { site, day }).await?;
+    let key = cache::recap(&home_id, &day);
+    let r = c.query::<Option<DayRecap>>(Query::DayRecap { home_id, day }).await?;
     if r.is_some() {
         cache::put(&key, &r);
     }
@@ -220,8 +220,8 @@ async fn read(ctx: Ctx, site: String, day: String) -> Result<Option<DayRecap>, S
 }
 
 /// The recap this browser saw last time.
-fn kept(site: &str, day: &str) -> Option<DayRecap> {
-    cache::get::<Option<DayRecap>>(&cache::recap(site, day))?.1
+fn kept(home_id: &str, day: &str) -> Option<DayRecap> {
+    cache::get::<Option<DayRecap>>(&cache::recap(home_id, day))?.1
 }
 
 /// The home's yesterday, summed up, when our server did: one line, until it was opened here. It also
@@ -230,7 +230,7 @@ fn kept(site: &str, day: &str) -> Option<DayRecap> {
 pub(super) fn RecapLine(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let recaps = expect_context::<Recaps>();
-    let site = move || home.site.with(|s| s.id.clone());
+    let home_id = move || home.info.with(|s| s.id.clone());
     let yesterday = Memo::new(move |_| {
         let tz = home.tz();
         stamp(midnight(midnight(ctx.now.get(), &tz) - DAY / 2, &tz), &tz, false)
@@ -238,16 +238,16 @@ pub(super) fn RecapLine(home: HomeCtx) -> impl IntoView {
     let recap = RwSignal::new(None::<DayRecap>);
     let since = util::now_ms();
     Effect::new(move |_| {
-        let (day, site) = (yesterday.get(), site());
+        let (day, home_id) = (yesterday.get(), home_id());
         if recap.with_untracked(|r| r.as_ref().is_none_or(|r| r.day != day)) {
-            recap.set(kept(&site, &day));
+            recap.set(kept(&home_id, &day));
         }
         if !ctx.connected.get() {
             return;
         }
         ctx.connects.track();
         spawn_local(async move {
-            let Ok(r) = read(ctx, site, day).await else { return };
+            let Ok(r) = read(ctx, home_id, day).await else { return };
             // one that comes late would move what is being read: it's there the next time
             let had = recap.try_with_untracked(Option::is_some) == Some(true);
             if (had || util::now_ms() - since < 2_500) && recap.try_with_untracked(|was| *was != r) == Some(true) {
@@ -258,7 +258,7 @@ pub(super) fn RecapLine(home: HomeCtx) -> impl IntoView {
     // the day page the address asked for
     Effect::new(move |_| {
         let Some((want, day, only)) = recaps.wanted.get() else { return };
-        if want.as_ref().is_none_or(|w| *w == site()) {
+        if want.as_ref().is_none_or(|w| *w == home_id()) {
             recaps.wanted.set(None);
             recaps.only.set(only);
             recaps.open.set(Some((home, day)));
@@ -266,7 +266,7 @@ pub(super) fn RecapLine(home: HomeCtx) -> impl IntoView {
     });
     let opened = Memo::new(move |_| {
         recaps.open.track();
-        util::local_get(&seen_key(&site())).is_some_and(|d| d >= yesterday.get())
+        util::local_get(&seen_key(&home_id())).is_some_and(|d| d >= yesterday.get())
     });
     move || {
         let r = recap.get().filter(|_| !opened.get())?;
@@ -289,8 +289,8 @@ pub(super) fn RecapLine(home: HomeCtx) -> impl IntoView {
 }
 
 /// The last finished day whose page was opened in this browser, by home.
-fn seen_key(site: &str) -> String {
-    format!("hc_recap:{site}")
+fn seen_key(home_id: &str) -> String {
+    format!("hc_recap:{home_id}")
 }
 
 /// The day's best moments in one picture.
@@ -307,7 +307,7 @@ fn Collage(hash: String) -> impl IntoView {
 pub(super) fn DayPage(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let recaps = expect_context::<Recaps>();
-    let tz = move || home.site.with_untracked(|s| s.tz.clone());
+    let tz = move || home.info.with_untracked(|s| s.tz.clone());
     let day = Memo::new(move |was: Option<&String>| recaps.open.with(|o| o.as_ref().map(|o| o.1.clone())).or_else(|| was.cloned()).unwrap_or_default());
     let ms = Memo::new(move |_| day_ms(&day.get(), &tz()).unwrap_or_else(|| midnight(util::now_ms(), &tz())));
     let d = DayVideos::follow(ctx, home, ms.get_untracked());
@@ -329,28 +329,28 @@ pub(super) fn DayPage(home: HomeCtx) -> impl IntoView {
     let recap = RwSignal::new(None::<DayRecap>);
     Effect::new(move |_| {
         ctx.connects.track();
-        let (day, site) = (day.get(), home.site.with_untracked(|s| s.id.clone()));
+        let (day, home_id) = (day.get(), home.info.with_untracked(|s| s.id.clone()));
         let today = d.is_today();
-        if !today && util::local_get(&seen_key(&site)).is_none_or(|was| was < day) {
-            util::local_set(&seen_key(&site), &day);
+        if !today && util::local_get(&seen_key(&home_id)).is_none_or(|was| was < day) {
+            util::local_set(&seen_key(&home_id), &day);
         }
         if recap.with_untracked(|r| r.as_ref().is_none_or(|r| r.day != day)) {
-            recap.set(kept(&site, &day));
+            recap.set(kept(&home_id, &day));
         }
         if today {
             return;
         }
         spawn_local(async move {
             // an older home computer, or none that sums up its days: nothing is said
-            let Ok(r) = read(ctx, site, day.clone()).await else { return };
+            let Ok(r) = read(ctx, home_id, day.clone()).await else { return };
             if day == recaps.open.with_untracked(|o| o.as_ref().map(|o| o.1.clone())).unwrap_or_default() && recap.try_with_untracked(|was| *was != r) == Some(true) {
                 recap.set(r);
             }
         });
     });
-    let several = move || ctx.sites.with(|v| v.len() > 1);
-    let home_name = Signal::derive(move || if several() { home.site.with(|s| s.name.clone()) } else { String::new() });
-    let back_to = Signal::derive(move || if several() { w().recap_your_cameras.into() } else { home.site.with(|s| s.name.clone()) });
+    let several = move || ctx.homes.with(|v| v.len() > 1);
+    let home_name = Signal::derive(move || if several() { home.info.with(|s| s.name.clone()) } else { String::new() });
+    let back_to = Signal::derive(move || if several() { w().recap_your_cameras.into() } else { home.info.with(|s| s.name.clone()) });
     let go_day = Callback::new(move |to: Ms| {
         // with one home, today is the first page
         if to >= d.today() && !several() {
@@ -371,12 +371,12 @@ pub(super) fn DayPage(home: HomeCtx) -> impl IntoView {
     // the hours nobody was watching: of the chosen camera, or when every one was off
     let off_hours = Signal::derive(move || {
         let Some(r) = recap.get().filter(|_| !d.is_today()) else { return vec![] };
-        let off = |c: &CameraDay, h: usize| {
+        let off = |c: &CameraRecap, h: usize| {
             let (h0, h1) = (r.start + h as Ms * HOUR, r.start + (h as Ms + 1) * HOUR);
             c.gaps.iter().map(|g| (g[1].min(h1) - g[0].max(h0)).max(0)).sum::<Ms>() > HOUR / 2
         };
         let chosen = only.get();
-        let of: Vec<&CameraDay> = known_gaps(home, &r).into_iter().filter(|c| chosen.as_ref().is_none_or(|x| *x == c.camera)).collect();
+        let of: Vec<&CameraRecap> = known_gaps(home, &r).into_iter().filter(|c| chosen.as_ref().is_none_or(|x| *x == c.camera)).collect();
         // of all cameras: only when nothing at all is known of that hour
         let all = chosen.is_some() || of.len() == r.cameras.len();
         (0..24).filter(|&h| all && !of.is_empty() && of.iter().all(|c| off(c, h))).collect::<Vec<usize>>()
@@ -396,11 +396,11 @@ pub(super) fn DayPage(home: HomeCtx) -> impl IntoView {
                 </div>
                 <div class="then">
                     <div class="daybox">
-                        <Chips d=d cam=only pick=pick />
+                        <Chips d=d camera=only pick=pick />
                         {head}
-                        <Hours d=d cam=only off_hours=off_hours />
+                        <Hours d=d camera=only off_hours=off_hours />
                     </div>
-                    <Videos d=d cam=only playing=Signal::stored(None) open=open_vid all=Callback::new(move |()| pick.run(None)) />
+                    <Videos d=d camera=only playing=Signal::stored(None) open=open_vid all=Callback::new(move |()| pick.run(None)) />
                 </div>
             </div>
         </section>
@@ -409,8 +409,8 @@ pub(super) fn DayPage(home: HomeCtx) -> impl IntoView {
 
 /// The recap's cameras whose gaps say something: one that keeps no pictures between videos has one in
 /// every quiet half hour.
-fn known_gaps(home: HomeCtx, r: &DayRecap) -> Vec<&CameraDay> {
-    r.cameras.iter().filter(|c| home.site.with(|s| s.cameras.iter().find(|x| x.id == c.camera).is_none_or(|x| x.settings.between != proto::Between::Nothing))).collect()
+fn known_gaps(home: HomeCtx, r: &DayRecap) -> Vec<&CameraRecap> {
+    r.cameras.iter().filter(|c| home.info.with(|s| s.cameras.iter().find(|x| x.id == c.camera).is_none_or(|x| x.settings.between != proto::Between::Nothing))).collect()
 }
 
 /// What our server made of a finished day: the film, a few moments, and who was off.
@@ -418,8 +418,8 @@ fn known_gaps(home: HomeCtx, r: &DayRecap) -> Vec<&CameraDay> {
 fn Summary(home: HomeCtx, r: DayRecap, only: Signal<Option<String>>, film: Layer, open: Callback<Want>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let recaps = expect_context::<Recaps>();
-    let tz = home.site.with_untracked(|s| s.tz.clone());
-    let name = home.site.with_untracked(|s| s.name.clone());
+    let tz = home.info.with_untracked(|s| s.tz.clone());
+    let name = home.info.with_untracked(|s| s.name.clone());
     if recaps.play.get_value() && r.video.is_some() {
         film.open();
     }
@@ -461,13 +461,13 @@ fn Summary(home: HomeCtx, r: DayRecap, only: Signal<Option<String>>, film: Layer
     let times = RwSignal::new(false);
     let off = move || {
         r.with_value(|r| {
-            let of: Vec<CameraDay> = known_gaps(home, r).into_iter().filter(|c| !c.gaps.is_empty() && only.with(|o| o.as_ref().is_none_or(|o| *o == c.camera))).cloned().collect();
+            let of: Vec<CameraRecap> = known_gaps(home, r).into_iter().filter(|c| !c.gaps.is_empty() && only.with(|o| o.as_ref().is_none_or(|o| *o == c.camera))).cloned().collect();
             let lines: Vec<String> = of.iter().map(|c| off_line(c, r, &tz)).collect();
             match of.as_slice() {
                 [] => None,
                 [one] if one.gaps.len() < 3 => Some(view! { <p class="listnote">{lines[0].clone()}</p> }.into_any()),
                 _ => {
-                    let total = |c: &CameraDay| fill(w().recap_camera_off_time, &[("name", &c.name), ("duration", &(length((off_ms(c) / 60_000).max(1) * 60, false)))]);
+                    let total = |c: &CameraRecap| fill(w().recap_camera_off_time, &[("name", &c.name), ("duration", &(length((off_ms(c) / 60_000).max(1) * 60, false)))]);
                     let words = fill(w().recap_off_for_a_while, &[("value", &and(&of.iter().map(total).collect::<Vec<_>>()))]);
                     Some(view! {
                         <p class="listnote">{words}" "<button type="button" class="quiet" aria-expanded=move || times.get().to_string() on:click=move |_| times.update(|t| *t = !*t)>{move || if times.get() { w().recap_when } else { w().recap_when_2 }}</button></p>

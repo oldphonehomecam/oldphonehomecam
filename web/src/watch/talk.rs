@@ -20,8 +20,8 @@ const HOLD_S: f64 = 0.5;
 const LEAST_S: f64 = 0.4;
 
 /// Play `pcm` on a camera; done once it starts to.
-async fn say(c: &Client, site: String, camera: String, pcm: &[i16], volume: Option<u8>) -> Res<()> {
-    let sent = c.act(Action::Say { site, camera, sound: proto::voice::encode(pcm), volume });
+async fn say(c: &Client, home_id: String, camera: String, pcm: &[i16], volume: Option<u8>) -> Res<()> {
+    let sent = c.act(Action::Say { home_id, camera, sound: proto::voice::encode(pcm), volume });
     match futures::future::select(Box::pin(sent), Box::pin(sleep(40_000))).await {
         futures::future::Either::Left((r, _)) => r.map_err(|e| reason(&e)),
         futures::future::Either::Right(_) => Err(w().talk_no_answer_came.into()),
@@ -41,7 +41,7 @@ enum Now {
 #[derive(Clone, Copy)]
 struct T {
     ctx: Ctx,
-    site: StoredValue<String>,
+    home_id: StoredValue<String>,
     id: StoredValue<String>,
     name: Memo<String>,
     now: RwSignal<Now>,
@@ -169,18 +169,18 @@ impl T {
             return Err(w().talk_that_was_too_short_hold.into());
         }
         let c = self.ctx.client.try_get_untracked().flatten().ok_or_else(|| w().talk_not_connected_try_again_when)?;
-        let (Some(site), Some(id)) = (self.site.try_get_value(), self.id.try_get_value()) else { return Err(String::new()) };
-        say(&c, site, id, &pcm, None).await.map_err(|e| fill(w().talk_it_wasnt_played, &[("e", &e)]))?;
+        let (Some(home_id), Some(id)) = (self.home_id.try_get_value(), self.id.try_get_value()) else { return Err(String::new()) };
+        say(&c, home_id, id, &pcm, None).await.map_err(|e| fill(w().talk_it_wasnt_played, &[("e", &e)]))?;
         Ok(secs)
     }
 }
 
 /// Under the live video: hold, speak, let go.
 #[component]
-pub(super) fn Talk(site: String, id: String, name: Memo<String>) -> impl IntoView {
+pub(super) fn Talk(home_id: String, id: String, name: Memo<String>) -> impl IntoView {
     let t = T {
         ctx: expect_context::<Ctx>(),
-        site: StoredValue::new(site),
+        home_id: StoredValue::new(home_id),
         id: StoredValue::new(id),
         name,
         now: RwSignal::new(Now::Idle),
@@ -239,7 +239,7 @@ pub(super) fn Talk(site: String, id: String, name: Memo<String>) -> impl IntoVie
 
 /// A camera's settings for it: how loud, and a sound to try that.
 #[component]
-pub(super) fn VoiceFields(site: Signal<String>, id: String, #[prop(into)] volume: Signal<Option<u8>>, set: Callback<u8>) -> impl IntoView {
+pub(super) fn VoiceFields(home_id: Signal<String>, id: String, #[prop(into)] volume: Signal<Option<u8>>, set: Callback<u8>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let busy = RwSignal::new(false);
     let line = RwSignal::new(String::new());
@@ -250,7 +250,7 @@ pub(super) fn VoiceFields(site: Signal<String>, id: String, #[prop(into)] volume
         busy.set(true);
         line.set(String::new());
         spawn_local(async move {
-            let r = say(&c, site.get_untracked(), id.get_value(), &sound::chime(), Some(untrack(now))).await;
+            let r = say(&c, home_id.get_untracked(), id.get_value(), &sound::chime(), Some(untrack(now))).await;
             busy.try_set(false);
             let text = r.map_or_else(|e| fill(w().talk_it_wasnt_played, &[("e", &e)]), |()| w().talk_played_did_you_hear_three.into());
             ctx.frame.say(text.clone(), false);

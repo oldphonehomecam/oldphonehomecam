@@ -1,5 +1,5 @@
 //! This camera's key: a P-256 key pair made once and kept in the app's private folder. The
-//! camera's id comes from its public key, and the agent checks a signature on every connection
+//! camera's id comes from its public key, and the home computer checks a signature on every connection
 //! (the same scheme as the web camera's key).
 
 use std::path::Path;
@@ -49,7 +49,7 @@ impl DeviceKey {
         Ok(Self { id: format!("k-{}", &proto::hash(raw)[..24]), public: hex(raw), pair })
     }
 
-    /// The proof for the agent's challenge: `homecam-camera:` + nonce, signed (r||s, hex).
+    /// The proof for the home computer's challenge: `homecam-camera:` + nonce, signed (r||s, hex).
     pub fn sign(&self, nonce: &str) -> Result<String, String> {
         let sig = self.pair.sign(&SystemRandom::new(), format!("homecam-camera:{nonce}").as_bytes()).map_err(|_| "cannot sign")?;
         Ok(hex(sig.as_ref()))
@@ -62,7 +62,7 @@ mod tests {
     use ring::signature::{UnparsedPublicKey, ECDSA_P256_SHA256_FIXED};
 
     #[test]
-    fn a_kept_key_signs_what_the_agent_checks() {
+    fn a_kept_key_signs_what_the_computer_checks() {
         let f = std::env::temp_dir().join(format!("camcore-key-{}", std::process::id()));
         let k = DeviceKey::load(&f).unwrap();
         let again = DeviceKey::load(&f).unwrap();

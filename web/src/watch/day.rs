@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Ms, Period, Query, days_from_civil};
+use proto::{Ms, Query, Recording, days_from_civil};
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::parts::{and, since};
@@ -47,7 +47,7 @@ pub(super) enum Load {
 /// in that minute).
 #[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Vid {
-    pub p: Period,
+    pub p: Recording,
     pub hour: usize,
     pub time: String,
 }
@@ -82,7 +82,7 @@ fn end_of(day: Ms, tz: &str) -> Ms {
 }
 
 /// What moved, newest first, each with its hour and time.
-fn vids(mut v: Vec<Period>, day: Ms, end: Ms, tz: &str) -> Vec<Vid> {
+fn vids(mut v: Vec<Recording>, day: Ms, end: Ms, tz: &str) -> Vec<Vid> {
     // movement only (light changes and false starts keep no video); one over midnight is its first day's
     v.retain(|p| (p.open || p.is_movement()) && p.start >= day && p.start < end);
     v.sort_by(|a, b| b.start.cmp(&a.start).then_with(|| a.camera.cmp(&b.camera)));
@@ -151,7 +151,7 @@ fn groups(v: &[Vid], whole: &HashMap<usize, usize>, newest: usize) -> Vec<Group>
 
 /// The part of a recording's picture that shows in a 16:10 frame, around what moved: x, y, width and
 /// height, as fractions of the picture.
-fn crop(p: &Period) -> [f64; 4] {
+fn crop(p: &Recording) -> [f64; 4] {
     const FRAME: f64 = 1.6;
     let a = if p.width > 0 && p.height > 0 { f64::from(p.width) / f64::from(p.height) } else { 16.0 / 9.0 };
     let widest = (FRAME / a).min(1.0);
@@ -170,32 +170,32 @@ pub(super) fn crop_style([x, y, w, h]: [f64; 4]) -> String {
 }
 
 /// What was recognised in a recording: "Pet", "Person, pet"; empty: nothing, or nobody looked.
-pub(super) fn seen_words(p: &Period, in_sentence: bool) -> String {
-    use proto::What;
-    p.look
+pub(super) fn seen_words(p: &Recording, in_sentence: bool) -> String {
+    use proto::Subject;
+    p.recognition
         .iter()
-        .flat_map(|look| &look.seen)
+        .flat_map(|r| &r.sightings)
         .enumerate()
-        .map(|(i, seen)| match (seen.what, in_sentence || i > 0) {
-            (What::Person, false) => w().seen_person,
-            (What::Person, true) => w().seen_person_inline,
-            (What::Pet, false) => w().seen_pet,
-            (What::Pet, true) => w().seen_pet_inline,
-            (What::Bird, false) => w().seen_bird,
-            (What::Bird, true) => w().seen_bird_inline,
-            (What::Vehicle, false) => w().seen_vehicle,
-            (What::Vehicle, true) => w().seen_vehicle_inline,
-            (What::Other, false) => w().seen_other,
-            (What::Other, true) => w().seen_other_inline,
+        .map(|(i, seen)| match (seen.subject, in_sentence || i > 0) {
+            (Subject::Person, false) => w().seen_person,
+            (Subject::Person, true) => w().seen_person_inline,
+            (Subject::Pet, false) => w().seen_pet,
+            (Subject::Pet, true) => w().seen_pet_inline,
+            (Subject::Bird, false) => w().seen_bird,
+            (Subject::Bird, true) => w().seen_bird_inline,
+            (Subject::Vehicle, false) => w().seen_vehicle,
+            (Subject::Vehicle, true) => w().seen_vehicle_inline,
+            (Subject::Other, false) => w().seen_other,
+            (Subject::Other, true) => w().seen_other_inline,
         })
         .collect::<Vec<_>>()
         .join(w().list_separator)
 }
 
 /// How long a video is, s: what moved, and what the camera kept before and after it.
-fn video_secs(d: DayVideos, p: &Period) -> i64 {
-    let before = d.home.site.with_untracked(|s| s.cameras.iter().find(|c| c.id == p.camera).map_or(0, |c| i64::from(c.settings.pre_roll_s)));
-    p.clip_end.map_or_else(|| (p.end - p.start) / 1000, |end| (end - p.start) / 1000 + before).max(1)
+fn video_secs(d: DayVideos, p: &Recording) -> i64 {
+    let before = d.home.info.with_untracked(|s| s.cameras.iter().find(|c| c.id == p.camera).map_or(0, |c| i64::from(c.settings.pre_roll_s)));
+    p.video_end.map_or_else(|| (p.end - p.start) / 1000, |end| (end - p.start) / 1000 + before).max(1)
 }
 
 /// "0:14", "12:40"
@@ -279,18 +279,18 @@ impl DayVideos {
     }
 
     pub(super) fn tz(self) -> String {
-        self.home.site.with_untracked(|s| s.tz.clone())
+        self.home.info.with_untracked(|s| s.tz.clone())
     }
 
     /// The home's cameras, by name.
     fn cameras(self) -> Vec<(String, String)> {
-        let mut v: Vec<(String, String)> = self.home.site.with(|s| s.cameras.iter().filter(|c| !c.pending).map(|c| (c.id.clone(), c.name.clone())).collect());
+        let mut v: Vec<(String, String)> = self.home.info.with(|s| s.cameras.iter().filter(|c| !c.pending).map(|c| (c.id.clone(), c.name.clone())).collect());
         v.sort_by_key(|(_, name)| name.to_lowercase());
         v
     }
 
     pub(super) fn name_of(self, camera: &str) -> String {
-        self.home.site.with(|s| s.cameras.iter().find(|c| c.id == camera).map(|c| c.name.clone())).unwrap_or_default()
+        self.home.info.with(|s| s.cameras.iter().find(|c| c.id == camera).map(|c| c.name.clone())).unwrap_or_default()
     }
 
     pub(super) fn name_now(self, camera: &str) -> String {
@@ -303,7 +303,7 @@ impl DayVideos {
     }
 
     /// The lists as read now don't have this video any more.
-    pub(super) fn fresh_without(self, p: &Period) -> bool {
+    pub(super) fn fresh_without(self, p: &Recording) -> bool {
         self.read_now()
             && !self.all.with_untracked(|v| v.iter().any(|v| v.p.id == p.id && v.p.camera == p.camera))
             && !self.waiting.with_untracked(|w| w.as_ref().is_some_and(|w| w.iter().any(|v| v.p.id == p.id && v.p.camera == p.camera)))
@@ -324,14 +324,14 @@ impl DayVideos {
         self.whole_at.set_value(HashMap::new());
         self.waiting.set(None);
         self.failed.set(vec![]);
-        let (site, day, tz) = (self.site(), self.day.get_untracked(), self.tz());
-        let kept: Option<Vec<Period>> = cache::get(&cache::videos(&site, day)).map(|k| k.1);
+        let (home_id, day, tz) = (self.home_id(), self.day.get_untracked(), self.tz());
+        let kept: Option<Vec<Recording>> = cache::get(&cache::videos(&home_id, day)).map(|k| k.1);
         self.state.set(if kept.is_some() { Load::Ready } else { Load::Loading });
         self.all.set(vids(kept.unwrap_or_default(), day, end_of(day, &tz), &tz));
     }
 
-    fn site(self) -> String {
-        self.home.site.with_untracked(|s| s.id.clone())
+    fn home_id(self) -> String {
+        self.home.info.with_untracked(|s| s.id.clone())
     }
 
     /// Ask every camera's list: the whole day, or (`!whole`, today) only what's new since.
@@ -343,7 +343,7 @@ impl DayVideos {
             return;
         };
         self.turn.update_value(|t| *t += 1);
-        let (mine, day, tz, site) = (self.turn.get_value(), self.day.get_untracked(), self.tz(), self.site());
+        let (mine, day, tz, home_id) = (self.turn.get_value(), self.day.get_untracked(), self.tz(), self.home_id());
         let (end, now) = (end_of(day, &tz), util::now_ms());
         let cameras = untrack(|| self.cameras());
         // from a little before each one's newest: it may have ended since, or come late
@@ -354,17 +354,19 @@ impl DayVideos {
         };
         let asks: Vec<(String, Ms, bool)> = cameras.into_iter().map(|(id, _)| (id.clone(), from(&id).0, from(&id).1)).collect();
         spawn_local(async move {
-            let got = futures::future::join_all(asks.iter().map(|(camera, from, _)| c.query::<Vec<Period>>(Query::Periods { site: site.clone(), camera: camera.clone(), from: *from, to: end }))).await;
+            let got =
+                futures::future::join_all(asks.iter().map(|(camera, from, _)| c.query::<Vec<Recording>>(Query::Recordings { home_id: home_id.clone(), camera: camera.clone(), from: *from, to: end })))
+                    .await;
             if self.turn.try_get_value() != Some(mine) {
                 return;
             }
-            let mut periods: Vec<Period> = self.known();
+            let mut recordings: Vec<Recording> = self.known();
             let (mut failed, mut why) = (vec![], String::new());
             for ((camera, from, all), r) in asks.into_iter().zip(got) {
                 match r {
                     Ok(new) => {
-                        periods.retain(|p| p.camera != camera || p.start < from);
-                        periods.extend(new.into_iter().filter(|p| p.start >= from));
+                        recordings.retain(|p| p.camera != camera || p.start < from);
+                        recordings.extend(new.into_iter().filter(|p| p.start >= from));
                         if all {
                             self.whole_at.update_value(|w| {
                                 w.insert(camera, now);
@@ -383,19 +385,19 @@ impl DayVideos {
                 }
                 return;
             }
-            let none = !failed.is_empty() && periods.is_empty();
+            let none = !failed.is_empty() && recordings.is_empty();
             self.failed.set(failed);
             if none && self.state.get_untracked() != Load::Ready {
                 self.state.set(Load::Failed(super::reason_sentence(&why)));
                 return;
             }
-            cache::put(&cache::videos(&site, day), &periods);
-            self.arrived(vids(periods, day, end, &tz));
+            cache::put(&cache::videos(&home_id, day), &recordings);
+            self.arrived(vids(recordings, day, end, &tz));
         });
     }
 
     /// Everything known of the day, shown or waiting.
-    fn known(self) -> Vec<Period> {
+    fn known(self) -> Vec<Recording> {
         let of = |v: &Vec<Vid>| v.iter().map(|v| v.p.clone()).collect();
         self.waiting.with_untracked(|w| w.as_ref().map(of)).unwrap_or_else(|| self.all.with_untracked(of))
     }
@@ -427,9 +429,9 @@ impl DayVideos {
         self.state.set(Load::Ready);
     }
 
-    /// Videos that came since, from `cam` or any, and wait to be shown.
-    pub(super) fn news(self, cam: Option<&str>) -> usize {
-        let of = |v: &Vec<Vid>| v.iter().filter(|v| cam.is_none_or(|c| c == v.p.camera)).count();
+    /// Videos that came since, from `camera` or any, and wait to be shown.
+    pub(super) fn news(self, camera: Option<&str>) -> usize {
+        let of = |v: &Vec<Vid>| v.iter().filter(|v| camera.is_none_or(|c| c == v.p.camera)).count();
         self.waiting.with(|w| w.as_ref().map_or(0, of)).saturating_sub(self.all.with(of))
     }
 
@@ -449,18 +451,18 @@ impl DayVideos {
                 not(w);
             }
         });
-        cache::put(&cache::videos(&self.site(), self.day.get_untracked()), &self.known());
+        cache::put(&cache::videos(&self.home_id(), self.day.get_untracked()), &self.known());
     }
 
-    /// The day's videos from `cam`, or all.
-    pub(super) fn of(self, cam: Option<&str>) -> Vec<Vid> {
-        self.all.with(|v| v.iter().filter(|v| cam.is_none_or(|c| c == v.p.camera)).cloned().collect())
+    /// The day's videos from `camera`, or all.
+    pub(super) fn of(self, camera: Option<&str>) -> Vec<Vid> {
+        self.all.with(|v| v.iter().filter(|v| camera.is_none_or(|c| c == v.p.camera)).cloned().collect())
     }
 
-    /// The video beside `p`: the later one or the earlier one, from `cam` or any.
-    pub(super) fn beside(self, p: &Period, cam: Option<&str>, later: bool) -> Option<Vid> {
+    /// The video beside `p`: the later one or the earlier one, from `camera` or any.
+    pub(super) fn beside(self, p: &Recording, camera: Option<&str>, later: bool) -> Option<Vid> {
         self.all.with(|v| {
-            let of = |v: &&Vid| cam.is_none_or(|c| c == v.p.camera);
+            let of = |v: &&Vid| camera.is_none_or(|c| c == v.p.camera);
             let here = |v: &Vid| v.p.id == p.id && v.p.camera == p.camera;
             let i = v.iter().position(here);
             // one that isn't of this list (another day's): the nearest in time
@@ -469,10 +471,10 @@ impl DayVideos {
         })
     }
 
-    /// Hour `h` whole from now on, or the nearest one with videos from `cam` (ties: the later one);
+    /// Hour `h` whole from now on, or the nearest one with videos from `camera` (ties: the later one);
     /// which. The list goes there.
-    pub(super) fn jump(self, h: usize, cam: Option<&str>) -> Option<usize> {
-        let to = self.all.with_untracked(|v| v.iter().filter(|v| cam.is_none_or(|c| c == v.p.camera)).map(|v| v.hour).min_by_key(|&x| (x.abs_diff(h), std::cmp::Reverse(x))))?;
+    pub(super) fn jump(self, h: usize, camera: Option<&str>) -> Option<usize> {
+        let to = self.all.with_untracked(|v| v.iter().filter(|v| camera.is_none_or(|c| c == v.p.camera)).map(|v| v.hour).min_by_key(|&x| (x.abs_diff(h), std::cmp::Reverse(x))))?;
         self.open_hour(to);
         request_animation_frame(move || {
             let doc = util::window().document();
@@ -505,8 +507,8 @@ impl DayVideos {
 }
 
 /// What finds a video's picture on the page.
-pub(super) fn vid_sel(p: &Period) -> String {
-    format!(".vid[data-cam=\"{}\"][data-id=\"{}\"]", p.camera, p.id)
+pub(super) fn vid_sel(p: &Recording) -> String {
+    format!(".vid[data-camera=\"{}\"][data-id=\"{}\"]", p.camera, p.id)
 }
 
 /// The last days, today at the end, and any other through the calendar. `go`: the chosen day's
@@ -600,13 +602,13 @@ pub(super) fn DayStrip(d: DayVideos, go: Callback<Ms>) -> impl IntoView {
 
 /// The cameras to choose from, with how many videos each has that day; nothing with one camera.
 #[component]
-pub(super) fn Chips(d: DayVideos, cam: Signal<Option<String>>, pick: Callback<Option<String>>) -> impl IntoView {
+pub(super) fn Chips(d: DayVideos, camera: Signal<Option<String>>, pick: Callback<Option<String>>) -> impl IntoView {
     let cameras = Memo::new(move |_| d.cameras());
     let count = move |c: Option<&str>| (d.state.get() == Load::Ready).then(|| d.all.with(|v| v.iter().filter(|v| c.is_none_or(|c| c == v.p.camera)).count()));
     let chip = move |id: Option<String>, name: String| {
         let on = {
             let id = id.clone();
-            Memo::new(move |_| cam.get() == id)
+            Memo::new(move |_| camera.get() == id)
         };
         let n = {
             let id = id.clone();
@@ -650,14 +652,14 @@ pub(super) fn Chips(d: DayVideos, cam: Signal<Option<String>>, pick: Callback<Op
 #[allow(clippy::too_many_lines, reason = "the bar, its keys and its words belong together")]
 pub(super) fn Hours(
     d: DayVideos,
-    cam: Signal<Option<String>>,
+    camera: Signal<Option<String>>,
     /// of a finished day: the hours nobody was watching
     #[prop(default = Signal::stored(vec![]))]
     off_hours: Signal<Vec<usize>>,
 ) -> impl IntoView {
     let counts = Memo::new(move |_| {
         let mut c = [0usize; 24];
-        d.all.with(|v| v.iter().filter(|v| cam.with(|c| c.as_ref().is_none_or(|c| *c == v.p.camera))).for_each(|v| c[v.hour] += 1));
+        d.all.with(|v| v.iter().filter(|v| camera.with(|c| c.as_ref().is_none_or(|c| *c == v.p.camera))).for_each(|v| c[v.hour] += 1));
         c
     });
     // today: the minute now; a past day: none
@@ -667,8 +669,8 @@ pub(super) fn Hours(
     });
     // the chosen camera is offline: nothing is known of it since this hour
     let off = Memo::new(move |_| {
-        let id = cam.get()?;
-        let seen = d.home.site.with(|s| s.cameras.iter().find(|c| c.id == id).filter(|c| !c.online).map(|c| c.seen))?;
+        let id = camera.get()?;
+        let seen = d.home.info.with(|s| s.cameras.iter().find(|c| c.id == id).filter(|c| !c.online).map(|c| c.seen))?;
         let (day, tz) = (d.day.get(), d.tz());
         (d.is_today() && d.ctx.connected.get() && seen > 0).then(|| if seen < day { 0 } else { clock(seen, &tz)[3] as usize + 1 })
     });
@@ -677,7 +679,7 @@ pub(super) fn Hours(
     let at = RwSignal::new(None::<usize>);
     Effect::new(move |_| {
         d.day.track();
-        cam.track();
+        camera.track();
         at.set(None);
     });
     let last = Memo::new(move |_| counts.with(|c| (0..24).rev().find(|h| c[*h] > 0)));
@@ -688,7 +690,7 @@ pub(super) fn Hours(
         fill(w().day_hour_status, &[("time", &hour_label(h)), ("status", &what)])
     };
     let go = move |h: usize| {
-        let to = d.jump(h, cam.get_untracked().as_deref());
+        let to = d.jump(h, camera.get_untracked().as_deref());
         at.set(to);
         if let Some(to) = to {
             let n = counts.with_untracked(|c| c[to]);
@@ -780,16 +782,16 @@ pub(super) fn Hours(
 
 /// A picture of a video: fetched once it comes near the screen, around what moved.
 #[component]
-fn VidPic(ctx: Ctx, p: Period) -> impl IntoView {
+fn VidPic(ctx: Ctx, p: Recording) -> impl IntoView {
     let pic = RwSignal::new(None::<String>);
     let el = NodeRef::<leptos::html::Span>::new();
-    let watcher = StoredValue::new_local(None::<util::Observer>);
+    let viewer = StoredValue::new_local(None::<util::Observer>);
     let near = RwSignal::new(false);
     Effect::new(move |_| {
         let Some(e) = el.get() else { return };
         let o = js_sys::Object::new();
         util::set(&o, "rootMargin", "50% 0px");
-        watcher.set_value(util::Observer::new("IntersectionObserver", &o, &[&e], move |entries| {
+        viewer.set_value(util::Observer::new("IntersectionObserver", &o, &[&e], move |entries| {
             if entries.iter().any(|x| util::get(&x, "isIntersecting").is_truthy()) && near.try_get_untracked() == Some(false) {
                 near.set(true);
             }
@@ -828,8 +830,8 @@ fn VidPic(ctx: Ctx, p: Period) -> impl IntoView {
 
 /// How a video that has no end yet is: it still records, or it was cut short (the camera went away
 /// before closing it: it makes one at a time).
-pub(super) fn recording(d: DayVideos, p: &Period) -> bool {
-    p.open && d.home.site.with(|s| s.cameras.iter().any(|c| c.id == p.camera && c.online)) && d.all.with(|v| v.iter().find(|v| v.p.camera == p.camera).is_none_or(|v| v.p.id == p.id))
+pub(super) fn recording(d: DayVideos, p: &Recording) -> bool {
+    p.open && d.home.info.with(|s| s.cameras.iter().any(|c| c.id == p.camera && c.online)) && d.all.with(|v| v.iter().find(|v| v.p.camera == p.camera).is_none_or(|v| v.p.id == p.id))
 }
 
 /// One video of the list: its picture, its length, when, where and what.
@@ -860,14 +862,14 @@ pub(super) fn VidCard(d: DayVideos, v: Vid, place: Signal<bool>, playing: Signal
             } else {
                 w().day_the_end_is_missing.into()
             };
-            let template = if seen.is_empty() { w().day_clip_label } else { w().day_clip_seen };
-            let clip = fill(template, &[("time", &time), ("name", &name.get()), ("seen", &seen), ("status", &what)]);
-            if on.get() { fill(w().day_clip_playing, &[("clip", &clip)]) } else { clip }
+            let template = if seen.is_empty() { w().day_video_label } else { w().day_video_seen };
+            let video = fill(template, &[("time", &time), ("name", &name.get()), ("seen", &seen), ("status", &what)]);
+            if on.get() { fill(w().day_video_playing, &[("video", &video)]) } else { video }
         }
     };
     let pic = p.clone();
     view! {
-        <button class="bare vid" data-cam=p.camera.clone() data-id=p.id data-hour=hour aria-current=move || on.get().then_some("true") aria-label=label on:click=move |_| open.run(v.clone())>
+        <button class="bare vid" data-camera=p.camera.clone() data-id=p.id data-hour=hour aria-current=move || on.get().then_some("true") aria-label=label on:click=move |_| open.run(v.clone())>
             <span class="pic">
                 <VidPic ctx=d.ctx p=pic />
                 {move || is_open.then(|| if live.get() { view! { <span class="flag rec">{w().day_recording}</span> } } else { view! { <span class="flag">{w().day_end_missing}</span> } })}
@@ -886,7 +888,7 @@ pub(super) fn VidCard(d: DayVideos, v: Vid, place: Signal<bool>, playing: Signal
 #[component]
 pub(super) fn Videos(
     d: DayVideos,
-    cam: Signal<Option<String>>,
+    camera: Signal<Option<String>>,
     playing: Signal<Option<(String, String)>>,
     open: Callback<Vid>,
     all: Callback<()>,
@@ -895,26 +897,26 @@ pub(super) fn Videos(
     said: bool,
 ) -> impl IntoView {
     let ctx = d.ctx;
-    let place = Signal::derive(move || cam.with(Option::is_none) && d.home.site.with(|s| s.cameras.iter().filter(|c| !c.pending).count() > 1));
+    let place = Signal::derive(move || camera.with(Option::is_none) && d.home.info.with(|s| s.cameras.iter().filter(|c| !c.pending).count() > 1));
     let list = Memo::new(move |_| {
-        let v = cam.with(|c| d.of(c.as_deref()));
+        let v = camera.with(|c| d.of(c.as_deref()));
         d.whole.with(|w| groups(&v, w, if d.is_today() { NEWEST } else { 0 }))
     });
     let hours = Memo::new(move |_| list.with(|g| g.iter().map(|g| g.hour).collect::<Vec<_>>()));
-    let news = Memo::new(move |_| cam.with(|c| d.news(c.as_deref())));
+    let news = Memo::new(move |_| camera.with(|c| d.news(c.as_deref())));
     // whose videos may be missing: "Bedroom has been offline since 10:24"
     let missing = move || {
         if said || !d.is_today() || !ctx.connected.get() || d.home.offline() {
             return vec![];
         }
         let tz = d.tz();
-        d.home.site.with(|s| {
-            let off = s.cameras.iter().filter(|c| !c.pending && !c.online && !c.settings.retired && c.seen > 0 && cam.with(|x| x.as_ref().is_none_or(|x| *x == c.id)));
+        d.home.info.with(|s| {
+            let off = s.cameras.iter().filter(|c| !c.pending && !c.online && !c.settings.retired && c.seen > 0 && camera.with(|x| x.as_ref().is_none_or(|x| *x == c.id)));
             off.map(|c| fill(w().day_nothing_from_since_its_offline, &[("name", &c.name), ("time", &since(c.seen, &tz))])).collect::<Vec<_>>()
         })
     };
     let failed = move || {
-        let names: Vec<String> = d.failed.with(|f| f.iter().filter(|id| cam.with(|c| c.as_ref().is_none_or(|c| c == *id))).map(|id| d.name_of(id)).collect());
+        let names: Vec<String> = d.failed.with(|f| f.iter().filter(|id| camera.with(|c| c.as_ref().is_none_or(|c| c == *id))).map(|id| d.name_of(id)).collect());
         (!names.is_empty()).then(|| {
             view! {
                 <p class="listnote">{fill(w().day_the_videos_of_didnt_load, &[("name", &and(&names))])}<button class="quiet" on:click=move |_| d.read(true)>{w().try_again}</button></p>
@@ -923,7 +925,7 @@ pub(super) fn Videos(
     };
     let empty = move || {
         let day = day_label(d.day.get(), &d.tz(), ctx.now.get(), true);
-        let from = cam.get().map(|c| d.name_of(&c));
+        let from = camera.get().map(|c| d.name_of(&c));
         let title = match (&from, d.is_today()) {
             (Some(n), true) => fill(w().day_no_videos_from_yet_today, &[("n", &n)]),
             (None, true) => w().day_no_videos_yet_today.into(),
@@ -985,7 +987,7 @@ pub(super) fn Videos(
 }
 
 /// Put focus on a video's picture, if it's on the page.
-pub(super) fn focus_vid(p: &Period) -> bool {
+pub(super) fn focus_vid(p: &Recording) -> bool {
     focus(&vid_sel(p))
 }
 
@@ -994,9 +996,9 @@ mod tests {
     use super::*;
 
     fn vid(camera: &str, start: Ms, hour: usize, peak: f32) -> Vid {
-        let p = Period {
+        let p = Recording {
             id: format!("p{start}"),
-            site: "s".into(),
+            home_id: "s".into(),
             camera: camera.into(),
             start,
             end: start + 5000,
@@ -1010,8 +1012,8 @@ mod tests {
             codec: None,
             width: 1280,
             height: 720,
-            clip_end: None,
-            look: None,
+            video_end: None,
+            recognition: None,
         };
         Vid { p, hour, time: String::new() }
     }

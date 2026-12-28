@@ -9,7 +9,7 @@ use std::pin::pin;
 use futures::future::{Either, join_all, select};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Between, Camera, CameraSettings, Keep, Places, Stand};
+use proto::{Action, Between, Camera, CameraSettings, Orientation, Retention, StoragePlaces};
 
 use super::health::computer_offline;
 use super::parts::{Ask, Header, and};
@@ -49,9 +49,9 @@ impl Gone {
     }
 }
 
-/// A camera as an owner action names it: through the server, with its site.
-pub(super) fn cam_ref(c: &Client, site: &str, id: &str) -> String {
-    if c.is_lan() { id.to_string() } else { format!("{site}/{id}") }
+/// A camera as an owner action names it: through the cloud, with its home.
+pub(super) fn camera_ref(c: &Client, home_id: &str, id: &str) -> String {
+    if c.is_lan() { id.to_string() } else { format!("{home_id}/{id}") }
 }
 
 /// Why something didn't work, in a sentence of ours: a server's own words may be anything, and may
@@ -64,7 +64,7 @@ pub(super) fn why(e: &str) -> String {
         w().settings_the_home_computer_is_offline.into()
     } else if let Some(s) = l.split_once("wait ").filter(|_| l.contains("too many")).map(|x| x.1) {
         fill(w().settings_too_many_wrong_tries_wait, &[("value", &s.trim_end_matches('.'))])
-    } else if l.contains("owner password") || l.contains("owner session") || l.contains("log in") {
+    } else if l.contains("owner password") || l.contains("owner login") || l.contains("log in") {
         w().settings_your_login_ended_log_in.into()
     } else if l.contains("plan") {
         w().settings_this_account_cant_do_that.into()
@@ -627,22 +627,22 @@ pub(super) fn home_off(ctx: Ctx, home: HomeCtx) -> Option<String> {
 }
 
 /// The camera records straight to the cloud, past any home computer.
-fn is_cloud_cam(ctx: Ctx, home: HomeCtx, id: &str) -> bool {
-    home.is_hosted_only(ctx) || home.meta(ctx).is_some_and(|m| m.movable.iter().any(|c| c == id))
+fn is_cloud_camera(ctx: Ctx, home: HomeCtx, id: &str) -> bool {
+    home.is_cloud_only(ctx) || home.meta(ctx).is_some_and(|m| m.movable.iter().any(|c| c == id))
 }
 
-fn cam_off(ctx: Ctx, home: HomeCtx, id: &str) -> Option<String> {
-    if home.cam_fixed_from_here(ctx, id) || !is_cloud_cam(ctx, home, id) { home_off(ctx, home) } else { off_for_all(ctx) }
+fn camera_off(ctx: Ctx, home: HomeCtx, id: &str) -> Option<String> {
+    if home.camera_fixed_from_here(ctx, id) || !is_cloud_camera(ctx, home, id) { home_off(ctx, home) } else { off_for_all(ctx) }
 }
 
 // ---- where videos are kept
 
 /// "at home and in the cloud"
-fn places_words(p: Places, has_server: bool, heading: bool) -> String {
+fn places_words(p: StoragePlaces, has_cloud: bool, heading: bool) -> String {
     let mut places = Vec::new();
     for (on, title, inline) in [
         (p.home, w().settings_at_home_2, w().settings_at_home),
-        (p.server && has_server, w().settings_in_the_cloud_2, w().settings_in_the_cloud),
+        (p.cloud && has_cloud, w().settings_in_the_cloud_2, w().settings_in_the_cloud),
         (p.camera, w().settings_on_the_camera, w().settings_on_camera_inline),
     ] {
         if on {
@@ -658,8 +658,8 @@ pub(super) fn cloud_cap(ctx: Ctx) -> Option<u32> {
 }
 
 /// Before changing where videos are kept: what is deleted, and what the yes is called.
-fn places_question(ctx: Ctx, was: Places, to: Places, has_server: bool, camera: Option<&str>) -> Option<(String, (&'static str, &'static str))> {
-    if was.server && !to.server && has_server {
+fn places_question(ctx: Ctx, was: StoragePlaces, to: StoragePlaces, has_cloud: bool, camera: Option<&str>) -> Option<(String, (&'static str, &'static str))> {
+    if was.cloud && !to.cloud && has_cloud {
         let text = camera.map_or_else(|| w().settings_delete_cloud.to_string(), |name| fill(w().settings_delete_camera_cloud, &[("name", &name)]));
         let next = if to.home {
             Some(w().settings_new_video_home)
@@ -672,7 +672,7 @@ fn places_question(ctx: Ctx, was: Places, to: Places, has_server: bool, camera: 
         return Some((text, (w().settings_delete_and_save, w().settings_saving)));
     }
     // the home computer lets go only of what the cloud has
-    (was.home && !to.home && to.server && has_server).then(|| {
+    (was.home && !to.home && to.cloud && has_cloud).then(|| {
         let text = cloud_cap(ctx).map_or_else(
             || w().settings_drop_home_copies.into(),
             |n| {
@@ -687,36 +687,36 @@ fn places_question(ctx: Ctx, was: Places, to: Places, has_server: bool, camera: 
 // ---- how long a home keeps its videos
 
 /// Camera, home, cloud: whether each keeps video.
-const fn places_on(p: Places) -> [bool; 3] {
-    [p.camera, p.home, p.server]
+const fn places_on(p: StoragePlaces) -> [bool; 3] {
+    [p.camera, p.home, p.cloud]
 }
 
 /// Camera, home, cloud: how many days each keeps; 0 as long as it can.
-const fn days_of(k: &Keep) -> [u32; 3] {
-    [k.camera_days, k.home_days, k.server_days]
+const fn days_of(k: &Retention) -> [u32; 3] {
+    [k.camera_days, k.home_days, k.cloud_days]
 }
 
 /// One thing about where and how long a home keeps video.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(super) enum KeepSet {
+pub(super) enum RetentionSet {
     /// camera 0, home 1, cloud 2
     Place(usize, bool),
     Days(usize, u32),
     Gb(u32),
 }
 
-impl Change for KeepSet {
-    type Of = Keep;
+impl Change for RetentionSet {
+    type Of = Retention;
 
-    fn put(&self, k: &mut Keep) {
+    fn put(&self, k: &mut Retention) {
         match *self {
-            Self::Place(i, on) => *[&mut k.places.camera, &mut k.places.home, &mut k.places.server][i] = on,
-            Self::Days(i, d) => *[&mut k.camera_days, &mut k.home_days, &mut k.server_days][i] = d,
+            Self::Place(i, on) => *[&mut k.places.camera, &mut k.places.home, &mut k.places.cloud][i] = on,
+            Self::Days(i, d) => *[&mut k.camera_days, &mut k.home_days, &mut k.cloud_days][i] = d,
             Self::Gb(g) => k.camera_gb = g,
         }
     }
 
-    fn now(&self, k: &Keep) -> Self {
+    fn now(&self, k: &Retention) -> Self {
         match *self {
             Self::Place(i, _) => Self::Place(i, places_on(k.places)[i]),
             Self::Days(i, _) => Self::Days(i, days_of(k)[i]),
@@ -740,28 +740,28 @@ pub(super) struct HomeStore {
 }
 
 impl Store for HomeStore {
-    type C = KeepSet;
+    type C = RetentionSet;
 
     fn ctx(&self) -> Ctx {
         self.ctx
     }
 
-    fn read(&self) -> Option<Keep> {
-        let id = self.home.site.with_untracked(|s| s.id.clone());
-        self.ctx.sites.with(|v| v.iter().find(|s| s.id == id).map(|s| s.keep))
+    fn read(&self) -> Option<Retention> {
+        let id = self.home.info.with_untracked(|s| s.id.clone());
+        self.ctx.homes.with(|v| v.iter().find(|s| s.id == id).map(|s| s.retention))
     }
 
-    async fn send(&self, keep: Keep) -> Res<()> {
+    async fn send(&self, retention: Retention) -> Res<()> {
         let c = self.ctx.client.get_untracked().ok_or("disconnected")?;
-        c.act(Action::SetKeep { site: self.home.site.with_untracked(|s| s.id.clone()), keep }).await
+        c.act(Action::SetRetention { home_id: self.home.info.with_untracked(|s| s.id.clone()), retention }).await
     }
 
     fn whose(&self) -> (String, String) {
-        (self.home.site.with_untracked(|s| s.name.clone()), util::settings_url().to_string())
+        (self.home.info.with_untracked(|s| s.name.clone()), util::settings_url().to_string())
     }
 
     fn at_home(&self) -> bool {
-        !self.home.is_hosted_only(self.ctx)
+        !self.home.is_cloud_only(self.ctx)
     }
 }
 
@@ -791,13 +791,13 @@ pub(super) fn VideoKept(home: HomeCtx) -> impl IntoView {
     let open = RwSignal::new(false);
     let why = Memo::new(move |_| home_off(ctx, home));
     let off = Signal::derive(move || why.with(Option::is_some));
-    let has_server = Memo::new(move |_| home.site.with(|s| s.server));
-    let hosted_only = Memo::new(move |_| home.is_hosted_only(ctx));
+    let has_cloud = Memo::new(move |_| home.info.with(|s| s.cloud));
+    let cloud_only = Memo::new(move |_| home.is_cloud_only(ctx));
     let keep = s.get(|k| *k);
     // camera 0, home 1, cloud 2: offered here
     let offered = move |i: usize| match i {
-        0 | 1 => !hosted_only.get(),
-        _ => has_server.get(),
+        0 | 1 => !cloud_only.get(),
+        _ => has_cloud.get(),
     };
     let names = [w().settings_on_each_camera_2, w().settings_at_home_2, w().settings_in_the_cloud_2];
     let line = Signal::derive(move || {
@@ -816,15 +816,15 @@ pub(super) fn VideoKept(home: HomeCtx) -> impl IntoView {
         if parts.is_empty() { w().settings_nowhere.into() } else { parts.join(" · ") }
     });
     // cameras that record straight to the cloud, past the home computer
-    let cloud_only = move || -> Vec<String> {
+    let only_in_cloud = move || -> Vec<String> {
         let movable = home.meta(ctx).map_or_default(|m| m.movable);
-        home.site.with_untracked(|s| s.cameras.iter().filter(|c| movable.contains(&c.id) || home.is_hosted_only(ctx)).map(|c| c.name.clone()).collect())
+        home.info.with_untracked(|s| s.cameras.iter().filter(|c| movable.contains(&c.id) || home.is_cloud_only(ctx)).map(|c| c.name.clone()).collect())
     };
     let days = move |i: usize| -> AnyView {
         if i == 0 {
             let list = || [4, 8, 16, 32].iter().map(|g| (*g, fill(w().settings_size_gb, &[("g", &g)]), "")).collect::<Vec<_>>();
             return view! {
-                <div class="indent">{choices(w().settings_at_most_on_each_camera, list, s.get(|k| k.camera_gb), |g| fill(w().settings_size_gb, &[("g", &g)]), off, move |g| s.choose(KeepSet::Gb(g)))}</div>
+                <div class="indent">{choices(w().settings_at_most_on_each_camera, list, s.get(|k| k.camera_gb), |g| fill(w().settings_size_gb, &[("g", &g)]), off, move |g| s.choose(RetentionSet::Gb(g)))}</div>
                 {s.note(36)}
             }
             .into_any();
@@ -849,7 +849,7 @@ pub(super) fn VideoKept(home: HomeCtx) -> impl IntoView {
             // the plan's most is kept as "as long as possible": it follows the plan
             let most = if cloud { untrack(|| cloud_cap(ctx)) } else { None };
             let (d, days) = if most == Some(d) { (0, d) } else { (d, d) };
-            let c = KeepSet::Days(i, d);
+            let c = RetentionSet::Days(i, d);
             if days > 0 && (was == 0 || days < was) {
                 let text = fill(if cloud { w().settings_age_cloud } else { w().settings_age_home }, &[("age", &days_words(days, cloud, false))]);
                 q.ask(33 + i as u8, text, (w().settings_delete_and_save, w().settings_saving), format!("#keep-place-{i}"), move || {
@@ -874,18 +874,18 @@ pub(super) fn VideoKept(home: HomeCtx) -> impl IntoView {
         let id = format!("keep-place-{i}");
         let sel = StoredValue::new(format!("#{id}"));
         let set = Callback::new(move |to: bool| {
-            let c = KeepSet::Place(i, to);
+            let c = RetentionSet::Place(i, to);
             let was = untrack(|| keep.get().places);
             let mut next = was;
-            *[&mut next.camera, &mut next.home, &mut next.server][i] = to;
-            let mut ask = if i == 1 && !to && !next.server {
+            *[&mut next.camera, &mut next.home, &mut next.cloud][i] = to;
+            let mut ask = if i == 1 && !to && !next.cloud {
                 Some((w().settings_this_deletes_all_video_kept.into(), (w().settings_delete_and_save, w().settings_saving)))
             } else {
-                untrack(|| places_question(ctx, was, next, has_server.get(), None))
+                untrack(|| places_question(ctx, was, next, has_cloud.get(), None))
             };
             if let Some((text, _)) = ask.as_mut().filter(|_| i == 2 && !to) {
-                let gone = untrack(cloud_only);
-                if !gone.is_empty() && !hosted_only.get_untracked() {
+                let gone = untrack(only_in_cloud);
+                if !gone.is_empty() && !cloud_only.get_untracked() {
                     let template = if crate::words::lang().one(gone.len() as i64) { w().settings_cloud_only_one } else { w().settings_cloud_only_other };
                     text.push_str(&fill(template, &[("who", &and(&gone))]));
                 }
@@ -908,7 +908,7 @@ pub(super) fn VideoKept(home: HomeCtx) -> impl IntoView {
         }
     };
     view! {
-        <Fold title=Signal::stored(w().settings_how_long_theyre_kept.to_string()) line=line open=open id=format!("keep-{}", home.site.with_untracked(|s| s.id.clone()))>
+        <Fold title=Signal::stored(w().settings_how_long_theyre_kept.to_string()) line=line open=open id=format!("keep-{}", home.info.with_untracked(|s| s.id.clone()))>
             {off_line(why.into())}
             {place(1)}
             {place(2)}
@@ -922,7 +922,7 @@ pub(super) fn VideoKept(home: HomeCtx) -> impl IntoView {
 
 /// One thing about a camera.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(super) enum CamSet {
+pub(super) enum CameraSet {
     Name(String),
     Height(u32),
     Fps(u32),
@@ -930,14 +930,14 @@ pub(super) enum CamSet {
     After(u32),
     Between(Between),
     /// its own places; none: as the home
-    Own(Option<Places>),
+    Own(Option<StoragePlaces>),
     Away(bool),
-    Stands(Option<Stand>),
+    Orientation(Option<Orientation>),
     Voice(Option<u8>),
     Look(bool),
 }
 
-impl Change for CamSet {
+impl Change for CameraSet {
     type Of = (String, CameraSettings);
 
     fn put(&self, (name, s): &mut Self::Of) {
@@ -948,9 +948,9 @@ impl Change for CamSet {
             Self::Before(v) => s.pre_roll_s = *v,
             Self::After(v) => s.post_roll_s = *v,
             Self::Between(v) => s.between = *v,
-            Self::Own(v) => s.keep = *v,
+            Self::Own(v) => s.places = *v,
             Self::Away(v) => s.retired = *v,
-            Self::Stands(v) => s.stands = *v,
+            Self::Orientation(v) => s.orientation = *v,
             Self::Voice(v) => s.voice = *v,
             Self::Look(v) => s.recognise = *v,
         }
@@ -964,9 +964,9 @@ impl Change for CamSet {
             Self::Before(_) => Self::Before(s.pre_roll_s),
             Self::After(_) => Self::After(s.post_roll_s),
             Self::Between(_) => Self::Between(s.between),
-            Self::Own(_) => Self::Own(s.keep),
+            Self::Own(_) => Self::Own(s.places),
             Self::Away(_) => Self::Away(s.retired),
-            Self::Stands(_) => Self::Stands(s.stands),
+            Self::Orientation(_) => Self::Orientation(s.orientation),
             Self::Voice(_) => Self::Voice(s.voice),
             Self::Look(_) => Self::Look(s.recognise),
         }
@@ -982,7 +982,7 @@ impl Change for CamSet {
             Self::Between(_) => (5, w().settings_pictures_between_videos),
             Self::Own(_) => (WHERE, w().settings_where_videos_are_kept),
             Self::Away(_) => (7, w().settings_put_away),
-            Self::Stands(_) => (8, w().settings_how_the_picture_is_turned),
+            Self::Orientation(_) => (8, w().settings_how_the_picture_is_turned),
             Self::Voice(_) => (9, w().settings_your_voice_there),
             Self::Look(_) => (LOOK, w().settings_say_what_moves),
         }
@@ -997,47 +997,47 @@ const LOOK: u8 = 10;
 const REMOVE: u8 = 20;
 
 #[derive(Clone)]
-pub(super) struct CamStore {
+pub(super) struct CameraStore {
     ctx: Ctx,
     home: HomeCtx,
-    site: String,
+    home_id: String,
     id: String,
 }
 
-impl CamStore {
-    fn cam<T>(&self, f: impl FnOnce(&Camera) -> T) -> Option<T> {
-        self.ctx.sites.with(|v| v.iter().find(|s| s.id == self.site)?.cameras.iter().find(|c| c.id == self.id).map(f))
+impl CameraStore {
+    fn camera<T>(&self, f: impl FnOnce(&Camera) -> T) -> Option<T> {
+        self.ctx.homes.with(|v| v.iter().find(|s| s.id == self.home_id)?.cameras.iter().find(|c| c.id == self.id).map(f))
     }
 }
 
-impl Store for CamStore {
-    type C = CamSet;
+impl Store for CameraStore {
+    type C = CameraSet;
 
     fn ctx(&self) -> Ctx {
         self.ctx
     }
 
     fn read(&self) -> Option<(String, CameraSettings)> {
-        self.cam(|c| (c.name.clone(), c.settings))
+        self.camera(|c| (c.name.clone(), c.settings))
     }
 
     async fn send(&self, (name, settings): (String, CameraSettings)) -> Res<()> {
         let c = self.ctx.client.get_untracked().ok_or("disconnected")?;
-        c.act(Action::SetCamera { camera: cam_ref(&c, &self.site, &self.id), name, settings }).await
+        c.act(Action::SetCamera { camera: camera_ref(&c, &self.home_id, &self.id), name, settings }).await
     }
 
     fn whose(&self) -> (String, String) {
-        (self.cam(|c| c.name.clone()).unwrap_or_default(), format!("{}#camera={}", util::settings_url(), self.id))
+        (self.camera(|c| c.name.clone()).unwrap_or_default(), format!("{}#camera={}", util::settings_url(), self.id))
     }
 
     fn at_home(&self) -> bool {
-        !is_cloud_cam(self.ctx, self.home, &self.id)
+        !is_cloud_camera(self.ctx, self.home, &self.id)
     }
 
-    fn later(&self, c: &CamSet) -> Option<String> {
+    fn later(&self, c: &CameraSet) -> Option<String> {
         // the rest is the home's, not the camera's
-        let its = !matches!(c, CamSet::Name(_) | CamSet::Own(_) | CamSet::Away(_) | CamSet::Look(_));
-        self.cam(|c| (!c.online).then(|| c.name.clone())).flatten().filter(|_| its)
+        let its = !matches!(c, CameraSet::Name(_) | CameraSet::Own(_) | CameraSet::Away(_) | CameraSet::Look(_));
+        self.camera(|c| (!c.online).then(|| c.name.clone())).flatten().filter(|_| its)
     }
 }
 
@@ -1056,7 +1056,7 @@ struct ForAll {
     f: Form,
     how: RwSignal<All>,
     /// what each had: its id, and the choice
-    before: StoredValue<Vec<(String, CamSet)>>,
+    before: StoredValue<Vec<(String, CameraSet)>>,
 }
 
 impl ForAll {
@@ -1065,26 +1065,26 @@ impl ForAll {
     }
 
     /// The home's cameras in use that can have `c`, this one too: (id, name, has it already).
-    fn cams(self, c: &CamSet) -> Vec<(String, String, bool)> {
+    fn cameras(self, c: &CameraSet) -> Vec<(String, String, bool)> {
         let Form { ctx, home, .. } = self.f;
-        home.site.with(|s| {
+        home.info.with(|s| {
             s.cameras
                 .iter()
-                .filter(|x| !x.pending && !x.settings.retired && !home.cam_fixed_from_here(ctx, &x.id))
-                .filter(|x| *c != CamSet::Look(true) || x.recognises || x.settings.recognise)
+                .filter(|x| !x.pending && !x.settings.retired && !home.camera_fixed_from_here(ctx, &x.id))
+                .filter(|x| *c != CameraSet::Look(true) || x.recognises || x.settings.recognise)
                 .map(|x| (x.id.clone(), x.name.clone(), c.now(&(x.name.clone(), x.settings)) == *c))
                 .collect()
         })
     }
 
-    fn store(self, id: &str) -> CamStore {
+    fn store(self, id: &str) -> CameraStore {
         let Form { ctx, home, .. } = self.f;
-        CamStore { ctx, home, site: home.site.with_untracked(|s| s.id.clone()), id: id.to_string() }
+        CameraStore { ctx, home, home_id: home.info.with_untracked(|s| s.id.clone()), id: id.to_string() }
     }
 
     /// Each its own change; who didn't get it. All at once: they are different cameras.
-    async fn send(stores: Vec<(CamStore, CamSet)>) -> Vec<String> {
-        let one = async |(s, c): (CamStore, CamSet)| {
+    async fn send(stores: Vec<(CameraStore, CameraSet)>) -> Vec<String> {
+        let one = async |(s, c): (CameraStore, CameraSet)| {
             let mut v = untrack(|| s.read())?;
             let name = v.0.clone();
             c.put(&mut v);
@@ -1097,9 +1097,9 @@ impl ForAll {
         join_all(stores.into_iter().map(one)).await.into_iter().flatten().collect()
     }
 
-    fn give(self, c: &CamSet) {
-        let cams = untrack(|| self.cams(c));
-        let others: Vec<_> = cams.iter().filter(|x| !x.2).map(|x| (self.store(&x.0), c.clone())).collect();
+    fn give(self, c: &CameraSet) {
+        let cameras = untrack(|| self.cameras(c));
+        let others: Vec<_> = cameras.iter().filter(|x| !x.2).map(|x| (self.store(&x.0), c.clone())).collect();
         // tried again: what they had at first stays
         self.before.update_value(|b| {
             for (s, c) in &others {
@@ -1112,11 +1112,11 @@ impl ForAll {
         spawn_local(async move {
             let missing = Self::send(others).await;
             self.f.ctx.frame.say(if missing.is_empty() { w().settings_saved_for_all } else { w().settings_not_saved_for_all }, !missing.is_empty());
-            self.how.try_set(All::Done(cams.len() - missing.len(), missing));
+            self.how.try_set(All::Done(cameras.len() - missing.len(), missing));
         });
     }
 
-    fn undo(self, own: Option<CamSet>) {
+    fn undo(self, own: Option<CameraSet>) {
         let back = self.before.try_update_value(std::mem::take).unwrap_or_default();
         let back = back.into_iter().map(|(id, c)| (self.store(&id), c)).collect();
         if let Some(c) = own {
@@ -1143,9 +1143,9 @@ impl ForAll {
         });
         let offer = move || {
             let c = want.get()?;
-            let cams = self.cams(&c);
-            let n = cams.len();
-            (n > 1 && cams.iter().any(|c| !c.2)).then(|| {
+            let cameras = self.cameras(&c);
+            let n = cameras.len();
+            (n > 1 && cameras.iter().any(|c| !c.2)).then(|| {
                 let words = if n == 2 { w().settings_use_for_both_cameras.into() } else { fill(w().settings_use_for_all_cameras, &[("n", &n)]) };
                 view! { <button type="button" class="quiet" on:click=move |_| self.give(&c)>{words}</button> }.into_any()
             })
@@ -1186,9 +1186,9 @@ struct Form {
     ctx: Ctx,
     home: HomeCtx,
     id: StoredValue<String>,
-    cam: Memo<Option<Camera>>,
+    camera: Memo<Option<Camera>>,
     name: Memo<String>,
-    s: Saver<CamStore>,
+    s: Saver<CameraStore>,
     q: Question,
     /// why nothing can be changed now
     why: Signal<Option<String>>,
@@ -1197,22 +1197,29 @@ struct Form {
 
 /// A camera's settings (owner): a screen of its own. `back_to`: where Back goes, if not to the camera.
 #[component]
-pub(super) fn CamSettings(home: HomeCtx, cam: Memo<Option<Camera>>, name: Memo<String>, back: Callback<()>, #[prop(optional)] back_to: Option<&'static str>, gone: Callback<Gone>) -> impl IntoView {
+pub(super) fn CameraSettingsPage(
+    home: HomeCtx,
+    camera: Memo<Option<Camera>>,
+    name: Memo<String>,
+    back: Callback<()>,
+    #[prop(optional)] back_to: Option<&'static str>,
+    gone: Callback<Gone>,
+) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let id = cam.with_untracked(|c| c.as_ref().map(|c| c.id.clone())).unwrap_or_default();
-    let store = CamStore { ctx, home, site: home.site.with_untracked(|s| s.id.clone()), id: id.clone() };
+    let id = camera.with_untracked(|c| c.as_ref().map(|c| c.id.clone())).unwrap_or_default();
+    let store = CameraStore { ctx, home, home_id: home.info.with_untracked(|s| s.id.clone()), id: id.clone() };
     let why = {
         let id = id.clone();
-        Memo::new(move |_| cam_off(ctx, home, &id))
+        Memo::new(move |_| camera_off(ctx, home, &id))
     };
-    let f = Form { ctx, home, id: StoredValue::new(id), cam, name, s: Saver::new(store), q: Question::new(), why: why.into(), off: Signal::derive(move || why.with(Option::is_some)) };
+    let f = Form { ctx, home, id: StoredValue::new(id), camera, name, s: Saver::new(store), q: Question::new(), why: why.into(), off: Signal::derive(move || why.with(Option::is_some)) };
     focus_soon("#cs-title");
     util::window().scroll_to_with_x_and_y(0.0, 0.0);
     let label = Signal::derive(move || back_to.map_or_else(|| name.get(), Into::into));
     let title = Signal::derive(move || fill(w().settings_settings, &[("name", &name.get())]));
-    let under = Signal::derive(move || if ctx.sites.with(|v| v.len() > 1) { home.site.with(|s| s.name.clone()) } else { String::new() });
-    let own_places = move || !f.id.with_value(|id| is_cloud_cam(ctx, home, id));
-    let talks = move || !util::in_app() && (cam.with(|c| c.as_ref().is_some_and(|c| c.talks)) || f.s.stored.with(|v| v.1.voice.is_some()));
+    let under = Signal::derive(move || if ctx.homes.with(|v| v.len() > 1) { home.info.with(|s| s.name.clone()) } else { String::new() });
+    let own_places = move || !f.id.with_value(|id| is_cloud_camera(ctx, home, id));
+    let talks = move || !util::in_app() && (camera.with(|c| c.as_ref().is_some_and(|c| c.talks)) || f.s.stored.with(|v| v.1.voice.is_some()));
     view! {
         <section class="set-page camsettings">
             <Header back=(label, back) title=title id="cs-title" under=under />
@@ -1232,8 +1239,8 @@ pub(super) fn CamSettings(home: HomeCtx, cam: Memo<Option<Camera>>, name: Memo<S
             </Show>
             <ul class="set-list apart">
                 <li>{more(f)}</li>
-                <WifiSetting cam=cam />
-                <PlaceSetting home=home cam=cam moved=gone off=f.off />
+                <WifiSetting camera=camera />
+                <PlaceSetting home=home camera=camera moved=gone off=f.off />
                 <li>{put_away(f)}</li>
                 <li>{remove(f, gone)}</li>
             </ul>
@@ -1250,7 +1257,7 @@ fn NameField(f: Form) -> impl IntoView {
     let save = move || {
         // empty: the old one returns
         if let Some(t) = typed.try_update(Option::take).flatten().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) {
-            s.choose(CamSet::Name(t));
+            s.choose(CameraSet::Name(t));
         }
     };
     // leaving the page: the saver's own leaving ran already, so what was typed goes at once
@@ -1286,7 +1293,7 @@ fn quality(f: Form) -> impl IntoView {
     let all = ForAll::new(f);
     let list = || vec![(480, w().settings_low.into(), "480p"), (720, w().settings_medium.into(), "720p"), (1080, w().settings_high.into(), "1080p")];
     view! {
-        <div id="cs-quality">{choices(w().settings_quality, list, f.s.get(|v| v.1.max_height), |h| fill(w().settings_resolution, &[("n", h)]), f.off, move |h| f.s.choose(CamSet::Height(h)))}</div>
+        <div id="cs-quality">{choices(w().settings_quality, list, f.s.get(|v| v.1.max_height), |h| fill(w().settings_resolution, &[("n", h)]), f.off, move |h| f.s.choose(CameraSet::Height(h)))}</div>
         {all.note(QUALITY)}
     }
 }
@@ -1294,36 +1301,36 @@ fn quality(f: Form) -> impl IntoView {
 /// Say what moves: where its home computer can.
 fn looks(f: Form) -> impl IntoView {
     let all = ForAll::new(f);
-    let can = Memo::new(move |_| f.cam.with(|c| c.as_ref().is_some_and(|c| c.recognises)) || f.s.now().1.recognise || f.s.stored.with(|v| v.1.recognise));
+    let can = Memo::new(move |_| f.camera.with(|c| c.as_ref().is_some_and(|c| c.recognises)) || f.s.now().1.recognise || f.s.stored.with(|v| v.1.recognise));
     view! {
         <Show when=move || can.get()>
             <li>
                 <Switch id="cs-look" title=Signal::stored(w().settings_say_what_moves_2.to_string()) line=Signal::stored(w().settings_a_person_a_pet_a.to_string())
-                    on=f.s.get(|v| v.1.recognise) off=f.off set=Callback::new(move |on| f.s.choose(CamSet::Look(on))) />
+                    on=f.s.get(|v| v.1.recognise) off=f.off set=Callback::new(move |on| f.s.choose(CameraSet::Look(on))) />
                 {all.note(LOOK)}
             </li>
         </Show>
     }
 }
 
-fn stands() -> [(Option<Stand>, &'static str); 5] {
+fn orientation() -> [(Option<Orientation>, &'static str); 5] {
     [
         (None, w().settings_turns_with_the_camera),
-        (Some(Stand::Up), w().settings_fixed_standing_up),
-        (Some(Stand::Left), w().settings_fixed_on_its_left_side),
-        (Some(Stand::Right), w().settings_fixed_on_its_right_side),
-        (Some(Stand::Down), w().settings_fixed_upside_down),
+        (Some(Orientation::Up), w().settings_fixed_standing_up),
+        (Some(Orientation::Left), w().settings_fixed_on_its_left_side),
+        (Some(Orientation::Right), w().settings_fixed_on_its_right_side),
+        (Some(Orientation::Down), w().settings_fixed_upside_down),
     ]
 }
 
 fn turned(f: Form) -> impl IntoView {
     let open = RwSignal::new(false);
-    let now = f.s.get(|v| v.1.stands);
-    let words = |s: Option<Stand>| stands().iter().find(|x| x.0 == s).map_or_default(|x| x.1.to_string());
+    let now = f.s.get(|v| v.1.orientation);
+    let words = |s: Option<Orientation>| orientation().iter().find(|x| x.0 == s).map_or_default(|x| x.1.to_string());
     view! {
         <Fold title=Signal::stored(w().settings_if_the_picture_is_turned.to_string()) line=Signal::derive(move || words(now.get())) open=open>
             <p class="hint">{w().settings_fix_it_if_the_video}</p>
-            {choices(w().settings_the_picture, || stands().iter().map(|(s, w)| (*s, (*w).to_string(), "")).collect(), now, |_| String::new(), f.off, move |s| f.s.choose(CamSet::Stands(s)))}
+            {choices(w().settings_the_picture, || orientation().iter().map(|(s, w)| (*s, (*w).to_string(), "")).collect(), now, |_| String::new(), f.off, move |s| f.s.choose(CameraSet::Orientation(s)))}
         </Fold>
         {f.s.note(8)}
     }
@@ -1333,34 +1340,34 @@ fn turned(f: Form) -> impl IntoView {
 fn own_place(f: Form) -> impl IntoView {
     let Form { ctx, home, s, q, .. } = f;
     let open = RwSignal::new(false);
-    let has_server = move || home.site.with(|s| s.server);
-    let homes = move || home.site.with(|s| s.keep.places);
-    let own = s.get(|v| v.1.keep);
-    let words = move |p: Places, heading| places_words(p, has_server(), heading);
+    let has_cloud = move || home.info.with(|s| s.cloud);
+    let homes = move || home.info.with(|s| s.retention.places);
+    let own = s.get(|v| v.1.places);
+    let words = move |p: StoragePlaces, heading| places_words(p, has_cloud(), heading);
     let line = Signal::derive(move || own.get().map_or_else(|| fill(w().settings_as_the_home, &[("value", &words(homes(), false))]), |p| words(p, true)));
     // from what it has now to that; asking first where video goes
-    let go = move |to: Option<Places>, from: String| {
+    let go = move |to: Option<StoragePlaces>, from: String| {
         let (was, next) = untrack(|| (own.get().unwrap_or_else(homes), to.unwrap_or_else(homes)));
         let name = f.name.get_untracked();
-        match untrack(|| places_question(ctx, was, next, has_server(), Some(name.as_str()))) {
+        match untrack(|| places_question(ctx, was, next, has_cloud(), Some(name.as_str()))) {
             Some((text, act)) => q.ask(WHERE, text, act, from, move || {
-                s.choose_asked(CamSet::Own(to));
+                s.choose_asked(CameraSet::Own(to));
                 q.close();
             }),
-            None => s.choose(CamSet::Own(to)),
+            None => s.choose(CameraSet::Own(to)),
         }
     };
     let pick = move |its: bool| go(its.then(|| untrack(homes)), "#cs-where".into());
     let place = move |i: usize, title: &'static str| {
-        let on = Signal::derive(move || own.get().is_some_and(|p| [p.camera, p.home, p.server][i]));
+        let on = Signal::derive(move || own.get().is_some_and(|p| [p.camera, p.home, p.cloud][i]));
         // the last one stays: videos have to be kept somewhere
-        let last = Memo::new(move |_| on.get() && own.get().is_some_and(|p| u8::from(p.camera) + u8::from(p.home) + u8::from(p.server && has_server()) == 1));
+        let last = Memo::new(move |_| on.get() && own.get().is_some_and(|p| u8::from(p.camera) + u8::from(p.home) + u8::from(p.cloud && has_cloud()) == 1));
         let line = Signal::derive(move || if last.get() { w().settings_videos_have_to_be_kept.to_string() } else { String::new() });
         let id = format!("cs-place-{i}");
         let sel = StoredValue::new(format!("#{id}"));
         let set = Callback::new(move |to: bool| {
             let Some(mut p) = own.get_untracked() else { return };
-            *[&mut p.camera, &mut p.home, &mut p.server][i] = to;
+            *[&mut p.camera, &mut p.home, &mut p.cloud][i] = to;
             go(Some(p), sel.get_value());
         });
         view! { <Switch id=id title=Signal::stored(title.to_string()) line=line on=on off=Signal::derive(move || f.off.get() || last.get()) set=set /> }
@@ -1370,7 +1377,7 @@ fn own_place(f: Form) -> impl IntoView {
             {choices(w().settings_this_cameras_videos, || vec![(false, w().settings_as_the_home_2.into(), ""), (true, w().settings_its_own.into(), "")], Signal::derive(move || own.get().is_some()), |_| String::new(), f.off, pick)}
             <Show when=move || own.get().is_some()>
                 {place(1, w().settings_at_home_2)}
-                <Show when=has_server>{place(2, w().settings_in_the_cloud_2)}</Show>
+                <Show when=has_cloud>{place(2, w().settings_in_the_cloud_2)}</Show>
                 {place(0, w().settings_on_the_camera)}
             </Show>
             {q.view(WHERE)}
@@ -1392,7 +1399,7 @@ fn voice(f: Form) -> impl IntoView {
     view! {
         <Fold title=Signal::stored(w().settings_your_voice_there_2.to_string()) line=line open=open>
             <fieldset class="voice" disabled=f.off>
-                <VoiceFields site=Signal::derive(move || f.home.site.with(|s| s.id.clone())) id=f.id.get_value() volume=now set=Callback::new(move |v| f.s.choose(CamSet::Voice(Some(v)))) />
+                <VoiceFields home_id=Signal::derive(move || f.home.info.with(|s| s.id.clone())) id=f.id.get_value() volume=now set=Callback::new(move |v| f.s.choose(CameraSet::Voice(Some(v)))) />
             </fieldset>
         </Fold>
         {f.s.note(9)}
@@ -1416,14 +1423,14 @@ fn more(f: Form) -> impl IntoView {
     };
     view! {
         <Fold title=Signal::stored(w().settings_more.to_string()) line=Signal::stored(w().settings_pictures_a_second_seconds_before.to_string()) open=open>
-            {choices(w().settings_pictures_a_second_2, list(&[5, 10, 15, 30], |n| n.to_string()), s.get(|v| v.1.fps), ToString::to_string, f.off, move |n| s.choose(CamSet::Fps(n)))}
+            {choices(w().settings_pictures_a_second_2, list(&[5, 10, 15, 30], |n| n.to_string()), s.get(|v| v.1.fps), ToString::to_string, f.off, move |n| s.choose(CameraSet::Fps(n)))}
             <p class="hint">{w().settings_fewer_use_less_space_and}</p>
             {s.note(2)}
-            {choices(w().settings_a_video_starts_this_long, list(&[0, 5, 10, 20, 30], secs), s.get(|v| v.1.pre_roll_s), |n| secs(*n), f.off, move |n| s.choose(CamSet::Before(n)))}
+            {choices(w().settings_a_video_starts_this_long, list(&[0, 5, 10, 20, 30], secs), s.get(|v| v.1.pre_roll_s), |n| secs(*n), f.off, move |n| s.choose(CameraSet::Before(n)))}
             {s.note(3)}
-            {choices(w().settings_and_goes_on_this_long, list(&[5, 10, 20, 30], secs), s.get(|v| v.1.post_roll_s), |n| secs(*n), f.off, move |n| s.choose(CamSet::After(n)))}
+            {choices(w().settings_and_goes_on_this_long, list(&[5, 10, 20, 30], secs), s.get(|v| v.1.post_roll_s), |n| secs(*n), f.off, move |n| s.choose(CameraSet::After(n)))}
             {s.note(4)}
-            {choices(w().settings_between_videos_a_picture_every, every, s.get(|v| v.1.between), odd, f.off, move |b| s.choose(CamSet::Between(b)))}
+            {choices(w().settings_between_videos_a_picture_every, every, s.get(|v| v.1.between), odd, f.off, move |b| s.choose(CameraSet::Between(b)))}
             {s.note(5)}
         </Fold>
     }
@@ -1432,7 +1439,7 @@ fn more(f: Form) -> impl IntoView {
 fn put_away(f: Form) -> impl IntoView {
     view! {
         <Switch id="cs-away" title=Signal::stored(w().settings_put_away_2.to_string()) line=Signal::stored(w().settings_keeps_its_videos_and_isnt.to_string())
-            on=f.s.get(|v| v.1.retired) off=f.off set=Callback::new(move |on| f.s.choose(CamSet::Away(on))) />
+            on=f.s.get(|v| v.1.retired) off=f.off set=Callback::new(move |on| f.s.choose(CameraSet::Away(on))) />
         {f.s.note(7)}
     }
 }
@@ -1441,11 +1448,11 @@ fn remove(f: Form, gone: Callback<Gone>) -> impl IntoView {
     let Form { ctx, q, .. } = f;
     let act = move || {
         let Some(c) = ctx.client.get_untracked() else { return q.err.set(why("disconnected")) };
-        let (site, id, name) = (f.home.site.with_untracked(|s| s.id.clone()), f.id.get_value(), f.name.get_untracked());
+        let (home_id, id, name) = (f.home.info.with_untracked(|s| s.id.clone()), f.id.get_value(), f.name.get_untracked());
         q.busy.set(true);
         q.err.set(String::new());
         spawn_local(async move {
-            match c.act(Action::RemoveCamera { camera: cam_ref(&c, &site, &id) }).await {
+            match c.act(Action::RemoveCamera { camera: camera_ref(&c, &home_id, &id) }).await {
                 Ok(()) => q.close_then(move || gone.run(Gone::Removed(name.clone()))),
                 Err(e) => {
                     q.busy.try_set(false);
@@ -1455,7 +1462,7 @@ fn remove(f: Form, gone: Callback<Gone>) -> impl IntoView {
         });
     };
     let ask = move |_| {
-        let template = if f.s.stored.with_untracked(|v| v.1.retired) { w().settings_remove_cam } else { w().settings_remove_cam_keep };
+        let template = if f.s.stored.with_untracked(|v| v.1.retired) { w().settings_remove_camera } else { w().settings_remove_camera_keep };
         let text = fill(template, &[("name", &f.name.get_untracked())]);
         q.ask(REMOVE, text, (w().settings_remove, w().settings_removing), "#cs-remove".into(), act);
     };

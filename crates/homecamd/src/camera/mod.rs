@@ -1,5 +1,5 @@
 //! The Linux camera (`homecamd-camera`): a webcam on any Linux machine, recording exactly like
-//! the phones, through `camcore`, and connecting to its home's agent like them.
+//! the phones, through `camcore`, and connecting to its home computer like them.
 //!
 //! ffmpeg reads the camera and gives two streams: H.264 at the rate and size the recording asks
 //! for (Annex B on stdout; a keyframe every 2 s), and a JPEG twice a second (through a FIFO),
@@ -33,8 +33,8 @@ use own::{Latest, Own};
 use pipe::Pipe;
 
 pub struct Config {
-    /// the agent, `http://host:port`
-    pub agent: String,
+    /// the home computer, `http://host:port`
+    pub computer: String,
     pub name: String,
     /// the camera's key, settings and outbox
     pub dir: PathBuf,
@@ -274,7 +274,7 @@ const QUIET: Duration = Duration::from_secs(20);
 const LOGIN_REST: Duration = Duration::from_secs(300);
 
 impl Run {
-    fn start(c: &Config, enc: &Encoder, cam: &Arc<Camera>, seen: &Arc<Seen>, encode: (u32, u32), t0_us: i64) -> Result<Self, String> {
+    fn start(c: &Config, enc: &Encoder, camera: &Arc<Camera>, seen: &Arc<Seen>, encode: (u32, u32), t0_us: i64) -> Result<Self, String> {
         let (max_h, fps) = (encode.0, encode.1.clamp(1, 30));
         let (w, h) = out_size(c.size, max_h);
         let pipe = Arc::new(Pipe::new(&c.dir).map_err(|e| format!("no way for the pictures: {e}"))?);
@@ -330,9 +330,9 @@ impl Run {
         }
         let latest = Arc::new(Mutex::new(Latest::default()));
         let mut video = child.stdout.take().ok_or("no ffmpeg output")?;
-        let (v, keep) = (cam.clone(), latest.clone());
+        let (v, keep) = (camera.clone(), latest.clone());
         readers.push(thread::spawn(move || read_video(&mut video, &v, &keep, (w, h), fps, t0_us)));
-        let (p, sees, from, ffmpeg) = (cam.clone(), seen.clone(), pipe.clone(), c.ffmpeg.clone());
+        let (p, sees, from, ffmpeg) = (camera.clone(), seen.clone(), pipe.clone(), c.ffmpeg.clone());
         readers.push(thread::spawn(move || read_gray(&from, &p, &sees, &latest, &ffmpeg, t0_us)));
         Ok(Self { child, feeder, readers, encode, pipe })
     }
@@ -348,18 +348,18 @@ impl Run {
     }
 }
 
-fn read_video(video: &mut impl Read, cam: &Camera, latest: &Mutex<Latest>, (w, h): (u32, u32), fps: u32, t0_us: i64) {
+fn read_video(video: &mut impl Read, camera: &Camera, latest: &Mutex<Latest>, (w, h): (u32, u32), fps: u32, t0_us: i64) {
     let (mut split, mut buf, mut n, mut configured) = (AuSplitter::default(), vec![0u8; 1 << 16], 0i64, false);
     let mut sps_pps = Vec::new();
     while let Ok(k @ 1..) = video.read(&mut buf) {
         split.push(&buf[..k], |au| {
             let key = has_nal(au, 5);
             if !configured && has_nal(au, 7) {
-                cam.config(au, w, h);
+                camera.config(au, w, h);
                 sps_pps = extract_headers(au);
                 configured = true;
             }
-            cam.sample(t0_us + n * 1_000_000 / i64::from(fps), au, key);
+            camera.sample(t0_us + n * 1_000_000 / i64::from(fps), au, key);
             n += 1;
             let mut l = latest.lock().expect("latest lock");
             if key {
@@ -376,7 +376,7 @@ fn read_video(video: &mut impl Read, cam: &Camera, latest: &Mutex<Latest>, (w, h
     }
 }
 
-fn read_gray(from: &Pipe, cam: &Camera, sees: &Seen, latest: &Mutex<Latest>, ffmpeg: &str, t0_us: i64) {
+fn read_gray(from: &Pipe, camera: &Camera, sees: &Seen, latest: &Mutex<Latest>, ffmpeg: &str, t0_us: i64) {
     // blocks until ffmpeg opens it for writing
     let Ok(mut f) = from.read() else { return };
     let (mut gray, mut m) = (vec![0u8; detect::W * detect::H], 0i64);
@@ -385,7 +385,7 @@ fn read_gray(from: &Pipe, cam: &Camera, sees: &Seen, latest: &Mutex<Latest>, ffm
         m += 1;
         sees.video();
         sees.picture();
-        let asks = cam.gray(t, &gray, detect::W, detect::H, detect::W);
+        let asks = camera.gray(t, &gray, detect::W, detect::H, detect::W);
         if asks.is_empty() {
             continue;
         }
@@ -393,7 +393,7 @@ fn read_gray(from: &Pipe, cam: &Camera, sees: &Seen, latest: &Mutex<Latest>, ffm
         let last = latest.lock().expect("latest lock").clone();
         if let Some(jpeg) = own::picture(ffmpeg, last) {
             for ask in asks {
-                cam.jpeg(ask, jpeg.clone());
+                camera.jpeg(ask, jpeg.clone());
             }
         }
     }
@@ -419,25 +419,25 @@ fn end(p: &mut Child) {
     let _ = p.wait();
 }
 
-fn status(cam: &Camera) -> serde_json::Value {
-    serde_json::from_str(&cam.status()).unwrap_or_default()
+fn status(camera: &Camera) -> serde_json::Value {
+    serde_json::from_str(&camera.status()).unwrap_or_default()
 }
 
 fn encode_of(s: &serde_json::Value) -> Option<(u32, u32)> {
     Some((s["encode"][0].as_u64()? as u32, s["encode"][1].as_u64()? as u32))
 }
 
-/// Record until `stop` is set: the period open then ends where its chunks do.
+/// Record until `stop` is set: the recording open then ends where its chunks do.
 pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     std::fs::create_dir_all(&c.dir).map_err(|e| format!("{}: {e}", c.dir.display()))?;
-    let camcore::Found { site, name: home, .. } = camcore::discover(&c.agent)?;
-    eprintln!("homecamd-camera: {} for {home} ({site}); camera {}", c.name, camcore::camera_id(&c.dir)?);
+    let camcore::Found { home_id, name: home, .. } = camcore::discover(&c.computer)?;
+    eprintln!("homecamd-camera: {} for {home} ({home_id}); camera {}", c.name, camcore::camera_id(&c.dir)?);
     let speaker = speaker::find();
-    let cam = Arc::new(Camera::start(&c.dir, &c.agent, &site, &c.name, speaker.is_some())?);
+    let camera = Arc::new(Camera::start(&c.dir, &c.computer, &home_id, &c.name, speaker.is_some())?);
     let quiet = Arc::new(AtomicBool::new(false));
     let voice = speaker.map(|s| {
-        let (cam, quiet) = (cam.clone(), quiet.clone());
-        thread::spawn(move || s.run(&cam, &quiet))
+        let (camera, quiet) = (camera.clone(), quiet.clone());
+        thread::spawn(move || s.run(&camera, &quiet))
     });
     let mut asked = None::<Instant>;
     let enc = encoder(&c.ffmpeg);
@@ -447,7 +447,7 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     let mut seen = Seen::new();
     let mut retry_at = Instant::now();
     let mut said = String::new();
-    // a camera on the network: what's wrong with it, for the agent that runs this
+    // a camera on the network: what's wrong with it, for the home computer that runs this
     let wifi = if let Input::Wifi(s) = &c.input { Some(s) } else { None };
     let mut trouble = None;
     // whose own video can't be kept
@@ -456,12 +456,12 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
         // in a home with several computers another one may take over: then it sends there
         if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
             asked = Some(Instant::now());
-            if let Ok(others) = camcore::computers(&c.agent) {
-                cam.set_agent(&std::iter::once(c.agent.clone()).chain(others).collect::<Vec<_>>().join(" "));
+            if let Ok(others) = camcore::computers(&c.computer) {
+                camera.set_computer(&std::iter::once(c.computer.clone()).chain(others).collect::<Vec<_>>().join(" "));
             }
         }
-        let s = status(&cam);
-        let line = format!("{} · {} periods · waiting to send: {}", s["link"].as_str().unwrap_or(""), s["periods"], s["outbox"][0]);
+        let s = status(&camera);
+        let line = format!("{} · {} recordings · waiting to send: {}", s["link"].as_str().unwrap_or(""), s["recordings"], s["outbox"][0]);
         if line != said {
             eprintln!("homecamd-camera: {line}");
             said = line;
@@ -475,7 +475,7 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
             let sure = now != Some(None) || seen.all();
             if sure && now != trouble {
                 trouble = now;
-                // an agent that is gone doesn't listen
+                // a home computer that is gone doesn't listen
                 let _ = writeln!(std::io::stdout(), "{}", serde_json::to_string(&now).expect("a word"));
             }
             dead |= now != Some(None);
@@ -505,8 +505,8 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
         if run.is_none() && Instant::now() >= retry_at {
             seen = Seen::new();
             let started = match own {
-                Some(s) => Own::start(&c.ffmpeg, &c.dir, s, &cam, &seen, now_us).map(Running::Kept),
-                None => Run::start(c, &enc, &cam, &seen, want, now_us()).map(Running::Made),
+                Some(s) => Own::start(&c.ffmpeg, &c.dir, s, &camera, &seen, now_us).map(Running::Kept),
+                None => Run::start(c, &enc, &camera, &seen, want, now_us()).map(Running::Made),
             };
             match started {
                 Ok(r) => run = Some(r),
@@ -525,8 +525,8 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     if let Some(v) = voice {
         let _ = v.join();
     }
-    match Arc::try_unwrap(cam) {
-        Ok(cam) => cam.stop(),
+    match Arc::try_unwrap(camera) {
+        Ok(camera) => camera.stop(),
         Err(_) => return Err("the camera is still in use".into()),
     }
     Ok(())
@@ -542,12 +542,12 @@ pub fn default_dir() -> PathBuf {
 }
 
 const CAMERA_USAGE: &str = "usage:
-  homecamd-camera        records and sends to the home's agent. Environment: AGENT_URL
-                         (http://host:port), CAM_NAME, INPUT_DEV (/dev/video0, a webcam's name on
+  homecamd-camera        records and sends to the home's computer. Environment: COMPUTER_URL
+                         (http://host:port), CAMERA_NAME, INPUT_DEV (/dev/video0, a webcam's name on
                          Windows, or rpicam: a Raspberry Pi's own camera) and SIZE (1920x1080), or INPUT_ARGS
                          (ffmpeg's input arguments, with SIZE); ENCODER=software (never the
                          graphics chip's encoder); ENCODER_PRESET=superfast|ultrafast|veryfast;
-                         or WIFI_CAMERA (a file with a camera on the network, as the agent writes it);
+                         or WIFI_CAMERA (a file with a camera on the network, as the computer writes it);
                          SPEAKER=off (the owner can't talk through it);
                          CAMERA_DIR (key and outbox; default ~/.local/share/homecam/camera)
   homecamd-camera id     prints this camera's id (to approve it on the watch page)";
@@ -578,8 +578,8 @@ pub fn cli_main(args: &[String]) {
                 None => cli_here(),
             };
             let c = Config {
-                agent: need_env("AGENT_URL", CAMERA_USAGE),
-                name: std::env::var("CAM_NAME").unwrap_or_else(|_| "Linux camera".into()),
+                computer: need_env("COMPUTER_URL", CAMERA_USAGE),
+                name: std::env::var("CAMERA_NAME").unwrap_or_else(|_| "Linux camera".into()),
                 dir,
                 input,
                 size,

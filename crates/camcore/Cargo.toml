@@ -1,6 +1,6 @@
 [package]
 name = "camcore"
-description = "The recording core of every camera (browser, Android, Linux); natively also the outbox on disk and the link to the home's agent"
+description = "The recording core of every camera (browser, Android, Linux); natively also the outbox on disk and the link to the home's computer"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
@@ -9,7 +9,7 @@ license.workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [features]
-# the native camera: files, its key, the link to the agent (Android, Linux); the browser
+# the native camera: files, its key, the link to the home computer (Android, Linux); the browser
 # builds without it and supplies those itself
 default = ["native"]
 native = ["dep:ring", "dep:tungstenite", "dep:os", "dep:rustls", "dep:webpki-roots"]

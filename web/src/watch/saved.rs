@@ -4,7 +4,7 @@
 use crate::words::{fill, w};
 
 use media::About;
-use proto::{DayRecap, Ms, Period};
+use proto::{DayRecap, Ms, Recording};
 
 use super::day::videos;
 use super::time::{full_day, hm, hms, iso};
@@ -15,7 +15,7 @@ fn with(mp4: Vec<u8>, about: &About) -> Vec<u8> {
 }
 
 /// One recording.
-pub(super) fn recording(mp4: Vec<u8>, p: &Period, camera: &str, home: &str, tz: &str) -> Vec<u8> {
+pub(super) fn recording(mp4: Vec<u8>, p: &Recording, camera: &str, home: &str, tz: &str) -> Vec<u8> {
     let day = full_day(p.start, tz);
     let about = About {
         title: fill(w().saved_recording_title, &[("camera", &camera), ("day", &day), ("time", &hm(p.start, tz))]),

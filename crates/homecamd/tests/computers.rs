@@ -49,8 +49,8 @@ impl Computer {
         let cfg = Config {
             store: self.dir.clone(),
             index: None,
-            site: "home".into(),
-            server: None,
+            home_id: "home".into(),
+            cloud: None,
             ca: None,
             http: Some(at(self.http)),
             https: Some(at(self.https)),
@@ -100,15 +100,25 @@ impl Computer {
     /// A viewer logged in as the owner.
     async fn owner(&self) -> Ws {
         let mut ws = self.ws().await.expect("its page");
-        ws.say(&Msg::Hello { role: Role::Viewer, version: 1, site: String::new(), camera: Some("viewer".into()), name: None, codecs: vec!["avc1".into()], key: None, fresh: false, talks: false })
-            .await;
+        ws.say(&Msg::Hello {
+            role: Role::Viewer,
+            version: proto::VERSION,
+            home_id: String::new(),
+            camera: Some("viewer".into()),
+            name: None,
+            codecs: vec!["avc1".into()],
+            key: None,
+            fresh: false,
+            talks: false,
+        })
+        .await;
         assert!(matches!(ws.hear().await, Msg::Welcome { .. }));
         ws.act(Action::Login { password: "a long password".into() }).await.expect("the owner's password");
         ws
     }
 
     async fn health(&self) -> Health {
-        self.owner().await.ask(Query::Health { site: "home".into() }).await
+        self.owner().await.ask(Query::Health { home_id: "home".into() }).await
     }
 }
 
@@ -172,8 +182,8 @@ impl Phone {
         let mut ws = c.ws().await.expect("a computer in charge");
         ws.say(&Msg::Hello {
             role: Role::Camera,
-            version: 2,
-            site: "home".into(),
+            version: proto::VERSION,
+            home_id: "home".into(),
             camera: Some(self.key.id.clone()),
             name: Some("Porch".into()),
             codecs: vec![],
@@ -191,10 +201,10 @@ impl Phone {
     /// Send a video of one chunk; its hash.
     async fn records(&self, ws: &mut Ws, start: i64) -> String {
         let id = format!("p{start}");
-        let rec = serde_json::json!({ "id": id, "site": "home", "camera": self.key.id, "start": start, "end": start + 5000, "open": false, "rev": 1, "kind": "motion", "peak_pct": 5.0, "moving_frames": 9, "boxes": [] }).to_string();
+        let rec = serde_json::json!({ "id": id, "home_id": "home", "camera": self.key.id, "start": start, "end": start + 5000, "open": false, "rev": 1, "kind": "motion", "peak_pct": 5.0, "moving_frames": 9, "boxes": [] }).to_string();
         let chunk = format!("video of {start}").repeat(20_000);
         let mut last = String::new();
-        for (kind, bytes) in [(Kind::Period, rec.as_bytes()), (Kind::Chunk, chunk.as_bytes())] {
+        for (kind, bytes) in [(Kind::Recording, rec.as_bytes()), (Kind::Chunk, chunk.as_bytes())] {
             let p = Piece::new("home", &self.key.id, kind, start, start + 2000, Some(&id), 1, bytes);
             last.clone_from(&p.hash);
             ws.say(&Msg::Have { pieces: vec![p.clone()] }).await;
@@ -229,21 +239,21 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     {
         let mut st = main.store();
         st.set("owner", &auth::hash_password("a long password")).unwrap();
-        st.set("site_name", "Home").unwrap();
+        st.set("home_name", "Home").unwrap();
     }
     main.start(None);
     soon("the only computer is in charge at once", async || main.in_charge().await).await;
     let phone = Phone::new(&main.dir);
     assert!(matches!(phone.connect(&main).await.1, Msg::Error { .. }), "waits for the owner");
     main.owner().await.act(Action::ApproveCamera { camera: phone.key.id.clone() }).await.unwrap();
-    let (mut cam, m) = phone.connect(&main).await;
+    let (mut camera, m) = phone.connect(&main).await;
     assert!(matches!(m, Msg::Welcome { .. }));
     let day = 1_800_000_000_000;
-    let first = phone.records(&mut cam, day).await;
+    let first = phone.records(&mut camera, day).await;
     assert_eq!(main.health().await.computers, [], "nothing about computers with one");
 
     // one whose file is gone must not hold up the others
-    let lost = phone.records(&mut cam, day - 60_000).await;
+    let lost = phone.records(&mut camera, day - 60_000).await;
     {
         let st = main.store();
         let p = st.piece(&lost).unwrap().unwrap();
@@ -252,7 +262,7 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
 
     // --- joining: nothing until the owner compares the code
     // it was something else before: that must not come along
-    spare.store().set("keep", r#"{"home_days":1}"#).unwrap();
+    spare.store().set("retention", r#"{"home_days":1}"#).unwrap();
     spare.store().set("owner", "another password").unwrap();
     spare.start(Some(main.https));
     soon("the spare shows a code", async || spare.status().await["joining"]["code"].is_string()).await;
@@ -261,18 +271,18 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     assert_eq!((asks.code.as_deref(), code.len()), (Some(code.as_str()), 4), "both show the same");
     assert!(!spare.in_charge().await && !spare.store().has(&first).unwrap(), "nothing before that");
     assert!(spare.ws().await.is_none(), "and no camera gets in there");
-    let approve = |id: &str| Action::Computer { site: "home".into(), computer: id.into(), what: ComputerAct::Approve };
+    let approve = |id: &str| Action::Computer { home_id: "home".into(), computer: id.into(), what: ComputerAct::Approve };
     main.owner().await.act(approve(&asks.id)).await.unwrap();
 
     // --- the copy, and what comes next
     soon("the spare has the recordings", async || spare.store().has(&first).unwrap()).await;
-    let second = phone.records(&mut cam, day + 60_000).await;
+    let second = phone.records(&mut camera, day + 60_000).await;
     soon("and the new ones", async || spare.store().has(&second).unwrap()).await;
     let st = spare.store();
-    assert_eq!(st.get("site_name").unwrap().as_deref(), Some("Home"));
-    assert_eq!((st.get("keep").unwrap(), main.store().get("keep").unwrap()), (None, None), "none of its old settings");
+    assert_eq!(st.get("home_name").unwrap().as_deref(), Some("Home"));
+    assert_eq!((st.get("retention").unwrap(), main.store().get("retention").unwrap()), (None, None), "none of its old settings");
     assert!(st.get(&format!("camera_ok:{}", phone.key.id)).unwrap().is_some());
-    assert_eq!(st.periods("home", &phone.key.id, 0, i64::MAX).unwrap().len(), 3);
+    assert_eq!(st.recordings("home", &phone.key.id, 0, i64::MAX).unwrap().len(), 3);
     soon("the main one knows it has all", async || main.health().await.computers.iter().all(|c| c.behind == 0)).await;
     let both = main.health().await.computers;
     assert_eq!(both.iter().map(|c| (c.main, c.in_charge, c.online, c.behind)).collect::<Vec<_>>(), [(true, true, true, 0), (false, false, true, 0)]);
@@ -283,24 +293,24 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     .await;
     soon("when the camera was last there", async || spare.store().cameras("home").unwrap()[0].seen > 0).await;
     // a browser that opens the spare's page is sent to the one in charge
-    let (code, page) = spare.get("/watch?site=home").await;
-    assert_eq!((code, page.contains(&format!("location: http://127.0.0.1:{}/watch?site=home", main.http))), (307, true), "{page}");
+    let (code, page) = spare.get("/watch?home_id=home").await;
+    assert_eq!((code, page.contains(&format!("location: http://127.0.0.1:{}/watch?home_id=home", main.http))), (307, true), "{page}");
     assert_eq!(spare.get("/api/me").await.0, 421);
     assert_eq!(spare.get("/api/discover").await.0, 405, "phones may ask it which home it is");
 
     // --- the main one stops: the spare takes over
     main.stop();
-    drop(cam);
+    drop(camera);
     soon("the spare is in charge", async || spare.in_charge().await).await;
-    let (mut cam, m) = phone.connect(&spare).await;
-    assert!(matches!(m, Msg::Welcome { site_name, .. } if site_name == "Home"), "the phone needs no new approval");
-    let third = phone.records(&mut cam, day + 120_000).await;
+    let (mut camera, m) = phone.connect(&spare).await;
+    assert!(matches!(m, Msg::Welcome { home_name, .. } if home_name == "Home"), "the phone needs no new approval");
+    let third = phone.records(&mut camera, day + 120_000).await;
     let mut owner = spare.owner().await;
-    owner.act(Action::DeletePeriod { site: "home".into(), camera: phone.key.id.clone(), period: format!("p{day}") }).await.unwrap();
+    owner.act(Action::DeleteRecording { home_id: "home".into(), camera: phone.key.id.clone(), recording: format!("p{day}") }).await.unwrap();
     owner.act(Action::SetCamera { camera: phone.key.id.clone(), name: "Front door".into(), settings: CameraSettings::default() }).await.unwrap();
     let both = spare.health().await.computers;
     assert_eq!(both.iter().map(|c| (c.main, c.in_charge, c.online)).collect::<Vec<_>>(), [(true, false, false), (false, true, true)]);
-    assert!(owner.act(Action::Computer { site: "home".into(), computer: both[0].id.clone(), what: ComputerAct::Remove }).await.is_err(), "the main one can't be taken out");
+    assert!(owner.act(Action::Computer { home_id: "home".into(), computer: both[0].id.clone(), what: ComputerAct::Remove }).await.is_err(), "the main one can't be taken out");
 
     // --- the main one is back: it catches up, then takes over again
     main.start(None);
@@ -309,12 +319,12 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     soon("the main one is in charge again", async || main.in_charge().await).await;
     assert!(main.store().has(&third).unwrap(), "with what it missed");
     soon("the spare steps back", async || !spare.in_charge().await).await;
-    let t = tokio::time::timeout(Duration::from_secs(3), async { while !matches!(cam.0.next().await, None | Some(Err(_) | Ok(Message::Close(_)))) {} }).await;
+    let t = tokio::time::timeout(Duration::from_secs(3), async { while !matches!(camera.0.next().await, None | Some(Err(_) | Ok(Message::Close(_)))) {} }).await;
     assert!(t.is_ok(), "and lets its cameras go");
     let st = main.store();
     assert!(!st.has(&first).unwrap(), "what the owner deleted meanwhile is gone here too");
     assert_eq!(st.cameras("home").unwrap().iter().map(|c: &Camera| c.name.as_str()).collect::<Vec<_>>(), ["Front door"]);
-    let (mut cam, m) = phone.connect(&main).await;
+    let (mut camera, m) = phone.connect(&main).await;
     assert!(matches!(m, Msg::Welcome { .. }));
 
     // --- a short stop (an update) changes nothing
@@ -322,19 +332,19 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     main.start(None);
     soon("back from a restart", async || main.in_charge().await).await;
     assert!(!spare.in_charge().await);
-    drop(cam);
+    drop(camera);
 
     // --- the owner makes the spare the main one
     let id = main.health().await.computers[1].id.clone();
-    main.owner().await.act(Action::Computer { site: "home".into(), computer: id.clone(), what: ComputerAct::Main }).await.unwrap();
+    main.owner().await.act(Action::Computer { home_id: "home".into(), computer: id.clone(), what: ComputerAct::Main }).await.unwrap();
     soon("the other one is the main now", async || spare.in_charge().await && !main.in_charge().await).await;
     let back = spare.health().await.computers.into_iter().find(|c| !c.main).unwrap().id;
-    spare.owner().await.act(Action::Computer { site: "home".into(), computer: back.clone(), what: ComputerAct::Main }).await.unwrap();
+    spare.owner().await.act(Action::Computer { home_id: "home".into(), computer: back.clone(), what: ComputerAct::Main }).await.unwrap();
     soon("and back", async || main.in_charge().await && !spare.in_charge().await).await;
-    (cam, _) = phone.connect(&main).await;
+    (camera, _) = phone.connect(&main).await;
 
     // --- and takes it out: it keeps its videos, and nothing that opens the home
-    main.owner().await.act(Action::Computer { site: "home".into(), computer: id, what: ComputerAct::Remove }).await.unwrap();
+    main.owner().await.act(Action::Computer { home_id: "home".into(), computer: id, what: ComputerAct::Remove }).await.unwrap();
     soon("the spare is out", async || spare.store().get("out").unwrap().is_some() && spare.store().get("owner").unwrap().is_none()).await;
     let st = spare.store();
     assert_eq!((st.get("owner").unwrap(), st.get_prefix("computer:").unwrap()), (None, vec![]));
@@ -342,5 +352,5 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     tokio::time::sleep(TIMES.dead * 2).await;
     assert!(!spare.in_charge().await && main.in_charge().await);
     assert_eq!(main.health().await.computers, []);
-    phone.records(&mut cam, day + 240_000).await;
+    phone.records(&mut camera, day + 240_000).await;
 }

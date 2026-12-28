@@ -6,7 +6,7 @@
 pub mod model;
 mod picture;
 
-use proto::{Seen, What};
+use proto::{Sighting, Subject};
 
 pub use picture::Picture;
 
@@ -25,12 +25,12 @@ pub type Area = [f32; 4];
 
 /// The model's name for a thing (its place in the COCO list), as we say it. The four-legged ones
 /// are all pets: a cat seen from behind is a "dog", a "sheep" or a "bear" to it.
-const fn what(class: usize) -> Option<What> {
+const fn subject(class: usize) -> Option<Subject> {
     match class {
-        0 => Some(What::Person),
-        1 | 2 | 3 | 5 | 7 => Some(What::Vehicle),
-        14 => Some(What::Bird),
-        15..=23 | 77 => Some(What::Pet),
+        0 => Some(Subject::Person),
+        1 | 2 | 3 | 5 | 7 => Some(Subject::Vehicle),
+        14 => Some(Subject::Bird),
+        15..=23 | 77 => Some(Subject::Pet),
         _ => None,
     }
 }
@@ -71,10 +71,10 @@ fn moved(found: &Area, boxes: &[Area]) -> bool {
 }
 
 /// The surest of each kind, the surest first.
-fn best(found: impl IntoIterator<Item = Seen>) -> Vec<Seen> {
-    let mut out: Vec<Seen> = vec![];
+fn best(found: impl IntoIterator<Item = Sighting>) -> Vec<Sighting> {
+    let mut out: Vec<Sighting> = vec![];
     for s in found {
-        match out.iter_mut().find(|o| o.what == s.what) {
+        match out.iter_mut().find(|o| o.subject == s.subject) {
             Some(o) if o.sure < s.sure => *o = s,
             Some(_) => {}
             None => out.push(s),
@@ -85,14 +85,14 @@ fn best(found: impl IntoIterator<Item = Seen>) -> Vec<Seen> {
 }
 
 /// What moved in `picture`, at `boxes` (fractions of it).
-pub fn look(model: &model::Model, picture: &Picture, boxes: &[Area]) -> Result<Vec<Seen>, model::Error> {
+pub fn look(model: &model::Model, picture: &Picture, boxes: &[Area]) -> Result<Vec<Sighting>, model::Error> {
     let (w, h) = (picture.width as f32, picture.height as f32);
     let mut found = vec![];
     for part in parts(boxes, w, h) {
         for (class, sure, b) in model.run(picture, part, SURE)? {
             let area = [b[0] / w, b[1] / h, b[2] / w, b[3] / h].map(|v| v.clamp(0.0, 1.0));
-            if let Some(what) = what(class).filter(|_| moved(&area, boxes)) {
-                found.push(Seen { what, sure, area });
+            if let Some(subject) = subject(class).filter(|_| moved(&area, boxes)) {
+                found.push(Sighting { subject, sure, area });
             }
         }
     }
@@ -138,8 +138,8 @@ mod tests {
 
     #[test]
     fn the_surest_of_each_kind() {
-        let s = |what, sure| Seen { what, sure, area: [0.0; 4] };
-        assert_eq!(best([s(What::Pet, 0.3), s(What::Person, 0.5), s(What::Pet, 0.8)]), [s(What::Pet, 0.8), s(What::Person, 0.5)]);
-        assert_eq!([0, 2, 14, 15, 16, 21, 56].map(what), [Some(What::Person), Some(What::Vehicle), Some(What::Bird), Some(What::Pet), Some(What::Pet), Some(What::Pet), None]);
+        let s = |subject, sure| Sighting { subject, sure, area: [0.0; 4] };
+        assert_eq!(best([s(Subject::Pet, 0.3), s(Subject::Person, 0.5), s(Subject::Pet, 0.8)]), [s(Subject::Pet, 0.8), s(Subject::Person, 0.5)]);
+        assert_eq!([0, 2, 14, 15, 16, 21, 56].map(subject), [Some(Subject::Person), Some(Subject::Vehicle), Some(Subject::Bird), Some(Subject::Pet), Some(Subject::Pet), Some(Subject::Pet), None]);
     }
 }

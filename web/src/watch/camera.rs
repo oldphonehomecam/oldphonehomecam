@@ -9,7 +9,7 @@ use proto::{Action, Camera, Ms, Piece, Query};
 use super::day::DayVideos;
 use super::health::{computer_offline, next_month};
 use super::parts::{Ask, since};
-use super::settings::cam_ref;
+use super::settings::camera_ref;
 use super::time::DAY;
 use super::{Ctx, HomeCtx, card_sel, focus_soon, icon, reason, visible};
 use crate::client::Client;
@@ -20,23 +20,23 @@ use crate::util::{self, Res};
 /// it's fine, or while we can't know.
 pub(super) fn exception(ctx: Ctx, home: HomeCtx, c: &Camera, heading: bool) -> Option<String> {
     if c.pending {
-        return Some(if heading { w().cam_wants_to_join_heading } else { w().cam_wants_to_join }.into());
+        return Some(if heading { w().camera_wants_to_join_heading } else { w().camera_wants_to_join }.into());
     }
     if c.settings.retired {
-        return Some(if heading { w().cam_put_away_heading } else { w().cam_put_away }.into());
+        return Some(if heading { w().camera_put_away_heading } else { w().camera_put_away }.into());
     }
     if c.online || !ctx.connected.get() || !ctx.fresh.get() {
         return None;
     }
     if ctx.joined.with(|j| j.contains(&c.id)) {
-        return Some(if heading { w().cam_joining_heading } else { w().cam_joining }.into());
+        return Some(if heading { w().camera_joining_heading } else { w().camera_joining }.into());
     }
     Some(if computer_offline(ctx, home).is_some() {
-        if heading { w().cam_home_offline_heading } else { w().cam_home_offline }.into()
+        if heading { w().camera_home_offline_heading } else { w().camera_home_offline }.into()
     } else if c.seen > 0 {
-        fill(if heading { w().cam_offline_since_heading } else { w().cam_offline_since }, &[("time", &since(c.seen, &home.tz()))])
+        fill(if heading { w().camera_offline_since_heading } else { w().camera_offline_since }, &[("time", &since(c.seen, &home.tz()))])
     } else {
-        if heading { w().cam_never_connected_heading } else { w().cam_never_connected }.into()
+        if heading { w().camera_never_connected_heading } else { w().camera_never_connected }.into()
     })
 }
 
@@ -56,16 +56,16 @@ enum Pic {
 
 /// A camera's newest picture of the last day. The list has one a minute: first only where the
 /// newest should be, and the whole day when it isn't there.
-pub(super) async fn newest_still(c: &Client, site: String, cam: &Camera) -> Res<Option<Piece>> {
+pub(super) async fn newest_still(c: &Client, home_id: String, camera: &Camera) -> Res<Option<Piece>> {
     let now = util::now_ms();
     let end = now + 60_000;
-    let likely = if cam.online { (now - 5 * 60_000, end) } else { (cam.seen - 10 * 60_000, cam.seen + 60_000) };
+    let likely = if camera.online { (now - 5 * 60_000, end) } else { (camera.seen - 10 * 60_000, camera.seen + 60_000) };
     let day = (now - DAY, end);
     for (from, to) in [likely, day] {
         if from < day.0 {
             continue;
         }
-        let v: Vec<Piece> = c.query(Query::Stills { site: site.clone(), camera: cam.id.clone(), from, to }).await?;
+        let v: Vec<Piece> = c.query(Query::Stills { home_id: home_id.clone(), camera: camera.id.clone(), from, to }).await?;
         if let Some(p) = v.into_iter().max_by_key(|p| p.t0) {
             return Ok(Some(p));
         }
@@ -84,14 +84,14 @@ fn is_quota_err(e: &str) -> bool {
 #[allow(clippy::too_many_lines, reason = "the picture's states, one after the other")]
 pub(super) fn Tile(home: HomeCtx, id: String, today: DayVideos, open: Callback<String>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let cam = {
+    let camera = {
         let id = id.clone();
         Memo::new(move |prev: Option<&Camera>| {
-            home.site.with(|s| s.cameras.iter().find(|c| c.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| Camera { id: id.clone(), ..Camera::default() })
+            home.info.with(|s| s.cameras.iter().find(|c| c.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| Camera { id: id.clone(), ..Camera::default() })
         })
     };
     // back from another page: the one it had
-    let had = cam.with_untracked(|c| ctx.pics.latest.with_untracked(|m| m.get(&c.id).cloned()));
+    let had = camera.with_untracked(|c| ctx.pics.latest.with_untracked(|m| m.get(&c.id).cloned()));
     let pic = RwSignal::new(had.map_or(Pic::Loading, |(u, at)| Pic::Shown(u, at)));
     let fetching = StoredValue::new(false);
     let fetch = move || {
@@ -100,11 +100,11 @@ pub(super) fn Tile(home: HomeCtx, id: String, today: DayVideos, open: Callback<S
             return;
         }
         fetching.set_value(true);
-        let (site, camera) = (home.site.with_untracked(|s| s.id.clone()), cam.get_untracked());
+        let (home_id, camera) = (home.info.with_untracked(|s| s.id.clone()), camera.get_untracked());
         // one that keeps no pictures between videos has its videos'
         let moved = today.all.with_untracked(|v| v.iter().find(|v| v.p.camera == camera.id && v.p.picture.is_some()).map(|v| (v.p.picture.clone().unwrap_or_default(), v.p.start)));
         spawn_local(async move {
-            let newest = match newest_still(&c, site, &camera).await {
+            let newest = match newest_still(&c, home_id, &camera).await {
                 Ok(still) => Ok(still.map(|s| (s.hash, s.t0)).into_iter().chain(moved).max_by_key(|x| x.1)),
                 Err(e) => Err(e),
             };
@@ -144,7 +144,7 @@ pub(super) fn Tile(home: HomeCtx, id: String, today: DayVideos, open: Callback<S
         if !visible() {
             return;
         }
-        let online = cam.with_untracked(|c| c.online);
+        let online = camera.with_untracked(|c| c.online);
         let due = match pic.get_untracked() {
             Pic::Loading => true,
             Pic::Shown(_, t0) => online && util::now_ms() - t0 > 120_000,
@@ -155,24 +155,24 @@ pub(super) fn Tile(home: HomeCtx, id: String, today: DayVideos, open: Callback<S
             fetch();
         }
     });
-    let joining = Memo::new(move |_| cam.with(|c| !c.online && ctx.joined.with(|j| j.contains(&c.id))));
+    let joining = Memo::new(move |_| camera.with(|c| !c.online && ctx.joined.with(|j| j.contains(&c.id))));
     // what's out of the ordinary; nothing while we can't know
     let off = Memo::new(move |_| {
-        ctx.connected.get() && ctx.fresh.get() && !joining.get() && cam.with(|c| !c.online && !c.settings.retired) || computer_offline(ctx, home).is_some() && cam.with(|c| !c.online)
+        ctx.connected.get() && ctx.fresh.get() && !joining.get() && camera.with(|c| !c.online && !c.settings.retired) || computer_offline(ctx, home).is_some() && camera.with(|c| !c.online)
     });
     let records = {
         let id = id.clone();
-        Memo::new(move |_| ctx.connected.get() && cam.with(|c| c.online) && today.all.with(|v| v.iter().find(|v| v.p.camera == id).is_some_and(|v| v.p.open)))
+        Memo::new(move |_| ctx.connected.get() && camera.with(|c| c.online) && today.all.with(|v| v.iter().find(|v| v.p.camera == id).is_some_and(|v| v.p.open)))
     };
     let age = Memo::new(move |_| {
         let now = ctx.now.get();
         pic.with(|p| if let Pic::Shown(_, t0) = p { (now - t0 > 600_000).then(|| ctx.ago(*t0, &home.tz())) } else { None })
     });
-    let name = move || cam.with(|c| c.name.clone());
+    let name = move || camera.with(|c| c.name.clone());
     let label = move || {
         let name = name();
         let template = if off.get() {
-            let seen = cam.with(|c| c.seen);
+            let seen = camera.with(|c| c.seen);
             if seen > 0 {
                 return fill(w().tile_live_offline, &[("name", &name), ("time", &since(seen, &home.tz()))]);
             }
@@ -205,7 +205,7 @@ pub(super) fn Tile(home: HomeCtx, id: String, today: DayVideos, open: Callback<S
     };
     let url = Memo::new(move |_| pic.with(|p| if let Pic::Shown(u, _) = p { Some(u.clone()) } else { None }));
     view! {
-        <button type="button" class="bare tile" class:offline=off data-cam=id.clone() title=name aria-label=label on:click=move |_| open.run(id.clone())>
+        <button type="button" class="bare tile" class:offline=off data-camera=id.clone() title=name aria-label=label on:click=move |_| open.run(id.clone())>
             <span class="pic" class:sk=move || pic.with(|p| *p == Pic::Loading)>
                 {move || url.get().map(|u| view! { <img src=u alt="" on:error=move |_| pic.set(Pic::Failed) /> })}
                 {move || words().map(|w| view! { <span class="none">{w}</span> })}
@@ -229,7 +229,7 @@ enum Stage {
 #[component]
 pub(super) fn JoinRequests(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let waiting = Memo::new(move |_| home.site.with(|s| s.cameras.iter().filter(|c| c.pending).map(|c| c.id.clone()).collect::<Vec<_>>()));
+    let waiting = Memo::new(move |_| home.info.with(|s| s.cameras.iter().filter(|c| c.pending).map(|c| c.id.clone()).collect::<Vec<_>>()));
     let first = Memo::new(move |_| waiting.with(|w| w.first().cloned()));
     let more = Memo::new(move |_| waiting.with(Vec::len).saturating_sub(1));
     move || {
@@ -250,19 +250,19 @@ pub(super) fn JoinRequest(home: HomeCtx, id: String, more: Memo<usize>) -> impl 
     });
     let name = {
         let id = id.clone();
-        Memo::new(move |was: Option<&String>| home.site.with(|s| s.cameras.iter().find(|c| c.id == id).map(|c| c.name.clone())).or_else(|| was.cloned()).unwrap_or_default())
+        Memo::new(move |was: Option<&String>| home.info.with(|s| s.cameras.iter().find(|c| c.id == id).map(|c| c.name.clone())).or_else(|| was.cloned()).unwrap_or_default())
     };
     let id = StoredValue::new(id);
     let act = move |add: bool| {
         let Some(c) = ctx.client.get_untracked() else { return };
-        let (site, camera_id, name) = (home.site.with_untracked(|s| s.id.clone()), id.get_value(), name.get_untracked());
+        let (home_id, camera_id, name) = (home.info.with_untracked(|s| s.id.clone()), id.get_value(), name.get_untracked());
         busy.set(true);
         err.set(String::new());
         if add {
             stage.set(Stage::Adding);
         }
         spawn_local(async move {
-            let camera = cam_ref(&c, &site, &camera_id);
+            let camera = camera_ref(&c, &home_id, &camera_id);
             let r = c.act(if add { Action::ApproveCamera { camera } } else { Action::RemoveCamera { camera } }).await;
             match r {
                 Ok(()) => {
@@ -282,7 +282,7 @@ pub(super) fn JoinRequest(home: HomeCtx, id: String, more: Memo<usize>) -> impl 
                     for _ in 0..60 {
                         util::sleep(2_000).await;
                         ctx.reload().await;
-                        if ctx.sites.with_untracked(|v| v.iter().flat_map(|s| &s.cameras).any(|c| c.id == camera_id && c.online)) {
+                        if ctx.homes.with_untracked(|v| v.iter().flat_map(|s| &s.cameras).any(|c| c.id == camera_id && c.online)) {
                             break;
                         }
                     }

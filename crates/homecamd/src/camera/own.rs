@@ -108,7 +108,7 @@ pub(super) fn picture(ffmpeg: &str, latest: Latest) -> Option<Vec<u8>> {
 
 impl Own {
     /// `now`: the recording's clock, µs.
-    pub fn start(ffmpeg: &str, dir: &Path, source: &Source, cam: &Arc<Camera>, seen: &Arc<Seen>, now: impl Fn() -> i64 + Clone + Send + 'static) -> Result<Self, String> {
+    pub fn start(ffmpeg: &str, dir: &Path, source: &Source, camera: &Arc<Camera>, seen: &Arc<Seen>, now: impl Fn() -> i64 + Clone + Send + 'static) -> Result<Self, String> {
         let mut readers = vec![];
         let look_vf = format!("fps=2,scale={}:{}:flags=fast_bilinear,format=gray", detect::W, detect::H);
         let mut keep: Vec<String> = ["-map", "0:v:0", "-c", "copy", "-bsf:v", "dump_extra=freq=keyframe", "-muxdelay", "0", "-muxpreload", "0", "-flush_packets", "1", "-f", "mpegts", "pipe:1"]
@@ -140,7 +140,7 @@ impl Own {
         let latest = Arc::new(Mutex::new(Latest::default()));
 
         let mut from = video.stdout.take().ok_or("no ffmpeg output")?;
-        let (c, no, keep, clock, s) = (cam.clone(), unfit.clone(), latest.clone(), now.clone(), seen.clone());
+        let (c, no, keep, clock, s) = (camera.clone(), unfit.clone(), latest.clone(), now.clone(), seen.clone());
         let (w, h) = source.size;
         readers.push(thread::spawn(move || {
             let (mut reader, mut ours, mut buf) = (Reader::default(), Clock::default(), vec![0u8; 1 << 16]);
@@ -184,7 +184,7 @@ impl Own {
             }
         }));
 
-        let (c, s, ffmpeg) = (cam.clone(), seen.clone(), ffmpeg.to_string());
+        let (c, s, ffmpeg) = (camera.clone(), seen.clone(), ffmpeg.to_string());
         let read_gray = move |mut from: Box<dyn Read>| {
             let mut gray = vec![0u8; detect::W * detect::H];
             while from.read_exact(&mut gray).is_ok() {

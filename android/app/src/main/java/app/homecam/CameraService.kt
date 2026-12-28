@@ -55,15 +55,15 @@ import org.json.JSONObject
  * The camera, recording in the background: a foreground service, so it keeps going with the
  * screen off. Frames come from CameraX image analysis; each goes to the hardware H.264 encoder
  * at the set frame rate, and twice a second to the Rust core's detector. The core decides what
- * is kept and sends it to the home's agent.
+ * is kept and sends it to the home computer.
  */
-class CamService : LifecycleService() {
+class CameraService : LifecycleService() {
     companion object {
         /** 45 °C */
         private const val HOT_BATTERY = 450
 
         /** The running service, for the screen. */
-        @Volatile var running: CamService? = null
+        @Volatile var running: CameraService? = null
 
         /** How the last run ended: null while on (or never ran), "" stopped by a person, else
          *  why it stopped by itself (the core's words). */
@@ -115,8 +115,8 @@ class CamService : LifecycleService() {
     /** seconds the home can't be reached, and the look for it on this Wi-Fi meanwhile */
     private var awayTicks = 0
     private var looking: Discover? = null
-    private var site = ""
-    private var agents = ""
+    private var homeId = ""
+    private var computers = ""
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -128,8 +128,8 @@ class CamService : LifecycleService() {
         if (handle != 0L) return START_STICKY
         ended = null
         val prefs = getSharedPreferences("homecam", MODE_PRIVATE)
-        agents = prefs.getString("agent", "") ?: ""
-        site = prefs.getString("site", "") ?: ""
+        computers = prefs.getString("computer", "") ?: ""
+        homeId = prefs.getString("home_id", "") ?: ""
         name = prefs.getString("name", "") ?: ""
         try {
             ServiceCompat.startForeground(
@@ -146,7 +146,7 @@ class CamService : LifecycleService() {
             return START_NOT_STICKY
         }
         try {
-            handle = Native.start(filesDir.resolve("cam").path, agents, site, name)
+            handle = Native.start(filesDir.resolve("camera").path, computers, homeId, name)
         } catch (e: IllegalStateException) {
             ended = "start_failed: ${e.message}"
             stopSelf()
@@ -190,7 +190,7 @@ class CamService : LifecycleService() {
         closedTicks = if (cameraOpen) 0 else closedTicks + 1
         if (closedTicks >= 3) s.put("blind", true)
         status = s.toString()
-        fixed = if (s.isNull("stands")) "" else s.optString("stands")
+        fixed = if (s.isNull("orientation")) "" else s.optString("orientation")
         lookForTheHome(s.optString("link").startsWith("not connected"))
         if (ticks % 10 == 0) power()
         turn()
@@ -237,12 +237,12 @@ class CamService : LifecycleService() {
         if (awayTicks == 0) {
             looking?.stop()
             looking = null
-        } else if (awayTicks >= 20 && looking == null && site.isNotEmpty()) {
+        } else if (awayTicks >= 20 && looking == null && homeId.isNotEmpty()) {
             looking = Discover(this) { f ->
-                if (f.site == site && handle != 0L && f.url !in agents.split(' ')) {
-                    agents = (listOf(f.url) + agents.split(' ')).filter { it.isNotBlank() }.distinct().joinToString(" ")
-                    getSharedPreferences("homecam", MODE_PRIVATE).edit().putString("agent", agents).apply()
-                    Native.agents(handle, agents)
+                if (f.homeId == homeId && handle != 0L && f.url !in computers.split(' ')) {
+                    computers = (listOf(f.url) + computers.split(' ')).filter { it.isNotBlank() }.distinct().joinToString(" ")
+                    getSharedPreferences("homecam", MODE_PRIVATE).edit().putString("computer", computers).apply()
+                    Native.computers(handle, computers)
                 }
             }.also { it.start() }
         }
@@ -255,12 +255,12 @@ class CamService : LifecycleService() {
     /** How the phone stands, from its motion sensor, as a screen rotation: what is recorded
      *  follows the phone, not the screen (off, or showing the home screen or the lock screen,
      *  which stay upright). -1 while it lies flat (no side is up): the screen's side then. */
-    @Volatile private var stands = -1
+    @Volatile private var orientation = -1
     private val standing by lazy {
         object : OrientationEventListener(this) {
             override fun onOrientationChanged(deg: Int) {
                 if (deg == ORIENTATION_UNKNOWN) {
-                    stands = -1
+                    orientation = -1
                     return
                 }
                 // degrees the phone is turned clockwise: 90 is lying on its right side, the
@@ -268,10 +268,10 @@ class CamService : LifecycleService() {
                 val side = ((deg + 45) / 90) % 4
                 val off = abs(deg - side * 90).let { minOf(it, 360 - it) }
                 // within 30° of a side, so a phone near the edge between two doesn't flap
-                if (stands == -1 ||
+                if (orientation == -1 ||
                     off <= 30
                 ) {
-                    stands = intArrayOf(Surface.ROTATION_0, Surface.ROTATION_270, Surface.ROTATION_180, Surface.ROTATION_90)[side]
+                    orientation = intArrayOf(Surface.ROTATION_0, Surface.ROTATION_270, Surface.ROTATION_180, Surface.ROTATION_90)[side]
                 }
             }
         }
@@ -291,7 +291,7 @@ class CamService : LifecycleService() {
         "right" -> Surface.ROTATION_270
         "down" -> Surface.ROTATION_180
         "left" -> Surface.ROTATION_90
-        else -> stands.takeIf { it >= 0 } ?: rotation()
+        else -> orientation.takeIf { it >= 0 } ?: rotation()
     }
 
     /** The screen turned: the picture on screen follows it. */
@@ -436,7 +436,7 @@ class CamService : LifecycleService() {
             }
         )
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 1, Intent(this, CamService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(this, 1, Intent(this, CameraService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setContentTitle(if (name.isEmpty()) headline else getString(R.string.notification_named_camera, headline, name))
             .setContentText(line)

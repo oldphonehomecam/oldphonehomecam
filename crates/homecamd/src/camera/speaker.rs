@@ -26,18 +26,18 @@ pub fn find() -> Option<Speaker> {
 
 impl Speaker {
     /// Play what comes until `stop`.
-    pub fn run(&self, cam: &Camera, stop: &AtomicBool) {
+    pub fn run(&self, camera: &Camera, stop: &AtomicBool) {
         while !stop.load(Ordering::Relaxed) {
-            if let Some(v) = cam.voice() {
-                if let Err(e) = self.play(cam, &v) {
+            if let Some(v) = camera.voice() {
+                if let Err(e) = self.play(camera, &v) {
                     eprintln!("homecamd-camera: {}: {e}", self.0);
-                    cam.voiced(Some("its speaker didn't work".into()));
+                    camera.voiced(Some("its speaker didn't work".into()));
                 }
             }
         }
     }
 
-    fn play(&self, cam: &Camera, v: &Voice) -> Result<(), String> {
+    fn play(&self, camera: &Camera, v: &Voice) -> Result<(), String> {
         let mut child = Command::new(self.0).args(self.1).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().map_err(|e| e.to_string())?;
         let mut to = child.stdin.take().ok_or("no input")?;
         let bytes: Vec<u8> = proto::voice::at_volume(&v.pcm, v.volume).into_iter().flat_map(i16::to_le_bytes).collect();
@@ -51,7 +51,7 @@ impl Speaker {
                 return Err(s.to_string());
             }
         }
-        cam.voiced(None);
+        camera.voiced(None);
         let _ = feed.join();
         let s = child.wait().map_err(|e| e.to_string())?;
         if s.success() {

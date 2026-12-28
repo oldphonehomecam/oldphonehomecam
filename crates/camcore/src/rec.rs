@@ -1,8 +1,8 @@
 //! The recording of every camera (browser, Android, Linux): the encoder runs all the time
 //! (a keyframe every 2 s, one GOP per chunk piece) and the last GOPs wait in memory as the
-//! pre-roll. The detector looks at 2 frames a second. When something changes, a period opens: an
+//! pre-roll. The detector looks at 2 frames a second. When something changes, a recording opens: an
 //! open record goes out, then the pre-roll and every GOP after it, as they are made. The grouper
-//! decides when the period closes; the closed record then says where the clip ends, and stores
+//! decides when the recording closes; the closed record then says where the video ends, and stores
 //! drop the chunks past it.
 //!
 //! Times from the device are microseconds on one monotonic clock (the camera's frame
@@ -15,17 +15,17 @@ use std::collections::{HashMap, VecDeque};
 
 use detect::{Closed, Detector, Grouper, Params};
 use media::{Codec, Sample, Track};
-use proto::{Between, CameraSettings, Kind, Ms, Period, Piece, Power};
+use proto::{Between, CameraSettings, Kind, Ms, Piece, Power, Recording};
 
 /// What the recording needs from its device.
 pub trait Out {
-    /// Keep a piece until the agent has it.
+    /// Keep a piece until the home computer has it.
     fn put(&mut self, p: &Piece, bytes: &[u8]);
-    /// Drop a piece (a chunk past its clip's end; it may be sent already).
+    /// Drop a piece (a chunk past its video's end; it may be sent already).
     fn remove(&mut self, p: &Piece);
-    /// Remember the open period (`None`: none), to finish it after a crash ([`Rec::recover`]).
-    fn open(&mut self, rec: Option<&Period>);
-    /// A live frame for watchers.
+    /// Remember the open recording (`None`: none), to finish it after a crash ([`Rec::recover`]).
+    fn open(&mut self, rec: Option<&Recording>);
+    /// A live frame for viewers.
     fn live(&mut self, frame: Vec<u8>);
     /// Bytes of live video still waiting to go out.
     fn live_backlog(&self) -> usize;
@@ -33,8 +33,8 @@ pub trait Out {
     fn now_ms(&self) -> Ms;
 }
 
-/// A JPEG the recording wants of the frame it was just given: the peak of a period (best
-/// quality) or a still between periods.
+/// A JPEG the recording wants of the frame it was just given: the peak of a recording (best
+/// quality) or a still between recordings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Want {
     pub id: u64,
@@ -77,7 +77,7 @@ impl Gop {
 }
 
 struct Open {
-    rec: Period,
+    rec: Recording,
     seq: u32,
     chunks: Vec<Piece>,
 }
@@ -90,11 +90,11 @@ enum Ask {
 
 pub struct Rec<O: Out> {
     pub out: O,
-    pub site: String,
+    pub home_id: String,
     pub camera: String,
     pub settings: CameraSettings,
     pub power: Power,
-    /// the encoder size and rate the host should run: follows [`Rec::eff`] while no period is open
+    /// the encoder size and rate the host should run: follows [`Rec::eff`] while no recording is open
     pub encode: (u32, u32),
     /// first frame: (µs on the host's clock, UTC ms)
     base: Option<(i64, Ms)>,
@@ -117,7 +117,7 @@ pub struct Rec<O: Out> {
     pub live: bool,
     live_synced: bool,
     live_seq: u32,
-    pub periods: u32,
+    pub recordings: u32,
     /// "1280×720", once the encoder said
     pub video: String,
 }
@@ -182,11 +182,11 @@ pub fn avcc(config: &[u8]) -> Option<Vec<u8>> {
 }
 
 impl<O: Out> Rec<O> {
-    pub fn new(site: &str, camera: &str, settings: CameraSettings, out: O) -> Self {
+    pub fn new(home_id: &str, camera: &str, settings: CameraSettings, out: O) -> Self {
         let params = Params::default();
         Self {
             out,
-            site: site.into(),
+            home_id: home_id.into(),
             camera: camera.into(),
             settings,
             power: Power::default(),
@@ -209,15 +209,15 @@ impl<O: Out> Rec<O> {
             live: false,
             live_synced: false,
             live_seq: 0,
-            periods: 0,
+            recordings: 0,
             video: String::new(),
         }
     }
 
-    /// A period the device was recording when it died (what [`Out::open`] last kept): closed
+    /// A recording the device was recording when it died (what [`Out::open`] last kept): closed
     /// where its chunks end.
-    pub fn recover(&mut self, saved: Option<Period>) {
-        if let Some(mut p) = saved.filter(|p| p.site == self.site && p.camera == self.camera && p.open) {
+    pub fn recover(&mut self, saved: Option<Recording>) {
+        if let Some(mut p) = saved.filter(|p| p.home_id == self.home_id && p.camera == self.camera && p.open) {
             (p.open, p.rev) = (false, p.rev + 1);
             self.record(&p);
         }
@@ -228,7 +228,7 @@ impl<O: Out> Rec<O> {
         effective(self.settings, self.power)
     }
 
-    pub const fn recording(&self) -> bool {
+    pub const fn is_recording(&self) -> bool {
         self.open.is_some()
     }
 
@@ -247,21 +247,21 @@ impl<O: Out> Rec<O> {
         self.base.map_or(0, |(_, u)| u) + us / 1000
     }
 
-    fn piece(&self, kind: Kind, t0: Ms, t1: Ms, period: Option<&str>, seq: u32, bytes: &[u8]) -> Piece {
-        Piece::new(&self.site, &self.camera, kind, t0, t1, period, seq, bytes)
+    fn piece(&self, kind: Kind, t0: Ms, t1: Ms, recording: Option<&str>, seq: u32, bytes: &[u8]) -> Piece {
+        Piece::new(&self.home_id, &self.camera, kind, t0, t1, recording, seq, bytes)
     }
 
-    fn record(&mut self, rec: &Period) {
+    fn record(&mut self, rec: &Recording) {
         let json = serde_json::to_vec(rec).expect("records serialize");
-        let p = self.piece(Kind::Period, rec.start, rec.end, Some(&rec.id), rec.rev, &json);
+        let p = self.piece(Kind::Recording, rec.start, rec.end, Some(&rec.id), rec.rev, &json);
         self.out.put(&p, &json);
     }
 
-    /// Stop recording: a period still open is finished now.
+    /// Stop recording: a recording still open is finished now.
     pub fn stop(&mut self) {
         // finished as the grouper sees it now: movement (to its last moving frame), light, or nothing
         let closed = self.grouper.flush();
-        self.close_period(closed.as_ref());
+        self.close_recording(closed.as_ref());
     }
 
     /// An H.264 encoder's codec config (SPS and PPS, Annex B) for `w`×`h`: a new encoder
@@ -316,7 +316,7 @@ impl<O: Out> Rec<O> {
         }
     }
 
-    /// A GOP is complete: into the open period, or into the pre-roll.
+    /// A GOP is complete: into the open recording, or into the pre-roll.
     fn gop(&mut self, g: Gop) {
         if self.open.is_some() {
             self.write_chunk(&g);
@@ -356,15 +356,15 @@ impl<O: Out> Rec<O> {
         self.out.put(&p, &bytes);
     }
 
-    fn open_period(&mut self, t: f64) {
+    fn open_recording(&mut self, t: f64) {
         let start = self.utc(t);
         let (codec, width, height) = match &self.track {
             Some(tr) => (Some(tr.codec_string()), u32::from(tr.width), u32::from(tr.height)),
             None => (None, 0, 0),
         };
-        let rec = Period {
-            id: Period::id_for(start),
-            site: self.site.clone(),
+        let rec = Recording {
+            id: Recording::id_for(start),
+            home_id: self.home_id.clone(),
             camera: self.camera.clone(),
             start,
             end: start,
@@ -378,8 +378,8 @@ impl<O: Out> Rec<O> {
             codec,
             width,
             height,
-            clip_end: None,
-            look: None,
+            video_end: None,
+            recognition: None,
         };
         self.record(&rec);
         self.out.open(Some(&rec));
@@ -391,23 +391,23 @@ impl<O: Out> Rec<O> {
         }
     }
 
-    /// The grouper closed the period: `None` if it was nothing.
-    fn close_period(&mut self, closed: Option<&Closed<u32>>) {
+    /// The grouper closed the recording: `None` if it was nothing.
+    fn close_recording(&mut self, closed: Option<&Closed<u32>>) {
         let Some(open) = self.open.take() else { return };
         self.out.open(None);
         let peaks = std::mem::take(&mut self.peaks);
         let mut rec = match closed {
-            Some(c) => Period::from_closed(&self.site, &self.camera, c, |t| self.utc(t)),
-            None => Period { kind: "none".into(), ..open.rec.clone() },
+            Some(c) => Recording::from_closed(&self.home_id, &self.camera, c, |t| self.utc(t)),
+            None => Recording { kind: "none".into(), ..open.rec.clone() },
         };
         rec.id.clone_from(&open.rec.id);
         (rec.open, rec.rev) = (false, open.rec.rev + 1);
-        // the clip ends with the post-roll; light changes and nothing keep no clip
+        // the video ends with the post-roll; light changes and nothing keep no video
         let keep = match &closed {
             Some(Closed::Motion(p)) => self.utc(p.end + f64::from(self.settings.post_roll_s)),
             _ => 0,
         };
-        rec.clip_end = Some(keep);
+        rec.video_end = Some(keep);
         for c in open.chunks.iter().filter(|c| c.t0 > keep) {
             self.out.remove(c);
         }
@@ -425,7 +425,7 @@ impl<O: Out> Rec<O> {
             } else if let Some(t) = &self.track {
                 (rec.codec, rec.width, rec.height) = (Some(t.codec_string()), u32::from(t.width), u32::from(t.height));
             }
-            self.periods += 1;
+            self.recordings += 1;
         }
         self.record(&rec);
     }
@@ -473,12 +473,12 @@ impl<O: Out> Rec<O> {
             self.next_peak += 1;
             asks.push(Want { id: self.ask(Ask::Peak(pid, t)), still: false });
         }
-        // a period that reached its longest closes and the next opens in the same step
+        // a recording that reached its longest closes and the next opens in the same step
         if was && (closed.is_some() || !self.grouper.is_open()) {
-            self.close_period(closed.as_ref());
+            self.close_recording(closed.as_ref());
         }
         if self.grouper.is_open() && self.open.is_none() {
-            self.open_period(t);
+            self.open_recording(t);
         }
         if self.open.is_none() {
             let e = self.eff();
@@ -515,14 +515,14 @@ impl<O: Out> Rec<O> {
         }
     }
 
-    /// Live video for watchers: the init segment, then one fragment per frame from a keyframe on.
+    /// Live video for viewers: the init segment, then one fragment per frame from a keyframe on.
     fn send_live(&mut self, data: &[u8], time: i64, key: bool) {
         if self.out.live_backlog() > LIVE_BACKLOG {
             self.live_synced = false; // congested: drop until the next keyframe
             return;
         }
         let send = |out: &mut O, bytes: &[u8], init: bool, key: bool| {
-            for f in proto::live_frames(&self.site, &self.camera, bytes, init, key, Some(time)) {
+            for f in proto::live_frames(&self.home_id, &self.camera, bytes, init, key, Some(time)) {
                 out.live(f);
             }
         };
@@ -566,7 +566,7 @@ mod tests {
     struct Mem {
         pieces: Vec<(Piece, Vec<u8>)>,
         removed: usize,
-        open: Option<Period>,
+        open: Option<Recording>,
     }
 
     impl Out for Mem {
@@ -577,7 +577,7 @@ mod tests {
             self.pieces.retain(|(x, _)| x.hash != p.hash);
             self.removed += 1;
         }
-        fn open(&mut self, rec: Option<&Period>) {
+        fn open(&mut self, rec: Option<&Recording>) {
             self.open = rec.cloned();
         }
         fn live(&mut self, _: Vec<u8>) {}
@@ -605,7 +605,7 @@ mod tests {
     }
 
     #[test]
-    fn a_crossing_makes_one_period_with_video_and_a_picture() {
+    fn a_crossing_makes_one_recording_with_video_and_a_picture() {
         let settings = CameraSettings { between: Between::Nothing, ..Default::default() };
         let mut r = Rec::new("home", "k-1", settings, Mem::default());
         r.set_track(Track { codec: Codec::Avc { avcc: vec![1, 0x64, 0, 0x1f, 0xff, 0xe1, 0, 0, 1, 0, 0] }, width: 640, height: 360 });
@@ -619,8 +619,8 @@ mod tests {
             r.sample(t_us, vec![0, 0, 0, 1, 0x65], n % (2 * fps) == 0);
         }
         let kinds = |k: Kind| r.out.pieces.iter().filter(|(p, _)| p.kind == k).count();
-        let records: Vec<Period> = r.out.pieces.iter().filter(|(p, _)| p.kind == Kind::Period).map(|(_, b)| serde_json::from_slice(b).unwrap()).collect();
-        let last = records.last().expect("a period record");
+        let records: Vec<Recording> = r.out.pieces.iter().filter(|(p, _)| p.kind == Kind::Recording).map(|(_, b)| serde_json::from_slice(b).unwrap()).collect();
+        let last = records.last().expect("a recording record");
         assert_eq!(records.len(), 2, "an open record, then the closed one");
         assert!(!last.open && last.kind == "motion" && last.picture.is_some());
         assert_eq!(kinds(Kind::Init), 1);
@@ -629,7 +629,7 @@ mod tests {
         let chunks = kinds(Kind::Chunk);
         assert!((10..=14).contains(&chunks), "{chunks} chunks");
         assert!(r.out.open.is_none());
-        assert_eq!(r.periods, 1);
+        assert_eq!(r.recordings, 1);
     }
 
     #[test]
@@ -648,12 +648,12 @@ mod tests {
                 r.jpeg(want.id, b"jpeg".to_vec());
             }
         }
-        let last: Period = r.out.pieces.iter().rev().find(|(p, _)| p.kind == Kind::Period).map(|(_, b)| serde_json::from_slice(b).unwrap()).unwrap();
+        let last: Recording = r.out.pieces.iter().rev().find(|(p, _)| p.kind == Kind::Recording).map(|(_, b)| serde_json::from_slice(b).unwrap()).unwrap();
         assert!(!last.open && (last.width, last.height) == (640, 360), "{last:?}");
     }
 
     #[test]
-    fn stopping_mid_movement_finishes_the_period_as_movement() {
+    fn stopping_mid_movement_finishes_the_recording_as_movement() {
         let settings = CameraSettings { between: Between::Nothing, ..Default::default() };
         let mut r = Rec::new("home", "k-1", settings, Mem::default());
         for n in 0..(25 * 2) {
@@ -662,11 +662,11 @@ mod tests {
                 r.jpeg(want.id, b"jpeg".to_vec());
             }
         }
-        assert!(r.recording());
+        assert!(r.is_recording());
         r.stop();
-        let last: Period = r.out.pieces.iter().rev().find(|(p, _)| p.kind == Kind::Period).map(|(_, b)| serde_json::from_slice(b).unwrap()).unwrap();
+        let last: Recording = r.out.pieces.iter().rev().find(|(p, _)| p.kind == Kind::Recording).map(|(_, b)| serde_json::from_slice(b).unwrap()).unwrap();
         assert!(!last.open && last.kind == "motion" && last.end > last.start, "{last:?}");
-        assert!(r.out.open.is_none() && !r.recording());
+        assert!(r.out.open.is_none() && !r.is_recording());
     }
 
     #[test]
@@ -691,9 +691,9 @@ mod tests {
                         (false, true) => r.gray(t_us, turned, h, w, h),
                         (false, false) => r.gray(t_us, turned, w, h, w),
                     };
-                    opened |= !asks.is_empty() || r.recording();
+                    opened |= !asks.is_empty() || r.is_recording();
                 }
-                // told, no period; untold, the test itself would see none
+                // told, no recording; untold, the test itself would see none
                 assert_eq!(opened, !tell, "tall {tall}, told {tell}");
             }
         }

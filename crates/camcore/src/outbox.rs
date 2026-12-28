@@ -1,6 +1,6 @@
-//! Pieces waiting for the agent, as files: `<dir>/<t0>_<t1>_<kind>_<period|->_<seq>_<hash>` (the
+//! Pieces waiting for the home computer, as files: `<dir>/<t0>_<t1>_<kind>_<recording|->_<seq>_<hash>` (the
 //! web camera's names). A piece is written under a temporary name and renamed when complete.
-//! When the home keeps video on the camera, sent clips move to `<dir>/kept/`, where the agent
+//! When the home keeps video on the camera, sent videos move to `<dir>/kept/`, where the home computer
 //! asks for them when someone watches, until the cap, the days limit or the disk floor.
 
 use std::fs;
@@ -14,25 +14,25 @@ pub const CAP: u64 = 2 << 30;
 pub struct Outbox {
     dir: PathBuf,
     kept: PathBuf,
-    site: String,
+    home_id: String,
     camera: String,
 }
 
 fn name(p: &Piece) -> String {
-    format!("{}_{}_{}_{}_{}_{}", p.t0, p.t1, p.kind.name(), p.period.as_deref().unwrap_or("-"), p.seq, p.hash)
+    format!("{}_{}_{}_{}_{}_{}", p.t0, p.t1, p.kind.name(), p.recording.as_deref().unwrap_or("-"), p.seq, p.hash)
 }
 
-fn parse(site: &str, camera: &str, name: &str, size: u64) -> Option<Piece> {
+fn parse(home_id: &str, camera: &str, name: &str, size: u64) -> Option<Piece> {
     let f: Vec<&str> = name.split('_').collect();
-    let [t0, t1, kind, period, seq, hash] = f[..] else { return None };
+    let [t0, t1, kind, recording, seq, hash] = f[..] else { return None };
     Some(Piece {
         hash: hash.into(),
-        site: site.into(),
+        home_id: home_id.into(),
         camera: camera.into(),
         kind: Kind::parse(kind)?,
         t0: t0.parse().ok()?,
         t1: t1.parse().ok()?,
-        period: (period != "-").then(|| period.to_string()),
+        recording: (recording != "-").then(|| recording.to_string()),
         seq: seq.parse().ok()?,
         size,
         held: false,
@@ -40,10 +40,10 @@ fn parse(site: &str, camera: &str, name: &str, size: u64) -> Option<Piece> {
 }
 
 impl Outbox {
-    pub fn open(dir: PathBuf, site: &str, camera: &str) -> Result<Self, String> {
+    pub fn open(dir: PathBuf, home_id: &str, camera: &str) -> Result<Self, String> {
         let kept = dir.join("kept");
         fs::create_dir_all(&kept).map_err(|e| format!("outbox: {e}"))?;
-        Ok(Self { dir, kept, site: site.into(), camera: camera.into() })
+        Ok(Self { dir, kept, home_id: home_id.into(), camera: camera.into() })
     }
 
     pub fn put(&self, p: &Piece, bytes: &[u8]) -> Result<(), String> {
@@ -61,7 +61,7 @@ impl Outbox {
         let _ = fs::remove_file(self.dir.join(name(p)));
     }
 
-    /// The pieces in a folder, oldest first (a period's record after its video).
+    /// The pieces in a folder, oldest first (a recording's record after its video).
     fn list(&self, dir: &std::path::Path) -> Vec<Piece> {
         let mut list: Vec<Piece> = fs::read_dir(dir)
             .into_iter()
@@ -70,25 +70,25 @@ impl Outbox {
             .filter_map(|e| {
                 let n = e.file_name().to_string_lossy().to_string();
                 let m = e.metadata().ok().filter(fs::Metadata::is_file)?;
-                parse(&self.site, &self.camera, &n, m.len())
+                parse(&self.home_id, &self.camera, &n, m.len())
             })
             .collect();
-        list.sort_by_key(|p| (p.t0, p.kind == Kind::Period, p.seq));
+        list.sort_by_key(|p| (p.t0, p.kind == Kind::Recording, p.seq));
         list
     }
 
-    /// A sent clip, kept for the home: moved out of the way of sending.
+    /// A sent video, kept for the home: moved out of the way of sending.
     pub fn keep(&self, p: &Piece) {
         let _ = fs::rename(self.dir.join(name(p)), self.kept.join(name(p)));
     }
 
-    /// A kept clip's bytes, by hash.
+    /// A kept video's bytes, by hash.
     pub fn kept(&self, hash: &str) -> Option<Vec<u8>> {
         let p = self.list(&self.kept).into_iter().find(|p| p.hash == hash)?;
         fs::read(self.kept.join(name(&p))).ok()
     }
 
-    /// Delete kept clips, oldest first, past `gb`, older than `days` (0: no limit), or while the
+    /// Delete kept videos, oldest first, past `gb`, older than `days` (0: no limit), or while the
     /// disk has less free than the floor (10% of it, at least 1 GB).
     pub fn prune_kept(&self, gb: u32, days: u32, now: proto::Ms) {
         let list = self.list(&self.kept);
@@ -104,16 +104,16 @@ impl Outbox {
         }
     }
 
-    /// The owner deleted a period: whatever of it is waiting or kept goes.
-    pub fn forget(&self, period: &str) {
+    /// The owner deleted a recording: whatever of it is waiting or kept goes.
+    pub fn forget(&self, recording: &str) {
         for dir in [&self.dir, &self.kept] {
-            for p in self.list(dir).into_iter().filter(|p| p.period.as_deref() == Some(period)) {
+            for p in self.list(dir).into_iter().filter(|p| p.recording.as_deref() == Some(recording)) {
                 let _ = fs::remove_file(dir.join(name(&p)));
             }
         }
     }
 
-    /// Pieces to send, oldest first (a period's record after its video), and the outbox's size.
+    /// Pieces to send, oldest first (a recording's record after its video), and the outbox's size.
     /// Over [`CAP`], the oldest are deleted.
     pub fn ready(&self) -> (Vec<Piece>, u64) {
         let mut list = self.list(&self.dir);
@@ -149,7 +149,7 @@ mod tests {
     }
 
     #[test]
-    fn sent_clips_are_kept_until_a_limit_or_a_delete() {
+    fn sent_videos_are_kept_until_a_limit_or_a_delete() {
         let dir = std::env::temp_dir().join(format!("camcore-kept-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let o = Outbox::open(dir.clone(), "home", "k-1").unwrap();
@@ -161,7 +161,7 @@ mod tests {
             o.put(p, p.hash.as_bytes()).unwrap();
             o.keep(p);
         }
-        assert!(o.ready().0.is_empty(), "kept clips are not offered again");
+        assert!(o.ready().0.is_empty(), "kept videos are not offered again");
         assert_eq!(o.kept(&new.hash).unwrap(), new.hash.as_bytes());
         o.prune_kept(8, 7, now);
         assert!(o.kept(&old.hash).is_none(), "past the days limit");

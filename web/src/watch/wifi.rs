@@ -20,7 +20,7 @@ async fn ask<T: DeserializeOwned>(ctx: Ctx, what: WifiAct) -> Res<T> {
 /// Why there's no video, and what to do.
 fn trouble_words(t: WifiTrouble) -> &'static str {
     match t {
-        WifiTrouble::Login => w().wifi_the_camera_refused_this_user,
+        WifiTrouble::Login => w().wifi_the_camera_refused_this_account,
         WifiTrouble::Away => w().wifi_nothing_answers_at_this_address,
         WifiTrouble::NoVideo => w().wifi_the_camera_answers_but_gives,
     }
@@ -47,7 +47,7 @@ pub(super) fn AddWifi(on_close: Callback<Option<String>>, on_back: Callback<()>)
         Step::Pick => view! { <Pick go=go on_back=on_back /> }.into_any(),
         Step::Login { address, name } => view! {
             <h3 id="wifi-title" tabindex="-1">{if name.is_empty() { address.clone() } else { name.clone() }}</h3>
-            <LoginForm user=String::new() label=w().wifi_connect busy_label=w().wifi_connecting on_back=Callback::new(move |()| go.run(Step::Pick))
+            <LoginForm login_name=String::new() label=w().wifi_connect busy_label=w().wifi_connecting on_back=Callback::new(move |()| go.run(Step::Pick))
                 submit=Callback::new(move |(login, answer): (WifiLogin, Callback<String>)| {
                     let (address, name) = (address.clone(), name.clone());
                     spawn_local(async move {
@@ -151,8 +151,8 @@ fn Pick(go: Callback<Step>, on_back: Callback<()>) -> impl IntoView {
 
 /// The camera's own login. `submit` gets it, and how to say what went wrong.
 #[component]
-fn LoginForm(user: String, label: &'static str, busy_label: &'static str, submit: Callback<(WifiLogin, Callback<String>)>, on_back: Callback<()>) -> impl IntoView {
-    let user = RwSignal::new(user);
+fn LoginForm(login_name: String, label: &'static str, busy_label: &'static str, submit: Callback<(WifiLogin, Callback<String>)>, on_back: Callback<()>) -> impl IntoView {
+    let login_name = RwSignal::new(login_name);
     let password = RwSignal::new(String::new());
     let (shown, busy, error) = (RwSignal::new(false), RwSignal::new(false), RwSignal::new(String::new()));
     let send = move |e: leptos::ev::SubmitEvent| {
@@ -166,13 +166,13 @@ fn LoginForm(user: String, label: &'static str, busy_label: &'static str, submit
             busy.try_set(false);
             error.try_set(why);
         });
-        submit.run((WifiLogin { user: user.with_untracked(|u| u.trim().to_string()), password: password.get_untracked() }, answer));
+        submit.run((WifiLogin { login_name: login_name.with_untracked(|u| u.trim().to_string()), password: password.get_untracked() }, answer));
     };
     view! {
         <form novalidate on:submit=send>
             <div class="field">
-                <label for="wifi-user">{w().wifi_user_name}</label>
-                <input id="wifi-user" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="wifi-login-hint" prop:value=move || user.get() on:input=move |e| user.set(event_target_value(&e)) />
+                <label for="wifi-account">{w().wifi_account_name}</label>
+                <input id="wifi-account" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="wifi-login-hint" prop:value=move || login_name.get() on:input=move |e| login_name.set(event_target_value(&e)) />
             </div>
             <div class="field">
                 <label for="wifi-password">{w().password}</label>
@@ -265,13 +265,13 @@ fn Names(views: Vec<WifiView>, login: WifiLogin, go: Callback<Step>) -> impl Int
 
 /// In a camera's settings, at home: that it's a Wi-Fi camera, what's wrong with it, and a new login.
 #[component]
-pub(super) fn WifiSetting(cam: Memo<Option<Camera>>) -> impl IntoView {
+pub(super) fn WifiSetting(camera: Memo<Option<Camera>>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let this = RwSignal::new(None::<WifiCamera>);
     let open = RwSignal::new(false);
     let saved = RwSignal::new(false);
     let load = move || {
-        let Some(id) = cam.with_untracked(|c| c.as_ref().map(|c| c.id.clone())) else { return };
+        let Some(id) = camera.with_untracked(|c| c.as_ref().map(|c| c.id.clone())) else { return };
         spawn_local(async move {
             if let Ok(all) = ask::<Vec<WifiCamera>>(ctx, WifiAct::List).await {
                 this.try_set(all.into_iter().find(|w| w.camera == id));
@@ -279,23 +279,23 @@ pub(super) fn WifiSetting(cam: Memo<Option<Camera>>) -> impl IntoView {
         });
     };
     // again when it comes or goes
-    let online = Memo::new(move |_| cam.with(|c| c.as_ref().is_some_and(|c| c.online)));
+    let online = Memo::new(move |_| camera.with(|c| c.as_ref().is_some_and(|c| c.online)));
     Effect::new(move |_| {
         online.track();
         if ctx.lan.get() && ctx.connected.get() {
             load();
         }
     });
-    let form = move |camera: WifiCamera| {
-        let user = camera.user.clone();
+    let form = move |wifi: WifiCamera| {
+        let login_name = wifi.login_name.clone();
         let submit = Callback::new(move |(login, answer): (WifiLogin, Callback<String>)| {
-            let camera = camera.clone();
+            let wifi = wifi.clone();
             spawn_local(async move {
-                let look = ask::<WifiLook>(ctx, WifiAct::Look { address: camera.view.clone(), login: login.clone() }).await;
+                let look = ask::<WifiLook>(ctx, WifiAct::Look { address: wifi.view.clone(), login: login.clone() }).await;
                 let done = match look {
                     Ok(WifiLook { views, trouble: None }) if !views.is_empty() => {
-                        let name = cam.with_untracked(|c| c.as_ref().map(|c| c.name.clone())).unwrap_or_default();
-                        ask::<String>(ctx, WifiAct::Add { view: camera.view, small: None, size: views[0].size, login, name, camera: Some(camera.camera) }).await
+                        let name = camera.with_untracked(|c| c.as_ref().map(|c| c.name.clone())).unwrap_or_default();
+                        ask::<String>(ctx, WifiAct::Add { view: wifi.view, small: None, size: views[0].size, login, name, camera: Some(wifi.camera) }).await
                     }
                     Ok(l) => return answer.run(fill(w().wifi_error, &[("error", &trouble_words(l.trouble.unwrap_or(WifiTrouble::NoVideo)))])),
                     Err(e) => Err(e),
@@ -310,7 +310,7 @@ pub(super) fn WifiSetting(cam: Memo<Option<Camera>>) -> impl IntoView {
                 }
             });
         });
-        view! { <LoginForm user=user label=w().save busy_label=w().wifi_checking submit=submit on_back=Callback::new(move |()| open.set(false)) /> }
+        view! { <LoginForm login_name=login_name label=w().save busy_label=w().wifi_checking submit=submit on_back=Callback::new(move |()| open.set(false)) /> }
     };
     move || {
         this.get().map(|camera| {
@@ -323,7 +323,7 @@ pub(super) fn WifiSetting(cam: Memo<Option<Camera>>) -> impl IntoView {
                     {move || if open.get() { form(camera.clone()).into_any() } else {
                         view! {
                             <div class="actions">
-                                <button type="button" class="secondary" on:click=move |_| { saved.set(false); open.set(true); focus_soon("#wifi-user"); }>{w().wifi_change_its_login}</button>
+                                <button type="button" class="secondary" on:click=move |_| { saved.set(false); open.set(true); focus_soon("#wifi-account"); }>{w().wifi_change_its_login}</button>
                                 <Show when=move || saved.get()><span class="done" role="status">{w().wifi_saved}</span></Show>
                             </div>
                         }.into_any()

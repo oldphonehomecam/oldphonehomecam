@@ -1,6 +1,6 @@
 [package]
 name = "detect"
-description = "Light-invariant change detection on small gray frames, and grouping into periods"
+description = "Light-invariant change detection on small gray frames, and grouping into recordings"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

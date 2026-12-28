@@ -44,7 +44,7 @@ pub struct Found {
     pub here: bool,
 }
 
-/// The home whose agent serves this page (none on the server's page).
+/// The home whose home computer serves this page (none on the server's page).
 pub async fn discover() -> util::Res<Vec<Found>> {
     let t = util::fetch_text("/api/discover", Some("{}")).await?;
     let mut list: Vec<Found> = serde_json::from_str(&t).map_err(|e| e.to_string())?;
@@ -61,14 +61,14 @@ pub async fn discover() -> util::Res<Vec<Found>> {
 
 /// Which home a page is about.
 #[derive(Clone, Copy)]
-struct Sites {
-    /// `?site=` (a link or QR), else the only one found, or the only one on this Wi-Fi
-    site: ReadSignal<Option<Found>>,
-    /// the homes found (local LAN agent, or the signed-in account's homes on the cloud server)
+struct Homes {
+    /// `?home_id=` (a link or QR), else the only one found, or the only one on this Wi-Fi
+    chosen: ReadSignal<Option<Found>>,
+    /// the homes found (local LAN home computer, or the signed-in account's homes on the cloud server)
     found: ReadSignal<Vec<Found>>,
     /// the search is over
     searched: ReadSignal<bool>,
-    /// true when served by a home's LAN agent (guest mode, no account needed)
+    /// true when served by a home's LAN home computer (guest mode, no account needed)
     lan: ReadSignal<bool>,
     /// true when signed into the cloud server account
     signed_in: ReadSignal<bool>,
@@ -76,8 +76,8 @@ struct Sites {
     reload: Callback<()>,
 }
 
-fn use_site() -> Sites {
-    let (site, set_site) = signal(util::param("site").map(|id| Found { name: id.clone(), id, secure: None, secure_ip: None, here: false }));
+fn use_home() -> Homes {
+    let (chosen, set_chosen) = signal(util::param("home_id").map(|id| Found { name: id.clone(), id, secure: None, secure_ip: None, here: false }));
     let (found, set_found) = signal(Vec::<Found>::new());
     let (searched, set_searched) = signal(false);
     let (lan, set_lan) = signal(false);
@@ -95,20 +95,20 @@ fn use_site() -> Sites {
                 frame.cloud_signed_in.set(!is_lan && is_signed_in);
             }
             let list = if me.as_ref().is_ok_and(watch::auth::must_change) { vec![] } else { discover().await.unwrap_or_default() };
-            if let Some(s) = site.get_untracked() {
+            if let Some(s) = chosen.get_untracked() {
                 if let Some(f) = list.iter().find(|f| f.id == s.id) {
-                    set_site.set(Some(f.clone()));
+                    set_chosen.set(Some(f.clone()));
                 }
             } else {
                 let mut here = list.iter().filter(|f| f.here || list.len() == 1);
-                set_site.set(here.next().filter(|_| here.next().is_none()).cloned());
+                set_chosen.set(here.next().filter(|_| here.next().is_none()).cloned());
             }
             set_found.set(list);
             set_searched.set(true);
         });
     });
     load.run(());
-    Sites { site, found, searched, lan, signed_in, reload: load }
+    Homes { chosen, found, searched, lan, signed_in, reload: load }
 }
 
 /// How the top bar's owner control looks; the page that has one sets it.
@@ -131,7 +131,7 @@ pub enum Tone {
     Info,
 }
 
-/// The strip under the top bar: connection problems, and a few notes about the session.
+/// The strip under the top bar: connection problems, and a few notes about the login.
 #[derive(Clone)]
 pub struct Banner {
     pub tone: Tone,
@@ -156,9 +156,9 @@ pub struct Frame {
     pub owner_click: RwSignal<Option<Callback<()>>>,
     /// true when signed into the cloud server (never set on LAN guest mode)
     pub cloud_signed_in: RwSignal<bool>,
-    /// true when served by a home's LAN agent
+    /// true when served by a home's LAN home computer
     pub lan: RwSignal<bool>,
-    /// true when hosted inside the Android app's embedded `WebView`
+    /// true when cloud inside the Android app's embedded `WebView`
     pub embedded: bool,
     /// number of active forms with unsaved edits (e.g. Video kept)
     pub dirty_count: RwSignal<u32>,
@@ -183,7 +183,7 @@ impl Frame {
         self.dirty_count.get_untracked() > 0
     }
 
-    /// Run `action` immediately if clean, or prompt the user via the Unsaved-Changes dialog.
+    /// Run `action` immediately if clean, or ask first in the Unsaved-Changes dialog.
     pub fn guard(self, action: impl Fn() + Send + Sync + 'static) {
         if self.is_dirty() {
             self.pending_leave.set(Some(Callback::new(move |()| action())));
@@ -370,7 +370,7 @@ fn main() {
         };
         provide_context(frame);
         // here, not in a page: going to Settings and back keeps the connection and what it brought
-        provide_context(watch::Session::new(frame));
+        provide_context(watch::Watching::new(frame));
         let unload = window_event_listener_untyped("beforeunload", move |e| {
             if frame.is_dirty() {
                 e.prevent_default();

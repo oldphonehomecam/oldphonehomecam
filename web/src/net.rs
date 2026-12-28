@@ -1,4 +1,4 @@
-//! Links to a store: a WebSocket to the page's own origin, which is the home's agent (on the
+//! Links to a store: a WebSocket to the page's own origin, which is the home computer (on the
 //! home network) or the server (the owner, from outside).
 
 use crate::words::w;
@@ -72,14 +72,14 @@ fn handlers(tx: UnboundedSender<In>) -> (util::Handler, util::Handler) {
 }
 
 impl Link {
-    /// Connect a camera: on a LAN agent page, uses `/ws/view`; on the cloud server, connects
-    /// directly to `/ws/camera?site=<site>`.
+    /// Connect a camera: on a LAN home computer page, uses `/ws/view`; on the cloud server, connects
+    /// directly to `/ws/camera?home_id=<home_id>`.
     /// When the home computer behind this page doesn't take it, another one of the home may be in
     /// charge.
-    pub async fn camera(site: &str) -> Res<(Self, Incoming)> {
+    pub async fn camera(home_id: &str) -> Res<(Self, Incoming)> {
         let others = util::others();
-        let at_home = served_by_agent().await;
-        let path = if at_home || !others.is_empty() { "/ws/view".to_string() } else { format!("/ws/camera?site={site}") };
+        let at_home = served_by_computer().await;
+        let path = if at_home || !others.is_empty() { "/ws/view".to_string() } else { format!("/ws/camera?home_id={home_id}") };
         let mut r = Self::ws(&ws_url(&path)).await;
         for u in others.iter().filter_map(|u| u.strip_prefix("http")) {
             if r.is_ok() {
@@ -93,8 +93,8 @@ impl Link {
         r
     }
 
-    /// Connect to the server's viewer socket (needs the owner's session cookie), or, on a page
-    /// the agent serves, to the agent.
+    /// Connect to the server's viewer socket (needs the owner's login cookie), or, on a page
+    /// the home computer serves, to the home computer.
     pub async fn server() -> Res<(Self, Incoming)> {
         Self::ws(&ws_url("/ws/view")).await
     }
@@ -188,7 +188,7 @@ pub fn forget_me() {
     ME.set(None);
 }
 
-/// Is this page served by a home's agent (on the LAN, without the server)?
-pub async fn served_by_agent() -> bool {
+/// Is this page served by a home computer (on the LAN, without the server)?
+pub async fn served_by_computer() -> bool {
     me().await.is_ok_and(|me| me["lan"].as_bool() == Some(true))
 }

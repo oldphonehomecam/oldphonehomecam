@@ -1,5 +1,5 @@
 //! This device's camera key: a P-256 key pair made once, its private half not extractable,
-//! kept in `IndexedDB`. A camera's id is derived from its public key, and the agent checks a
+//! kept in `IndexedDB`. A camera's id is derived from its public key, and the home computer checks a
 //! signature on every connection, so no other device can take a camera's place.
 
 use crate::words::w;
@@ -14,7 +14,7 @@ use proto::hex;
 use crate::util::{self, Res, msg, wait_any};
 
 pub struct DeviceKey {
-    /// `k-` and the first 24 hex digits of the public key's SHA-256 (as the agent computes it)
+    /// `k-` and the first 24 hex digits of the public key's SHA-256 (as the home computer computes it)
     pub id: String,
     /// the raw public key, hex
     pub public: String,
@@ -77,7 +77,7 @@ pub async fn device_key() -> Res<DeviceKey> {
 }
 
 impl DeviceKey {
-    /// Sign the agent's challenge: `homecam-camera:` + nonce, ECDSA P-256 SHA-256, r||s, hex.
+    /// Sign the home computer's challenge: `homecam-camera:` + nonce, ECDSA P-256 SHA-256, r||s, hex.
     pub async fn sign(&self, nonce: &str) -> Res<String> {
         let subtle = util::window().crypto().map_err(msg)?.subtle();
         let data = format!("homecam-camera:{nonce}").into_bytes();

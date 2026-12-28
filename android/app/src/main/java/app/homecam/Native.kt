@@ -2,20 +2,20 @@ package app.homecam
 
 import java.nio.ByteBuffer
 
-/** The Rust core (crates/camcore): recording, outbox, and the link to the home's agent. */
+/** The Rust core (crates/camcore): recording, outbox, and the link to the home computer. */
 object Native {
     init {
         System.loadLibrary("camcore")
     }
 
-    /** `{"id", "name", "secure"}` of the home the agent at [agent] (`http://host:port`) serves;
+    /** `{"id", "name", "secure"}` of the home the home computer at [computer] (`http://host:port`) serves;
      *  `secure` is its HTTPS address by name (a real certificate), or null. */
-    @JvmStatic external fun discover(agent: String): String
+    @JvmStatic external fun discover(computer: String): String
 
     @JvmStatic external fun cameraId(dir: String): String
 
     /** A running camera's handle. */
-    @JvmStatic external fun start(dir: String, agent: String, site: String, name: String): Long
+    @JvmStatic external fun start(dir: String, computer: String, homeId: String, name: String): Long
 
     @JvmStatic external fun stop(h: Long)
 
@@ -29,8 +29,8 @@ object Native {
 
     @JvmStatic external fun sample(h: Long, tUs: Long, data: ByteBuffer, off: Int, len: Int, key: Boolean)
 
-    /** The home's agent is at these addresses now (space-separated): used from the next try. */
-    @JvmStatic external fun agents(h: Long, agent: String)
+    /** The home computer is at these addresses now (space-separated): used from the next try. */
+    @JvmStatic external fun computers(h: Long, computer: String)
 
     /** The frames turn with the screen from now (the detector starts over). */
     @JvmStatic external fun turned(h: Long)
@@ -45,6 +45,6 @@ object Native {
     /** It plays now, or ([error] not empty) why it can't. */
     @JvmStatic external fun voiced(h: Long, error: String)
 
-    /** JSON: link, recording, live, periods, video, outbox [n, bytes], encode [height, fps], power, failed. */
+    /** JSON: link, recording, live, recordings, video, outbox [n, bytes], encode [height, fps], power, failed. */
     @JvmStatic external fun status(h: Long): String
 }

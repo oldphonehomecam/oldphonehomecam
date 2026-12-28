@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Set up this machine as a home: check the tools, ask the home's name, where to keep the video,
 # whether to use this machine's webcam, and the owner password; build the programs and the web
-# app; run the agent (and the webcam) as systemd user services, with a sign on the desktop's bar
+# app; run the home computer (and the webcam) as systemd user services, with a sign on the desktop's bar
 # (homecam-tray: red while the webcam records); say which address to open.
 # Run it again to update: it rebuilds and restarts what runs, and asks nothing.
 # From a ready-made package (bin/package) it builds nothing, and needs only ffmpeg.
-#   --no-service      set up without systemd: run `bin/homecamd agent` yourself
+#   --no-service      set up without systemd: run `bin/homecamd computer` yourself
 #   --check           only check the tools: what's missing, and exit 1 if anything is
 #   --with-see        also build optional homecamd-see (AI recognition; off by default)
 # For an AI agent, which can't answer questions (AGENTS.md): any of these sets the home up
@@ -18,7 +18,7 @@
 #   ./install.sh password   set or change the owner password (typed by the person, hidden)
 #   --join            a home that has a home computer already: this one joins it as a spare, which
 #                     keeps a copy of everything and takes over when the main one is off
-# AGENT_HTTP / AGENT_HTTPS in the environment pick other ports (defaults 0.0.0.0:8766 / :8767).
+# HTTP_ADDR / HTTPS_ADDR in the environment pick other ports (defaults 0.0.0.0:8766 / :8767).
 # NAMES_SERVER picks who gives the home's page its name and real certificate (default ours; set
 # it empty for none: browser cameras then accept a warning once).
 set -euo pipefail
@@ -87,7 +87,7 @@ ask_password() { # into $pw: typed twice, hidden
   unset pw2
 }
 
-# --- the owner password alone, for a home already set up (the person types it, not an agent)
+# --- the owner password alone, for a home already set up (the person types it, not an AI agent)
 if [[ $only == password ]]; then
   [[ -f $ENV_FILE ]] || {
     echo "Set up the home first: $0"; exit 1
@@ -96,9 +96,9 @@ if [[ $only == password ]]; then
     echo "Run this in a terminal yourself: it asks for the password."; exit 1
   }
   ask_password
-  printf '%s\n' "$pw" | "$ROOT/bin/homecamd" agent password 2>/dev/null
+  printf '%s\n' "$pw" | "$ROOT/bin/homecamd" computer password 2>/dev/null
   unset pw
-  ((service)) && systemctl --user try-restart homecam-agent.service 2>/dev/null || true
+  ((service)) && systemctl --user try-restart homecam-computer.service 2>/dev/null || true
   echo "Owner password set."
   exit 0
 fi
@@ -106,14 +106,14 @@ fi
 # no systemd user services here (some containers, WSL without systemd): run without them
 if ((service)) && ! systemctl --user show-environment >/dev/null 2>&1; then
   service=0
-  echo "No systemd user services on this machine: setting up without them (start the home with bin/homecamd agent)."
+  echo "No systemd user services on this machine: setting up without them (start the home with bin/homecamd computer)."
 fi
 
 # --- 1. what is there already: an update asks nothing
 update=0
 if [[ -f $ENV_FILE ]]; then
   update=1
-elif ((service)) && systemctl --user is-enabled -q homecam-agent.service 2>/dev/null; then
+elif ((service)) && systemctl --user is-enabled -q homecam-computer.service 2>/dev/null; then
   update=1 # set up before install.sh wrote settings: this checkout's homecam.env
 fi
 
@@ -122,7 +122,7 @@ if ((update && join)); then
   grep -q '^JOIN=' "$ENV_FILE" || {
     echo "This computer has a home of its own already ($ENV_FILE). To make it a spare of another one, set it up again without that file and with a new video folder."; exit 1
   }
-  "$ROOT/bin/homecamd" agent rejoin
+  "$ROOT/bin/homecamd" computer rejoin
 fi
 
 # --- 2. the tools
@@ -181,43 +181,43 @@ echo "All there."
 # --- 3. a new home: the questions (the password is kept for after the build)
 if ((! update)); then
   step "About this home"
-  cam_name=""
+  camera_name=""
   if ((! auto && ! join)); then
     [[ $(ask "Does your home have a home computer already, and this one is to be its spare? (y/n)" "n") == [yY]* ]] && join=1
   fi
   if ((join)); then
-    name=$(hostname) store=${store:-$HOME/Videos/homecam} cam_name=$webcam
+    name=$(hostname) store=${store:-$HOME/Videos/homecam} camera_name=$webcam
     if ((! auto)); then store=$(ask "Where to keep its copy of the video" "$store"); fi
   elif ((auto)); then
-    name=${name:-Home} store=${store:-$HOME/Videos/homecam} cam_name=$webcam
+    name=${name:-Home} store=${store:-$HOME/Videos/homecam} camera_name=$webcam
   else
     name=$(ask "Name this home, as the family will see it" "Home")
     store=$(ask "Where to keep the video" "$HOME/Videos/homecam")
     webcam=$(ask "Use this computer's webcam as a camera too? It records while this computer is on (y/n)" "n")
     if [[ $webcam == [yY]* ]]; then
-      cam_name=$(ask "Name the webcam, by where it is" "Office")
+      camera_name=$(ask "Name the webcam, by where it is" "Office")
     fi
   fi
   store="${store/#\~/$HOME}"
   if ((${#name} < 1 || ${#name} > 60)); then
     echo "Give the home a name of 1 to 60 characters."; exit 1
   fi
-  if [[ -n $cam_name ]]; then
-    cam_dev=$(find_webcam)
-    [[ -n $cam_dev ]] || {
+  if [[ -n $camera_name ]]; then
+    camera_dev=$(find_webcam)
+    [[ -n $camera_dev ]] || {
       echo "No webcam found. Run this again without the webcam."; exit 1
     }
   fi
   if ((join)); then
-    echo "This computer: $name. Its copy of the video in: $store.${cam_name:+ Webcam: $cam_name.}"
+    echo "This computer: $name. Its copy of the video in: $store.${camera_name:+ Webcam: $camera_name.}"
   else
-    echo "Home: $name. Video in: $store.${cam_name:+ Webcam: $cam_name.}"
+    echo "Home: $name. Video in: $store.${camera_name:+ Webcam: $camera_name.}"
   fi
-  http="${AGENT_HTTP:-0.0.0.0:8766}" https="${AGENT_HTTPS:-0.0.0.0:8767}"
+  http="${HTTP_ADDR:-0.0.0.0:8766}" https="${HTTPS_ADDR:-0.0.0.0:8767}"
   for p in "${http##*:}" "${https##*:}"; do
     if ss -ltn 2>/dev/null | grep ":$p\b" >/dev/null; then
       echo "Port $p is in use by another program. Pick others, like:"
-      echo "  AGENT_HTTP=0.0.0.0:8866 AGENT_HTTPS=0.0.0.0:8867 $0"
+      echo "  HTTP_ADDR=0.0.0.0:8866 HTTPS_ADDR=0.0.0.0:8867 $0"
       exit 1
     fi
   done
@@ -241,7 +241,7 @@ if have ufw && systemctl is-active -q ufw 2>/dev/null; then
     set -a
     [[ -f $ENV_FILE ]] && source "$ENV_FILE"
     set +a
-    http="${AGENT_HTTP:-0.0.0.0:8766}" https="${AGENT_HTTPS:-0.0.0.0:8767}"
+    http="${HTTP_ADDR:-0.0.0.0:8766}" https="${HTTPS_ADDR:-0.0.0.0:8767}"
   fi
   rule="sudo ufw allow from ${net:-<this network>} to any port ${http##*:},${https##*:} proto tcp comment homecam"
   if ((! update)) && [[ -n $net ]]; then
@@ -287,9 +287,9 @@ if ((! update)); then
   if ((join)); then
     step "Looking for your home on this Wi-Fi"
     if [[ -x "$ROOT/target/release/homecamd" ]]; then
-      mapfile -t homes < <("$ROOT/target/release/homecamd" agent find)
+      mapfile -t homes < <("$ROOT/target/release/homecamd" computer find)
     else
-      mapfile -t homes < <("$ROOT/target/release/homecamd-agent" find)
+      mapfile -t homes < <("$ROOT/target/release/homecamd-computer" find)
     fi
     if ((${#homes[@]} == 0)); then
       echo "No home found. Check that its computer is on, on this Wi-Fi, and up to date (./install.sh there),"
@@ -308,39 +308,39 @@ if ((! update)); then
       fi
       pick=$((n - 1))
     fi
-    IFS=$'\t' read -r site _ home <<<"${homes[pick]}"
+    IFS=$'\t' read -r home_id _ home <<<"${homes[pick]}"
     echo "Found $home."
   else
     # its own id: two homes on one Wi-Fi are never taken for one
-    site="home-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+    home_id="home-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
   fi
   mkdir -p "$CONF" && chmod 700 "$CONF"
   {
     echo "# This home's settings, written by install.sh. bin/homecamd reads them."
     echo "STORE_DIR=\"$store\""
-    echo "SITE=$site"
+    echo "HOME_ID=$home_id"
     if ((join)); then
       echo "# this computer is one of several in its home: it joins the one of that id on this Wi-Fi"
       echo "JOIN=1"
     fi
     echo "# the home's page on the Wi-Fi: plain HTTP to watch, HTTPS for cameras too"
-    echo "AGENT_HTTP=$http"
-    echo "AGENT_HTTPS=$https"
+    echo "HTTP_ADDR=$http"
+    echo "HTTPS_ADDR=$https"
     echo "# a name and a real certificate for that HTTPS page, so browsers don't warn (empty: none)"
     echo "NAMES_SERVER=${NAMES_SERVER-$names}"
     if [[ -d "$ROOT/web/dist" ]]; then
       echo "WEB_DIR=\"$ROOT/web/dist\""
     fi
-    if [[ -n $cam_name ]]; then
+    if [[ -n $camera_name ]]; then
       echo "# this computer's webcam (homecam-camera.service)"
-      echo "CAM_NAME=\"$cam_name\""
-      echo "INPUT_DEV=$cam_dev"
+      echo "CAMERA_NAME=\"$camera_name\""
+      echo "INPUT_DEV=$camera_dev"
       echo "SIZE=1280x720"
     fi
   } >"$ENV_FILE"
-  ((join)) || "$ROOT/bin/homecamd" agent name "$name"
+  ((join)) || "$ROOT/bin/homecamd" computer name "$name"
   if ((! auto && ! join)); then
-    printf '%s\n' "$pw" | "$ROOT/bin/homecamd" agent password 2>/dev/null
+    printf '%s\n' "$pw" | "$ROOT/bin/homecamd" computer password 2>/dev/null
     unset pw
     echo "Owner password set."
   fi
@@ -370,7 +370,7 @@ if ((service)); then
   step "Starting"
   if ((update)); then
     systemctl --user daemon-reload # the units may have changed with this checkout
-    for u in homecam-agent homecam-camera homecam-recaps homecam-tray; do
+    for u in homecam-computer homecam-camera homecam-recaps homecam-tray; do
       if systemctl --user is-active -q "$u"; then systemctl --user restart "$u" && echo "Restarted $u."; fi
     done
     if ((desktop)) && [[ ! -e $UNIT_DIR/homecam-tray.service ]]; then
@@ -381,8 +381,8 @@ if ((service)); then
     mkdir -p "$UNIT_DIR"
     rm -f "$UNIT_DIR/homecam-recaps-once.service"
     sed "s#%h/projects/homecam#$ROOT#g" "$ROOT/systemd/homecam-recaps-once.service" >"$UNIT_DIR/homecam-recaps-once.service"
-    units=(homecam-agent.service homecam-recaps.timer)
-    [[ -n $cam_name ]] && units+=(homecam-camera.service)
+    units=(homecam-computer.service homecam-recaps.timer)
+    [[ -n $camera_name ]] && units+=(homecam-camera.service)
     ((desktop)) && units+=(homecam-tray.service)
     add_units "${units[@]}"
     ((desktop)) && pin_on_bar
@@ -404,13 +404,13 @@ set -a
 [[ -f $ENV_FILE ]] && source "$ENV_FILE"
 set +a
 ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
-addr="http://${ip:-$(hostname)}:${AGENT_HTTP##*:}/"
+addr="http://${ip:-$(hostname)}:${HTTP_ADDR##*:}/"
 # a spare asks to join: the owner lets it in on the home's page, by the code this one shows
 how_to_let_in() {
-  local code="" log="the agent's log says (journalctl --user -u homecam-agent)"
+  local code="" log="the computer's log says (journalctl --user -u homecam-computer)"
   for _ in $(seq 60); do
     ((service)) || break
-    code=$(curl -s "http://127.0.0.1:${AGENT_HTTP##*:}/api/status" | sed -n 's/.*"joining":{"code":"\([0-9]*\)".*/\1/p')
+    code=$(curl -s "http://127.0.0.1:${HTTP_ADDR##*:}/api/status" | sed -n 's/.*"joining":{"code":"\([0-9]*\)".*/\1/p')
     [[ -n $code ]] && break
     sleep 1
   done
@@ -433,7 +433,7 @@ if ((update)); then
   echo "Updated. The home's page: $addr"
   exit 0
 fi
-((service)) || echo "Start the agent with: $ROOT/bin/homecamd agent"
+((service)) || echo "Start the computer with: $ROOT/bin/homecamd computer"
 if ((join)); then
   how_to_let_in
   exit 0
@@ -459,6 +459,6 @@ fi
 if ((service && desktop)); then
   echo "- The bar shows homecam: a grey ring while it runs, a red dot while this computer's webcam records."
 fi
-if [[ -n $cam_name ]]; then
-  echo "- This computer's webcam records as \"$cam_name\". To stop it: systemctl --user stop homecam-camera"
+if [[ -n $camera_name ]]; then
+  echo "- This computer's webcam records as \"$camera_name\". To stop it: systemctl --user stop homecam-camera"
 fi

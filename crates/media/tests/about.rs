@@ -81,7 +81,7 @@ fn source(to: &str, more: &[&str]) -> bool {
 
 #[test]
 fn a_recording_says_when_and_where() {
-    let d = Dir::new("clip");
+    let d = Dir::new("video");
     let (from, to) = (d.file("from.mp4"), d.file("to.mp4"));
     if !source(&from, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "20", "-movflags", "frag_keyframe+empty_moov+default_base_moof"]) {
         return;

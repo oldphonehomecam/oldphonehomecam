@@ -1,7 +1,7 @@
 //! The home's video files as they are on disk (`/files/`): a read-only listing of the home's
-//! folder (`<store>/<site>/`: cameras, then days, then pieces), each file opened or downloaded
+//! folder (`<store>/<home_id>/`: cameras, then days, then pieces), each file opened or downloaded
 //! as it is. For anyone on the home network, as watching is. Never the store's root: it holds
-//! the agent's keys and the home name's secret.
+//! the home computer's keys and the home name's secret.
 
 use std::fmt::Write as _;
 use std::net::SocketAddr;
@@ -13,12 +13,12 @@ use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use tower::ServiceExt;
 
-use super::agent::Agent;
-use super::session;
+use super::connection;
+use super::this_computer::ThisComputer;
 
 /// `/files` and `/files/<path>`.
-pub(super) async fn files(State(agent): State<Arc<Agent>>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request) -> Response {
-    if !(peer.ip().is_loopback() || session::same_network(agent.lan_ip(), peer.ip())) {
+pub(super) async fn files(State(computer): State<Arc<ThisComputer>>, ConnectInfo(caller): ConnectInfo<SocketAddr>, req: Request) -> Response {
+    if !(caller.ip().is_loopback() || connection::same_network(computer.lan_ip(), caller.ip())) {
         return (StatusCode::FORBIDDEN, "The video files open only on the home network.").into_response();
     }
     let path = req.uri().path().to_string();
@@ -27,13 +27,13 @@ pub(super) async fn files(State(agent): State<Arc<Agent>>, ConnectInfo(peer): Co
         return Redirect::permanent("/files/").into_response();
     }
     let Some(parts) = parts(rel) else { return StatusCode::NOT_FOUND.into_response() };
-    let base = agent.store.lock().expect("store lock").root().join(&agent.site);
+    let base = computer.store.lock().expect("store lock").root().join(&computer.home_id);
     let Some(full) = inside(&base, &parts) else { return StatusCode::NOT_FOUND.into_response() };
     if full.is_dir() {
         if !rel.ends_with('/') {
             return Redirect::permanent(&format!("{path}/")).into_response();
         }
-        let names = camera_names(&agent);
+        let names = camera_names(&computer);
         return match listing(&full, &parts, &names) {
             Ok(html) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], html).into_response(),
             Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
@@ -80,8 +80,8 @@ fn inside(base: &Path, parts: &[String]) -> Option<PathBuf> {
     full.starts_with(&base).then_some(full)
 }
 
-fn camera_names(agent: &Agent) -> Vec<(String, String)> {
-    agent.site_info().cameras.into_iter().map(|c| (c.id, c.name)).collect()
+fn camera_names(computer: &ThisComputer) -> Vec<(String, String)> {
+    computer.home_info().cameras.into_iter().map(|c| (c.id, c.name)).collect()
 }
 
 pub(super) fn esc(s: &str) -> String {
@@ -111,12 +111,12 @@ fn listing(dir: &Path, parts: &[String], names: &[(String, String)]) -> std::io:
     let named = |id: &str| names.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone());
     let title = match parts.first() {
         None => "The home's video files".to_string(),
-        Some(cam) => {
-            let cam = named(cam).unwrap_or_else(|| cam.clone());
+        Some(camera) => {
+            let camera = named(camera).unwrap_or_else(|| camera.clone());
             if parts.len() == 1 {
-                cam
+                camera
             } else {
-                format!("{cam} · {}", parts[1..].join("-"))
+                format!("{camera} · {}", parts[1..].join("-"))
             }
         }
     };

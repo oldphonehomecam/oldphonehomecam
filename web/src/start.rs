@@ -7,7 +7,7 @@ use leptos::prelude::*;
 
 use crate::setup::SetUp;
 use crate::watch::{focus_soon, icon};
-use crate::{Banner, Found, Frame, Sites, Tone, campage, net, use_site, util};
+use crate::{Banner, Found, Frame, Homes, Tone, campage, net, use_home, util};
 
 /// Kept once a home's own computer answered at this address.
 const AT_HOME: &str = "hc_at_home";
@@ -20,7 +20,7 @@ pub fn secure_page() -> bool {
 /// Where "Use this device as a camera" goes: this address's camera page when it can use the
 /// camera, else the home computer's secure address, else nowhere.
 pub fn camera_href(f: &Found) -> Option<String> {
-    if secure_page() { Some(format!("/camera?site={}", f.id)) } else { f.secure.as_ref().map(|s| format!("{s}/camera?site={}", f.id)) }
+    if secure_page() { Some(format!("/camera?home_id={}", f.id)) } else { f.secure.as_ref().map(|s| format!("{s}/camera?home_id={}", f.id)) }
 }
 
 /// The camera link is the home computer's bare address (self-signed: the browser warns once), not
@@ -43,11 +43,11 @@ pub fn at_home() -> bool {
 
 /// Does whoever serves this page answer? While nobody does: true, the strip says so and what to do
 /// (not while `hush`), and it is asked again until somebody does.
-pub fn follow_answers(sites: Sites, hush: Signal<bool>) -> RwSignal<bool> {
+pub fn follow_answers(homes: Homes, hush: Signal<bool>) -> RwSignal<bool> {
     let frame = expect_context::<Frame>();
     let down = RwSignal::new(false);
     let back = RwSignal::new(false);
-    let Sites { searched, reload, .. } = sites;
+    let Homes { searched, reload, .. } = homes;
     let again = Callback::new(move |()| {
         net::forget_me();
         reload.run(());
@@ -98,9 +98,9 @@ pub fn follow_answers(sites: Sites, hush: Signal<bool>) -> RwSignal<bool> {
 
 #[component]
 pub fn Start() -> impl IntoView {
-    let sites = use_site();
-    let Sites { found, searched, lan, signed_in, .. } = sites;
-    let down = follow_answers(sites, Signal::stored(false));
+    let homes = use_home();
+    let Homes { found, searched, lan, signed_in, .. } = homes;
+    let down = follow_answers(homes, Signal::stored(false));
     let home = move || found.get().into_iter().next();
     Effect::new(move |_| set_title(&home().map_or_else(|| "Old Phone Home Cam".into(), |f| fill(w().title_home, &[("name", &f.name)]))));
     // a new home, seen from the home computer itself
@@ -124,7 +124,7 @@ pub fn Start() -> impl IntoView {
             })}
             {move || match (home(), searched.get(), lan.get(), signed_in.get()) {
                 _ if down.get() => no_answer().into_any(),
-                (Some(f), _, true, _) if new.get() => view! { <SetUp site=f.id /> }.into_any(),
+                (Some(f), _, true, _) if new.get() => view! { <SetUp home_id=f.id /> }.into_any(),
                 (Some(f), _, true, _) => for_home(&f).into_any(),
                 (Some(_), _, false, true) | (None, true, false, true) => at_cloud(&found.get()).into_any(),
                 (None, false, _, _) => view! { <h1 id="page-title" tabindex="-1">"Old Phone Home Cam"</h1><p class="lead">{w().start_looking_for_your_home}</p> }.into_any(),
@@ -157,16 +157,16 @@ fn no_answer() -> impl IntoView {
 /// Logged in to the cloud: watching, this device as a camera, and settings.
 fn at_cloud(homes: &[Found]) -> impl IntoView {
     // several: every camera is on one page, and the camera page finds out where this device is
-    let (title, site) = match homes {
-        [one] => (one.name.clone(), format!("?site={}", one.id)),
+    let (title, home_id) = match homes {
+        [one] => (one.name.clone(), format!("?home_id={}", one.id)),
         _ => (w().your_cameras.into(), String::new()),
     };
     view! {
         <h1 id="page-title" tabindex="-1" translate="no">{title}</h1>
         <p class="lead">{w().start_youre_logged_in}</p>
         <ul class="jobs">
-            {job(format!("/watch{site}"), w().start_watch_the_cameras, w().start_live_and_the_videos_of, None)}
-            {job(format!("/camera{site}"), w().use_as_camera, w().start_it_films_from_where_it, None)}
+            {job(format!("/watch{home_id}"), w().start_watch_the_cameras, w().start_live_and_the_videos_of, None)}
+            {job(format!("/camera{home_id}"), w().use_as_camera, w().start_it_films_from_where_it, None)}
             {job("/settings".into(), w().settings_title, w().start_your_cameras_videos_and_account, None)}
         </ul>
     }
@@ -193,7 +193,7 @@ fn for_home(f: &Found) -> impl IntoView {
         <h1 id="page-title" tabindex="-1" translate="no">{f.name.clone()}</h1>
         <p class="lead">{w().start_youre_on_this_homes_wi}</p>
         <ul class="jobs">
-            {job(format!("/watch?site={}", f.id), w().start_watch_the_cameras, w().start_live_and_the_videos_of, None)}
+            {job(format!("/watch?home_id={}", f.id), w().start_watch_the_cameras, w().start_live_and_the_videos_of, None)}
             {camera}
         </ul>
     }

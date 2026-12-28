@@ -1,27 +1,27 @@
-//! Multi-call `homecamd` binary: runs any built-in role (`agent`, `camera`, `recaps`, `tray`, or
-//! `service run`) from one executable, either by subcommand (`homecamd agent`) or by symlink /
-//! executable name (`homecamd-agent`).
+//! Multi-call `homecamd` binary: runs any built-in role (`computer`, `camera`, `recaps`, `tray`, or
+//! `service run`) from one executable, either by subcommand (`homecamd computer`) or by symlink /
+//! executable name (`homecamd-computer`).
 
 use std::path::Path;
 
 use homecamd::common::cli::die;
 
 const USAGE: &str = "usage:
-  homecamd <agent|camera|recaps|tray|service> [args...]
+  homecamd <computer|camera|recaps|tray|service> [args...]
   homecamd --version
 
 Built-in roles:
-  agent    the home's store, approvals, web page, and server link
+  computer    the home's store, approvals, web page, and server link
   camera   a local webcam, Raspberry Pi camera, or Wi-Fi RTSP camera
   recaps   day recaps (daemon or `recaps once`)
   tray     desktop bar status icon (Linux desktop)
-  service  run agent + recaps without systemd (`service run [folder]`)";
+  service  run computer + recaps without systemd (`service run [folder]`)";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let bin = args.first().and_then(|s| Path::new(s).file_stem()).and_then(|s| s.to_str()).unwrap_or("homecamd");
     let (role, rest): (&str, &[String]) = match bin {
-        "homecamd-agent" => ("agent", &args[1..]),
+        "homecamd-computer" => ("computer", &args[1..]),
         "homecamd-camera" => ("camera", &args[1..]),
         "homecamd-recaps" => ("recaps", &args[1..]),
         "homecamd-tray" => ("tray", &args[1..]),
@@ -40,7 +40,7 @@ fn main() {
         },
     };
     match role {
-        "agent" => homecamd::home::cli_main(rest),
+        "computer" => homecamd::home::cli_main(rest),
         "camera" => homecamd::camera::cli_main(rest),
         "recaps" => homecamd::recaps::cli_main(rest),
         "tray" => tray_main(rest),

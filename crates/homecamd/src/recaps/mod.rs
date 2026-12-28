@@ -2,13 +2,13 @@
 //! cropped to what moved, with an hourly activity strip, and a 10 s video of the best 5 moments,
 //! whole room, sped up to 3x. A quiet day gets a time-lapse of its stills instead.
 //!
-//! The agent builds them after midnight, for every finished day with footage and no recap (so
+//! The home computer builds them after midnight, for every finished day with footage and no recap (so
 //! days missed while it was off get theirs too). A day is built again only when footage it lacks
 //! arrives (late, from a camera's outbox) or the owner deletes something from it; footage the
 //! disk floor removes never changes a recap. They are pieces like any other, so they reach the
 //! server; a rebuild has a higher `seq` and replaces the older one in every store. Pictures are
 //! kept, videos 90 days.
-//! Drawing is done by ffmpeg (already needed for clips): no image or font code here.
+//! Drawing is done by ffmpeg (already needed for moments): no image or font code here.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -20,19 +20,19 @@ use crate::common::marks;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
-use proto::{Kind, Ms, Period, Piece};
+use proto::{Kind, Ms, Piece, Recording};
 use store::db::Store;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
 const VIDEO_S: f64 = 10.0;
 const MAX_TILES: usize = 9;
-const MAX_CLIPS: usize = 5;
+const MAX_VIDEOS: usize = 5;
 const MAX_SPEED: f64 = 3.0;
 /// stills in a quiet day's time-lapse (15 fps for 10 s)
 const MAX_STILLS: usize = 150;
 const KEEP_VIDEO_DAYS: i64 = 90;
-/// a periods close to one already chosen counts less, within this
+/// a recordings close to one already chosen counts less, within this
 const SPREAD_MS: f64 = 15.0 * 60_000.0;
 // picture layout
 const TW: u32 = 640;
@@ -65,26 +65,26 @@ impl Day {
     }
 }
 
-/// A finished recap: the picture, the video (none if no clip could be read), and a line for logs.
+/// A finished recap: the picture, the video (none if no moment could be read), and a line for logs.
 pub struct Built {
     pub picture: Vec<u8>,
     pub video: Option<Vec<u8>>,
     pub summary: String,
 }
 
-/// The `n` best periods, spread over the day, in time order.
-fn pick(moving: &[Period], n: usize) -> Vec<Period> {
-    let mut left: Vec<&Period> = moving.iter().collect();
-    let mut chosen: Vec<&Period> = vec![];
+/// The `n` best recordings, spread over the day, in time order.
+fn pick(moving: &[Recording], n: usize) -> Vec<Recording> {
+    let mut left: Vec<&Recording> = moving.iter().collect();
+    let mut chosen: Vec<&Recording> = vec![];
     while !left.is_empty() && chosen.len() < n {
-        let value = |p: &Period| {
+        let value = |p: &Recording| {
             let near = chosen.iter().map(|c| (p.start - c.start).abs() as f64).fold(SPREAD_MS, f64::min);
             p.worth() * (0.25 + 0.75 * (near / SPREAD_MS).min(1.0))
         };
         let best = (0..left.len()).max_by(|&a, &b| value(left[a]).total_cmp(&value(left[b]))).expect("left is not empty");
         chosen.push(left.remove(best));
     }
-    let mut out: Vec<Period> = chosen.into_iter().cloned().collect();
+    let mut out: Vec<Recording> = chosen.into_iter().cloned().collect();
     out.sort_by_key(|p| p.start);
     out
 }
@@ -217,8 +217,8 @@ fn picture(work: &Path, f: &Fonts, title: &str, subtitle: &str, per_hour: &[f64;
     Ok(fs::read(work.join("recap.jpg"))?)
 }
 
-/// A clip for the video: its file, frames, length, and where its peak is (s from its start).
-struct Clip {
+/// A moment for the video: its file, frames, length, and where its peak is (s from its start).
+struct Moment {
     file: String,
     frames: u64,
     secs: f64,
@@ -226,24 +226,24 @@ struct Clip {
     label: String,
 }
 
-/// The video: the busiest seconds of each clip, sped up as needed, about 10 s in all. Each clip is
+/// The video: the busiest seconds of each moment, sped up as needed, about 10 s in all. Each moment is
 /// cut on its own (one decoder at a time keeps memory low), then they are joined and encoded once.
-fn video(work: &Path, f: &Fonts, clips: &[Clip]) -> Result<Vec<u8>, Error> {
+fn video(work: &Path, f: &Fonts, moments: &[Moment]) -> Result<Vec<u8>, Error> {
     let bold = &f.bold;
-    let per = VIDEO_S / clips.len() as f64;
+    let per = VIDEO_S / moments.len() as f64;
     let mut list = String::new();
-    for (i, c) in clips.iter().enumerate() {
+    for (i, c) in moments.iter().enumerate() {
         let window = c.secs.min(per * MAX_SPEED);
         let speed = (window / per).max(1.0);
         let start = (c.peak_s - window / 2.0).clamp(0.0, (c.secs - window).max(0.0));
         let label = if speed > 1.05 { format!("{}  ×{}", c.label, format!("{speed:.1}").trim_end_matches(".0")) } else { c.label.clone() };
-        fs::write(work.join(format!("clip{i}.txt")), label)?;
-        // time from frame numbers: the clip's own timestamps can't be trusted to start at zero
+        fs::write(work.join(format!("moment{i}.txt")), label)?;
+        // time from frame numbers: the moment own timestamps can't be trusted to start at zero
         let fps_src = c.frames as f64 / c.secs.max(0.1);
         let g = format!(
             "[0:v]setpts=N/{fps_src:.4}/TB,trim=start={start:.2}:duration={window:.2},setpts=(PTS-STARTPTS)/{speed:.3},fps=15,\
              scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,\
-             drawtext={bold}:textfile=clip{i}.txt:fontsize=40:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=12:x=w-tw-30:y=h-th-30,\
+             drawtext={bold}:textfile=moment{i}.txt:fontsize=40:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=12:x=w-tw-30:y=h-th-30,\
              fade=t=in:st=0:d=0.2,fade=t=out:st={:.2}:d=0.2,trim=duration={per:.2}[out]",
             per - 0.2
         );
@@ -257,7 +257,7 @@ fn video(work: &Path, f: &Fonts, clips: &[Clip]) -> Result<Vec<u8>, Error> {
 }
 
 /// Encodes a concat list through a filtergraph ending in `[out]`, with the day's picture (already
-/// in `work`) as the file's cover, so players and file lists show it as the thumbnail.
+/// in `work`) as the file's cover, so players and file lists show it as the picture.
 fn encode(work: &Path, list: &str, graph: &str) -> Result<Vec<u8>, Error> {
     #[rustfmt::skip]
     let args = ["-threads", "1", "-f", "concat", "-safe", "0", "-i", list, "-i", "recap.jpg",
@@ -299,38 +299,38 @@ fn spread<T: Clone>(v: &[T], n: usize) -> Vec<T> {
     (0..n).map(|i| v[i * (v.len() - 1) / (n - 1).max(1)].clone()).collect()
 }
 
-/// What a day's recap was built from: its movement periods (`id:rev`) and how many stills.
+/// What a day's recap was built from: its movement recordings (`id:rev`) and how many stills.
 /// Kept per day in the store (kv `recap:{camera}:{date}`).
 #[derive(serde::Serialize, serde::Deserialize, PartialEq, Debug, Default)]
 struct Basis {
-    periods: Vec<String>,
+    recordings: Vec<String>,
     stills: usize,
 }
 
 impl Basis {
-    fn of(store: &Store, site: &str, camera: &str, day: &Day) -> Result<Self, Error> {
-        let periods = moving(store, site, camera, day)?.iter().map(|p| format!("{}:{}", p.id, p.rev)).collect();
-        Ok(Self { periods, stills: store.pieces(site, camera, Kind::Still, day.start, day.end)?.len() })
+    fn of(store: &Store, home_id: &str, camera: &str, day: &Day) -> Result<Self, Error> {
+        let recordings = moving(store, home_id, camera, day)?.iter().map(|p| format!("{}:{}", p.id, p.rev)).collect();
+        Ok(Self { recordings, stills: store.pieces(home_id, camera, Kind::Still, day.start, day.end)?.len() })
     }
 
-    /// Footage arrived that the recap lacks: a new or changed period, or (for a quiet day's
+    /// Footage arrived that the recap lacks: a new or changed recording, or (for a quiet day's
     /// time-lapse) 10 more stills. Footage that went away does not count: the disk floor takes
     /// old video, and the recap is all that is left of it.
     fn grew(&self, now: &Self) -> bool {
-        now.periods.iter().any(|p| !self.periods.contains(p)) || now.stills >= self.stills + 10
+        now.recordings.iter().any(|p| !self.recordings.contains(p)) || now.stills >= self.stills + 10
     }
 }
 
-/// The day's movement periods whose picture this store has (old days lose pieces to the disk
+/// The day's movement recordings whose picture this store has (old days lose pieces to the disk
 /// floor, video first).
-fn moving(store: &Store, site: &str, camera: &str, day: &Day) -> Result<Vec<Period>, Error> {
-    let mut v = store.periods(site, camera, day.start, day.end)?;
+fn moving(store: &Store, home_id: &str, camera: &str, day: &Day) -> Result<Vec<Recording>, Error> {
+    let mut v = store.recordings(home_id, camera, day.start, day.end)?;
     v.retain(|p| p.start >= day.start && !p.open && p.is_movement() && p.picture.as_deref().is_some_and(|h| store.has(h).unwrap_or(false)));
     Ok(v)
 }
 
-/// A clip's bytes (init and chunks), unless a piece of it is gone.
-fn clip_bytes(store: &Store, pieces: &[Piece]) -> Result<Option<Vec<u8>>, Error> {
+/// A moment bytes (init and chunks), unless a piece of it is gone.
+fn video_bytes(store: &Store, pieces: &[Piece]) -> Result<Option<Vec<u8>>, Error> {
     let mut mp4 = vec![];
     for x in pieces {
         match store.read(&x.hash)? {
@@ -346,13 +346,13 @@ fn bytes(store: &Store, hash: &str) -> Result<Vec<u8>, Error> {
 }
 
 /// Build one camera's recap of `day` in `work` (an empty folder). `None`: nothing to show.
-pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &Day, work: &Path) -> Result<Option<Built>, Error> {
+pub fn build(store: &Mutex<Store>, home_id: &str, camera: &str, label: &str, day: &Day, work: &Path) -> Result<Option<Built>, Error> {
     let date = day.clock(day.start).strftime("%a %d %b %Y").to_string();
     let hour12 = marks::hour12(&store.lock().expect("store lock"));
     // read what is needed with the store locked, then draw without it
-    let (moving, tiles, clips, stills) = {
+    let (moving, tiles, moments, stills) = {
         let st = store.lock().expect("store lock");
-        let moving = moving(&st, site, camera, day)?;
+        let moving = moving(&st, home_id, camera, day)?;
         let chosen = pick(&moving, MAX_TILES);
         let mut tiles = vec![];
         for (i, p) in chosen.iter().enumerate() {
@@ -364,12 +364,12 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
         }
         let mut best = chosen;
         best.sort_by(|a, b| b.worth().total_cmp(&a.worth()));
-        best.truncate(MAX_CLIPS);
+        best.truncate(MAX_VIDEOS);
         best.sort_by_key(|p| p.start);
-        let mut clips = vec![];
+        let mut moments = vec![];
         for p in &best {
-            let pieces: Vec<Piece> = st.period_video(site, camera, &p.id)?;
-            let Some(mp4) = clip_bytes(&st, &pieces)? else { continue };
+            let pieces: Vec<Piece> = st.recording_video(home_id, camera, &p.id)?;
+            let Some(mp4) = video_bytes(&st, &pieces)? else { continue };
             let chunks: Vec<&Piece> = pieces.iter().filter(|x| x.kind == Kind::Chunk).collect();
             let (Some(first), Some(last), Ok(split)) = (chunks.first(), chunks.last(), media::split(&mp4)) else { continue };
             let frames: u64 = split.fragments.iter().map(|f| u64::from(f.samples)).sum();
@@ -378,18 +378,18 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
                 continue;
             }
             let peak_at = p.picture.as_deref().and_then(|h| st.piece(h).ok().flatten()).map_or(p.start, |x| x.t0);
-            let file = format!("clip{}.mp4", clips.len());
+            let file = format!("moment{}.mp4", moments.len());
             fs::write(work.join(&file), &mp4)?;
-            clips.push(Clip { file, frames, secs, peak_s: (peak_at - first.t0) as f64 / 1000.0, label: day.hhmm(p.start, hour12) });
+            moments.push(Moment { file, frames, secs, peak_s: (peak_at - first.t0) as f64 / 1000.0, label: day.hhmm(p.start, hour12) });
         }
-        let stills = if moving.is_empty() { st.pieces(site, camera, Kind::Still, day.start, day.end)? } else { vec![] };
+        let stills = if moving.is_empty() { st.pieces(home_id, camera, Kind::Still, day.start, day.end)? } else { vec![] };
         let mut still_files = vec![];
         for (i, s) in spread(&stills, MAX_STILLS).iter().enumerate() {
             let file = format!("still{i:04}.jpg");
             fs::write(work.join(&file), bytes(&st, &s.hash)?)?;
             still_files.push((file, s.t0));
         }
-        (moving, tiles, clips, still_files)
+        (moving, tiles, moments, still_files)
     };
 
     let fonts = fonts(work);
@@ -400,10 +400,10 @@ pub fn build(store: &Mutex<Store>, site: &str, camera: &str, label: &str, day: &
     if !moving.is_empty() {
         let mins: f64 = per_hour.iter().sum();
         let n = moving.len();
-        let subtitle = format!("{n} {} with movement, {} in all", if n == 1 { "period" } else { "periods" }, minutes(mins));
+        let subtitle = format!("{n} {} with movement, {} in all", if n == 1 { "recording" } else { "recordings" }, minutes(mins));
         let picture = picture(work, &fonts, &format!("{label}  ·  {date}"), &subtitle, &per_hour, &tiles)?;
-        let video = if clips.is_empty() { None } else { Some(video(work, &fonts, &clips)?) };
-        let summary = format!("{n} periods, {} tiles, {} clips", tiles.len(), clips.len());
+        let video = if moments.is_empty() { None } else { Some(video(work, &fonts, &moments)?) };
+        let summary = format!("{n} recordings, {} tiles, {} moments", tiles.len(), moments.len());
         return Ok(Some(Built { picture, video, summary }));
     }
     if stills.is_empty() {
@@ -439,20 +439,20 @@ fn in_work<T>(dir: &Path, f: impl FnOnce(&Path) -> Result<T, Error>) -> Result<T
 
 /// One pass over the home's cameras: build the recaps of the last finished days that are new or
 /// changed, and drop recap videos past their 90 days. Blocking (runs ffmpeg).
-pub fn run_once(store: &Mutex<Store>, site: &str, tz: &TimeZone, now: Timestamp) -> Result<(), Error> {
+pub fn run_once(store: &Mutex<Store>, home_id: &str, tz: &TimeZone, now: Timestamp) -> Result<(), Error> {
     let today = now.to_zoned(tz.clone()).date();
     let cameras: Vec<_> = {
         let st = store.lock().expect("store lock");
-        st.cameras(site)?.into_iter().filter(|c| marks::approved(&st, &c.id)).collect()
+        st.cameras(home_id)?.into_iter().filter(|c| marks::approved(&st, &c.id)).collect()
     };
     let work_root = store.lock().expect("store lock").root().join("recap-work");
-    for cam in &cameras {
+    for camera in &cameras {
         let keep_from = now.as_millisecond() - KEEP_VIDEO_DAYS * 86_400_000;
-        store.lock().expect("store lock").delete_recaps(site, &cam.id, Kind::RecapVideo, 0, keep_from)?;
+        store.lock().expect("store lock").delete_recaps(home_id, &camera.id, Kind::RecapVideo, 0, keep_from)?;
         // every finished day since the camera's first footage, newest first
         let first = {
             let st = store.lock().expect("store lock");
-            [Kind::Period, Kind::Still].iter().filter_map(|k| st.span(site, Some(&cam.id), *k).ok()?.0).min()
+            [Kind::Recording, Kind::Still].iter().filter_map(|k| st.span(home_id, Some(&camera.id), *k).ok()?.0).min()
         };
         let Some(first) = first else { continue };
         let first = Timestamp::from_millisecond(first)?.to_zoned(tz.clone()).date();
@@ -460,31 +460,31 @@ pub fn run_once(store: &Mutex<Store>, site: &str, tz: &TimeZone, now: Timestamp)
         while date > first {
             date = date.yesterday()?;
             let day = Day::of(date, tz)?;
-            let key = marks::recap_key(&cam.id, day.date);
+            let key = marks::recap_key(&camera.id, day.date);
             let basis = {
                 let st = store.lock().expect("store lock");
-                let now = Basis::of(&st, site, &cam.id, &day)?;
+                let now = Basis::of(&st, home_id, &camera.id, &day)?;
                 let built: Option<Basis> = st.get(&key)?.and_then(|v| serde_json::from_str(&v).ok());
                 if built.is_some_and(|b| !b.grew(&now)) {
                     continue;
                 }
                 now
             };
-            let built = in_work(&work_root, |w| build(store, site, &cam.id, &cam.name, &day, w));
+            let built = in_work(&work_root, |w| build(store, home_id, &camera.id, &camera.name, &day, w));
             let mut st = store.lock().expect("store lock");
             match built {
                 Ok(Some(b)) => {
-                    keep(&mut st, site, &cam.id, &day, &b.picture, b.video.as_deref(), now)?;
-                    eprintln!("homecamd: recap of {} for {}: {}, picture {} KB, video {} KB", cam.name, day.date, b.summary, b.picture.len() / 1024, b.video.as_ref().map_or(0, |v| v.len() / 1024));
+                    keep(&mut st, home_id, &camera.id, &day, &b.picture, b.video.as_deref(), now)?;
+                    eprintln!("homecamd: recap of {} for {}: {}, picture {} KB, video {} KB", camera.name, day.date, b.summary, b.picture.len() / 1024, b.video.as_ref().map_or(0, |v| v.len() / 1024));
                 }
                 Ok(None) => {
                     for kind in [Kind::Recap, Kind::RecapVideo] {
-                        st.delete_recaps(site, &cam.id, kind, day.start, day.start + 1)?;
+                        st.delete_recaps(home_id, &camera.id, kind, day.start, day.start + 1)?;
                     }
                 }
                 Err(e) => {
                     // tried again on the next pass, which is when it might work (a piece arrives)
-                    eprintln!("homecamd: recap of {} for {} failed: {e}", cam.name, day.date);
+                    eprintln!("homecamd: recap of {} for {} failed: {e}", camera.name, day.date);
                     continue;
                 }
             }
@@ -496,46 +496,46 @@ pub fn run_once(store: &Mutex<Store>, site: &str, tz: &TimeZone, now: Timestamp)
 
 /// Store a day's recap, replacing an older build. Its video only while within the days videos
 /// are kept.
-fn keep(st: &mut Store, site: &str, camera: &str, day: &Day, picture: &[u8], video: Option<&[u8]>, now: Timestamp) -> Result<(), Error> {
+fn keep(st: &mut Store, home_id: &str, camera: &str, day: &Day, picture: &[u8], video: Option<&[u8]>, now: Timestamp) -> Result<(), Error> {
     // a build number that only grows (the clock, or past the last build)
-    let last = st.pieces(site, camera, Kind::Recap, day.start, day.start + 1)?.iter().map(|p| p.seq).max().unwrap_or(0);
+    let last = st.pieces(home_id, camera, Kind::Recap, day.start, day.start + 1)?.iter().map(|p| p.seq).max().unwrap_or(0);
     let seq = (now.as_second() as u32).max(last + 1);
-    let put = |st: &mut Store, kind: Kind, bytes: &[u8]| st.put(&Piece::new(site, camera, kind, day.start, day.end, None, seq, bytes), bytes);
+    let put = |st: &mut Store, kind: Kind, bytes: &[u8]| st.put(&Piece::new(home_id, camera, kind, day.start, day.end, None, seq, bytes), bytes);
     put(st, Kind::Recap, picture)?;
     match video.filter(|_| day.end > now.as_millisecond() - KEEP_VIDEO_DAYS * 86_400_000) {
         Some(v) => {
             put(st, Kind::RecapVideo, v)?;
         }
         None => {
-            st.delete_recaps(site, camera, Kind::RecapVideo, day.start, day.start + 1)?;
+            st.delete_recaps(home_id, camera, Kind::RecapVideo, day.start, day.start + 1)?;
         }
     }
     Ok(())
 }
 
 /// Add a recap made elsewhere (`recap.jpg`, and `recap.mp4` if there is one, in `dir`) for a day
-/// from before the store had footage. The day counts as built from what the store has of it now, so the agent's
+/// from before the store had footage. The day counts as built from what the store has of it now, so the home computer's
 /// pass leaves it alone until more footage arrives.
-pub fn add(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str, dir: &Path) -> Result<(), Error> {
+pub fn add(store: &Mutex<Store>, home_id: &str, camera: &str, date: &str, tz: &str, dir: &Path) -> Result<(), Error> {
     let day = Day::of(date.parse()?, &marks::zone(tz))?;
     let picture = fs::read(dir.join("recap.jpg"))?;
     let video = fs::read(dir.join("recap.mp4")).ok();
     let mut st = store.lock().expect("store lock");
-    if st.camera(site, camera)?.is_none() {
-        return Err(format!("no camera {camera} in site {site}").into());
+    if st.camera(home_id, camera)?.is_none() {
+        return Err(format!("no camera {camera} in home {home_id}").into());
     }
-    keep(&mut st, site, camera, &day, &picture, video.as_deref(), Timestamp::now())?;
-    let basis = Basis::of(&st, site, camera, &day)?;
+    keep(&mut st, home_id, camera, &day, &picture, video.as_deref(), Timestamp::now())?;
+    let basis = Basis::of(&st, home_id, camera, &day)?;
     st.set(&marks::recap_key(camera, day.date), &serde_json::to_string(&basis)?)?;
     eprintln!("homecamd: recap of {camera} for {date} added: picture {} KB, video {} KB", picture.len() / 1024, video.map_or(0, |v| v.len() / 1024));
     Ok(())
 }
 
 /// Build one day's recap into files, without touching the store's recaps (for trying it out).
-pub fn to_files(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str, out: &Path) -> Result<(), Error> {
+pub fn to_files(store: &Mutex<Store>, home_id: &str, camera: &str, date: &str, tz: &str, out: &Path) -> Result<(), Error> {
     let day = Day::of(date.parse()?, &marks::zone(tz))?;
-    let label = store.lock().expect("store lock").camera(site, camera)?.map_or_else(|| camera.to_string(), |c| c.name);
-    let b = in_work(&out.join("work"), |w| build(store, site, camera, &label, &day, w))?.ok_or("nothing recorded that day")?;
+    let label = store.lock().expect("store lock").camera(home_id, camera)?.map_or_else(|| camera.to_string(), |c| c.name);
+    let b = in_work(&out.join("work"), |w| build(store, home_id, camera, &label, &day, w))?.ok_or("nothing recorded that day")?;
     fs::write(out.join("recap.jpg"), &b.picture)?;
     if let Some(v) = &b.video {
         fs::write(out.join("recap.mp4"), v)?;
@@ -547,14 +547,14 @@ pub fn to_files(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: 
 const RECAPS_USAGE: &str = "usage:
   homecamd-recaps
       every 10 minutes, build the recaps of finished days that lack one, at low priority.
-      Environment: STORE_DIR, SITE and INDEX_FILE (as the agent's)
+      Environment: STORE_DIR, HOME_ID and INDEX_FILE (as the computer's)
   homecamd-recaps once
-      one pass now using STORE_DIR and SITE from the environment (ideal for a systemd timer)
-  homecamd-recaps build <store dir> <site> <camera> <YYYY-MM-DD> <time zone> <out dir>
+      one pass now using STORE_DIR and HOME_ID from the environment (ideal for a systemd timer)
+  homecamd-recaps build <store dir> <home_id> <camera> <YYYY-MM-DD> <time zone> <out dir>
       build one day's recap (recap.jpg, recap.mp4) into a folder, for trying it out
-  homecamd-recaps once <store dir> <site> <time zone> [YYYY-MM-DD]
+  homecamd-recaps once <store dir> <home_id> <time zone> [YYYY-MM-DD]
       one pass now (as if that day were today)
-  homecamd-recaps add <store dir> <site> <camera> <YYYY-MM-DD> <time zone> <dir>
+  homecamd-recaps add <store dir> <home_id> <camera> <YYYY-MM-DD> <time zone> <dir>
       add a recap made elsewhere (dir/recap.jpg, dir/recap.mp4) for a day from before the
       store (e.g. built from old recordings)";
 
@@ -565,46 +565,46 @@ pub fn cli_main(args: &[String]) {
     let arg = |i: usize| args.get(i).cloned().unwrap_or_else(|| die(RECAPS_USAGE));
     match args.first().map(String::as_str) {
         Some("build") => {
-            let [store, site, camera, date, tz, out] = [1, 2, 3, 4, 5, 6].map(arg);
+            let [store, home_id, camera, date, tz, out] = [1, 2, 3, 4, 5, 6].map(arg);
             fs::create_dir_all(&out).unwrap_or_else(|e| die(&e.to_string()));
-            to_files(&open(&store), &site, &camera, &date, &tz, &std::path::PathBuf::from(out)).unwrap_or_else(|e| die(&e.to_string()));
+            to_files(&open(&store), &home_id, &camera, &date, &tz, &std::path::PathBuf::from(out)).unwrap_or_else(|e| die(&e.to_string()));
         }
         Some("add") => {
-            let [store, site, camera, date, tz, dir] = [1, 2, 3, 4, 5, 6].map(arg);
-            add(&open(&store), &site, &camera, &date, &tz, &std::path::PathBuf::from(dir)).unwrap_or_else(|e| die(&e.to_string()));
+            let [store, home_id, camera, date, tz, dir] = [1, 2, 3, 4, 5, 6].map(arg);
+            add(&open(&store), &home_id, &camera, &date, &tz, &std::path::PathBuf::from(dir)).unwrap_or_else(|e| die(&e.to_string()));
         }
         Some("once") if args.len() == 1 => {
             os::lowest_priority();
-            let (store, site) = (open(&need_env("STORE_DIR", RECAPS_USAGE)), need_env("SITE", RECAPS_USAGE));
+            let (store, home_id) = (open(&need_env("STORE_DIR", RECAPS_USAGE)), need_env("HOME_ID", RECAPS_USAGE));
             if store.lock().expect("store lock").get("in_charge").ok().flatten().as_deref() == Some("0") {
                 return;
             }
-            let tz = store.lock().expect("store lock").get("site_tz").ok().flatten().unwrap_or_default();
-            if let Err(e) = run_once(&store, &site, &marks::zone(&tz), Timestamp::now()) {
+            let tz = store.lock().expect("store lock").get("home_tz").ok().flatten().unwrap_or_default();
+            if let Err(e) = run_once(&store, &home_id, &marks::zone(&tz), Timestamp::now()) {
                 die(&e.to_string());
             }
         }
         Some("once") => {
-            let [store, site, tz] = [1, 2, 3].map(arg);
+            let [store, home_id, tz] = [1, 2, 3].map(arg);
             let zone = marks::zone(&tz);
             let now = match args.get(4) {
                 Some(d) => d.parse::<Date>().and_then(|d| d.to_zoned(zone.clone())).map_or_else(|e| die(&e.to_string()), |z| z.timestamp() + jiff::SignedDuration::from_hours(12)),
                 None => Timestamp::now(),
             };
-            run_once(&open(&store), &site, &zone, now).unwrap_or_else(|e| die(&e.to_string()));
+            run_once(&open(&store), &home_id, &zone, now).unwrap_or_else(|e| die(&e.to_string()));
         }
         None => {
             os::lowest_priority();
             end_with_parent(|| std::process::exit(0));
-            let (store, site) = (open(&need_env("STORE_DIR", RECAPS_USAGE)), need_env("SITE", RECAPS_USAGE));
-            eprintln!("homecamd-recaps: day recaps for site {site}");
+            let (store, home_id) = (open(&need_env("STORE_DIR", RECAPS_USAGE)), need_env("HOME_ID", RECAPS_USAGE));
+            eprintln!("homecamd-recaps: day recaps for home {home_id}");
             loop {
                 if store.lock().expect("store lock").get("in_charge").ok().flatten().as_deref() == Some("0") {
                     std::thread::sleep(std::time::Duration::from_secs(60));
                     continue;
                 }
-                let tz = store.lock().expect("store lock").get("site_tz").ok().flatten().unwrap_or_default();
-                if let Err(e) = run_once(&store, &site, &marks::zone(&tz), Timestamp::now()) {
+                let tz = store.lock().expect("store lock").get("home_tz").ok().flatten().unwrap_or_default();
+                if let Err(e) = run_once(&store, &home_id, &marks::zone(&tz), Timestamp::now()) {
                     eprintln!("homecamd-recaps: {e}");
                 }
                 std::thread::sleep(std::time::Duration::from_secs(600));
@@ -620,13 +620,13 @@ mod tests {
 
     #[test]
     fn only_new_footage_rebuilds() {
-        let b = |p: &[&str], stills: usize| Basis { periods: p.iter().map(ToString::to_string).collect(), stills };
+        let b = |p: &[&str], stills: usize| Basis { recordings: p.iter().map(ToString::to_string).collect(), stills };
         let built = b(&["a:1", "b:1"], 100);
         assert!(!built.grew(&b(&["a:1", "b:1"], 100)), "nothing changed");
-        assert!(!built.grew(&b(&["a:1"], 20)), "the disk floor took a period and stills");
+        assert!(!built.grew(&b(&["a:1"], 20)), "the disk floor took a recording and stills");
         assert!(!built.grew(&b(&[], 0)), "all footage gone: the recap stays");
-        assert!(built.grew(&b(&["a:1", "b:1", "c:1"], 100)), "a late period");
-        assert!(built.grew(&b(&["a:1", "b:2"], 100)), "a period closed later");
+        assert!(built.grew(&b(&["a:1", "b:1", "c:1"], 100)), "a late recording");
+        assert!(built.grew(&b(&["a:1", "b:2"], 100)), "a recording closed later");
         assert!(built.grew(&b(&["a:1", "b:1"], 110)), "late stills");
     }
 
@@ -643,9 +643,9 @@ mod tests {
 
     #[test]
     fn picks_spread_over_the_day() {
-        let p = |start: Ms, pct: f32| Period {
+        let p = |start: Ms, pct: f32| Recording {
             id: format!("p{start}"),
-            site: "h".into(),
+            home_id: "h".into(),
             camera: "c".into(),
             start,
             end: start + 10_000,
@@ -659,10 +659,10 @@ mod tests {
             codec: None,
             width: 0,
             height: 0,
-            clip_end: None,
-            look: None,
+            video_end: None,
+            recognition: None,
         };
-        // three strong periods within a minute, one weaker hours away: the far one makes the cut
+        // three strong recordings within a minute, one weaker hours away: the far one makes the cut
         let v = vec![p(0, 10.0), p(20_000, 9.9), p(40_000, 9.8), p(4 * 3_600_000, 5.0)];
         let got: Vec<Ms> = pick(&v, 2).iter().map(|p| p.start).collect();
         assert_eq!(got, vec![0, 4 * 3_600_000]);

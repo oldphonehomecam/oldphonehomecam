@@ -1,6 +1,6 @@
 [package]
 name = "homecamd"
-description = "Camera daemon: runs the recorder and finds periods with movement live"
+description = "Camera daemon: runs the recorder and finds recordings with movement live"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

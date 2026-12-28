@@ -1,5 +1,5 @@
-//! The receiving side of the piece exchange, shared by the agent (pieces from cameras) and the
-//! server (pieces from agents): answer `Have` with `Want`/`Ack`, assemble binary frames, store.
+//! The receiving side of the piece exchange, shared by the home computer (pieces from cameras) and the
+//! server (pieces from home computers): answer `Have` with `Want`/`Ack`, assemble binary frames, store.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -14,8 +14,8 @@ pub struct Inbox {
 }
 
 impl Inbox {
-    /// Pieces offered by the peer: (wanted, already stored). `allowed` rejects pieces the peer
-    /// may not send (another site or camera); `held` ones are only listed (their bytes stay on
+    /// Pieces offered by the other computer: (wanted, already stored). `allowed` rejects pieces the other computer
+    /// may not send (another home or camera); `held` ones are only listed (their bytes stay on
     /// the camera) and acknowledged.
     pub fn have(&mut self, store: &Mutex<Store>, pieces: Vec<Piece>, allowed: impl Fn(&Piece) -> bool, held: impl Fn(&Piece) -> bool) -> (Vec<String>, Vec<String>) {
         let (mut want, mut ack) = (vec![], vec![]);
@@ -24,8 +24,8 @@ impl Inbox {
             if !allowed(&p) || p.size > max_size(p.kind) {
                 continue;
             }
-            // the owner deleted its period: the sender may drop it
-            if p.period.as_deref().is_some_and(|per| crate::common::marks::is_deleted(&st, &p.site, &p.camera, per)) {
+            // the owner deleted its recording: the sender may drop it
+            if p.recording.as_deref().is_some_and(|per| crate::common::marks::is_deleted(&st, &p.home_id, &p.camera, per)) {
                 ack.push(p.hash);
                 continue;
             }
@@ -76,8 +76,8 @@ impl Inbox {
     }
 }
 
-/// Who waits for a frame of a clip pulled from a camera (`pulls`: hash -> waiters); the last
-/// frame of a clip ends the wait. `None`: not a pulled clip's frame.
+/// Who waits for a frame of a video pulled from a camera (`pulls`: hash -> waiters); the last
+/// frame of a video ends the wait. `None`: not a pulled video's frame.
 pub fn pull_waiters<T: Clone, S: std::hash::BuildHasher>(pulls: &Mutex<HashMap<String, Vec<T>, S>>, h: &Bin, len: usize) -> Option<Vec<T>> {
     let mut pulls = pulls.lock().expect("pulls lock");
     if h.off + len as u64 >= h.total {
@@ -87,21 +87,21 @@ pub fn pull_waiters<T: Clone, S: std::hash::BuildHasher>(pulls: &Mutex<HashMap<S
     }
 }
 
-/// Answer a viewer's query from a store (`Sites` and `Fetch` are answered by the caller).
+/// Answer a viewer's query from a store (`Homes` and `Fetch` are answered by the caller).
 pub fn query(store: &Mutex<Store>, q: &proto::Query) -> Result<serde_json::Value, String> {
     use proto::{Kind, Query};
     let st = store.lock().expect("store lock");
     let e = |e: store::db::Error| e.to_string();
     Ok(match q {
-        Query::Periods { site, camera, from, to } => serde_json::to_value(st.periods(site, camera, *from, *to).map_err(e)?),
-        Query::Stills { site, camera, from, to } => serde_json::to_value(st.pieces(site, camera, Kind::Still, *from, *to).map_err(e)?),
-        Query::Recaps { site, camera, from, to } => {
-            let mut v = st.pieces(site, camera, Kind::Recap, *from, *to).map_err(e)?;
-            v.extend(st.pieces(site, camera, Kind::RecapVideo, *from, *to).map_err(e)?);
+        Query::Recordings { home_id, camera, from, to } => serde_json::to_value(st.recordings(home_id, camera, *from, *to).map_err(e)?),
+        Query::Stills { home_id, camera, from, to } => serde_json::to_value(st.pieces(home_id, camera, Kind::Still, *from, *to).map_err(e)?),
+        Query::Recaps { home_id, camera, from, to } => {
+            let mut v = st.pieces(home_id, camera, Kind::Recap, *from, *to).map_err(e)?;
+            v.extend(st.pieces(home_id, camera, Kind::RecapVideo, *from, *to).map_err(e)?);
             serde_json::to_value(v)
         }
-        Query::PeriodPieces { site, camera, period } => serde_json::to_value(st.period_video(site, camera, period).map_err(e)?),
-        Query::Sites | Query::Fetch { .. } | Query::Health { .. } | Query::DayRecap { .. } => return Err("not answered here".into()),
+        Query::RecordingPieces { home_id, camera, recording } => serde_json::to_value(st.recording_video(home_id, camera, recording).map_err(e)?),
+        Query::Homes | Query::Fetch { .. } | Query::Health { .. } | Query::DayRecap { .. } => return Err("not answered here".into()),
     }
     .expect("store types serialize"))
 }
@@ -155,12 +155,12 @@ pub async fn stream_piece<T: Send + 'static>(store: &Mutex<Store>, hash: &str, t
 }
 
 /// The largest piece of each kind a store accepts: pieces are held in memory until complete, so
-/// this bounds what one sender can make an agent on a small machine hold.
+/// this bounds what one sender can make a home computer on a small machine hold.
 pub const fn max_size(kind: proto::Kind) -> u64 {
     use proto::Kind;
     match kind {
         Kind::Chunk | Kind::RecapVideo => 16 << 20,
-        Kind::Init | Kind::Period => 256 << 10,
+        Kind::Init | Kind::Recording => 256 << 10,
         _ => 4 << 20,
     }
 }

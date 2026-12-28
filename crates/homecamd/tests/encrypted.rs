@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use camcore::Camera;
 use homecamd::common::marks::approved_key;
-use homecamd::home::{run, session, Config, Join, Times};
+use homecamd::home::{connection, run, Config, Join, Times};
 use store::db::{default_floor, disk_space, Store};
 
 struct Home {
@@ -38,8 +38,8 @@ impl Home {
         let cfg = Config {
             store: self.dir.clone(),
             index: None,
-            site: "home".into(),
-            server: None,
+            home_id: "home".into(),
+            cloud: None,
             ca: None,
             http: Some(at(http)),
             https: https.map(at),
@@ -98,32 +98,32 @@ fn until(c: &Camera, what: &str, ok: impl Fn(&str) -> bool) -> (String, bool) {
 
 #[test]
 fn a_camera_sends_encrypted_and_to_its_own_home_only() {
-    let Some(ip) = session::lan_ip() else { return };
+    let Some(ip) = connection::lan_ip() else { return };
     let (http, https) = (port(), port());
     let mut home = Home::new("home");
-    let cam_dir = home.dir.join("camera");
-    std::fs::create_dir_all(&cam_dir).unwrap();
-    let id = camcore::camera_id(&cam_dir).unwrap();
+    let camera_dir = home.dir.join("camera");
+    std::fs::create_dir_all(&camera_dir).unwrap();
+    let id = camcore::camera_id(&camera_dir).unwrap();
     home.approve(&id);
     home.start(http, Some(https));
     std::thread::sleep(Duration::from_millis(500));
 
-    let cam = Camera::start(&cam_dir, &format!("http://{ip}:{http}"), "home", "Porch", false).unwrap();
+    let camera = Camera::start(&camera_dir, &format!("http://{ip}:{http}"), "home", "Porch", false).unwrap();
     let on = |s: &str| s.starts_with("connected to");
-    assert!(until(&cam, "it connects", on).1, "over TLS, though it was given a plain address");
+    assert!(until(&camera, "it connects", on).1, "over TLS, though it was given a plain address");
     home.stop();
 
     // something else at that address, which would let any camera in: it gets nothing
     let mut other = Home::new("other");
     other.approve(&id);
     other.start(http, Some(https));
-    until(&cam, "it notices", |s| s.contains("another computer answers"));
+    until(&camera, "it notices", |s| s.contains("another computer answers"));
     other.stop();
     // nor without encryption
     other.start(http, None);
-    until(&cam, "it doesn't go without encryption", |s| s.contains(&https.to_string()) && !s.contains("another computer"));
+    until(&camera, "it doesn't go without encryption", |s| s.contains(&https.to_string()) && !s.contains("another computer"));
     std::thread::sleep(Duration::from_secs(11));
-    assert!(!on(&status(&cam).0));
+    assert!(!on(&status(&camera).0));
     let seen = Store::open(&other.dir).unwrap().cameras("home").unwrap();
     assert!(seen.is_empty(), "it never said who it is there: {seen:?}");
     other.stop();
@@ -131,22 +131,22 @@ fn a_camera_sends_encrypted_and_to_its_own_home_only() {
     // its own home, on another secure port now
     let moved = port();
     home.start(http, Some(moved));
-    assert!(until(&cam, "it is back", on).1);
-    cam.stop();
+    assert!(until(&camera, "it is back", on).1);
+    camera.stop();
 }
 
 #[test]
 fn a_home_without_a_secure_page_still_works() {
-    let Some(ip) = session::lan_ip() else { return };
+    let Some(ip) = connection::lan_ip() else { return };
     let http = port();
     let mut home = Home::new("old");
-    let cam_dir = home.dir.join("camera");
-    std::fs::create_dir_all(&cam_dir).unwrap();
-    let id = camcore::camera_id(&cam_dir).unwrap();
+    let camera_dir = home.dir.join("camera");
+    std::fs::create_dir_all(&camera_dir).unwrap();
+    let id = camcore::camera_id(&camera_dir).unwrap();
     home.approve(&id);
     home.start(http, None);
     std::thread::sleep(Duration::from_millis(500));
-    let cam = Camera::start(&cam_dir, &format!("http://{ip}:{http}"), "home", "Porch", false).unwrap();
-    assert!(!until(&cam, "it connects", |s| s.starts_with("connected to")).1, "and it says it isn't encrypted");
-    cam.stop();
+    let camera = Camera::start(&camera_dir, &format!("http://{ip}:{http}"), "home", "Porch", false).unwrap();
+    assert!(!until(&camera, "it connects", |s| s.starts_with("connected to")).1, "and it says it isn't encrypted");
+    camera.stop();
 }

@@ -47,7 +47,7 @@ const MAX_NAME: usize = 60;
 
 /// Names to tap: where cameras mostly stand.
 fn names() -> [&'static str; 5] {
-    [w().cam_front_door, w().cam_kitchen, w().cam_living_room, w().cam_bedroom, w().cam_garden]
+    [w().camera_front_door, w().camera_kitchen, w().camera_living_room, w().camera_bedroom, w().camera_garden]
 }
 
 /// Saved while this browser's camera is on: a page that finds it set turns the camera back on.
@@ -66,13 +66,13 @@ pub fn is_on() -> bool {
     RUNS.with(Clone::clone).get()
 }
 
-fn session() -> Option<web_sys::Storage> {
+fn tab_storage() -> Option<web_sys::Storage> {
     util::window().session_storage().ok().flatten()
 }
 
 /// The page was left with its camera on, which stopped it: its address, once.
 pub(crate) fn left() -> Option<String> {
-    let s = session()?;
+    let s = tab_storage()?;
     let url = s.get_item(LEFT).ok().flatten()?;
     let _ = s.remove_item(LEFT);
     url.starts_with("/camera").then_some(url)
@@ -81,24 +81,24 @@ pub(crate) fn left() -> Option<String> {
 fn mb(b: u64) -> String {
     let tenths = (b as f64 / 1e6 * 10.0).round() as u64;
     let whole = crate::words::whole(tenths / 10);
-    fill(w().cam_queue_mb, &[("size", &format!("{whole}{}{}", w().decimal_sep, tenths % 10))])
+    fill(w().camera_queue_mb, &[("size", &format!("{whole}{}{}", w().decimal_sep, tenths % 10))])
 }
 
 /// "It keeps a video when something moves, and a picture every minute.": as the owner set it.
 fn keeps(b: Between) -> String {
     match b {
-        Between::Nothing => w().cam_keeps_motion.into(),
-        Between::Pictures { every_s: 60 } => w().cam_keeps_minute.into(),
+        Between::Nothing => w().camera_keeps_motion.into(),
+        Between::Pictures { every_s: 60 } => w().camera_keeps_minute.into(),
         Between::Pictures { every_s } if every_s > 0 && every_s % 60 == 0 => {
             let n = every_s / 60;
-            let template = if crate::words::lang().one(i64::from(n)) { w().cam_keeps_minutes_one } else { w().cam_keeps_minutes_other };
+            let template = if crate::words::lang().one(i64::from(n)) { w().camera_keeps_minutes_one } else { w().camera_keeps_minutes_other };
             fill(template, &[("n", &n)])
         }
         Between::Pictures { every_s: n } => {
-            let template = if crate::words::lang().one(i64::from(n)) { w().cam_keeps_seconds_one } else { w().cam_keeps_seconds_other };
+            let template = if crate::words::lang().one(i64::from(n)) { w().camera_keeps_seconds_one } else { w().camera_keeps_seconds_other };
             fill(template, &[("n", &n)])
         }
-        Between::Video { .. } => w().cam_keeps_low.into(),
+        Between::Video { .. } => w().camera_keeps_low.into(),
     }
 }
 
@@ -106,24 +106,24 @@ fn keeps(b: Between) -> String {
 fn power_words(p: proto::Power) -> String {
     let mut v = vec![];
     match (p.battery, p.charging) {
-        (Some(b), Some(true)) => v.push(fill(w().cam_battery_charging, &[("b", &b)])),
-        (Some(b), _) => v.push(fill(w().cam_battery, &[("b", &b)])),
-        (None, Some(true)) => v.push(w().cam_charging.into()),
-        (None, Some(false)) => v.push(w().cam_on_battery.into()),
+        (Some(b), Some(true)) => v.push(fill(w().camera_battery_charging, &[("b", &b)])),
+        (Some(b), _) => v.push(fill(w().camera_battery, &[("b", &b)])),
+        (None, Some(true)) => v.push(w().camera_charging.into()),
+        (None, Some(false)) => v.push(w().camera_on_battery.into()),
         (None, None) => {}
     }
     if p.hot {
-        v.push(if v.is_empty() { w().cam_power_hot } else { w().cam_hot }.into());
+        v.push(if v.is_empty() { w().camera_power_hot } else { w().camera_hot }.into());
     }
     if p.saver {
-        v.push(if v.is_empty() { w().cam_power_saver } else { w().cam_lower_quality_to_save_power }.into());
+        v.push(if v.is_empty() { w().camera_power_saver } else { w().camera_lower_quality_to_save_power }.into());
     }
     v.join(w().list_separator)
 }
 
 /// The page's state; copied into every closure.
 #[derive(Clone, Copy)]
-struct Cam {
+struct Camera {
     frame: Frame,
     /// the home this device is in, once known and allowed
     home: Memo<Option<Found>>,
@@ -164,7 +164,7 @@ struct Cam {
     joining: RwSignal<bool>,
 }
 
-impl Cam {
+impl Camera {
     fn blocked(self) -> bool {
         matches!(self.preview.get(), Preview::No(_))
     }
@@ -225,9 +225,9 @@ impl Cam {
     fn turned(self, on: bool) {
         self.on.set(on);
         RUNS.with(Clone::clone).set(on);
-        if let Some(s) = session() {
+        if let Some(s) = tab_storage() {
             let _ = match self.home.get_untracked().filter(|_| on) {
-                Some(h) => s.set_item(LEFT, &format!("/camera?site={}", h.id)),
+                Some(h) => s.set_item(LEFT, &format!("/camera?home_id={}", h.id)),
                 None => s.remove_item(LEFT),
             };
         }
@@ -242,15 +242,15 @@ impl Cam {
 
     /// "Start camera": check the name, then start. `by_person`: pressed, not turned back on.
     fn start(self, by_person: bool) {
-        let (Some(site), Some(video)) = (self.home.get_untracked(), self.video.get_untracked()) else { return };
+        let (Some(home_id), Some(video)) = (self.home.get_untracked(), self.video.get_untracked()) else { return };
         if self.starting.get_untracked() {
             return;
         }
         let n = self.name.get_untracked().trim().to_string();
         self.start_err.set(None);
         if n.is_empty() || n.chars().count() > MAX_NAME {
-            self.name_err.set(Some(if n.is_empty() { w().cam_give_this_camera_a_name } else { w().cam_use_at_most_60_characters }));
-            focus_soon("#cam-name");
+            self.name_err.set(Some(if n.is_empty() { w().camera_give_this_camera_a_name } else { w().camera_use_at_most_60_characters }));
+            focus_soon("#camera-name");
             return;
         }
         self.name_err.set(None);
@@ -267,7 +267,7 @@ impl Cam {
             };
             self.stream.set_value(None);
             match opened {
-                Ok(st) => match camera::start(site.id, n, video, st, self.status, by_person).await {
+                Ok(st) => match camera::start(home_id.id, n, video, st, self.status, by_person).await {
                     Ok(r) => {
                         util::local_set(ON, "1");
                         // the page was left meanwhile
@@ -276,14 +276,14 @@ impl Cam {
                         }
                         self.off_note.set(None);
                         self.turned(true);
-                        self.frame.say(w().cam_camera_on, false);
-                        focus_soon("#cam-h1");
+                        self.frame.say(w().camera_camera_on, false);
+                        focus_soon("#camera-h1");
                     }
                     Err(e) => {
                         self.start_err.set(Some(if matches!(e, camera::StartError::OtherTab) {
-                            w().cam_this_browser_already_runs_a.into()
+                            w().camera_this_browser_already_runs_a.into()
                         } else {
-                            fill(w().cam_couldnt_start_the_camera_try, &[("e", &e.words())])
+                            fill(w().camera_couldnt_start_the_camera_try, &[("e", &e.words())])
                         }));
                         self.show();
                     }
@@ -302,20 +302,20 @@ impl Cam {
         self.off_note.set(Some(note));
         self.details.set(false);
         self.show();
-        focus_soon("#cam-start");
+        focus_soon("#camera-start");
     }
 
     fn stop(self) {
         util::local_set(ON, "");
         self.let_go(OffNote::Stopped);
-        self.frame.say(w().cam_camera_off, false);
+        self.frame.say(w().camera_camera_off, false);
     }
 
     /// What the camera does. One that can't keep its videos isn't recording, whatever moves.
     fn does(self) -> Does {
         if !self.on.get() || self.status.storage.get().is_some() {
             Does::Nothing
-        } else if self.status.recording.get() {
+        } else if self.status.is_recording.get() {
             Does::Recording
         } else {
             Does::On
@@ -328,34 +328,34 @@ impl Cam {
         let home = self.home_name.get();
         if let Some(note) = self.off_note.get().filter(|_| !self.on.get()) {
             let line = match note {
-                OffNote::Stopped => w().cam_you_stopped_it_nothing_is.to_string(),
-                OffNote::Failed(Why::Gone) => w().cam_the_camera_was_unplugged_or.into(),
-                OffNote::Failed(Why::NoVideo) => w().cam_the_camera_gave_no_video.into(),
-                OffNote::Failed(Why::Replaced) => w().cam_it_was_started_again_somewhere.into(),
-                OffNote::Failed(Why::Removed) => fill(w().cam_removed, &[("home", &home)]),
-                OffNote::Failed(Why::Encoder(e)) => fill(w().cam_this_browser_couldnt_make_the, &[("e", &e)]),
-                OffNote::NotIn { was: true } => fill(w().cam_not_in_any_more_nobody, &[("home", &home)]),
-                OffNote::NotIn { was: false } => fill(w().cam_not_in_nobody_sees_its, &[("home", &home)]),
+                OffNote::Stopped => w().camera_you_stopped_it_nothing_is.to_string(),
+                OffNote::Failed(Why::Gone) => w().camera_the_camera_was_unplugged_or.into(),
+                OffNote::Failed(Why::NoVideo) => w().camera_the_camera_gave_no_video.into(),
+                OffNote::Failed(Why::Replaced) => w().camera_it_was_started_again_somewhere.into(),
+                OffNote::Failed(Why::Removed) => fill(w().camera_removed, &[("home", &home)]),
+                OffNote::Failed(Why::Encoder(e)) => fill(w().camera_this_browser_couldnt_make_the, &[("e", &e)]),
+                OffNote::NotIn { was: true } => fill(w().camera_not_in_any_more_nobody, &[("home", &home)]),
+                OffNote::NotIn { was: false } => fill(w().camera_not_in_nobody_sees_its, &[("home", &home)]),
             };
             return (false, line);
         }
         if let Some(e) = s.storage.get() {
             let full = e.to_lowercase().contains("quota") || e.to_lowercase().contains("space");
-            return (true, if full { w().cam_this_device_is_full_make.into() } else { fill(w().cam_it_cant_save_videos_on, &[("e", &e)]) });
+            return (true, if full { w().camera_this_device_is_full_make.into() } else { fill(w().camera_it_cant_save_videos_on, &[("e", &e)]) });
         }
-        let to = if self.lan.get() { w().cam_the_home } else { w().cam_the_cloud };
+        let to = if self.lan.get() { w().camera_the_home } else { w().camera_the_cloud };
         let away = matches!(s.conn.get(), Conn::Away);
         if s.full() {
-            return (true, if away { fill(w().cam_disk_full_offline, &[("to", &to)]) } else { w().cam_disk_full.into() });
+            return (true, if away { fill(w().camera_disk_full_offline, &[("to", &to)]) } else { w().camera_disk_full.into() });
         }
         match s.conn.get() {
-            Conn::Waiting => (true, w().cam_one_step_left_on_your.into()),
-            Conn::Away => (true, fill(w().cam_it_cant_reach_it_keeps, &[("to", &to)])),
-            Conn::Refused(e) if e.contains("out of date") => (true, w().cam_this_page_is_out_of.into()),
-            Conn::Refused(e) if e.contains("home network") => (true, w().cam_this_device_isnt_on_the.into()),
-            Conn::Refused(e) => (true, fill(if self.lan.get() { w().cam_refused_home } else { w().cam_refused_cloud }, &[("error", &e.trim_end_matches('.'))])),
-            _ if s.recording.get() => (false, w().cam_something_is_moving.into()),
-            Conn::Looking | Conn::Off => (false, w().cam_connecting.into()),
+            Conn::Waiting => (true, w().camera_one_step_left_on_your.into()),
+            Conn::Away => (true, fill(w().camera_it_cant_reach_it_keeps, &[("to", &to)])),
+            Conn::Refused(e) if e.contains("out of date") => (true, w().camera_this_page_is_out_of.into()),
+            Conn::Refused(e) if e.contains("home network") => (true, w().camera_this_device_isnt_on_the.into()),
+            Conn::Refused(e) => (true, fill(if self.lan.get() { w().camera_refused_home } else { w().camera_refused_cloud }, &[("error", &e.trim_end_matches('.'))])),
+            _ if s.is_recording.get() => (false, w().camera_something_is_moving.into()),
+            Conn::Looking | Conn::Off => (false, w().camera_connecting.into()),
             Conn::In(_) => (false, keeps(s.between.get())),
         }
     }
@@ -365,28 +365,28 @@ impl Cam {
         let does = Memo::new(move |_| self.does());
         let second = Memo::new(move |_| self.second());
         let action = move || match (self.off_note.get().filter(|_| !self.on.get()), self.status.conn.get()) {
-            (Some(OffNote::NotIn { .. }), _) if self.signed_in.get() => Some(view! { <button on:click=move |_| self.start(true)>{w().cam_add_it_again}</button> }.into_any()),
+            (Some(OffNote::NotIn { .. }), _) if self.signed_in.get() => Some(view! { <button on:click=move |_| self.start(true)>{w().camera_add_it_again}</button> }.into_any()),
             (Some(OffNote::NotIn { .. }), _) => Some(
                 view! {
                     <Show when=move || !self.joining.get()>
-                        <button on:click=move |_| { self.joining.set(true); focus_soon("#owner-pw"); }>{w().cam_log_in_and_add_it}</button>
+                        <button on:click=move |_| { self.joining.set(true); focus_soon("#owner-pw"); }>{w().camera_log_in_and_add_it}</button>
                     </Show>
                 }
                 .into_any(),
             ),
             // it comes back on by itself
-            (_, Conn::Refused(e)) if e.contains("out of date") => Some(view! { <button on:click=|_| { let _ = util::window().location().reload(); }>{w().cam_load_it_again}</button> }.into_any()),
+            (_, Conn::Refused(e)) if e.contains("out of date") => Some(view! { <button on:click=|_| { let _ = util::window().location().reload(); }>{w().camera_load_it_again}</button> }.into_any()),
             _ => None,
         };
         view! {
             <Show when=move || self.on.get() || self.off_note.with(Option::is_some)>
-                <section class="band" class:rec=move || does.get() == Does::Recording class:not=move || does.get() == Does::Nothing aria-label=w().cam_what_the_camera_does>
+                <section class="band" class:rec=move || does.get() == Does::Recording class:not=move || does.get() == Does::Nothing aria-label=w().camera_what_the_camera_does>
                     {move || match does.get() {
                         Does::Nothing => icon::offline().into_any(),
                         _ => view! { <svg class="eye" viewBox="0 0 52 52" aria-hidden="true"><circle class="ball" cx="26" cy="26" r="26" /><circle class="iris" cx="26" cy="26" r="14" /><circle class="glint" cx="34" cy="17" r="6" /></svg> }.into_any(),
                     }}
                     <div role="status">
-                        <p class="big">{move || match does.get() { Does::On => w().cam_on, Does::Recording => w().cam_recording, Does::Nothing => w().cam_not_recording }}</p>
+                        <p class="big">{move || match does.get() { Does::On => w().camera_on, Does::Recording => w().camera_recording, Does::Nothing => w().camera_not_recording }}</p>
                         <p class="why">{move || second.with(|s| s.0).then(icon::todo)}<span>{move || second.with(|s| s.1.clone())}</span></p>
                     </div>
                     {action}
@@ -399,18 +399,18 @@ impl Cam {
     fn who(self) -> impl IntoView {
         let s = self.status;
         let there = move || match (s.speaking.get(), s.live.get()) {
-            (true, _) => w().cam_someone_is_speaking_to_you,
-            (_, true) => w().cam_someone_is_watching_live,
+            (true, _) => w().camera_someone_is_speaking_to_you,
+            (_, true) => w().camera_someone_is_watching_live,
             _ => "",
         };
         view! {
             <div class="who">
                 <p class="there" role="status">{there}</p>
                 <Show when=move || s.needs_tap.get()>
-                    <p class="tap"><span>{w().cam_someone_spoke_to_you_but}</span>
-                        <button class="secondary" on:click=move |_| s.needs_tap.set(false)>{w().cam_let_it_speak}</button></p>
+                    <p class="tap"><span>{w().camera_someone_spoke_to_you_but}</span>
+                        <button class="secondary" on:click=move |_| s.needs_tap.set(false)>{w().camera_let_it_speak}</button></p>
                 </Show>
-                <p>{move || if self.lan.get() { w().cam_anyone_on_this_wi_fi } else { w().cam_only_people_with_the_password }}</p>
+                <p>{move || if self.lan.get() { w().camera_anyone_on_this_wi_fi } else { w().camera_only_people_with_the_password }}</p>
             </div>
         }
     }
@@ -419,39 +419,39 @@ impl Cam {
     fn stage(self) -> impl IntoView {
         let msg = move || {
             let (t, l) = match self.preview.get() {
-                Preview::Opening if self.stuck.get() => (w().cam_the_camera_hasnt_opened, w().cam_if_you_chose_allow_try.to_string()),
-                Preview::Opening if self.slow.get() => (w().cam_opening_the_camera, w().cam_if_your_browser_asks_to.to_string()),
+                Preview::Opening if self.stuck.get() => (w().camera_the_camera_hasnt_opened, w().camera_if_you_chose_allow_try.to_string()),
+                Preview::Opening if self.slow.get() => (w().camera_opening_the_camera, w().camera_if_your_browser_asks_to.to_string()),
                 Preview::Opening | Preview::Showing => return None,
-                Preview::No(NoCamera::Blocked) => (w().cam_cant_use_the_camera, w().cam_allow_the_camera_for_this.to_string()),
-                Preview::No(NoCamera::Missing) => (w().cam_no_camera_found, w().cam_this_device_has_no_camera.to_string()),
-                Preview::No(NoCamera::Busy) => (w().cam_the_camera_is_busy, w().cam_another_app_is_using_it.to_string()),
-                Preview::No(NoCamera::Other(e)) => (w().cam_cant_use_the_camera, fill(w().cam_preview_error, &[("error", &e)])),
-                Preview::No(NoCamera::Insecure) => (w().cam_this_address_cant_use_the, w().cam_browsers_allow_the_camera_only.to_string()),
+                Preview::No(NoCamera::Blocked) => (w().camera_cant_use_the_camera, w().camera_allow_the_camera_for_this.to_string()),
+                Preview::No(NoCamera::Missing) => (w().camera_no_camera_found, w().camera_this_device_has_no_camera.to_string()),
+                Preview::No(NoCamera::Busy) => (w().camera_the_camera_is_busy, w().camera_another_app_is_using_it.to_string()),
+                Preview::No(NoCamera::Other(e)) => (w().camera_cant_use_the_camera, fill(w().camera_preview_error, &[("error", &e)])),
+                Preview::No(NoCamera::Insecure) => (w().camera_this_address_cant_use_the, w().camera_browsers_allow_the_camera_only.to_string()),
             };
             let insecure = self.preview.get() == Preview::No(NoCamera::Insecure);
             let secure = insecure.then(|| self.home.get().and_then(|f| crate::start::camera_href(&f))).flatten();
             let again = (self.blocked() && !insecure) || (self.stuck.get() && self.preview.get() == Preview::Opening);
             Some(view! {
-                <div class="msg" id="cam-msg">
+                <div class="msg" id="camera-msg">
                     <span class="t">{t}</span>
                     <span>{l}</span>
                     {again.then(|| view! { <button class="onpic" on:click=move |_| self.show()>{w().try_again}</button> })}
                     {match secure {
-                        Some(h) => Some(view! { <a class="button onpic" href=h>{w().cam_open_the_secure_address}</a> }.into_any()),
-                        None if insecure => Some(view! { <span>{w().cam_this_home_has_none_yet}</span> }.into_any()),
+                        Some(h) => Some(view! { <a class="button onpic" href=h>{w().camera_open_the_secure_address}</a> }.into_any()),
+                        None if insecure => Some(view! { <span>{w().camera_this_home_has_none_yet}</span> }.into_any()),
                         None => None,
                     }}
                 </div>
             })
         };
         view! {
-            <div class="stage cam-stage">
-                <video node_ref=self.video class:mirror=move || self.lens.get() == "user" autoplay muted playsinline aria-label=w().cam_what_the_camera_sees></video>
+            <div class="stage camera-stage">
+                <video node_ref=self.video class:mirror=move || self.lens.get() == "user" autoplay muted playsinline aria-label=w().camera_what_the_camera_sees></video>
                 <div class="dim" class:on=move || self.blocked() || (self.slow.get() && self.preview.get() == Preview::Opening)></div>
                 {msg}
                 <Show when=move || { self.lenses.get() > 1 && !self.on.get() && self.preview.get() == Preview::Showing }>
                     <button class="onpic lens" on:click=move |_| self.switch()>
-                        {move || if self.lens.get() == "user" { w().cam_switch_to_back_camera } else { w().cam_switch_to_front_camera }}
+                        {move || if self.lens.get() == "user" { w().camera_switch_to_back_camera } else { w().camera_switch_to_front_camera }}
                     </button>
                 </Show>
             </div>
@@ -461,37 +461,37 @@ impl Cam {
     /// Off: the name, and what helps.
     fn off_view(self) -> impl IntoView {
         view! {
-            <form id="cam-form" novalidate on:submit=move |e: leptos::ev::SubmitEvent| { e.prevent_default(); self.start(true) }>
+            <form id="camera-form" novalidate on:submit=move |e: leptos::ev::SubmitEvent| { e.prevent_default(); self.start(true) }>
                 <div class="field">
-                    <label for="cam-name">{w().cam_name}</label>
-                    <p class="hint" id="cam-name-hint">{w().cam_where_it_stands_everyone_who}</p>
-                    <input id="cam-name" maxlength="60" autocomplete="off" enterkeyhint="done" aria-describedby="cam-name-hint cam-name-err" aria-invalid=move || self.name_err.get().is_some().to_string()
+                    <label for="camera-name">{w().camera_name}</label>
+                    <p class="hint" id="camera-name-hint">{w().camera_where_it_orientation_everyone_who}</p>
+                    <input id="camera-name" maxlength="60" autocomplete="off" enterkeyhint="done" aria-describedby="camera-name-hint camera-name-err" aria-invalid=move || self.name_err.get().is_some().to_string()
                         prop:value=move || self.name.get() on:input=move |e| { self.name.set(event_target_value(&e)); self.name_err.set(None); } />
-                    <p class="field-error" id="cam-name-err" role="alert">{move || self.name_err.get()}</p>
+                    <p class="field-error" id="camera-name-err" role="alert">{move || self.name_err.get()}</p>
                 </div>
-                <div class="names" role="group" aria-label=w().cam_names_to_tap>
+                <div class="names" role="group" aria-label=w().camera_names_to_tap>
                     {names().map(|n| view! {
                         <button type="button" class="chip" aria-pressed=move || self.name.with(|x| x.trim() == n).to_string() on:click=move |_| { self.name.set(n.into()); self.name_err.set(None); }>{n}</button>
                     }).collect_view()}
                 </div>
             </form>
-            <p>{w().cam_plug_it_in_and_keep}</p>
-            <p><b>{w().cam_people_here_will_be_filmed}</b></p>
+            <p>{w().camera_plug_it_in_and_keep}</p>
+            <p><b>{w().camera_people_here_will_be_filmed}</b></p>
         }
     }
 
     /// The one button, always in view: "Start camera" or "Stop camera".
     fn bar(self) -> impl IntoView {
         view! {
-            <div class="cam-bar">
+            <div class="camera-bar">
                 <Show when=move || self.on.get() fallback=move || view! {
                     <p class="field-error" role="alert">{move || self.start_err.get()}</p>
-                    <button type="submit" form="cam-form" id="cam-start" disabled=move || self.blocked() || self.starting.get() aria-busy=move || self.starting.get().to_string()
-                        aria-describedby=move || if self.blocked() { "cam-msg" } else { "" }>
-                        {move || if self.starting.get() { w().cam_starting } else { w().cam_start_camera }}
+                    <button type="submit" form="camera-form" id="camera-start" disabled=move || self.blocked() || self.starting.get() aria-busy=move || self.starting.get().to_string()
+                        aria-describedby=move || if self.blocked() { "camera-msg" } else { "" }>
+                        {move || if self.starting.get() { w().camera_starting } else { w().camera_start_camera }}
                     </button>
                 }>
-                    <button id="cam-stop" class="secondary" on:click=move |_| self.stop()>{w().cam_stop_camera}</button>
+                    <button id="camera-stop" class="secondary" on:click=move |_| self.stop()>{w().camera_stop_camera}</button>
                 </Show>
             </div>
         }
@@ -503,11 +503,11 @@ impl Cam {
         let power = move || {
             let p = s.power.get();
             let line = if p.low() {
-                fill(w().cam_low_battery, &[("battery", &p.battery.unwrap_or_default())])
+                fill(w().camera_low_battery, &[("battery", &p.battery.unwrap_or_default())])
             } else if p.hot {
-                w().cam_this_device_is_hot_so.into()
+                w().camera_this_device_is_hot_so.into()
             } else if p.saver {
-                return Some(view! { <p class="power">{w().cam_it_runs_on_its_battery}</p> }.into_any());
+                return Some(view! { <p class="power">{w().camera_it_runs_on_its_battery}</p> }.into_any());
             } else {
                 return None;
             };
@@ -515,7 +515,7 @@ impl Cam {
         };
         view! {
             {power}
-            <p class="hint">{w().cam_keep_this_page_open_and}</p>
+            <p class="hint">{w().camera_keep_this_page_open_and}</p>
             {self.details_fold()}
         }
     }
@@ -524,30 +524,30 @@ impl Cam {
         let s = self.status;
         let open = self.details;
         view! {
-            <button class="quiet" aria-expanded=move || open.get().to_string() aria-controls="cam-details" on:click=move |_| open.update(|d| *d = !*d)>
-                {move || if open.get() { w().cam_details } else { w().cam_details_2 }}
+            <button class="quiet" aria-expanded=move || open.get().to_string() aria-controls="camera-details" on:click=move |_| open.update(|d| *d = !*d)>
+                {move || if open.get() { w().camera_details } else { w().camera_details_2 }}
             </button>
             <Show when=move || open.get()>
-                <dl class="facts" id="cam-details">
-                    <dt>{w().cam_home}</dt>
+                <dl class="facts" id="camera-details">
+                    <dt>{w().camera_home}</dt>
                     <dd>{move || {
-                        let to = if self.lan.get() { w().cam_the_home_computer } else { w().cam_the_cloud };
+                        let to = if self.lan.get() { w().camera_the_home_computer } else { w().camera_the_cloud };
                         match s.conn.get() {
-                            Conn::In(h) => fill(w().cam_sending_to, &[("h", &h)]),
-                            Conn::Waiting => w().cam_waiting_to_be_added.into(),
-                            Conn::Away => fill(w().cam_cant_reach_trying_again, &[("to", &to)]),
-                            Conn::Refused(e) => fill(w().cam_refused_by, &[("to", &to), ("e", &e)]),
-                            Conn::Looking | Conn::Off => w().cam_connecting.into(),
+                            Conn::In(h) => fill(w().camera_sending_to, &[("h", &h)]),
+                            Conn::Waiting => w().camera_waiting_to_be_added.into(),
+                            Conn::Away => fill(w().camera_cant_reach_trying_again, &[("to", &to)]),
+                            Conn::Refused(e) => fill(w().camera_refused_by, &[("to", &to), ("e", &e)]),
+                            Conn::Looking | Conn::Off => w().camera_connecting.into(),
                         }
                     }}</dd>
-                    <dt>{w().cam_videos_since_it_started}</dt>
-                    <dd>{move || s.periods.get()}</dd>
-                    <dt>{w().cam_waiting_to_be_sent}</dt>
-                    <dd>{move || match s.outbox.get() { (_, 0) => w().cam_nothing.to_string(), (_, b) => mb(b) }}</dd>
-                    <dt>{w().cam_picture}</dt>
-                    <dd>{move || { let v = s.video.get(); if v.is_empty() { w().cam_not_known_yet.to_string() } else { v.replace('×', " × ") } }}</dd>
+                    <dt>{w().camera_videos_since_it_started}</dt>
+                    <dd>{move || s.recordings.get()}</dd>
+                    <dt>{w().camera_waiting_to_be_sent}</dt>
+                    <dd>{move || match s.outbox.get() { (_, 0) => w().camera_nothing.to_string(), (_, b) => mb(b) }}</dd>
+                    <dt>{w().camera_picture}</dt>
+                    <dd>{move || { let v = s.video.get(); if v.is_empty() { w().camera_not_known_yet.to_string() } else { v.replace('×', " × ") } }}</dd>
                     <Show when=move || s.power.get() != proto::Power::default()>
-                        <dt>{w().cam_power}</dt>
+                        <dt>{w().camera_power}</dt>
                         <dd>{move || power_words(s.power.get())}</dd>
                     </Show>
                 </dl>
@@ -558,7 +558,7 @@ impl Cam {
 
 /// When the camera is allowed while the page still waits for it, ask again: Chrome on Linux can
 /// leave the first ask unanswered after Allow (seen 2026-12-15; a reload opened it at once).
-fn retry_when_allowed(c: &Cam) {
+fn retry_when_allowed(c: &Camera) {
     use wasm_bindgen::JsCast;
     let c = *c;
     spawn_local(async move {
@@ -588,19 +588,19 @@ fn pick_home(homes: Vec<Found>) -> impl IntoView {
     view! {
         <ul class="jobs">
             {homes.into_iter().map(|h| view! {
-                <li><a class="job" rel="external" href=format!("/camera?site={}", h.id)><span class="t" translate="no">{h.name}</span>{icon::next()}</a></li>
+                <li><a class="job" rel="external" href=format!("/camera?home_id={}", h.id)><span class="t" translate="no">{h.name}</span>{icon::next()}</a></li>
             }).collect_view()}
         </ul>
     }
 }
 
 /// The other places this device may be in: the one shown was found by its Wi-Fi, or picked.
-fn elsewhere(site: &str, homes: Vec<Found>) -> Option<impl IntoView + use<>> {
-    let others: Vec<_> = homes.into_iter().filter(|h| h.id != site).collect();
+fn elsewhere(home_id: &str, homes: Vec<Found>) -> Option<impl IntoView + use<>> {
+    let others: Vec<_> = homes.into_iter().filter(|h| h.id != home_id).collect();
     (!others.is_empty()).then(|| {
         view! {
-            <p class="elsewhere">{rich(w().cam_elsewhere, |key| (key == "homes").then(|| {
-                others.iter().map(|h| view! { <a rel="external" translate="no" href=format!("/camera?site={}", h.id)>{h.name.clone()}</a>" " }).collect_view().into_any()
+            <p class="elsewhere">{rich(w().camera_elsewhere, |key| (key == "homes").then(|| {
+                others.iter().map(|h| view! { <a rel="external" translate="no" href=format!("/camera?home_id={}", h.id)>{h.name.clone()}</a>" " }).collect_view().into_any()
             }))}</p>
         }
     })
@@ -633,7 +633,7 @@ pub fn CameraPage() -> impl IntoView {
     // here again: nothing was left
     left();
     let frame = expect_context::<Frame>();
-    let found = crate::use_site();
+    let found = crate::use_home();
     let (searched, signed_in, homes, reload) = (found.searched, found.signed_in, found.found, found.reload);
     let on = RwSignal::new(false);
     // while on, the band says what can't be reached
@@ -642,22 +642,22 @@ pub fn CameraPage() -> impl IntoView {
     // it was on when this page went away: it goes on without a login, as it did
     let was_on = StoredValue::new(util::local_get(ON).as_deref() == Some("1"));
     let lacks = Memo::new(move |_| {
-        let site = found.site.get();
+        let home_id = found.chosen.get();
         let known = |id: &str| homes.with(|v| v.iter().any(|h| h.id == id));
         if !searched.get() && !down.get() {
             // one that was on needn't wait for the list
-            return (site.is_none() || !was_on.get_value()).then_some(Lacks::Searching);
+            return (home_id.is_none() || !was_on.get_value()).then_some(Lacks::Searching);
         }
         if down.get() {
-            return (site.is_none() || !was_on.get_value()).then_some(Lacks::Down);
+            return (home_id.is_none() || !was_on.get_value()).then_some(Lacks::Down);
         }
         if lan.get() {
             return homes.with(Vec::is_empty).then_some(Lacks::NotFound);
         }
         if !signed_in.get() {
-            return (site.is_none() || !was_on.get_value()).then_some(Lacks::Login);
+            return (home_id.is_none() || !was_on.get_value()).then_some(Lacks::Login);
         }
-        match site {
+        match home_id {
             Some(s) if known(&s.id) || homes.with(Vec::is_empty) => None,
             Some(_) => Some(Lacks::Foreign),
             None if homes.with(Vec::is_empty) => Some(Lacks::NoHome),
@@ -674,7 +674,7 @@ pub fn CameraPage() -> impl IntoView {
             return None;
         }
         // the home computer has one home, whatever an old link says
-        if found.lan.get() { homes.with(|v| v.first().cloned()) } else { found.site.get() }
+        if found.lan.get() { homes.with(|v| v.first().cloned()) } else { found.chosen.get() }
     };
     let home = Memo::new_with_compare(find, another_home);
     let status = Status::new();
@@ -686,12 +686,12 @@ pub fn CameraPage() -> impl IntoView {
         let key = format!("hc_home:{}", h.id);
         // before the list comes a home has only its id, which says nothing to people
         if h.name == h.id && !homes.with(|v| v.iter().any(|x| x.id == h.id)) {
-            return util::local_get(&key).unwrap_or_else(|| w().cam_your_home.into());
+            return util::local_get(&key).unwrap_or_else(|| w().camera_your_home.into());
         }
         util::local_set(&key, &h.name);
         h.name
     });
-    let c = Cam {
+    let c = Camera {
         frame,
         home,
         home_name,
@@ -772,42 +772,42 @@ pub fn CameraPage() -> impl IntoView {
     let logged_in = Callback::new(move |()| {
         frame.say(w().logged_in, false);
         reload.run(());
-        focus_soon("#cam-h1");
+        focus_soon("#camera-h1");
     });
     let instead = move || {
         let l = lacks.get()?;
         Some(match l {
-            Lacks::Searching => view! { <p class="lead">{w().cam_looking_for_your_home}</p> }.into_any(),
-            Lacks::Down => view! { <p class="lead">{w().cam_it_can_start_once_the}</p> }.into_any(),
+            Lacks::Searching => view! { <p class="lead">{w().camera_looking_for_your_home}</p> }.into_any(),
+            Lacks::Down => view! { <p class="lead">{w().camera_it_can_start_once_the}</p> }.into_any(),
             Lacks::Login => view! {
-                <p>{w().cam_log_in_first_so_that}</p>
+                <p>{w().camera_log_in_first_so_that}</p>
                 <LoginForm on_done=logged_in />
-                <p class="hint at-home">{w().cam_no_account_at_home_on}</p>
+                <p class="hint at-home">{w().camera_no_account_at_home_on}</p>
             }
             .into_any(),
-            Lacks::Pick => view! { <h2>{w().cam_where_is_this_device}</h2>{pick_home(homes.get())} }.into_any(),
-            Lacks::Foreign => view! { <h2>{w().cam_that_home_isnt_in_this}</h2><p>{w().cam_record_for_one_of_yours}</p>{pick_home(homes.get())} }.into_any(),
-            Lacks::NoHome => view! { <h2>{w().cam_add_your_first_camera_from}</h2><p>{w().cam_it_gets_your_home_ready}</p><a class="button" href="/watch">{w().your_cameras}</a> }.into_any(),
-            Lacks::NotFound => view! { <h2>{w().cam_this_page_cant_find_your}</h2><p>{w().cam_on_this_device_on_the}</p> }.into_any(),
+            Lacks::Pick => view! { <h2>{w().camera_where_is_this_device}</h2>{pick_home(homes.get())} }.into_any(),
+            Lacks::Foreign => view! { <h2>{w().camera_that_home_isnt_in_this}</h2><p>{w().camera_record_for_one_of_yours}</p>{pick_home(homes.get())} }.into_any(),
+            Lacks::NoHome => view! { <h2>{w().camera_add_your_first_camera_from}</h2><p>{w().camera_it_gets_your_home_ready}</p><a class="button" href="/watch">{w().your_cameras}</a> }.into_any(),
+            Lacks::NotFound => view! { <h2>{w().camera_this_page_cant_find_your}</h2><p>{w().camera_on_this_device_on_the}</p> }.into_any(),
         })
     };
     let shown = move || c.home.with(Option::is_some);
     view! {
-        <div class="cam-page" class:on=move || c.on.get() class:login-page=move || lacks.get() == Some(Lacks::Login)>
-            <div class="cam-head">
-                <h1 id="cam-h1" tabindex="-1">{move || if c.on.get() { view! { <span translate="no">{c.name.get().trim().to_string()}</span> }.into_any() } else { w().use_as_camera.into_any() }}</h1>
-                {move || shown().then(|| view! { <p class="lead">{rich(w().cam_href_home, |key| (key == "home").then(|| view! { <span translate="no">{c.home_name.get()}</span> }.into_any()))}</p> })}
+        <div class="camera-page" class:on=move || c.on.get() class:login-page=move || lacks.get() == Some(Lacks::Login)>
+            <div class="camera-head">
+                <h1 id="camera-h1" tabindex="-1">{move || if c.on.get() { view! { <span translate="no">{c.name.get().trim().to_string()}</span> }.into_any() } else { w().use_as_camera.into_any() }}</h1>
+                {move || shown().then(|| view! { <p class="lead">{rich(w().camera_href_home, |key| (key == "home").then(|| view! { <span translate="no">{c.home_name.get()}</span> }.into_any()))}</p> })}
                 {move || c.home.get().filter(|_| !lan.get() && !c.on.get()).and_then(|h| elsewhere(&h.id, homes.get()))}
             </div>
             {instead}
             <Show when=shown>{c.band()}</Show>
             <Show when=move || c.joining.get() && !signed_in.get()>
-                <div class="cam-login login-page"><LoginForm on_done=logged_in /></div>
+                <div class="camera-login login-page"><LoginForm on_done=logged_in /></div>
             </Show>
             <Show when=move || c.on.get()>{c.who()}</Show>
-            <div class="cam-pic" hidden=move || !shown()>{c.stage()}</div>
+            <div class="camera-pic" hidden=move || !shown()>{c.stage()}</div>
             <Show when=shown>
-                <div class="cam-rest"><Show when=move || c.on.get() fallback=move || c.off_view()>{c.on_view()}</Show></div>
+                <div class="camera-rest"><Show when=move || c.on.get() fallback=move || c.off_view()>{c.on_view()}</Show></div>
                 {c.bar()}
             </Show>
         </div>

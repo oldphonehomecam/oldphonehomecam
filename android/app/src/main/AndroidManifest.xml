@@ -39,7 +39,7 @@
             </intent-filter>
         </receiver>
         <service
-            android:name=".CamService"
+            android:name=".CameraService"
             android:exported="false"
             android:foregroundServiceType="camera" />
         <!-- persists AppCompatDelegate.setApplicationLocales on Android 12 and earlier -->

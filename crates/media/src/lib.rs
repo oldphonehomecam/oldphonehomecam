@@ -2,7 +2,7 @@
 //!
 //! - [`init_segment`] + [`fragment`] write what a browser camera's `WebCodecs` encoder produces,
 //!   one fragment per group of pictures (a keyframe every 2 s), so each fragment is a piece.
-//! - [`split`] cuts an existing fragmented MP4 (e.g. an ffmpeg clip of the kitchen recording)
+//! - [`split`] cuts an existing fragmented MP4 (e.g. an ffmpeg video of the kitchen recording)
 //!   into its init segment and fragments, with their times.
 //!
 //! An init segment followed by any run of its fragments, in order, is a playable file and can be
@@ -266,8 +266,8 @@ pub fn fragment(sequence: u32, samples: &[Sample<'_>]) -> Vec<u8> {
 
 /// The same init segment with `tag` stored in a `udta` box at the end of `moov`.
 ///
-/// Pieces are named by their hash, and two clips from the same encoder settings have
-/// byte-identical init segments; tagging each with its period keeps them separate pieces.
+/// Pieces are named by their hash, and two videos from the same encoder settings have
+/// byte-identical init segments; tagging each with its recording keeps them separate pieces.
 /// Players ignore `udta` contents.
 pub fn tag_init(init: &[u8], tag: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(init.len() + tag.len() + 16);
@@ -397,7 +397,7 @@ fn first_tfdt(frag: &[u8]) -> Option<u64> {
     None
 }
 
-/// A fragmented MP4 whose times start at zero: a clip cut from the middle of a recording plays
+/// A fragmented MP4 whose times start at zero: a video cut from the middle of a recording plays
 /// from 0:00 in any player, not from where it sat in that recording.
 pub fn from_zero(mp4: &[u8]) -> Result<Vec<u8>, String> {
     let s = split(mp4)?;
@@ -614,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn a_clip_from_the_middle_starts_at_zero() {
+    fn a_video_from_the_middle_starts_at_zero() {
         let t = Track { codec: Codec::Avc { avcc: avcc() }, width: 1280, height: 720 };
         let frame = vec![0, 0, 0, 2, 0x65, 0x88];
         let mut file = init_segment(&t);

@@ -33,7 +33,7 @@ windows() {
     -e "RUSTUP_TOOLCHAIN=$RUST" -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR=/cargo/win \
     homecam-win-build cargo build --release --locked --target $target -p homecamd -p see
   mkdir -p "$app"
-  for role in agent camera recaps see service; do cp "$OUT/cargo/win/$target/release/homecamd-$role.exe" "$app/"; done
+  for role in computer camera recaps see service; do cp "$OUT/cargo/win/$target/release/homecamd-$role.exe" "$app/"; done
   docker run --rm -u "$(id -u):$(id -g)" -v "$app:/app" homecam-win-ffmpeg cp /out/bin/ffmpeg.exe /app/
   ff=$(docker run --rm homecam-win-ffmpeg cat /out/sources.txt | sed 's#.*/##; s#\.dsc$##' | tr '\n' ' ')
   cp -R "$work/web" "$app/web"

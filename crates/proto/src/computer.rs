@@ -1,5 +1,5 @@
 //! What a home's computers say to each other (docs/ARCHITECTURE.md, Several home computers), over
-//! `/ws/peer` on the agent's HTTPS port. The one that joined later connects to the earlier ones.
+//! `/ws/computer` on the home computer's HTTPS port. The one that joined later connects to the earlier ones.
 //! Pieces go both ways with the same exchange as everywhere (`Have`, `Want`, binary frames, `Ack`).
 
 use serde::{Deserialize, Serialize};
@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 use crate::{Disk, Ms, Piece};
 
 /// The version of these messages. Computers of different ones don't talk: update both.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// A setting, as it is since `at` (none: deleted). `key` is `k:` and its name in the store, or
-/// `c:<site>/<camera>` with the camera's name and settings.
+/// `c:<home_id>/<camera>` with the camera's name and settings.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Change {
     pub key: String,
@@ -22,7 +22,7 @@ pub struct Change {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Default)]
 pub struct Secrets {
     /// the server this home is linked to, and its token
-    pub server: Option<(String, String)>,
+    pub cloud: Option<(String, String)>,
     /// the home's name and its certificate: files under the store, by relative path
     pub files: Vec<(String, String)>,
 }
@@ -30,18 +30,18 @@ pub struct Secrets {
 /// Not into any log.
 impl std::fmt::Debug for Secrets {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Secrets").field("server", &self.server.is_some()).field("files", &self.files.len()).finish()
+        f.debug_struct("Secrets").field("cloud", &self.cloud.is_some()).field("files", &self.files.len()).finish()
     }
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "p", rename_all = "snake_case")]
-pub enum PeerMsg {
-    /// the one that connects: who it is, and the hash of a number it says later ([`PeerMsg::Proof`]):
+pub enum ComputerMsg {
+    /// the one that connects: who it is, and the hash of a number it says later ([`ComputerMsg::Proof`]):
     /// with it neither side, nor one in between, can pick the code that both show
     Hello {
         version: u32,
-        site: String,
+        home_id: String,
         key: String,
         name: String,
         commit: String,
@@ -106,7 +106,7 @@ pub enum PeerMsg {
     },
 }
 
-impl PeerMsg {
+impl ComputerMsg {
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).expect("messages serialize")
     }

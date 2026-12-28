@@ -182,7 +182,7 @@ struct Login<'a> {
 impl Login<'_> {
     /// WS-Security's digest: the password itself never goes out.
     fn header(&self) -> String {
-        if self.login.user.is_empty() {
+        if self.login.login_name.is_empty() {
             return String::new();
         }
         let mut nonce = [0u8; 16];
@@ -191,7 +191,7 @@ impl Login<'_> {
         let digest = Sha1::new().chain_update(nonce).chain_update(&created).chain_update(&self.login.password).finalize();
         format!(
             r#"<s:Header><Security s:mustUnderstand="1" xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"><UsernameToken><Username>{}</Username><Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">{}</Password><Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">{}</Nonce><Created xmlns="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">{created}</Created></UsernameToken></Security></s:Header>"#,
-            esc(&self.login.user),
+            esc(&self.login.login_name),
             BASE64_STANDARD.encode(digest),
             BASE64_STANDARD.encode(nonce),
         )
@@ -389,7 +389,7 @@ mod tests {
     #[tokio::test]
     async fn a_camera_tells_where_its_videos_are() {
         let port = camera("right").await;
-        let login = |p: &str| WifiLogin { user: "me".into(), password: p.into() };
+        let login = |p: &str| WifiLogin { login_name: "me".into(), password: p.into() };
         let got = streams("127.0.0.1", Some(port), &login("right")).await.unwrap().unwrap();
         assert_eq!(got.iter().map(|s| (s.view.as_str(), s.name.as_str())).collect::<Vec<_>>(), [("rtsp://127.0.0.1:8554/hd1?a=1&b=2", "Camera 1"), ("rtsp://127.0.0.1:8554/big2?a=1&b=2", "Camera 2")]);
         assert_eq!(got.iter().map(|s| s.small.as_deref()).collect::<Vec<_>>(), [Some("rtsp://127.0.0.1:8554/low1?a=1&b=2"), None]);
@@ -399,7 +399,7 @@ mod tests {
 
     #[test]
     fn the_password_goes_out_only_as_a_digest() {
-        let l = WifiLogin { user: "a<b".into(), password: "secret-word".into() };
+        let l = WifiLogin { login_name: "a<b".into(), password: "secret-word".into() };
         let h = Login { login: &l, ahead: 0 }.header();
         assert!(h.contains("a&lt;b") && h.contains("PasswordDigest") && !h.contains("secret-word"));
     }

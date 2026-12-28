@@ -11,7 +11,7 @@ use leptos::task::spawn_local;
 use serde::Deserialize;
 use wasm_bindgen::JsCast;
 
-use super::cam::JoinRequest;
+use super::camera::JoinRequest;
 use super::day::DayVideos;
 use super::parts::Ask;
 use super::place::PlaceQuestions;
@@ -59,7 +59,7 @@ fn now_secs() -> u64 {
 
 /// The cameras that are in: not those that wait.
 fn cameras_in(home: HomeCtx) -> HashSet<String> {
-    home.site.with(|s| s.cameras.iter().filter(|c| !c.pending).map(|c| c.id.clone()).collect())
+    home.info.with(|s| s.cameras.iter().filter(|c| !c.pending).map(|c| c.id.clone()).collect())
 }
 
 /// While the steps are seen, read the list often: the camera shows up at once.
@@ -81,13 +81,13 @@ fn look_out(ctx: Ctx) {
 
 /// Where this browser can be a camera of the home; none where it can't. At home the home computer says
 /// its secure address.
-fn this_device(ctx: Ctx, site: &str) -> RwSignal<Option<String>> {
+fn this_device(ctx: Ctx, home_id: &str) -> RwSignal<Option<String>> {
     let href = RwSignal::new(None);
     if util::in_app() {
         return href;
     }
     if !ctx.lan.get_untracked() {
-        href.set(Some(format!("/camera?site={site}")));
+        href.set(Some(format!("/camera?home_id={home_id}")));
         return href;
     }
     spawn_local(async move {
@@ -103,7 +103,7 @@ fn Steps(home: HomeCtx, wifi: Callback<()>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let at_home = ctx.lan.get_untracked();
     look_out(ctx);
-    let here = this_device(ctx, &home.site.with_untracked(|s| s.id.clone()));
+    let here = this_device(ctx, &home.info.with_untracked(|s| s.id.clone()));
     // "open https://… on a laptop": of the address, only what has to be typed
     let laptop =
         move || here.get().filter(|_| at_home).map(|h| h.split("/camera").next().filter(|o| !o.is_empty()).map_or_else(|| util::window().location().origin().unwrap_or_default(), String::from));
@@ -123,9 +123,9 @@ fn Steps(home: HomeCtx, wifi: Callback<()>) -> impl IntoView {
 #[component]
 fn HomeSteps(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let name = move || home.site.with(|s| s.name.clone());
+    let name = move || home.info.with(|s| s.name.clone());
     let address = move || home.health.with(|h| h.as_ref().and_then(|h| h.lan.iter().find_map(|u| u.strip_prefix("http://").map(|a| a.trim_end_matches('/').to_string()))));
-    let waiting = Memo::new(move |_| home.site.with(|s| s.cameras.iter().filter(|c| c.pending).map(|c| c.id.clone()).collect::<Vec<_>>()));
+    let waiting = Memo::new(move |_| home.info.with(|s| s.cameras.iter().filter(|c| c.pending).map(|c| c.id.clone()).collect::<Vec<_>>()));
     let first = Memo::new(move |_| waiting.with(|w| w.first().cloned()));
     let more = Memo::new(move |_| waiting.with(Vec::len).saturating_sub(1));
     view! {
@@ -160,9 +160,9 @@ fn CloudSteps(home: HomeCtx) -> impl IntoView {
             return;
         }
         asking.set_value(true);
-        let site = home.site.with_untracked(|s| s.id.clone());
+        let home_id = home.info.with_untracked(|s| s.id.clone());
         spawn_local(async move {
-            let next = match util::fetch_method("POST", &format!("/api/homes/{site}/pair"), None).await {
+            let next = match util::fetch_method("POST", &format!("/api/homes/{home_id}/pair"), None).await {
                 Ok((200, body)) => match serde_json::from_str::<QrPair>(&body) {
                     Ok(mut q) => {
                         if q.expires_at == 0 {
@@ -230,7 +230,7 @@ fn CloudSteps(home: HomeCtx) -> impl IntoView {
 fn Added(home: HomeCtx, id: String, name: String, done: Callback<()>, another: Callback<()>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let since = util::now_ms() - 60_000;
-    let d = DayVideos::follow(ctx, home, midnight(util::now_ms(), &home.site.with_untracked(|s| s.tz.clone())));
+    let d = DayVideos::follow(ctx, home, midnight(util::now_ms(), &home.info.with_untracked(|s| s.tz.clone())));
     // somebody tapped in this window: that doesn't hold a new video back here
     Effect::new(move |_| {
         if d.news(None) > 0 {
@@ -238,7 +238,7 @@ fn Added(home: HomeCtx, id: String, name: String, done: Callback<()>, another: C
         }
     });
     let camera = id.clone();
-    let first = Memo::new(move |was: Option<&Option<proto::Period>>| {
+    let first = Memo::new(move |was: Option<&Option<proto::Recording>>| {
         was.cloned().flatten().or_else(|| d.all.with(|v| v.iter().rev().find(|v| v.p.camera == camera && v.p.start >= since && v.p.picture.is_some()).map(|v| v.p.clone())))
     });
     let pic = RwSignal::new(None::<String>);
@@ -271,22 +271,22 @@ fn Added(home: HomeCtx, id: String, name: String, done: Callback<()>, another: C
 
 /// The window mod.rs opens. `on_close` closes it, and gets the camera that was added.
 #[component]
-pub(super) fn AddCameraModal(site_id: String, site_name: String, on_close: Callback<Option<String>>) -> impl IntoView {
-    view! { <Window site_id=site_id site_name=site_name on_close=on_close wifi_first=false /> }
+pub(super) fn AddCameraModal(home_id: String, home_name: String, on_close: Callback<Option<String>>) -> impl IntoView {
+    view! { <Window home_id=home_id home_name=home_name on_close=on_close wifi_first=false /> }
 }
 
 /// `on_close` takes away the history step the window came with, however it was opened.
 #[component]
-fn Window(site_id: String, site_name: String, on_close: Callback<Option<String>>, wifi_first: bool) -> impl IntoView {
+fn Window(home_id: String, home_name: String, on_close: Callback<Option<String>>, wifi_first: bool) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let home = HomeCtx::follow(ctx, site_id);
+    let home = HomeCtx::follow(ctx, home_id);
     let dialog = NodeRef::<leptos::html::Dialog>::new();
     let wifi = RwSignal::new(wifi_first);
     let before = StoredValue::new(untrack(|| cameras_in(home)));
     // the camera that came in meanwhile: (id, name)
     let added = RwSignal::new(None::<(String, String)>);
     Effect::new(move |_| {
-        let new = home.site.with(|s| before.with_value(|b| s.cameras.iter().find(|c| !c.pending && !b.contains(&c.id)).map(|c| (c.id.clone(), c.name.clone()))));
+        let new = home.info.with(|s| before.with_value(|b| s.cameras.iter().find(|c| !c.pending && !b.contains(&c.id)).map(|c| (c.id.clone(), c.name.clone()))));
         // a Wi-Fi camera has an end of its own
         if let Some((id, name)) = new.filter(|_| !wifi.get_untracked() && added.with_untracked(Option::is_none)) {
             ctx.frame.say(fill(w().pair_is_in, &[("name", &name)]), false);
@@ -329,7 +329,7 @@ fn Window(site_id: String, site_name: String, on_close: Callback<Option<String>>
             && !d.open()
         {
             let _ = d.show_modal();
-            focus_soon("#add-cam-title");
+            focus_soon("#add-camera-title");
         }
     });
     // on the page beside it: the dialog itself, not something in it. Not once something is typed
@@ -344,23 +344,23 @@ fn Window(site_id: String, site_name: String, on_close: Callback<Option<String>>
             close();
         }
     };
-    let several = ctx.sites.with_untracked(|v| v.len() > 1);
+    let several = ctx.homes.with_untracked(|v| v.len() > 1);
     let to_wifi = Callback::new(move |()| {
         wifi.set(true);
         focus_soon("#wifi-title");
     });
     view! {
-        <dialog class="modal" node_ref=dialog aria-labelledby="add-cam-title" on:click=beside on:keydown=keys
+        <dialog class="modal" node_ref=dialog aria-labelledby="add-camera-title" on:click=beside on:keydown=keys
             on:cancel=move |e: web_sys::Event| { e.prevent_default(); close(); }
             on:input=move |_| if typed() { guard.open() }>
             <div class="modal-body">
                 <div class="modal-head">
-                    <h2 id="add-cam-title" tabindex="-1">{if several {
-                        rich(w().pair_add_to_home, |key| (key == "home").then(|| view! { <span translate="no">{site_name.clone()}</span> }.into_any()))
+                    <h2 id="add-camera-title" tabindex="-1">{if several {
+                        rich(w().pair_add_to_home, |key| (key == "home").then(|| view! { <span translate="no">{home_name.clone()}</span> }.into_any()))
                     } else {
                         vec![w().add_camera.into_any()]
                     }}</h2>
-                    <button type="button" id="add-cam-close" class="bare square" title=w().close aria-label=w().close on:click=move |_| close()>{icon::close()}</button>
+                    <button type="button" id="add-camera-close" class="bare square" title=w().close aria-label=w().close on:click=move |_| close()>{icon::close()}</button>
                 </div>
                 <Show when=move || asking.get()>
                     <Ask question=w().pair_leave_what_you_typed_is keep=w().pair_stay act=w().pair_leave acting=w().pair_leaving busy=Signal::stored(false) error=Signal::stored(String::new())
@@ -370,10 +370,10 @@ fn Window(site_id: String, site_name: String, on_close: Callback<Option<String>>
                     let new = StoredValue::new(id.clone());
                     view! {
                         <Added home=home id=id name=name done=Callback::new(move |()| leave.run(Some(new.get_value())))
-                            another=Callback::new(move |()| { before.set_value(untrack(|| cameras_in(home))); added.set(None); focus_soon("#add-cam-title"); }) />
+                            another=Callback::new(move |()| { before.set_value(untrack(|| cameras_in(home))); added.set(None); focus_soon("#add-camera-title"); }) />
                     }.into_any()
                 } else if wifi.get() {
-                    view! { <AddWifi on_close=leave on_back=Callback::new(move |()| { before.set_value(untrack(|| cameras_in(home))); wifi.set(false); focus_soon("#add-cam-title"); }) /> }.into_any()
+                    view! { <AddWifi on_close=leave on_back=Callback::new(move |()| { before.set_value(untrack(|| cameras_in(home))); wifi.set(false); focus_soon("#add-camera-title"); }) /> }.into_any()
                 } else {
                     view! { <Steps home=home wifi=to_wifi /> }.into_any()
                 }}
@@ -386,10 +386,10 @@ fn Window(site_id: String, site_name: String, on_close: Callback<Option<String>>
 #[component]
 pub(super) fn FirstCamera(home: HomeCtx, id: String) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let several = move || ctx.sites.with(|v| v.len() > 1);
+    let several = move || ctx.homes.with(|v| v.len() > 1);
     let id = StoredValue::new(id);
     let wifi = Layer::new().on_close(move || focus_soon(id.with_value(|i| format!("#{i}"))));
-    let (site, name) = home.site.with_untracked(|s| (StoredValue::new(s.id.clone()), StoredValue::new(s.name.clone())));
+    let (home_id, name) = home.info.with_untracked(|s| (StoredValue::new(s.id.clone()), StoredValue::new(s.name.clone())));
     let steps = Memo::new(move |_| ctx.owner.get() && !ctx.is_read_only());
     let title = move || if several() { w().pair_no_cameras_here_yet } else { w().pair_make_your_first_camera };
     move || {
@@ -399,7 +399,7 @@ pub(super) fn FirstCamera(home: HomeCtx, id: String) -> impl IntoView {
                     <h2 id=id.get_value() tabindex="-1">{title}</h2>
                     <Steps home=home wifi=Callback::new(move |()| wifi.open()) />
                     <Show when=move || wifi.is_open()>
-                        <Window site_id=site.get_value() site_name=name.get_value() wifi_first=true on_close=Callback::new(move |_| wifi.close()) />
+                        <Window home_id=home_id.get_value() home_name=name.get_value() wifi_first=true on_close=Callback::new(move |_| wifi.close()) />
                     </Show>
                 </section>
             }
@@ -407,7 +407,7 @@ pub(super) fn FirstCamera(home: HomeCtx, id: String) -> impl IntoView {
         } else if ctx.is_read_only() {
             view! { <section class="first-camera"><h2>{w().pair_no_cameras}</h2><p>{w().pair_this_account_cant_add_any}</p></section> }.into_any()
         } else {
-            let here = this_device(ctx, &site.get_value());
+            let here = this_device(ctx, &home_id.get_value());
             view! {
                 <section class="first-camera">
                     <h2>{w().pair_no_cameras_yet}</h2>

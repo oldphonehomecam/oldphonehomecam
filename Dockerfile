@@ -35,10 +35,10 @@ RUN HOMECAM_WEB_DIR=/web-dist RUSTFLAGS="-C target-feature=+crt-static" \
 FROM scratch
 COPY --from=bin-builder /homecamd /homecamd
 ENV STORE_DIR=/data \
-    SITE=home \
-    AGENT_HTTP=0.0.0.0:8766 \
-    AGENT_HTTPS=0.0.0.0:8767 \
+    HOME_ID=home \
+    HTTP_ADDR=0.0.0.0:8766 \
+    HTTPS_ADDR=0.0.0.0:8767 \
     NAMES_SERVER=https://api.oldphonehomecam.com
 VOLUME ["/data"]
 EXPOSE 8766 8767
-ENTRYPOINT ["/homecamd", "agent"]
+ENTRYPOINT ["/homecamd", "computer"]

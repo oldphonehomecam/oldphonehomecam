@@ -163,11 +163,11 @@ const fn overlaps_path(b: &[usize; 4]) -> bool {
 }
 
 #[test]
-fn walker_is_one_period_boxed_on_its_path() {
+fn walker_is_one_recording_boxed_on_its_path() {
     let s = run(300, &steady, &[walker()], 2.0, 1.0);
     assert_eq!(s.motion.len(), 1, "{:?}", s.motion);
     let (start, end, boxes) = &s.motion[0];
-    assert!((39.0..=42.0).contains(start) && (68.0..=80.0).contains(end), "period {start}..{end}");
+    assert!((39.0..=42.0).contains(start) && (68.0..=80.0).contains(end), "recording {start}..{end}");
     assert!(boxes.iter().any(overlaps_path), "boxes {boxes:?}");
 }
 
@@ -187,12 +187,12 @@ fn walker_found_at_night() {
 
 #[test]
 fn object_left_behind_is_absorbed() {
-    // walks in for 10 s, then stays put for the rest of the clip
+    // walks in for 10 s, then stays put for the rest of the video
     let bag = Thing { at: Box::new(|i| (i >= 80).then(|| (10 + (i.min(100) - 80) * 5, 130))), w: 24, h: 16 };
     let s = run(400, &steady, &[bag], 2.0, 1.0);
     assert_eq!(s.motion.len(), 1, "{:?}", s.motion);
     let (_, end, _) = s.motion[0];
-    assert!(end < 50.0 + 10.0 + 10.0, "still object kept the period open until {end}");
+    assert!(end < 50.0 + 10.0 + 10.0, "still object kept the recording open until {end}");
 }
 
 #[test]

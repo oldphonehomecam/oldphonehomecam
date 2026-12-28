@@ -1,4 +1,4 @@
-android/app/src/main/java/app/homecam/CamService.kt 1
+android/app/src/main/java/app/homecam/CameraService.kt 1
 android/app/src/main/java/app/homecam/Discover.kt 1
 android/app/src/main/java/app/homecam/Join.kt 1
 android/app/src/main/java/app/homecam/MainActivity.kt 1
@@ -14,7 +14,7 @@ crates/camcore/src/native.rs 1
 crates/camcore/src/outbox.rs 1
 crates/camcore/src/rec.rs 1
 crates/camcore/src/trust.rs 1
-crates/camcore/src/uplink.rs 1
+crates/camcore/src/upload.rs 1
 crates/camcore/src/voice.rs 1
 crates/homecamd/src/camera/image.rs 1
 crates/homecamd/src/camera/mjpeg.rs 1
@@ -34,7 +34,8 @@ crates/homecamd/src/common/rtsp.rs 1
 crates/homecamd/src/common/sync.rs 1
 crates/homecamd/src/common/voice.rs 1
 crates/homecamd/src/common/web_embed.rs 1
-crates/homecamd/src/home/agent.rs 1
+crates/homecamd/src/home/computers.rs 1
+crates/homecamd/src/home/connection.rs 1
 crates/homecamd/src/home/files.rs 1
 crates/homecamd/src/home/lan.rs 1
 crates/homecamd/src/home/link.rs 1
@@ -42,9 +43,8 @@ crates/homecamd/src/home/mdns.rs 1
 crates/homecamd/src/home/mod.rs 1
 crates/homecamd/src/home/names.rs 1
 crates/homecamd/src/home/onvif.rs 1
-crates/homecamd/src/home/peers.rs 1
-crates/homecamd/src/home/session.rs 1
 crates/homecamd/src/home/sight.rs 1
+crates/homecamd/src/home/this_computer.rs 1
 crates/homecamd/src/home/wifi.rs 1
 crates/homecamd/src/recaps/mod.rs 1
 crates/homecamd/src/service/mod.rs 1
@@ -52,12 +52,12 @@ crates/homecamd/src/tray/mod.rs 1
 crates/media/src/about.rs 1
 crates/os/src/unix.rs 1
 crates/os/src/windows.rs 1
-crates/proto/src/peer.rs 1
+crates/proto/src/computer.rs 1
 crates/proto/src/voice.rs 1
 crates/see/src/model.rs 1
 crates/see/src/picture.rs 1
+crates/store/src/computers.rs 1
 crates/store/src/db.rs 1
-crates/store/src/peers.rs 1
 web/src/cache.rs 1
 web/src/camera.rs 1
 web/src/campage.rs 1
@@ -73,7 +73,7 @@ web/src/start.rs 1
 web/src/util.rs 1
 web/src/watch/account.rs 1
 web/src/watch/auth.rs 1
-web/src/watch/cam.rs 1
+web/src/watch/camera.rs 1
 web/src/watch/computers.rs 1
 web/src/watch/day.rs 1
 web/src/watch/health.rs 1

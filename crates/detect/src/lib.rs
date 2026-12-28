@@ -1,4 +1,4 @@
-//! Light-invariant change detection for fixed cameras, and grouping into periods.
+//! Light-invariant change detection for fixed cameras, and grouping into recordings.
 //!
 //! Input: gray frames of [`W`] x [`H`] pixels at a steady rate (2 fps by default). No I/O here.
 //!
@@ -10,7 +10,7 @@
 //!     5x5 neighbourhood), so uneven light (a lamp in one corner) does not count either.
 //!
 //! A block "changed" differs from the background; it "moves" if it also differs from the
-//! previous frame. A period needs some frames with movement, so a light switching on (one
+//! previous frame. A recording needs some frames with movement, so a light switching on (one
 //! frame of movement, then a static difference) is reported as [`Closed::Light`], not as
 //! motion. Static differences are absorbed into the background after `absorb_secs`. Blocks
 //! that flicker on their own (clocks burned into the picture, LEDs) or stay busy for hours
@@ -40,14 +40,14 @@ pub struct Params {
     pub absorb_secs: f64,
     /// Areas never looked at: x, y, w, h as fractions of the frame.
     pub masks: Vec<[f32; 4]>,
-    /// Quiet seconds that end a period.
+    /// Quiet seconds that end a recording.
     pub gap_secs: f64,
-    /// Frames with movement a period needs to count as motion, each within `burst_secs` of the
+    /// Frames with movement a recording needs to count as motion, each within `burst_secs` of the
     /// previous one: real movement comes in bursts, flicker in scattered frames.
     pub min_moving: u32,
     /// Largest pause between moving frames of the same burst.
     pub burst_secs: f64,
-    /// Longest period: one that runs longer (a TV, a fan, trees) is closed and a new one starts,
+    /// Longest recording: one that runs longer (a TV, a fan, trees) is closed and a new one starts,
     /// so footage keeps flowing out and no file grows without end.
     pub max_secs: f64,
 }
@@ -192,7 +192,7 @@ pub struct Detector {
     flicker: Vec<f32>,
     activity: Vec<f32>,
     auto_mask: Vec<bool>,
-    user_mask: Vec<bool>,
+    owner_mask: Vec<bool>,
     s_bg: Vec<BlockPair>,
     s_prev: Vec<BlockPair>,
     g_bg: Vec<f32>,
@@ -205,13 +205,13 @@ pub struct Detector {
 
 impl Detector {
     pub fn new(p: &Params) -> Self {
-        let mut user_mask = vec![false; NB];
+        let mut owner_mask = vec![false; NB];
         for m in &p.masks {
             let (x0, y0) = ((m[0] * GW as f32) as usize, (m[1] * GH as f32) as usize);
             let (x1, y1) = ((((m[0] + m[2]) * GW as f32).ceil() as usize).min(GW), (((m[1] + m[3]) * GH as f32).ceil() as usize).min(GH));
             for y in y0..y1 {
                 for x in x0..x1 {
-                    user_mask[y * GW + x] = true;
+                    owner_mask[y * GW + x] = true;
                 }
             }
         }
@@ -225,7 +225,7 @@ impl Detector {
             flicker: vec![0.0; NB],
             activity: vec![0.0; NB],
             auto_mask: vec![false; NB],
-            user_mask,
+            owner_mask,
             s_bg: vec![BlockPair::default(); NB],
             s_prev: vec![BlockPair::default(); NB],
             g_bg: vec![1.0; NB],
@@ -282,7 +282,7 @@ impl Detector {
             } else if *m && self.flicker[b] < 0.1 && self.activity[b] < 0.3 {
                 *m = false;
             }
-            let watched = !self.user_mask[b] && !self.auto_mask[b];
+            let watched = !self.owner_mask[b] && !self.auto_mask[b];
             watched_n += usize::from(watched);
             chg[b] = watched && differs(&self.s_bg[b], self.g_bg[b], n);
             mov[b] = watched && mov_raw[b];
@@ -337,7 +337,7 @@ impl Detector {
     }
 }
 
-/// The frame with the most moving area in a period, and where it came from (`at`).
+/// The frame with the most moving area in a recording, and where it came from (`at`).
 #[derive(Clone, Debug)]
 pub struct Peak<S> {
     pub blocks: usize,
@@ -348,7 +348,7 @@ pub struct Peak<S> {
 
 /// A run of change: `start` and `end` are in whatever time unit the caller pushes (seconds).
 #[derive(Clone, Debug)]
-pub struct Period<S> {
+pub struct Recording<S> {
     pub start: f64,
     pub end: f64,
     /// Frames with movement.
@@ -362,7 +362,7 @@ pub struct Period<S> {
     pub peak: Option<Peak<S>>,
 }
 
-impl<S> Period<S> {
+impl<S> Recording<S> {
     /// `large` when more than 35% of the frame changed at the peak (usually someone close), else `motion`.
     pub fn kind(&self) -> &'static str {
         match &self.peak {
@@ -372,22 +372,22 @@ impl<S> Period<S> {
     }
 }
 
-/// How a period ended.
+/// How a recording ended.
 #[derive(Clone, Debug)]
 pub enum Closed<S> {
     /// Something moved: worth a picture.
-    Motion(Period<S>),
+    Motion(Recording<S>),
     /// A big change that never moved (a light switched on): worth a log line, no picture.
-    Light(Period<S>),
+    Light(Recording<S>),
 }
 
-/// Groups detector frames into periods. `S` identifies a frame for the caller (file, offset...).
+/// Groups detector frames into recordings. `S` identifies a frame for the caller (file, offset...).
 pub struct Grouper<S> {
     gap: f64,
     min_moving: u32,
     burst_secs: f64,
     max_secs: f64,
-    open: Option<Period<S>>,
+    open: Option<Recording<S>>,
 }
 
 impl<S> Grouper<S> {
@@ -396,7 +396,7 @@ impl<S> Grouper<S> {
     }
 
     /// Add the frame seen at time `t`; `at` is only called when the frame becomes the peak.
-    /// A period that reached `max_secs` is returned closed, and this frame may already open the
+    /// A recording that reached `max_secs` is returned closed, and this frame may already open the
     /// next one: callers see a close and `is_open()` in the same call.
     pub fn push(&mut self, t: f64, f: Frame, at: impl FnOnce() -> S) -> Option<Closed<S>> {
         if self.open.as_ref().is_some_and(|p| t - p.start >= self.max_secs) {
@@ -405,7 +405,7 @@ impl<S> Grouper<S> {
             return closed;
         }
         if f.active {
-            let p = self.open.get_or_insert(Period { start: t, end: t, moving: 0, burst: 0, run: 0, last_moving: f64::MIN, max_frac: 0.0, peak: None });
+            let p = self.open.get_or_insert(Recording { start: t, end: t, moving: 0, burst: 0, run: 0, last_moving: f64::MIN, max_frac: 0.0, peak: None });
             p.end = t;
             p.max_frac = p.max_frac.max(f.frac);
             if f.moving {
@@ -425,7 +425,7 @@ impl<S> Grouper<S> {
         }
     }
 
-    /// Close the open period now (end of input, or a gap in the recording).
+    /// Close the open recording now (end of input, or a gap in the recording).
     pub fn flush(&mut self) -> Option<Closed<S>> {
         let p = self.open.take()?;
         if p.burst >= self.min_moving && p.peak.is_some() {
@@ -447,7 +447,7 @@ mod max_tests {
     use super::*;
 
     #[test]
-    fn long_periods_are_split() {
+    fn long_recordings_are_split() {
         let mut g = Grouper::new(&Params { max_secs: 60.0, ..Params::default() });
         let moving = || Frame { active: true, moving: true, blocks: 5, frac: 0.1, ..Frame::default() };
         let mut closed = 0;

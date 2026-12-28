@@ -1,5 +1,5 @@
-//! The agent's link to the server: it connects out, offers every piece the server lacks (have,
-//! want, ack), reports health, relays live video and pulled clips for outside viewers, and applies
+//! The home computer's link to the server: it connects out, offers every piece the server lacks (have,
+//! want, ack), reports health, relays live video and pulled videos for outside viewers, and applies
 //! the owner's actions and deletes that come from outside, and asks the server what only it has
 //! (a day recap). It reconnects with a backoff.
 
@@ -15,22 +15,22 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{self, Message};
 
-use super::agent::{Agent, LinkOut, Waiter};
+use super::this_computer::{LinkOut, ThisComputer, Waiter};
 use super::Error;
 use crate::common::sync;
 
 /// Stay linked to `server` for good: link, and after a drop link again (1 s, doubling to 30 s;
 /// back to 1 s after a link that lasted a minute).
-pub(super) async fn keep_linked(agent: Arc<Agent>, server: String, token: String, ca: Option<std::path::PathBuf>) -> Result<(), Error> {
+pub(super) async fn keep_linked(computer: Arc<ThisComputer>, server: String, token: String, ca: Option<std::path::PathBuf>) -> Result<(), Error> {
     let tls = Arc::new(client_tls(ca.as_deref())?);
     let mut backoff = 1;
     loop {
         let started = Instant::now();
-        match link(&agent, &server, &token, tls.clone()).await {
-            Ok(()) => eprintln!("homecamd: server link closed"),
-            Err(e) => eprintln!("homecamd: server link: {e}"),
+        match link(&computer, &server, &token, tls.clone()).await {
+            Ok(()) => eprintln!("homecamd: cloud link closed"),
+            Err(e) => eprintln!("homecamd: cloud link: {e}"),
         }
-        *agent.link.lock().expect("link lock") = None;
+        *computer.link.lock().expect("link lock") = None;
         if started.elapsed() > Duration::from_secs(60) {
             backoff = 1;
         }
@@ -57,8 +57,8 @@ fn ws_url(server: &str, path: &str) -> String {
 }
 
 /// One link, until it drops.
-async fn link(agent: &Arc<Agent>, server: &str, token: &str, tls: Arc<rustls::ClientConfig>) -> Result<(), Error> {
-    let mut req = ws_url(server, &format!("/ws/agent?site={}", agent.site)).into_client_request()?;
+async fn link(computer: &Arc<ThisComputer>, server: &str, token: &str, tls: Arc<rustls::ClientConfig>) -> Result<(), Error> {
+    let mut req = ws_url(server, &format!("/ws/computer?home_id={}", computer.home_id)).into_client_request()?;
     req.headers_mut().insert("authorization", format!("Bearer {token}").parse()?);
     let (ws, _) = tokio_tungstenite::connect_async_tls_with_config(req, None, false, Some(tokio_tungstenite::Connector::Rustls(tls))).await?;
     eprintln!("homecamd: linked to {server}");
@@ -75,14 +75,14 @@ async fn link(agent: &Arc<Agent>, server: &str, token: &str, tls: Arc<rustls::Cl
             }
         }
     });
-    *agent.link.lock().expect("link lock") = Some(tx.clone());
-    agent.announce_cameras().await;
-    for m in agent.recent_forgets(None) {
+    *computer.link.lock().expect("link lock") = Some(tx.clone());
+    computer.announce_cameras().await;
+    for m in computer.recent_forgets(None) {
         let _ = tx.send(LinkOut::Text(m)).await;
     }
     // how the home is doing, for the health page outside: now, once a minute, and when a
-    // camera comes or goes (after an agent restart they reconnect within seconds)
-    let (a, tx2) = (agent.clone(), tx.clone());
+    // camera comes or goes (after a home computer restart they reconnect within seconds)
+    let (a, tx2) = (computer.clone(), tx.clone());
     let reporter = tokio::spawn(async move {
         loop {
             if tx2.send(LinkOut::Text(Msg::Health(a.health()).to_json())).await.is_err() {
@@ -94,11 +94,11 @@ async fn link(agent: &Arc<Agent>, server: &str, token: &str, tls: Arc<rustls::Cl
             }
         }
     });
-    let mut l = Link { agent, tx, inflight: HashSet::new(), progress: Instant::now(), announced: Instant::now(), relays: HashMap::new() };
+    let mut l = Link { computer, tx, inflight: HashSet::new(), progress: Instant::now(), announced: Instant::now(), relays: HashMap::new() };
     let result = l.run(stream).await;
     for (camera, h) in l.relays {
         h.abort();
-        agent.stop_watching(&camera).await;
+        computer.stop_watching(&camera).await;
     }
     reporter.abort();
     writer.abort();
@@ -106,7 +106,7 @@ async fn link(agent: &Arc<Agent>, server: &str, token: &str, tls: Arc<rustls::Cl
 }
 
 struct Link<'a> {
-    agent: &'a Arc<Agent>,
+    computer: &'a Arc<ThisComputer>,
     tx: mpsc::Sender<LinkOut>,
     /// pieces offered and not yet acknowledged
     inflight: HashSet<String>,
@@ -136,11 +136,11 @@ impl Link<'_> {
                     }
                 }
                 _ = tick.tick() => {}
-                () = self.agent.forward.notified() => {}
+                () = self.computer.forward.notified() => {}
             }
             if self.announced.elapsed() > Duration::from_secs(60) {
                 self.announced = Instant::now();
-                self.agent.announce_cameras().await; // keeps the server's online marks current
+                self.computer.announce_cameras().await; // keeps the server's online marks current
             }
             if !self.offer().await {
                 return Ok(());
@@ -149,15 +149,15 @@ impl Link<'_> {
     }
 
     async fn on_message(&mut self, msg: Msg) {
-        let agent = self.agent;
+        let computer = self.computer;
         match msg {
-            Msg::Hello { role: Role::Viewer, camera: Some(device), codecs, .. } if safe_id(&device) => agent.saw_viewer(&device, &codecs),
-            Msg::Owner { verifier } => agent.set_owner(&verifier),
-            Msg::Welcome { site_name, tz, hour12, .. } => agent.set_site(&site_name, &tz, hour12),
+            Msg::Hello { role: Role::Viewer, camera: Some(device), codecs, .. } if safe_id(&device) => computer.saw_viewer(&device, &codecs),
+            Msg::Owner { verifier } => computer.set_owner(&verifier),
+            Msg::Welcome { home_name, tz, hour12, .. } => computer.set_home(&home_name, &tz, hour12),
             Msg::Want { hashes } => self.send_pieces(hashes).await,
-            Msg::Forget { camera, period } if safe_id(&camera) => {
-                if let Err(e) = agent.forget(&camera, &period, false).await {
-                    eprintln!("homecamd: deleting {camera}/{period}: {e}");
+            Msg::Forget { camera, recording } if safe_id(&camera) => {
+                if let Err(e) = computer.forget(&camera, &recording, false).await {
+                    eprintln!("homecamd: deleting {camera}/{recording}: {e}");
                 }
             }
             Msg::Ack { hashes } => {
@@ -165,14 +165,14 @@ impl Link<'_> {
                 for h in &hashes {
                     self.inflight.remove(h);
                 }
-                let _ = agent.store.lock().expect("store lock").mark_forwarded(&hashes);
-                agent.tell_sent(&hashes);
-                agent.forward.notify_one();
+                let _ = computer.store.lock().expect("store lock").mark_forwarded(&hashes);
+                computer.tell_sent(&hashes);
+                computer.forward.notify_one();
             }
             Msg::Watch { camera, on, .. } => self.watch(camera, on).await,
-            // the server's answer to a question this agent asked (`Agent::ask_server`)
+            // the server's answer to a question this home computer asked (`ThisComputer::ask_cloud`)
             Msg::Reply { id, ok, error, data } => {
-                let done = agent.asks.lock().expect("asks lock").remove(&id);
+                let done = computer.asks.lock().expect("asks lock").remove(&id);
                 if let Some(done) = done {
                     let _ = done.send(if ok { Ok(data) } else { Err(error.unwrap_or_default()) });
                 }
@@ -180,9 +180,9 @@ impl Link<'_> {
             Msg::Do { id, action } => {
                 // answered once the camera plays it: the rest goes on meanwhile
                 let waits = matches!(action, Action::Say { .. });
-                let (agent, tx) = (agent.clone(), self.tx.clone());
+                let (computer, tx) = (computer.clone(), self.tx.clone());
                 let run = async move {
-                    let r = agent.act(action).await;
+                    let r = computer.act(action).await;
                     let _ = tx.send(LinkOut::Text(Msg::reply(id, r.map(|()| serde_json::Value::Null)).to_json())).await;
                 };
                 if waits {
@@ -199,10 +199,10 @@ impl Link<'_> {
     async fn send_pieces(&mut self, hashes: Vec<String>) {
         self.progress = Instant::now();
         for h in hashes {
-            match sync::stream_piece(&self.agent.store, &h, self.tx.clone(), LinkOut::Bin).await {
+            match sync::stream_piece(&self.computer.store, &h, self.tx.clone(), LinkOut::Bin).await {
                 Ok(true) => {}
                 // held on a camera: someone watching through the server
-                Ok(false) if self.agent.pull(&h, Waiter::Server(self.tx.clone())).await.is_ok() => {}
+                Ok(false) if self.computer.pull(&h, Waiter::Server(self.tx.clone())).await.is_ok() => {}
                 _ => {
                     self.inflight.remove(&h);
                 }
@@ -214,10 +214,10 @@ impl Link<'_> {
     async fn watch(&mut self, camera: String, on: bool) {
         if let Some(h) = self.relays.remove(&camera) {
             h.abort();
-            self.agent.stop_watching(&camera).await;
+            self.computer.stop_watching(&camera).await;
         }
         if on {
-            let mut w = self.agent.start_watching(&camera).await;
+            let mut w = self.computer.start_watching(&camera).await;
             let tx = self.tx.clone();
             self.relays.insert(
                 camera,
@@ -240,16 +240,16 @@ impl Link<'_> {
         if self.inflight.len() >= 20 {
             return true;
         }
-        let agent = self.agent;
-        let keep = agent.keep();
+        let computer = self.computer;
+        let retention = computer.retention();
         let (todo, cameras) = {
-            let st = agent.store.lock().expect("store lock");
-            (st.unforwarded(200).unwrap_or_default(), st.cameras(&agent.site).unwrap_or_default())
+            let st = computer.store.lock().expect("store lock");
+            (st.unforwarded(200).unwrap_or_default(), st.cameras(&computer.home_id).unwrap_or_default())
         };
         // video not kept on the server goes there as an entry only (held): watching it from
         // outside pulls it from here through the server, which keeps nothing
-        let on_server = |p: &proto::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| keep.places_for(&c.settings).server);
-        let pieces: Vec<_> = todo.into_iter().filter(|p| !self.inflight.contains(&p.hash)).take(40).map(|p| if on_server(&p) { p } else { proto::Piece { held: true, ..p } }).collect();
+        let in_cloud = |p: &proto::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| retention.places_for(&c.settings).cloud);
+        let pieces: Vec<_> = todo.into_iter().filter(|p| !self.inflight.contains(&p.hash)).take(40).map(|p| if in_cloud(&p) { p } else { proto::Piece { held: true, ..p } }).collect();
         if pieces.is_empty() {
             return true;
         }

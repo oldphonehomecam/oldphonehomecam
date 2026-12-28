@@ -1,10 +1,10 @@
-//! Camera mode: this device records periods with movement at full quality, with pre- and
-//! post-roll, plus a still a minute, into its outbox, and uploads them to the home's agent.
+//! Camera mode: this device records recordings with movement at full quality, with pre- and
+//! post-roll, plus a still a minute, into its outbox, and uploads them to the home computer.
 //!
 //! The recording itself is `camcore` (the same core as the Android app and the Linux camera):
 //! this page gives it frames (gray, twice a second, for the detector), the `WebCodecs` encoder's
 //! output, the JPEGs it asks for, and battery and heat; and keeps what it makes in the OPFS
-//! outbox until the agent has it.
+//! outbox until the home computer has it.
 //!
 //! Frames come from a track processor where the browser has one (it keeps running in a hidden
 //! tab, where timers slow down), else from the video element on a timer.
@@ -14,14 +14,14 @@ use crate::words::{fill, w};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use camcore::uplink::{Step, Uplink};
+use camcore::upload::{Step, Upload};
 use camcore::{Out, Rec};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::future::{Either, select};
 use leptos::prelude::*;
 use media::{Codec, Track};
-use proto::{Between, CameraSettings, Ms, Msg, Period, Piece, Power, Role};
+use proto::{Between, CameraSettings, Ms, Msg, Piece, Power, Recording, Role};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, MediaStreamTrack, OffscreenCanvas, OffscreenCanvasRenderingContext2d, VideoEncoder, VideoEncoderConfig, VideoFrame};
@@ -87,10 +87,10 @@ pub struct Status {
     pub storage: RwSignal<Option<String>>,
     /// pieces waiting, bytes
     pub outbox: RwSignal<(usize, u64)>,
-    pub recording: RwSignal<bool>,
+    pub is_recording: RwSignal<bool>,
     pub live: RwSignal<bool>,
     pub video: RwSignal<String>,
-    pub periods: RwSignal<u32>,
+    pub recordings: RwSignal<u32>,
     /// the camera stopped by itself: the page lets go of it
     pub failed: RwSignal<Option<Why>>,
     pub power: RwSignal<Power>,
@@ -108,10 +108,10 @@ impl Status {
             conn: RwSignal::new(Conn::Off),
             storage: RwSignal::new(None),
             outbox: RwSignal::new((0, 0)),
-            recording: RwSignal::new(false),
+            is_recording: RwSignal::new(false),
             live: RwSignal::new(false),
             video: RwSignal::new(String::new()),
-            periods: RwSignal::new(0),
+            recordings: RwSignal::new(0),
             failed: RwSignal::new(None),
             power: RwSignal::new(Power::default()),
             between: RwSignal::new(CameraSettings::default().between),
@@ -124,10 +124,10 @@ impl Status {
     pub fn reset(&self) {
         self.conn.set(Conn::Off);
         self.storage.set(None);
-        self.recording.set(false);
+        self.is_recording.set(false);
         self.live.set(false);
         self.video.set(String::new());
-        self.periods.set(0);
+        self.recordings.set(0);
         self.failed.set(None);
         self.power.set(Power::default());
         self.speaking.set(false);
@@ -150,7 +150,7 @@ pub enum StartError {
 impl StartError {
     pub fn words(self) -> String {
         match self {
-            Self::OtherTab => w().camera_this_browser_already_runs_a.into(),
+            Self::OtherTab => w().camera_stopped_in_another_tab.into(),
             Self::Detail(detail) => detail,
         }
     }
@@ -162,7 +162,7 @@ impl From<String> for StartError {
     }
 }
 
-/// Where an open period is remembered, to finish it if the page dies.
+/// Where an open recording is remembered, to finish it if the page dies.
 const OPEN_KEY: &str = "hc_open";
 
 enum Job {
@@ -170,7 +170,7 @@ enum Job {
     Remove(Entry),
 }
 
-/// The recording's device here: the outbox writer, localStorage for the open period, the link
+/// The recording's device here: the outbox writer, localStorage for the open recording, the link
 /// for live video.
 struct WebOut {
     jobs: UnboundedSender<Job>,
@@ -186,7 +186,7 @@ impl Out for WebOut {
         let _ = self.jobs.unbounded_send(Job::Remove(Entry { piece: p.clone(), folder: None }));
     }
 
-    fn open(&mut self, rec: Option<&Period>) {
+    fn open(&mut self, rec: Option<&Recording>) {
         util::local_set(OPEN_KEY, &rec.and_then(|r| serde_json::to_string(r).ok()).unwrap_or_default());
     }
 
@@ -241,15 +241,15 @@ impl State {
         self.status.failed.set(Some(why));
     }
 
-    /// Stop recording: a period still open ends where its chunks do.
+    /// Stop recording: a recording still open ends where its chunks do.
     fn stop(&mut self) {
         self.stopped = true;
         self.rec.stop();
         self.rec.out.link = None;
-        self.status.recording.set(false);
+        self.status.is_recording.set(false);
     }
 
-    /// New battery or heat readings: the recording lowers or restores the quality; tell the agent.
+    /// New battery or heat readings: the recording lowers or restores the quality; tell the home computer.
     fn set_power(&mut self, p: Power) {
         if p == self.rec.power {
             return;
@@ -305,9 +305,9 @@ impl State {
             let (max_w, q) = if want.still { (1280, 0.7) } else { (1920, 0.85) };
             capture(me, frame, max_w, q, move |st, jpeg| st.rec.jpeg(want.id, jpeg));
         }
-        self.status.recording.set(self.rec.recording());
-        self.status.periods.set(self.rec.periods);
-        if !self.rec.recording() && self.rec.encode != self.encoding {
+        self.status.is_recording.set(self.rec.is_recording());
+        self.status.recordings.set(self.rec.recordings);
+        if !self.rec.is_recording() && self.rec.encode != self.encoding {
             start_encoder(me);
         }
     }
@@ -533,15 +533,15 @@ async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedRecei
     }
 }
 
-/// Talks to the agent: hello and the key's proof, then the exchange every camera follows
-/// (`camcore::uplink`): settings, sending what the outbox holds, live requests. Ends when the
+/// Talks to the home computer: hello and the key's proof, then the exchange every camera follows
+/// (`camcore::upload`): settings, sending what the outbox holds, live requests. Ends when the
 /// camera stops.
 /// `fresh`: a person started it (not turned back on after a reload): it may ask again to join a
 /// home whose owner removed it.
 async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, speaker: Option<Rc<Speaker>>, mut fresh: bool) {
-    let (site, camera, status, video) = {
+    let (home_id, camera, status, video) = {
         let st = me.borrow();
-        (st.rec.site.clone(), st.rec.camera.clone(), st.status, st.video.clone())
+        (st.rec.home_id.clone(), st.rec.camera.clone(), st.status, st.video.clone())
     };
     let stopped = || me.borrow().stopped;
     let mut approving = false;
@@ -550,7 +550,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
         if !approving && status.conn.get_untracked() != Conn::Away {
             status.conn.set(Conn::Looking);
         }
-        let (link, mut inc) = match Link::camera(&site).await {
+        let (link, mut inc) = match Link::camera(&home_id).await {
             Ok(l) => l,
             Err(e) => {
                 web_sys::console::warn_1(&format!("camera: can't reach the home: {e}").into());
@@ -563,8 +563,8 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
         let codecs = encodable(video.video_width(), video.video_height()).await;
         let _ = link.send(&Msg::Hello {
             role: Role::Camera,
-            version: 2,
-            site: site.clone(),
+            version: proto::VERSION,
+            home_id: home_id.clone(),
             camera: Some(camera.clone()),
             name: Some(name.clone()),
             codecs,
@@ -573,7 +573,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
             talks: speaker.is_some(),
         });
         fresh = false;
-        let mut up = Uplink::<Entry>::new(mono());
+        let mut up = Upload::<Entry>::new(mono());
         while !stopped() {
             if up.due(mono()) {
                 offer(&outbox, &link, &mut up, status).await;
@@ -597,9 +597,9 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
                         break;
                     }
                 },
-                Step::Welcome { site_name, settings, .. } => {
+                Step::Welcome { home_name, settings, .. } => {
                     approving = false;
-                    status.conn.set(Conn::In(site_name));
+                    status.conn.set(Conn::In(home_name));
                     welcome(&me, &link, settings);
                 }
                 Step::Send(wanted) => send_wanted(&outbox, &link, &mut up, wanted).await,
@@ -614,8 +614,8 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
                         wasm_bindgen_futures::spawn_local(speak(s, link.clone(), status, id, volume, pcm));
                     }
                 }
-                Step::Forget(period) => {
-                    let _ = outbox.forget(&period).await;
+                Step::Forget(recording) => {
+                    let _ = outbox.forget(&recording).await;
                     count(&outbox, status).await;
                 }
                 Step::Replaced => {
@@ -628,7 +628,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
                 }
                 Step::Refused { status: why, approving: a, wait_s } => {
                     approving = a;
-                    status.conn.set(if a { Conn::Waiting } else { Conn::Refused(why.trim_start_matches("the agent refused: ").to_string()) });
+                    status.conn.set(if a { Conn::Waiting } else { Conn::Refused(why.trim_start_matches("the home computer refused: ").to_string()) });
                     sleep(wait_s as i32 * 1000).await;
                     break;
                 }
@@ -641,8 +641,8 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
     status.conn.set(Conn::Off);
 }
 
-/// Offer the agent what waits in the outbox.
-async fn offer(outbox: &Outbox, link: &Link, up: &mut Uplink<Entry>, status: Status) {
+/// Offer the home computer what waits in the outbox.
+async fn offer(outbox: &Outbox, link: &Link, up: &mut Upload<Entry>, status: Status) {
     match outbox.ready().await {
         Ok((ready, total)) => {
             status.outbox.set((ready.len(), total));
@@ -690,8 +690,8 @@ async fn unlinked(me: &Shared, status: Status) {
     }
 }
 
-/// Send what the agent wants: offered now, or a kept clip someone is watching.
-async fn send_wanted(outbox: &Outbox, link: &Link, up: &mut Uplink<Entry>, wanted: Vec<(String, Option<Entry>)>) {
+/// Send what the home computer wants: offered now, or a kept video someone is watching.
+async fn send_wanted(outbox: &Outbox, link: &Link, up: &mut Upload<Entry>, wanted: Vec<(String, Option<Entry>)>) {
     for (h, offered) in wanted {
         let bytes = match offered {
             Some(e) => outbox.read(&e).await.ok(),
@@ -709,8 +709,8 @@ async fn send_wanted(outbox: &Outbox, link: &Link, up: &mut Uplink<Entry>, wante
     }
 }
 
-/// The agent has these: drop each, or keep its video on the camera, within the home's limits.
-async fn sent(outbox: &Outbox, status: Status, pieces: Vec<(Entry, bool)>, prune: Option<proto::Hold>) {
+/// The home computer has these: drop each, or keep its video on the camera, within the home's limits.
+async fn sent(outbox: &Outbox, status: Status, pieces: Vec<(Entry, bool)>, prune: Option<proto::CameraRetention>) {
     for (e, keep) in pieces {
         let _ = if keep { outbox.keep(&e).await } else { outbox.remove(&e).await };
         status.outbox.update(|o| {
@@ -723,8 +723,8 @@ async fn sent(outbox: &Outbox, status: Status, pieces: Vec<(Entry, bool)>, prune
     }
 }
 
-/// In with the agent: send pieces and power on this link, and take the owner's settings. A
-/// new size or rate follows by itself once no period is open.
+/// In with the home computer: send pieces and power on this link, and take the owner's settings. A
+/// new size or rate follows by itself once no recording is open.
 fn welcome(me: &Shared, link: &Rc<Link>, settings: Option<CameraSettings>) {
     let mut st = me.borrow_mut();
     st.rec.out.link = Some(link.clone());
@@ -836,7 +836,7 @@ pub async fn open(facing: &str) -> Result<web_sys::MediaStream, NoCamera> {
     c.set_audio(&JsValue::FALSE);
     let asked = md.get_user_media_with_constraints(&c).map_err(|e| NoCamera::Other(msg(e)))?;
     match wasm_bindgen_futures::JsFuture::from(asked).await {
-        Ok(s) => s.dyn_into().map_err(|_| NoCamera::Other(w().camera_the_camera_gave_no_video.into())),
+        Ok(s) => s.dyn_into().map_err(|_| NoCamera::Other(w().camera_stopped_no_video.into())),
         Err(e) => Err(match util::get(&e, "name").as_string().as_deref() {
             Some("NotAllowedError" | "SecurityError") => NoCamera::Blocked,
             Some("NotFoundError" | "OverconstrainedError") => NoCamera::Missing,
@@ -862,7 +862,7 @@ pub fn close(stream: &web_sys::MediaStream) {
 
 /// Start recording `stream` (from [`open`]) on `video`. The camera's id comes from this
 /// browser's camera key. The recording owns the stream: stopping it closes the stream.
-pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: web_sys::MediaStream, status: Status, fresh: bool) -> Result<Running, StartError> {
+pub async fn start(home_id: String, name: String, video: HtmlVideoElement, stream: web_sys::MediaStream, status: Status, fresh: bool) -> Result<Running, StartError> {
     let release = camera_lock().await?.ok_or(StartError::OtherTab)?;
     // let go of the lock if anything below fails
     let mut guard = Release(Some(release.clone()));
@@ -871,7 +871,7 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
     status.between.set(settings.between);
     let camera = key.id.clone();
     let nav = util::window().navigator();
-    let track: MediaStreamTrack = stream.get_video_tracks().get(0).dyn_into().map_err(|_| w().camera_the_camera_gave_no_video.to_string())?;
+    let track: MediaStreamTrack = stream.get_video_tracks().get(0).dyn_into().map_err(|_| w().camera_stopped_no_video.to_string())?;
     video.set_src_object(Some(&stream));
     video.set_muted(true);
     let _ = wait_any(video.play().map_err(msg)?).await;
@@ -886,11 +886,11 @@ pub async fn start(site: String, name: String, video: HtmlVideoElement, stream: 
     let wake = Rc::new(RefCell::new(None));
     keep_screen_on(&wake);
 
-    let outbox = Outbox::open(&site, &camera).await?;
+    let outbox = Outbox::open(&home_id, &camera).await?;
     let (jobs, rx) = unbounded();
     wasm_bindgen_futures::spawn_local(writer(outbox.clone(), rx, status));
-    let mut rec = Rec::new(&site, &camera, settings, WebOut { jobs, link: None });
-    rec.recover(saved::<Period>(OPEN_KEY));
+    let mut rec = Rec::new(&home_id, &camera, settings, WebOut { jobs, link: None });
+    rec.recover(saved::<Recording>(OPEN_KEY));
     let me: Shared = Rc::new(RefCell::new(State { encoding: rec.encode, rec, video: video.clone(), t0: mono(), next_frame: 0.0, last_frame: mono(), frames: 0, enc: None, stopped: false, status }));
     start_encoder(&me);
 

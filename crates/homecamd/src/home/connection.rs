@@ -1,6 +1,6 @@
-//! One browser session (camera or viewer) on the agent's own `/ws/view` socket: its messages
-//! come in on [`Session::rx`] and go out on [`Session::tx`]. The first message is always
-//! [`In::Open`] with the browser's address: the agent uses it to decide whether the session is
+//! One browser connection (camera or viewer) on the home computer's own `/ws/view` socket: its messages
+//! come in on [`Connection::rx`] and go out on [`Connection::tx`]. The first message is always
+//! [`In::Open`] with the browser's address: the home computer uses it to decide whether the connection is
 //! on its own network.
 
 use std::net::{IpAddr, SocketAddr};
@@ -9,7 +9,7 @@ use bytes::Bytes;
 use tokio::sync::mpsc;
 
 pub enum In {
-    Open { peer: SocketAddr },
+    Open { caller: SocketAddr },
     Text(String),
     Binary(Bytes),
 }
@@ -19,7 +19,7 @@ pub enum Out {
     Binary(Bytes),
 }
 
-pub struct Session {
+pub struct Connection {
     pub rx: mpsc::Receiver<In>,
     pub tx: mpsc::Sender<Out>,
 }
@@ -31,13 +31,13 @@ pub fn lan_ip() -> Option<IpAddr> {
     s.local_addr().ok().map(|a| a.ip())
 }
 
-/// Is `peer` on the same network as `local`? Uses the interface's real netmask.
-pub fn same_network(local: IpAddr, peer: IpAddr) -> bool {
-    if local == peer {
+/// Is `caller` on the same network as `local`? Uses the interface's real netmask.
+pub fn same_network(local: IpAddr, caller: IpAddr) -> bool {
+    if local == caller {
         return true;
     }
     let Some(mask) = os::netmask(local) else { return false };
-    match (local, peer, mask) {
+    match (local, caller, mask) {
         (IpAddr::V4(l), IpAddr::V4(p), IpAddr::V4(m)) => u32::from(l) & u32::from(m) == u32::from(p) & u32::from(m),
         (IpAddr::V6(l), IpAddr::V6(p), IpAddr::V6(m)) => u128::from(l) & u128::from(m) == u128::from(p) & u128::from(m),
         _ => false,

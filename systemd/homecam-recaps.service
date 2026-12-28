@@ -1,9 +1,9 @@
-# Day recaps next to the agent (a user unit, like homecam-agent): its own process at low
-# priority, sharing the agent's store. Not installed on the kitchen laptop, whose pinned agent
+# Day recaps next to the home computer (a user unit, like homecam-computer): its own process at low
+# priority, sharing the home computer's store. Not installed on the kitchen laptop, whose pinned home computer
 # still builds recaps itself.
 [Unit]
 Description=homecam: day recaps (homecamd-recaps)
-After=homecam-agent.service
+After=homecam-computer.service
 
 [Service]
 ExecStart=%h/projects/homecam/bin/homecamd recaps

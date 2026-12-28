@@ -112,7 +112,7 @@ mod set_up {
 
     use homecamd::service::{new_settings, settings};
     use windows_service::service::{
-        Service, ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl, ServiceFailureActions, ServiceFailureResetPeriod, ServiceInfo, ServiceStartType, ServiceState, ServiceType,
+        Service, ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl, ServiceFailureActions, ServiceFailureResetRecording, ServiceInfo, ServiceStartType, ServiceState, ServiceType,
     };
     use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
@@ -147,7 +147,7 @@ mod set_up {
             return Ok(());
         }
         let mut program = OsString::from("program=");
-        program.push(programs().join("homecamd-agent.exe"));
+        program.push(programs().join("homecamd-computer.exe"));
         let mut args = [&rule[..], &["add", "rule", &name, "dir=in", "action=allow", "profile=any", "remoteip=localsubnet"].map(OsStr::new)].concat();
         args.push(&program);
         run("netsh", &args)
@@ -214,7 +214,7 @@ mod set_up {
         let _ = s.set_description("Records your home's cameras and shows them on your Wi-Fi.");
         let again = ServiceAction { action_type: ServiceActionType::Restart, delay: Duration::from_secs(10) };
         let _ = s.update_failure_actions(ServiceFailureActions {
-            reset_period: ServiceFailureResetPeriod::After(Duration::from_hours(24)),
+            reset_recording: ServiceFailureResetRecording::After(Duration::from_hours(24)),
             reboot_msg: None,
             command: None,
             actions: Some(vec![again.clone(), again.clone(), again]),

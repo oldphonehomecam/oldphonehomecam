@@ -268,7 +268,7 @@ mod tests {
     #[test]
     fn a_reset_of_an_account_with_a_code_doesnt_log_in() {
         assert!(!logged_in(r#"{"authenticated":false}"#));
-        assert!(logged_in(r#"{"authenticated":true,"uid":"u-1"}"#));
+        assert!(logged_in(r#"{"authenticated":true,"account_id":"u-1"}"#));
         assert!(logged_in(r#"{"logged_out":1}"#), "a change of the temporary password");
     }
 

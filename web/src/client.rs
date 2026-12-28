@@ -1,4 +1,4 @@
-//! A viewer's session with a store (the agent over WebRTC, or the server): requests matched to
+//! A viewer's connection with a store (the home computer over WebRTC, or the server): requests matched to
 //! replies, pieces reassembled and checked, live frames handed to whoever watches.
 
 use crate::words::w;
@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use futures::channel::oneshot;
-use proto::{Action, Assembler, Bin, Msg, Query, Role, SiteInfo};
+use proto::{Action, Assembler, Bin, HomeInfo, Msg, Query, Role};
 use serde::de::DeserializeOwned;
 
 use crate::net::{In, Incoming, Link};
@@ -48,7 +48,7 @@ use wasm_bindgen::JsCast;
 
 impl Client {
     /// Say hello on a new link and start routing what comes back.
-    pub async fn start(link: Link, mut inc: Incoming, site: &str) -> Res<Rc<Self>> {
+    pub async fn start(link: Link, mut inc: Incoming, home_id: &str) -> Res<Rc<Self>> {
         let c = Rc::new(Self {
             link,
             next: Cell::new(1),
@@ -60,9 +60,19 @@ impl Client {
             early: RefCell::default(),
             welcome: RefCell::default(),
         });
-        c.link.send(&Msg::Hello { role: Role::Viewer, version: 1, site: site.into(), camera: Some(util::device_id()), name: None, codecs: playable(), key: None, fresh: false, talks: false })?;
+        c.link.send(&Msg::Hello {
+            role: Role::Viewer,
+            version: proto::VERSION,
+            home_id: home_id.into(),
+            camera: Some(util::device_id()),
+            name: None,
+            codecs: playable(),
+            key: None,
+            fresh: false,
+            talks: false,
+        })?;
         // everyone who watches wants the homes: no need to wait for the Welcome to ask
-        *c.early.borrow_mut() = Some(c.ask(|id| Msg::Query { id, query: Query::Sites })?);
+        *c.early.borrow_mut() = Some(c.ask(|id| Msg::Query { id, query: Query::Homes })?);
         // the first message is the Welcome (or an error)
         match inc.recv().await {
             In::Text(m @ Msg::Welcome { .. }) => *c.welcome.borrow_mut() = Some(m),
@@ -140,11 +150,11 @@ impl Client {
     }
 
     /// The homes and their cameras.
-    pub async fn sites(&self) -> Res<Vec<SiteInfo>> {
+    pub async fn homes(&self) -> Res<Vec<HomeInfo>> {
         let early = self.early.borrow_mut().take();
         match early {
             Some(rx) => serde_json::from_value(Self::answer(rx).await?).map_err(|e| e.to_string()),
-            None => self.query(Query::Sites).await,
+            None => self.query(Query::Homes).await,
         }
     }
 
@@ -167,10 +177,10 @@ impl Client {
         serde_json::from_value(self.request(|id| Msg::Wifi { id, what }).await?).map_err(|e| e.to_string())
     }
 
-    /// The site this session's agent serves (empty through the server).
-    pub fn site(&self) -> String {
+    /// The home this connection's home computer serves (empty through the server).
+    pub fn home_id(&self) -> String {
         match &*self.welcome.borrow() {
-            Some(Msg::Welcome { site, .. }) => site.clone(),
+            Some(Msg::Welcome { home_id, .. }) => home_id.clone(),
             _ => String::new(),
         }
     }
@@ -191,24 +201,24 @@ impl Client {
     }
 
     /// Watch a camera live: `on_frame` gets every live frame (header, payload).
-    pub fn watch(&self, site: &str, camera: &str, on_frame: Option<LiveFn>) {
-        let key = format!("{site}/{camera}");
+    pub fn watch(&self, home_id: &str, camera: &str, on_frame: Option<LiveFn>) {
+        let key = format!("{home_id}/{camera}");
         let on = on_frame.is_some();
         match on_frame {
             Some(f) => self.live.borrow_mut().insert(key, f),
             None => self.live.borrow_mut().remove(&key),
         };
-        let _ = self.link.send(&Msg::Watch { site: site.into(), camera: camera.into(), on });
+        let _ = self.link.send(&Msg::Watch { home_id: home_id.into(), camera: camera.into(), on });
     }
 
-    /// End the session: its link closes, and with it the routing of what comes back.
+    /// End the connection: its link closes, and with it the routing of what comes back.
     pub fn close(&self) {
         self.link.close();
     }
 
-    /// Talking to the home's agent (which names its site), not the server.
+    /// Talking to the home computer (which names its home), not the server.
     pub fn is_lan(&self) -> bool {
-        !self.site().is_empty()
+        !self.home_id().is_empty()
     }
 }
 

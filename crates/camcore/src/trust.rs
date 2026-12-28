@@ -20,25 +20,25 @@ pub struct Known {
     pub port: u16,
 }
 
-fn file(dir: &Path, site: &str) -> PathBuf {
-    dir.join(format!("home-{site}.json"))
+fn file(dir: &Path, home_id: &str) -> PathBuf {
+    dir.join(format!("home-{home_id}.json"))
 }
 
 impl Known {
     /// None: this camera hasn't been let into that home yet (or not over TLS).
-    pub fn load(dir: &Path, site: &str) -> Option<Self> {
-        let k: Self = serde_json::from_slice(&std::fs::read(file(dir, site)).ok()?).ok()?;
+    pub fn load(dir: &Path, home_id: &str) -> Option<Self> {
+        let k: Self = serde_json::from_slice(&std::fs::read(file(dir, home_id)).ok()?).ok()?;
         (!k.certificates.is_empty()).then_some(k)
     }
 
-    pub fn save(&self, dir: &Path, site: &str) -> std::io::Result<()> {
-        crate::key::write_safely(&file(dir, site), &serde_json::to_vec(self).unwrap_or_default())
+    pub fn save(&self, dir: &Path, home_id: &str) -> std::io::Result<()> {
+        crate::key::write_safely(&file(dir, home_id), &serde_json::to_vec(self).unwrap_or_default())
     }
 
     /// The home, which this camera is connected to, says these are all its computers.
-    pub fn learn(dir: &Path, site: &str, certificates: Vec<String>) {
-        let known = Self::load(dir, site).filter(|k| k.certificates.iter().any(|c| certificates.contains(c)) && k.certificates != certificates);
-        if let Some(Err(e)) = known.map(|k| Self { certificates, ..k }.save(dir, site)) {
+    pub fn learn(dir: &Path, home_id: &str, certificates: Vec<String>) {
+        let known = Self::load(dir, home_id).filter(|k| k.certificates.iter().any(|c| certificates.contains(c)) && k.certificates != certificates);
+        if let Some(Err(e)) = known.map(|k| Self { certificates, ..k }.save(dir, home_id)) {
             eprintln!("camcore: can't remember the home's computers: {e}");
         }
     }

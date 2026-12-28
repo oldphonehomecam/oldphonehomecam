@@ -12,14 +12,14 @@ use proto::Camera;
 use wasm_bindgen::JsCast;
 
 use super::account::{AccountRows, ClockRow, DataRows, LogOut, SpaceRows};
-use super::cam::{exception, newest_still};
+use super::camera::{exception, newest_still};
 use super::computers::ComputerRows;
 use super::health::space;
 use super::login::{LoginPage, OwnerPanel};
 use super::parts::{Ask, Header};
-use super::settings::{CamSettings, Fold, Gone, Switch, VideoKept, choices, home_off, off_line};
+use super::settings::{CameraSettingsPage, Fold, Gone, Switch, VideoKept, choices, home_off, off_line};
 use super::time::hour_label;
-use super::{AccountInfo, Connection, Ctx, HomeCtx, Session, address, focus_soon, greet_after_login, history_go, icon, notice, push_url, reason, replace_url};
+use super::{AccountInfo, Connection, Ctx, HomeCtx, Watching, address, focus_soon, greet_after_login, history_go, icon, notice, push_url, reason, replace_url};
 use crate::start::set_title;
 use crate::util::{self, Res};
 use crate::{cache, net};
@@ -98,14 +98,14 @@ fn base_url() -> String {
 
 /// The camera whose settings show over the list, with its own address and history entry.
 #[derive(Clone, Copy)]
-struct CamScreen {
+struct CameraScreen {
     open: RwSignal<Option<String>>,
     /// opened from the list (Back returns to it), not by a link
     pushed: StoredValue<bool>,
     scroll: StoredValue<f64>,
 }
 
-impl CamScreen {
+impl CameraScreen {
     fn new() -> Self {
         let s = Self { open: RwSignal::new(address().map(|a| a.camera)), pushed: StoredValue::new(false), scroll: StoredValue::new(0.0) };
         let popped = window_event_listener(leptos::ev::popstate, move |_| match address() {
@@ -134,7 +134,7 @@ impl CamScreen {
         let y = self.scroll.get_value();
         request_animation_frame(move || {
             util::window().scroll_to_with_x_and_y(0.0, y);
-            focus_soon(format!("[data-cam=\"{id}\"]"));
+            focus_soon(format!("[data-camera=\"{id}\"]"));
         });
     }
 
@@ -168,22 +168,22 @@ type News = RwSignal<Option<(&'static str, String, String)>>;
 
 #[component]
 pub fn SettingsPage() -> impl IntoView {
-    let session = expect_context::<Session>();
-    let Session { ctx, conn, .. } = session;
+    let watching = expect_context::<Watching>();
+    let Watching { ctx, conn, .. } = watching;
     let frame = ctx.frame;
     provide_context(ctx);
-    session.enter();
-    let screen = CamScreen::new();
-    on_cleanup(move || session.leave());
+    watching.enter();
+    let screen = CameraScreen::new();
+    on_cleanup(move || watching.leave());
 
-    let homes = Memo::new(move |_| ctx.sites.with(|v| v.iter().map(|s| s.id.clone()).collect::<Vec<_>>()));
+    let homes = Memo::new(move |_| ctx.homes.with(|v| v.iter().map(|s| s.id.clone()).collect::<Vec<_>>()));
     let news: News = RwSignal::new(None);
     let deleted = RwSignal::new(Option::<String>::None);
 
     // a camera's settings asked for by the address: its home shows them; gone, the page says so
     Effect::new(move |_| {
         let Some(id) = screen.open.get() else { return };
-        let there = ctx.sites.with(|v| v.iter().flat_map(|s| &s.cameras).any(|c| c.id == id && !c.pending));
+        let there = ctx.homes.with(|v| v.iter().flat_map(|s| &s.cameras).any(|c| c.id == id && !c.pending));
         if !there && ctx.fresh.get() {
             screen.back();
             if news.with_untracked(Option::is_none) {
@@ -324,14 +324,14 @@ fn Rarely(homes: Memo<Vec<String>>, several: Memo<bool>, conn: Connection, delet
 
 /// One home's cameras and videos; or, when one is open, that camera's settings.
 #[component]
-fn HomePart(id: String, screen: CamScreen, news: News) -> impl IntoView {
+fn HomePart(id: String, screen: CameraScreen, news: News) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let home = HomeCtx::follow(ctx, id);
-    let site = home.site;
+    let info = home.info;
     // with one home, there is no other to tell it from
-    let several = Memo::new(move |_| ctx.sites.with(|v| v.len() > 1));
-    let cams = Memo::new(move |_| {
-        site.with(|s| {
+    let several = Memo::new(move |_| ctx.homes.with(|v| v.len() > 1));
+    let cameras = Memo::new(move |_| {
+        info.with(|s| {
             let mut v = s.cameras.clone();
             v.sort_by_key(|c| (!c.pending, c.settings.retired, c.name.to_lowercase()));
             v
@@ -347,25 +347,25 @@ fn HomePart(id: String, screen: CamScreen, news: News) -> impl IntoView {
         ctx.refresh();
     });
     // one screen per camera; a new list keeps it
-    let open = Memo::new(move |_| screen.open.get().filter(|id| cams.with(|v| v.iter().any(|c| c.id == *id && !c.pending))));
+    let open = Memo::new(move |_| screen.open.get().filter(|id| cameras.with(|v| v.iter().any(|c| c.id == *id && !c.pending))));
     let one = move |id: String| {
-        let cam = Memo::new(move |was: Option<&Option<Camera>>| cams.with(|v| v.iter().find(|c| c.id == id).cloned()).or_else(|| was.cloned().flatten()));
-        let name = Memo::new(move |_| cam.with(|c| c.as_ref().map_or_default(|c| c.name.clone())));
-        Effect::new(move |_| set_title(&fill(w().title_cam_settings, &[("name", &name.get())])));
-        view! { <CamSettings home=home cam=cam name=name back=Callback::new(move |()| screen.back()) back_to=w().settings_title gone=gone /> }
+        let camera = Memo::new(move |was: Option<&Option<Camera>>| cameras.with(|v| v.iter().find(|c| c.id == id).cloned()).or_else(|| was.cloned().flatten()));
+        let name = Memo::new(move |_| camera.with(|c| c.as_ref().map_or_default(|c| c.name.clone())));
+        Effect::new(move |_| set_title(&fill(w().title_camera_settings, &[("name", &name.get())])));
+        view! { <CameraSettingsPage home=home camera=camera name=name back=Callback::new(move |()| screen.back()) back_to=w().settings_title gone=gone /> }
     };
     let why = Memo::new(move |_| home_off(ctx, home));
-    let add_url = move || format!("/watch?site={}#add", site.with(|s| s.id.clone()));
+    let add_url = move || format!("/watch?home_id={}#add", info.with(|s| s.id.clone()));
     let disk = Memo::new(move |_| home.health.with(|h| h.as_ref().map(|h| h.disk.clone())).filter(|d| d.total > 0));
     view! {
         <div style:display=move || if screen.open.with(Option::is_some) { "none" } else { "" }>
             <Show when=move || several.get()>
-                <h2 class="set-home" translate="no">{move || site.with(|s| s.name.clone())}</h2>
+                <h2 class="set-home" translate="no">{move || info.with(|s| s.name.clone())}</h2>
             </Show>
             <section class="set-part">
                 <h2>{w().cameras}</h2>
-                <ul class="set-list set-cams">
-                    {move || cams.get().into_iter().map(|c| view! { <li>{cam_row(home, ctx, &c, screen)}</li> }).collect_view()}
+                <ul class="set-list set-cameras">
+                    {move || cameras.get().into_iter().map(|c| view! { <li>{camera_row(home, ctx, &c, screen)}</li> }).collect_view()}
                     <li><a class="srow add" href=add_url>{icon::plus()}<span class="text"><span class="title">{w().add_camera}</span></span></a></li>
                 </ul>
             </section>
@@ -388,14 +388,14 @@ fn HomePart(id: String, screen: CamScreen, news: News) -> impl IntoView {
 
 /// A camera: its picture and name, and only an exception in words. One waiting to join leads to the
 /// home's page, where it is let in with its picture.
-fn cam_row(home: HomeCtx, ctx: Ctx, c: &Camera, screen: CamScreen) -> impl IntoView + use<> {
+fn camera_row(home: HomeCtx, ctx: Ctx, c: &Camera, screen: CameraScreen) -> impl IntoView + use<> {
     let id = c.id.clone();
-    let pic = view! { <span class="pic" aria-hidden="true"><Picture home=home cam=c.clone() /></span> };
+    let pic = view! { <span class="pic" aria-hidden="true"><Picture home=home camera=c.clone() /></span> };
     let name = view! { <span class="title" translate="no">{c.name.clone()}</span> };
     if c.pending {
-        let href = format!("/watch?site={}", home.site.with_untracked(|s| s.id.clone()));
+        let href = format!("/watch?home_id={}", home.info.with_untracked(|s| s.id.clone()));
         return view! {
-            <a class="srow cam" href=href>{pic}<span class="text">{name}<span class="sub todo">{icon::todo()}{w().prefs_wants_to_join}</span></span><span class="chev">{icon::next()}</span></a>
+            <a class="srow camera" href=href>{pic}<span class="text">{name}<span class="sub todo">{icon::todo()}{w().prefs_wants_to_join}</span></span><span class="chev">{icon::next()}</span></a>
         }
         .into_any();
     }
@@ -404,7 +404,7 @@ fn cam_row(home: HomeCtx, ctx: Ctx, c: &Camera, screen: CamScreen) -> impl IntoV
         view! { <span class="sub" class:bad=bad>{bad.then(icon::offline)}{e}</span> }
     });
     view! {
-        <button type="button" class="bare srow cam" data-cam=id.clone() on:click=move |_| screen.show(&id)>
+        <button type="button" class="bare srow camera" data-camera=id.clone() on:click=move |_| screen.show(&id)>
             {pic}<span class="text">{name}{what}</span><span class="chev">{icon::next()}</span>
         </button>
     }
@@ -413,20 +413,20 @@ fn cam_row(home: HomeCtx, ctx: Ctx, c: &Camera, screen: CamScreen) -> impl IntoV
 
 /// A camera's newest picture: the one this page already has, or asked for once.
 #[component]
-fn Picture(home: HomeCtx, cam: Camera) -> impl IntoView {
+fn Picture(home: HomeCtx, camera: Camera) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let id = cam.id.clone();
+    let id = camera.id.clone();
     let url = Memo::new(move |_| ctx.pics.latest.with(|m| m.get(&id).map(|p| p.0.clone())));
     if url.get_untracked().is_none()
-        && !cam.pending
+        && !camera.pending
         && let Some(c) = ctx.client.get_untracked()
     {
-        let site = home.site.with_untracked(|s| s.id.clone());
+        let home_id = home.info.with_untracked(|s| s.id.clone());
         spawn_local(async move {
-            if let Ok(Some(still)) = newest_still(&c, site, &cam).await
+            if let Ok(Some(still)) = newest_still(&c, home_id, &camera).await
                 && let Some(u) = ctx.pics.url(&c, &still.hash).await
             {
-                ctx.pics.replace_latest(&cam.id, &still.hash, &u, still.t0);
+                ctx.pics.replace_latest(&camera.id, &still.hash, &u, still.t0);
             }
         });
     }
@@ -434,11 +434,11 @@ fn Picture(home: HomeCtx, cam: Camera) -> impl IntoView {
 }
 
 fn home_url(home: HomeCtx, rest: &str) -> String {
-    format!("/api/homes/{}{rest}", home.site.with_untracked(|s| s.id.clone()))
+    format!("/api/homes/{}{rest}", home.info.with_untracked(|s| s.id.clone()))
 }
 
 fn home_row_title(home: HomeCtx, several: bool, title: &str, title_with_home: &str) -> String {
-    if several { fill(title_with_home, &[("home", &home.site.with(|s| s.name.clone()))]) } else { title.into() }
+    if several { fill(title_with_home, &[("home", &home.info.with(|s| s.name.clone()))]) } else { title.into() }
 }
 
 /// Change a home's name or time zone, at once.
@@ -462,22 +462,22 @@ fn zone_line(tz: &str) -> String {
 fn ZoneRow(home: HomeCtx, several: bool) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let (open, op) = (RwSignal::new(false), Op::new());
-    let tz = RwSignal::new(home.site.with_untracked(|s| s.tz.clone()));
-    Effect::new(move |_| tz.set(home.site.with(|s| s.tz.clone())));
+    let tz = RwSignal::new(home.info.with_untracked(|s| s.tz.clone()));
+    Effect::new(move |_| tz.set(home.info.with(|s| s.tz.clone())));
     Effect::new(move |was: Option<String>| {
         let now = tz.get();
-        if was.as_ref().is_some_and(|w| *w != now) && home.site.with_untracked(|s| s.tz != now) {
-            patch_home(ctx, home, op, &home.site.with_untracked(|s| s.name.clone()), &now, w().prefs_time_zone_saved);
+        if was.as_ref().is_some_and(|w| *w != now) && home.info.with_untracked(|s| s.tz != now) {
+            patch_home(ctx, home, op, &home.info.with_untracked(|s| s.name.clone()), &now, w().prefs_time_zone_saved);
         }
         now
     });
-    let line = Signal::derive(move || zone_line(&home.site.with(|s| s.tz.clone())));
+    let line = Signal::derive(move || zone_line(&home.info.with(|s| s.tz.clone())));
     let why = Memo::new(move |_| home_off(ctx, home));
     view! {
         <li>
             <Fold title=Signal::stored(home_row_title(home, several, w().settings_timezone, w().settings_timezone_home)) line=line open=open>
                 <fieldset disabled=move || why.with(Option::is_some) || op.busy.get()>
-                    <Zones id=home.site.with_untracked(|s| format!("home-tz-{}", s.id)) value=tz />
+                    <Zones id=home.info.with_untracked(|s| format!("home-tz-{}", s.id)) value=tz />
                 </fieldset>
                 <p class="hint">{w().prefs_video_times_and_the_daily}</p>
                 {op.error()}
@@ -491,15 +491,15 @@ fn NameRow(home: HomeCtx, several: bool) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let (open, op) = (RwSignal::new(false), Op::new());
     let typed = RwSignal::new(None::<String>);
-    let field = StoredValue::new(home.site.with_untracked(|s| format!("home-name-{}", s.id)));
+    let field = StoredValue::new(home.info.with_untracked(|s| format!("home-name-{}", s.id)));
     let save = move || {
         // empty: the old one returns
         let Some(n) = typed.try_update(Option::take).flatten().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) else { return };
-        if home.site.with_untracked(|s| s.name != n) {
-            patch_home(ctx, home, op, &n, &home.site.with_untracked(|s| s.tz.clone()), w().prefs_name_saved);
+        if home.info.with_untracked(|s| s.name != n) {
+            patch_home(ctx, home, op, &n, &home.info.with_untracked(|s| s.tz.clone()), w().prefs_name_saved);
         }
     };
-    let line = Signal::derive(move || home.site.with(|s| s.name.clone()));
+    let line = Signal::derive(move || home.info.with(|s| s.name.clone()));
     let title = if several { w().prefs_this_homes_name } else { w().prefs_the_homes_name };
     view! {
         <li>
@@ -507,7 +507,7 @@ fn NameRow(home: HomeCtx, several: bool) -> impl IntoView {
                 <div class="field">
                     <label for=field.get_value()>{w().prefs_name}</label>
                     <input id=field.get_value() type="text" maxlength="64" enterkeyhint="done" autocomplete="off" disabled=op.busy
-                        prop:value=move || typed.get().unwrap_or_else(|| home.site.with(|s| s.name.clone()))
+                        prop:value=move || typed.get().unwrap_or_else(|| home.info.with(|s| s.name.clone()))
                         on:input=move |e| typed.set(Some(event_target_value(&e))) on:blur=move |_| save()
                         on:keydown=move |e: leptos::ev::KeyboardEvent| if e.key() == "Enter" { e.prevent_default(); save(); } />
                 </div>
@@ -528,7 +528,7 @@ fn RecapRow(home: HomeCtx, several: bool) -> impl IntoView {
         let url = home_url(home, "/recap-email");
         let body = serde_json::json!({ "on": want }).to_string();
         op.run(w().settings_change_failed, async move { util::fetch_method("PUT", &url, Some(&body)).await }, move |_| {
-            let id = home.site.with_untracked(|s| s.id.clone());
+            let id = home.info.with_untracked(|s| s.id.clone());
             ctx.home_meta.update(|m| {
                 if let Some(m) = m.get_mut(&id) {
                     m.recap_email_on = want;
@@ -537,7 +537,7 @@ fn RecapRow(home: HomeCtx, several: bool) -> impl IntoView {
             ctx.frame.say(if want { w().prefs_daily_recap_by_email_on } else { w().prefs_daily_recap_by_email_off }, false);
         });
     });
-    let id = home.site.with_untracked(|s| format!("recap-{}", s.id));
+    let id = home.info.with_untracked(|s| format!("recap-{}", s.id));
     move || {
         to.get().map(|to| {
             let line = Signal::derive(move || if on.get() { fill(w().settings_recap_on, &[("time", &hour_label(8)), ("to", &to)]) } else { fill(w().prefs_off_it_would_go_to, &[("to", &to)]) });
@@ -558,10 +558,10 @@ fn ComputerRow(home: HomeCtx, several: bool) -> impl IntoView {
     let (open, op) = (RwSignal::new(false), Op::new());
     let (token, copied) = (RwSignal::new(Option::<String>::None), RwSignal::new(false));
     let asking = RwSignal::new(false);
-    let has = Memo::new(move |_| home.meta(ctx).is_some_and(|m| m.has_agent));
+    let has = Memo::new(move |_| home.meta(ctx).is_some_and(|m| m.has_computer));
     let line = Signal::derive(move || match home.meta(ctx) {
-        Some(m) if m.agent_connected => w().prefs_connected.to_string(),
-        Some(m) if m.has_agent => w().prefs_offline.into(),
+        Some(m) if m.computer_connected => w().prefs_connected.to_string(),
+        Some(m) if m.has_computer => w().prefs_offline.into(),
         _ => w().prefs_none_cameras_record_straight_to.into(),
     });
     let make = move || {
@@ -570,7 +570,7 @@ fn ComputerRow(home: HomeCtx, several: bool) -> impl IntoView {
         op.run(w().settings_make_code_failed, async move { util::fetch_method("POST", &url, None).await }, move |body| {
             let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
             let origin = util::window().location().origin().unwrap_or_default();
-            token.set(v["agent_token"].as_str().map(|t| format!("SERVER_URL={origin}\nSITE={}\nAGENT_TOKEN={t}", v["id"].as_str().unwrap_or_default())));
+            token.set(v["computer_token"].as_str().map(|t| format!("CLOUD_URL={origin}\nHOME_ID={}\nCOMPUTER_TOKEN={t}", v["id"].as_str().unwrap_or_default())));
         });
     };
     // shown once: closing the row forgets it
@@ -585,7 +585,7 @@ fn ComputerRow(home: HomeCtx, several: bool) -> impl IntoView {
         Some(t) => {
             let copy = t.clone();
             view! {
-                <p>{rich(w().settings_computer_code, |key| (key == "path").then(|| view! { <code>"~/.config/homecam/agent.env"</code> }.into_any()))}</p>
+                <p>{rich(w().settings_computer_code, |key| (key == "path").then(|| view! { <code>"~/.config/homecam/cloud.env"</code> }.into_any()))}</p>
                 <pre class="code-box">{t}</pre>
                 <div class="actions">
                     <button type="button" on:click=move |_| { util::copy_text(&copy); copied.set(true); }>{move || if copied.get() { w().prefs_copied } else { w().prefs_copy }}</button>
@@ -625,11 +625,11 @@ fn DeleteRow(home: HomeCtx) -> impl IntoView {
             focus_soon("#page-title");
         });
     });
-    let name = move || home.site.with(|s| s.name.clone());
+    let name = move || home.info.with(|s| s.name.clone());
     view! {
         <li>
             <Fold title=Signal::derive(move || fill(w().prefs_delete, &[("name", &name())])) line=Signal::stored(w().prefs_with_its_cameras_and_all.to_string()) open=open>
-                <Ask question=fill(w().settings_delete_home_confirm, &[("name", &home.site.with_untracked(|s| s.name.clone()))]) keep=w().keep_it act=w().delete acting=w().prefs_deleting
+                <Ask question=fill(w().settings_delete_home_confirm, &[("name", &home.info.with_untracked(|s| s.name.clone()))]) keep=w().keep_it act=w().delete acting=w().prefs_deleting
                     busy=op.busy.into() error=op.err on_keep=Callback::new(move |()| open.set(false)) on_act=erase />
             </Fold>
         </li>

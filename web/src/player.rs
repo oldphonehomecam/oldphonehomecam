@@ -54,7 +54,7 @@ pub fn ranges(r: &web_sys::TimeRanges) -> Vec<(f64, f64)> {
     (0..r.length()).filter_map(|i| Some((r.start(i).ok()?, r.end(i).ok()?))).collect()
 }
 
-/// The MIME type for a clip whose init segment is `init`.
+/// The MIME type for a video whose init segment is `init`.
 pub fn mime_of(init: &[u8]) -> Option<String> {
     let track = media::split(init).ok()?.track?;
     Some(format!("video/mp4; codecs=\"{}\"", track.codec_string()))
@@ -116,7 +116,7 @@ impl Player {
         }
     }
 
-    /// Say how long the clip is before all of it is here, so any part can be asked for.
+    /// Say how long the video is before all of it is here, so any part can be asked for.
     pub async fn set_length(&self, secs: f64) {
         self.idle().await;
         util::set(&self.ms, "duration", secs);
@@ -150,7 +150,7 @@ impl Player {
         util::get(&self.ms, "readyState").as_string().as_deref() == Some("ended")
     }
 
-    /// Start of what is buffered (clips keep the camera's media time).
+    /// Start of what is buffered (videos keep the camera's media time).
     pub fn start(&self) -> Option<f64> {
         self.ranges().first().map(|r| r.0)
     }
@@ -191,8 +191,8 @@ impl Player {
         }
     }
 
-    /// Play a clip from 0:00, as its saved file does: the fragments appended from now on move
-    /// back by where the clip's first fragment (`first`, after `init`) starts.
+    /// Play a video from 0:00, as its saved file does: the fragments appended from now on move
+    /// back by where the video's first fragment (`first`, after `init`) starts.
     pub fn start_at_zero(&self, init: &[u8], first: &[u8]) {
         let start = media::split(&[init, first].concat()).ok().and_then(|s| s.fragments.first().map(|f| f.start)).unwrap_or(0);
         util::set(&self.sb, "timestampOffset", -(start as f64) / 1e6);

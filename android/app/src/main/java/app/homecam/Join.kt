@@ -7,10 +7,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Joining a home through the homecam server, for a phone that cannot find the home's agent (it is
+ * Joining a home through the homecam server, for a phone that cannot find the home computer (it is
  * away, or not on the home Wi-Fi). The owner logs in on the phone; the server lists their homes,
- * with the agent's addresses on the home network, and approves this camera on the chosen home.
- * The video never goes through the server: the phone records into itself and sends to the agent
+ * with the home computer's addresses on the home network, and approves this camera on the chosen home.
+ * The video never goes through the server: the phone records into itself and sends to the home computer
  * once it is on the home Wi-Fi.
  */
 object Join {
@@ -20,17 +20,17 @@ object Join {
 
     class CodeNeeded : IllegalStateException()
 
-    /** A home on the server: [lan] are its agent's addresses on the home network. */
+    /** A home on the server: [lan] are its home computer's addresses on the home network. */
     data class Home(val id: String, val name: String, val lan: List<String>)
 
-    /** Parsed `homecam://pair?s=<server>&h=<site>&t=<token>` QR payload. */
-    data class PairQr(val server: String, val site: String, val token: String)
+    /** Parsed `homecam://pair?s=<server>&h=<homeId>&t=<token>` QR payload. */
+    data class PairQr(val server: String, val homeId: String, val token: String)
 
     /** Result of `POST /api/pair` after scanning a QR code. */
-    data class PairResult(val site: String, val siteName: String, val wsPath: String, val lan: List<String>)
+    data class PairResult(val homeId: String, val homeName: String, val wsPath: String, val lan: List<String>)
 
     /** Direct cloud WebSocket endpoint accepted by `camcore::link`. */
-    fun cloudEndpoint(server: String, site: String): String = "${server.trimEnd('/')}/ws/camera?site=$site"
+    fun cloudEndpoint(server: String, homeId: String): String = "${server.trimEnd('/')}/ws/camera?home_id=$homeId"
 
     /** Parse a pairing QR payload (`homecam://pair?s=...&h=...&t=...`). */
     fun parseQr(raw: String): PairQr? {
@@ -51,9 +51,9 @@ object Join {
         val obj = JSONObject(body)
         val lanArr = obj.optJSONArray("lan") ?: JSONArray()
         return PairResult(
-            site = obj.getString("site"),
-            siteName = obj.optString("site_name", obj.getString("site")),
-            wsPath = obj.optString("ws_path", "/ws/camera?site=${obj.getString("site")}"),
+            homeId = obj.getString("home_id"),
+            homeName = obj.optString("home_name", obj.getString("home_id")),
+            wsPath = obj.optString("ws_path", "/ws/camera?home_id=${obj.getString("homeId")}"),
             lan = (0 until lanArr.length()).map { lanArr.getString(it) }
         )
     }
@@ -66,8 +66,8 @@ object Join {
         return s
     }
 
-    /** A login: the session cookie, and the device cookie the server gives a phone that had none. */
-    data class Login(val session: String, val device: String?)
+    /** A login: the login cookie, and the device cookie the server gives a phone that had none. */
+    data class Login(val cookie: String, val device: String?)
 
     /**
      * Log in as the owner. [device] is this phone's device cookie from an earlier login: with it,
@@ -82,15 +82,15 @@ object Join {
             if (body.trim().equals("code needed", ignoreCase = true)) throw CodeNeeded()
             throw responseError(status, body)
         }
-        val session = cookieNamed(cookies, "hc_session") ?: throw DisplayError(R.string.setup_server_login_failed)
-        return Login(session, cookieNamed(cookies, "hc_device"))
+        val login = cookieNamed(cookies, "hc_session") ?: throw DisplayError(R.string.setup_server_login_failed)
+        return Login(login, cookieNamed(cookies, "hc_device"))
     }
 
     /** `name=value` of the cookie [name] among [cookies]: `__Host-` prefixed on HTTPS (a name only the server's own address can set). */
     fun cookieNamed(cookies: List<String>, name: String): String? =
         cookies.map { it.trim() }.firstOrNull { it.startsWith("__Host-$name=") || it.startsWith("$name=") }?.substringBefore(';')
 
-    /** The owner's homes; null when the session is no longer valid. */
+    /** The owner's homes; null when the login is no longer valid. */
     fun homes(server: String, cookie: String): List<Home>? {
         val (status, body) = read(open("$server/api/homes", "GET", cookie))
         if (status == 401) return null
@@ -103,10 +103,10 @@ object Join {
         }
     }
 
-    /** Approve this camera on [site]. */
-    fun join(server: String, cookie: String, site: String, camera: String) {
+    /** Approve this camera on [home]. */
+    fun join(server: String, cookie: String, homeId: String, camera: String) {
         val c = open("$server/api/join", "POST", cookie)
-        send(c, JSONObject().put("site", site).put("camera", camera).toString())
+        send(c, JSONObject().put("home_id", homeId).put("camera", camera).toString())
         val (status, body) = read(c)
         if (status != 200) throw responseError(status, body)
     }

@@ -42,7 +42,7 @@ df -h ~                              # free space for the video
   reboot; tell the person. Right after step 4, start it yourself, and again after each reboot:
 
   ```sh
-  nohup bin/homecamd agent >~/.config/homecam/agent.log 2>&1 &
+  nohup bin/homecamd computer >~/.config/homecam/computer.log 2>&1 &
   nohup bin/homecamd recaps >~/.config/homecam/recaps.log 2>&1 &
   ```
 
@@ -107,7 +107,7 @@ first time on a small computer; give the command a long timeout or run it in the
 starts the home as user services, and prints the home's address.
 
 - **"Port … is in use":** another program has 8766 or 8767. Run it again with
-  `AGENT_HTTP=0.0.0.0:8866 AGENT_HTTPS=0.0.0.0:8867 ./install.sh --name …`.
+  `HTTP_ADDR=0.0.0.0:8866 HTTPS_ADDR=0.0.0.0:8867 ./install.sh --name …`.
 - **A "The firewall" section** in the output: ufw is on and would keep phones out. Give the
   person the command it prints (it opens the ports to their own network only), and wait.
 
@@ -128,9 +128,9 @@ Check that it was set: `curl -s http://127.0.0.1:8766/api/me` shows `"no_owner":
 ### 6. Check, then hand over
 
 ```sh
-systemctl --user is-active homecam-agent homecam-recaps   # active, active
+systemctl --user is-active homecam-computer homecam-recaps   # active, active
 curl -s http://127.0.0.1:8766/api/status                  # answers
-journalctl --user -u homecam-agent -n 20 --no-pager       # no errors
+journalctl --user -u homecam-computer -n 20 --no-pager       # no errors
 ```
 
 Within a minute the log says `this home's name is *.<id>.home.oldphonehomecam.com`: the page has
@@ -142,8 +142,8 @@ Then tell the person what to do next:
 1. On a phone or laptop on the same Wi-Fi, open the address install.sh printed
    (`http://<this computer's address>:8766/`).
 2. **To watch:** "Watch", then "Owner log in" with the owner password.
-3. **To add a camera:** on the old Android phone, install the app (Google Play: "Old Phone Home
-   Cam - Camera", or the APK from oldphonehomecam.com), or on any laptop open the same address and choose "Use this device
+3. **To add a camera:** on the old Android phone, install the app (Google Play: "
+   Old Phone Home Cam - Camera", or the APK from oldphonehomecam.com), or on any laptop open the same address and choose "Use this device
    as a camera". Name it, press Start, then approve it on the watch page.
 4. Keep this computer on and plugged in; the cameras keep recording through Wi-Fi drops and send
    it all when it's back.
@@ -179,7 +179,7 @@ the new one over the old one and run `./install.sh`. `bin/package` makes them.
 
 - **Update:** `git pull && ./install.sh` (asks nothing; restarts what runs).
 - **Change the owner password:** the person runs `./install.sh password`.
-- **Stop it:** `systemctl --user stop homecam-agent homecam-recaps homecam-camera`.
+- **Stop it:** `systemctl --user stop homecam-computer homecam-recaps homecam-camera`.
 - **Phones can't reach the page:** the firewall (step 4), the phone on a guest Wi-Fi, or a router
   that keeps devices apart ("AP isolation"): the person turns that off in the router.
 

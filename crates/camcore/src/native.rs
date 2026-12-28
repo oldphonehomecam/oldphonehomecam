@@ -1,5 +1,5 @@
 //! The native camera (Android, Linux): the recording with files for its outbox, its key, and
-//! a thread for the link to the agent.
+//! a thread for the link to the home computer.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::Sender;
 
-use proto::{CameraSettings, Ms, Period, Piece, Power};
+use proto::{CameraSettings, Ms, Piece, Power, Recording};
 
 use crate::rec::{self, Out};
 use crate::voice::{Heard, Voice};
@@ -22,7 +22,7 @@ pub(crate) struct LiveTx {
     pub queued: Arc<AtomicUsize>,
 }
 
-/// The recording's device on Android and Linux: the outbox in files, the open period in a file,
+/// The recording's device on Android and Linux: the outbox in files, the open recording in a file,
 /// live frames to the link's thread.
 pub(crate) struct NativeOut {
     outbox: Arc<outbox::Outbox>,
@@ -43,7 +43,7 @@ impl Out for NativeOut {
         self.outbox.remove(p);
     }
 
-    fn open(&mut self, rec: Option<&Period>) {
+    fn open(&mut self, rec: Option<&Recording>) {
         let _ = match rec {
             Some(r) => std::fs::write(&self.open_file, serde_json::to_vec(r).unwrap_or_default()),
             None => std::fs::remove_file(&self.open_file),
@@ -71,7 +71,7 @@ pub(crate) struct Shared {
     pub(crate) rec: Mutex<rec::Rec<NativeOut>>,
     pub(crate) outbox: Arc<outbox::Outbox>,
     pub(crate) key: key::DeviceKey,
-    pub(crate) agent: Mutex<String>,
+    pub(crate) computer: Mutex<String>,
     pub(crate) name: String,
     pub(crate) dir: PathBuf,
     pub(crate) stop: AtomicBool,
@@ -119,24 +119,24 @@ pub fn camera_id(dir: &Path) -> Result<String, String> {
 }
 
 impl Camera {
-    /// Start recording into `dir` (the app's private folder) for home `site`, sending to the
-    /// agent at `agent` (`http://host:port`, or several, space-separated: tried in turn).
+    /// Start recording into `dir` (the app's private folder) for home `home_id`, sending to the
+    /// home computer at `computer` (`http://host:port`, or several, space-separated: tried in turn).
     /// `talks`: it has a speaker, and a thread that plays what [`Camera::voice`] gives.
-    pub fn start(dir: &Path, agent: &str, site: &str, name: &str, talks: bool) -> Result<Self, String> {
+    pub fn start(dir: &Path, computer: &str, home_id: &str, name: &str, talks: bool) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let key = key::DeviceKey::load(&dir.join("camera.key"))?;
         let settings: CameraSettings = std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let outbox = Arc::new(outbox::Outbox::open(dir.join("outbox").join(site).join(&key.id), site, &key.id)?);
+        let outbox = Arc::new(outbox::Outbox::open(dir.join("outbox").join(home_id).join(&key.id), home_id, &key.id)?);
         let open_file = dir.join("open.json");
-        let saved: Option<Period> = std::fs::read(&open_file).ok().and_then(|b| serde_json::from_slice(&b).ok());
+        let saved: Option<Recording> = std::fs::read(&open_file).ok().and_then(|b| serde_json::from_slice(&b).ok());
         let out = NativeOut { outbox: outbox.clone(), open_file, live: None, failed: String::new() };
-        let mut rec = rec::Rec::new(site, &key.id, settings, out);
+        let mut rec = rec::Rec::new(home_id, &key.id, settings, out);
         rec.recover(saved);
         let sh = Arc::new(Shared {
             rec: Mutex::new(rec),
             outbox,
             key,
-            agent: Mutex::new(agent.into()),
+            computer: Mutex::new(computer.into()),
             name: name.into(),
             dir: dir.into(),
             stop: AtomicBool::new(false),
@@ -175,9 +175,9 @@ impl Camera {
 
     /// Battery (percent, if known), charging (if known) and heat: on battery or hot the camera
     /// saves power (see [`Camera::status`]'s `encode`).
-    /// The home's agent is (also) at these addresses now: tried from the next connection.
-    pub fn set_agent(&self, agent: &str) {
-        *self.sh.agent.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = agent.into();
+    /// The home computer is (also) at these addresses now: tried from the next connection.
+    pub fn set_computer(&self, computer: &str) {
+        *self.sh.computer.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = computer.into();
     }
 
     /// The device turned its frames (see [`Rec::turned`]).
@@ -189,8 +189,8 @@ impl Camera {
         self.sh.rec().power = Power { battery, charging, hot, saver: charging == Some(false) || hot };
     }
 
-    /// For the screen and the encoder, as JSON: link, recording, live, periods, video, outbox
-    /// (pieces, bytes), encode (height, fps), power, failed (why it stopped by itself), stands
+    /// For the screen and the encoder, as JSON: link, recording, live, recordings, video, outbox
+    /// (pieces, bytes), encode (height, fps), power, failed (why it stopped by itself), orientation
     /// (how the owner says it stands: up, left, right, down; null: the device's sensor).
     pub fn status(&self) -> String {
         let (link, n, bytes) = self.sh.link.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
@@ -199,15 +199,15 @@ impl Camera {
             "camera": r.camera,
             "link": link,
             "encrypted": self.sh.encrypted.load(Ordering::Relaxed),
-            "recording": r.recording(),
+            "recording": r.is_recording(),
             "live": r.live,
-            "periods": r.periods,
+            "recordings": r.recordings,
             "video": r.video,
             "outbox": [n, bytes],
             "encode": [r.encode.0, r.encode.1],
             "power": r.power,
             "failed": r.out.failed,
-            "stands": r.settings.stands,
+            "orientation": r.settings.orientation,
         })
         .to_string()
     }

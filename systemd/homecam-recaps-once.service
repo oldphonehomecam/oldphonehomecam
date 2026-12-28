@@ -1,7 +1,7 @@
 # One pass of day recaps, triggered hourly by homecam-recaps.timer so recaps use 0 MB RAM while idle.
 [Unit]
 Description=homecam: day recaps pass (homecamd recaps once)
-After=homecam-agent.service
+After=homecam-computer.service
 
 [Service]
 Type=oneshot

@@ -51,7 +51,7 @@ import java.io.File
 class WebPanel(
     private val ctx: Activity,
     private val ui: Ui,
-    private val onOpenCamera: (site: String?) -> Unit,
+    private val onOpenCamera: (homeId: String?) -> Unit,
     private val onRouteChanged: (path: String) -> Unit = {}
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -114,7 +114,7 @@ class WebPanel(
                 val uri = request.url ?: return false
                 val host = uri.host?.lowercase() ?: ""
                 if (host == allowedHost && uri.path == "/camera") {
-                    onOpenCamera(uri.getQueryParameter("site"))
+                    onOpenCamera(uri.getQueryParameter("home_id"))
                     return true
                 }
                 if (host == allowedHost || host.endsWith(".oldphonehomecam.com")) {

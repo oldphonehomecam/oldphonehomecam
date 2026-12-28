@@ -159,7 +159,7 @@ const fn offset(c: [i64; 6], ms: Ms) -> Ms {
     wall(c) - (ms - ms.rem_euclid(1000))
 }
 
-/// A day's recap as a file: `kitchen-cam-2026-12-10-recap.jpg`.
+/// A day's recap as a file: `kitchen-camera-2026-12-10-recap.jpg`.
 pub(super) fn recap_file(camera: &str, day: Ms, tz: &str, ext: &str) -> String {
     util::file_name(camera, &fill(w().filename_recap, &[("date", &stamp(day, tz, false))]), ext)
 }

@@ -1,7 +1,7 @@
 //! The home's name (docs/ARCHITECTURE.md, Moving the bytes): a real certificate for its HTTPS
 //! page, so a browser camera opens it with no warning.
 //!
-//! The agent asks the names server (`NAMES_SERVER`, ours) once for an id, kept in
+//! The home computer asks the names server (`NAMES_SERVER`, ours) once for an id, kept in
 //! `<store>/name.json`. It gets a certificate for `*.<id>.<zone>` from Let's Encrypt, proving it
 //! with a TXT that server answers, and renews it every 60 days. Its page is then
 //! `https://<its address with dashes>.<id>.<zone>:<port>`: the names server reads the address
@@ -17,7 +17,7 @@ use rustls::sign::CertifiedKey;
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::agent::Agent;
+use super::this_computer::ThisComputer;
 use crate::common::acme::{Acme, Certs, SetTxt};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -76,7 +76,7 @@ pub struct Ca {
 
 /// Get the home's name (once), then keep its certificate. Retries every hour while the names
 /// server can't be reached. Runs forever.
-pub async fn keep(agent: Arc<Agent>, server: String, server_ca: Option<PathBuf>, ca: Ca, dir: PathBuf, by_name: Arc<ByName>) {
+pub async fn keep(computer: Arc<ThisComputer>, server: String, server_ca: Option<PathBuf>, ca: Ca, dir: PathBuf, by_name: Arc<ByName>) {
     let name = loop {
         match name(&server, &dir, server_ca.as_deref()).await {
             Ok(n) => break n,
@@ -88,7 +88,7 @@ pub async fn keep(agent: Arc<Agent>, server: String, server_ca: Option<PathBuf>,
     };
     let domain = name.domain();
     *by_name.suffix.write().expect("name lock") = Some(format!(".{domain}"));
-    *agent.named.lock().expect("name lock") = Some((domain.clone(), by_name.named.clone()));
+    *computer.named.lock().expect("name lock") = Some((domain.clone(), by_name.named.clone()));
     eprintln!("homecamd: this home's name is *.{domain}");
     let acme = Acme { domains: vec![format!("*.{domain}")], email: None, directory: ca.directory, root: ca.root, dir: dir.join("name-cert"), dns: Some(set_txt(server, name, server_ca)) };
     acme.run(by_name.named.clone()).await;

@@ -1,14 +1,14 @@
-//! The camera's outbox in the Origin Private File System: pieces wait here until the agent
-//! acknowledges them, so nothing is lost while the agent is unreachable.
+//! The camera's outbox in the Origin Private File System: pieces wait here until the home computer
+//! acknowledges them, so nothing is lost while the home computer is unreachable.
 //!
-//! Layout, under `outbox/<site>/<camera>/`:
-//! - `ready/<name>`: between-period pieces (stills, light records), ready to send;
-//! - `p/<period>/<name>`: a period's pieces; written while it is open, ready once its record is
-//!   there (a period that turns out to be nothing is deleted);
-//! - `kept/<name>`: sent clips kept for the home when it keeps video on the camera, which the
-//!   agent asks for when someone watches, until the cap, the days limit or the browser's quota.
+//! Layout, under `outbox/<home_id>/<camera>/`:
+//! - `ready/<name>`: between-recording pieces (stills, light records), ready to send;
+//! - `p/<recording>/<name>`: a recording's pieces; written while it is open, ready once its record is
+//!   there (a recording that turns out to be nothing is deleted);
+//! - `kept/<name>`: sent videos kept for the home when it keeps video on the camera, which the
+//!   home computer asks for when someone watches, until the cap, the days limit or the browser's quota.
 //!
-//! `<name>` is `<t0>_<t1>_<kind>_<period|->_<seq>_<hash>`.
+//! `<name>` is `<t0>_<t1>_<kind>_<recording|->_<seq>_<hash>`.
 
 use js_sys::{AsyncIterator, Reflect};
 use proto::{Kind, Piece};
@@ -18,13 +18,13 @@ use web_sys::{FileSystemDirectoryHandle, FileSystemFileHandle, FileSystemGetDire
 
 use crate::util::{self, Res, msg, wait, wait_any};
 
-/// Most bytes the outbox keeps; past it, the oldest stills go first, then the oldest periods.
+/// Most bytes the outbox keeps; past it, the oldest stills go first, then the oldest recordings.
 pub const CAP: u64 = 2 << 30;
 
 #[derive(Clone)]
 pub struct Outbox {
     dir: FileSystemDirectoryHandle,
-    site: String,
+    home_id: String,
     camera: String,
 }
 
@@ -32,31 +32,31 @@ pub struct Outbox {
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub piece: Piece,
-    /// the period folder, or `None` for `ready/`
+    /// the recording folder, or `None` for `ready/`
     pub folder: Option<String>,
 }
 
-impl camcore::uplink::Pending for Entry {
+impl camcore::upload::Pending for Entry {
     fn piece(&self) -> &Piece {
         &self.piece
     }
 }
 
 fn name(p: &Piece) -> String {
-    format!("{}_{}_{}_{}_{}_{}", p.t0, p.t1, p.kind.name(), p.period.as_deref().unwrap_or("-"), p.seq, p.hash)
+    format!("{}_{}_{}_{}_{}_{}", p.t0, p.t1, p.kind.name(), p.recording.as_deref().unwrap_or("-"), p.seq, p.hash)
 }
 
-fn parse(site: &str, camera: &str, name: &str, size: u64) -> Option<Piece> {
+fn parse(home_id: &str, camera: &str, name: &str, size: u64) -> Option<Piece> {
     let f: Vec<&str> = name.split('_').collect();
-    let [t0, t1, kind, period, seq, hash] = f[..] else { return None };
+    let [t0, t1, kind, recording, seq, hash] = f[..] else { return None };
     Some(Piece {
         hash: hash.into(),
-        site: site.into(),
+        home_id: home_id.into(),
         camera: camera.into(),
         kind: Kind::parse(kind)?,
         t0: t0.parse().ok()?,
         t1: t1.parse().ok()?,
-        period: (period != "-").then(|| period.to_string()),
+        recording: (recording != "-").then(|| recording.to_string()),
         seq: seq.parse().ok()?,
         size,
         held: false,
@@ -83,7 +83,7 @@ async fn entries(d: &FileSystemDirectoryHandle) -> Res<Vec<(String, JsValue)>> {
     }
 }
 
-/// (bytes used, bytes granted) by the browser for this site; (0, MAX) if it won't say.
+/// (bytes used, bytes granted) by the browser for this home; (0, MAX) if it won't say.
 async fn storage_estimate() -> (u64, u64) {
     let Ok(promise) = util::window().navigator().storage().estimate() else { return (0, u64::MAX) };
     let Ok(e) = wait_any(promise).await else { return (0, u64::MAX) };
@@ -100,14 +100,14 @@ async fn file_size(h: &JsValue) -> u64 {
 }
 
 impl Outbox {
-    pub async fn open(site: &str, camera: &str) -> Res<Self> {
+    pub async fn open(home_id: &str, camera: &str) -> Res<Self> {
         let storage = util::window().navigator().storage();
         let root: FileSystemDirectoryHandle = wait(storage.get_directory()).await?;
         let mut dir = subdir(&root, "outbox").await?;
-        for part in [site, camera] {
+        for part in [home_id, camera] {
             dir = subdir(&dir, part).await?;
         }
-        Ok(Self { dir, site: site.into(), camera: camera.into() })
+        Ok(Self { dir, home_id: home_id.into(), camera: camera.into() })
     }
 
     async fn folder(&self, folder: Option<&str>) -> Res<FileSystemDirectoryHandle> {
@@ -140,23 +140,23 @@ impl Outbox {
         let d = self.folder(e.folder.as_deref()).await?;
         wait_any(d.remove_entry(&name(&e.piece))).await?;
         if let Some(p) = &e.folder {
-            // the last piece of a period takes its folder with it
+            // the last piece of a recording takes its folder with it
             if entries(&d).await?.is_empty() {
-                self.drop_period(p).await?;
+                self.drop_recording(p).await?;
             }
         }
         Ok(())
     }
 
-    /// Delete a period's folder and everything in it.
-    pub async fn drop_period(&self, period: &str) -> Res<()> {
+    /// Delete a recording's folder and everything in it.
+    pub async fn drop_recording(&self, recording: &str) -> Res<()> {
         let o = FileSystemRemoveOptions::new();
         o.set_recursive(true);
         let p = subdir(&self.dir, "p").await?;
-        wait_any(p.remove_entry_with_options(period, &o)).await.map(|_| ())
+        wait_any(p.remove_entry_with_options(recording, &o)).await.map(|_| ())
     }
 
-    /// A sent clip, kept for the home: moved out of the way of sending.
+    /// A sent video, kept for the home: moved out of the way of sending.
     pub async fn keep(&self, e: &Entry) -> Res<()> {
         let bytes = self.read(e).await?;
         let kept = subdir(&self.dir, "kept").await?;
@@ -169,12 +169,12 @@ impl Outbox {
         self.remove(e).await
     }
 
-    /// Kept clips, oldest first: (piece, its file name).
+    /// Kept videos, oldest first: (piece, its file name).
     async fn kept_list(&self) -> Res<Vec<(Piece, String)>> {
         let mut list = vec![];
         for (n, h) in entries(&subdir(&self.dir, "kept").await?).await? {
             let size = file_size(&h).await;
-            if let Some(p) = parse(&self.site, &self.camera, &n, size) {
+            if let Some(p) = parse(&self.home_id, &self.camera, &n, size) {
                 list.push((p, n));
             }
         }
@@ -182,7 +182,7 @@ impl Outbox {
         Ok(list)
     }
 
-    /// A kept clip's bytes, by hash.
+    /// A kept video's bytes, by hash.
     pub async fn kept(&self, hash: &str) -> Option<Vec<u8>> {
         let (_, n) = self.kept_list().await.ok()?.into_iter().find(|(p, _)| p.hash == hash)?;
         let kept = subdir(&self.dir, "kept").await.ok()?;
@@ -191,8 +191,8 @@ impl Outbox {
         Some(util::bytes(&wait_any(file.array_buffer()).await.ok()?))
     }
 
-    /// Delete kept clips, oldest first, past `gb`, older than `days` (0: no limit), or while
-    /// this site uses more than 80% of what the browser grants it.
+    /// Delete kept videos, oldest first, past `gb`, older than `days` (0: no limit), or while
+    /// this home uses more than 80% of what the browser grants it.
     pub async fn prune_kept(&self, gb: u32, days: u32, now: proto::Ms) -> Res<()> {
         let list = self.kept_list().await?;
         let mut total: u64 = list.iter().map(|(p, _)| p.size).sum();
@@ -210,15 +210,15 @@ impl Outbox {
         Ok(())
     }
 
-    /// The owner deleted a period: whatever of it is waiting or kept goes.
-    pub async fn forget(&self, period: &str) -> Res<()> {
+    /// The owner deleted a recording: whatever of it is waiting or kept goes.
+    pub async fn forget(&self, recording: &str) -> Res<()> {
         let (ready, _) = self.ready().await?;
-        for e in ready.iter().filter(|e| e.piece.period.as_deref() == Some(period)) {
+        for e in ready.iter().filter(|e| e.piece.recording.as_deref() == Some(recording)) {
             self.remove(e).await?;
         }
         let kept = subdir(&self.dir, "kept").await?;
         for (p, n) in self.kept_list().await? {
-            if p.period.as_deref() == Some(period) {
+            if p.recording.as_deref() == Some(recording) {
                 wait_any(kept.remove_entry(&n)).await?;
             }
         }
@@ -226,7 +226,7 @@ impl Outbox {
     }
 
     /// Pieces to send, oldest first, and the outbox's size. Over [`CAP`], the oldest go first.
-    /// (Period folders are from an earlier version, which held a period back until it closed:
+    /// (Recording folders are from an earlier version, which held a recording back until it closed:
     /// whatever is in them is sent too.)
     pub async fn ready(&self) -> Res<(Vec<Entry>, u64)> {
         let mut out = vec![];
@@ -235,40 +235,40 @@ impl Outbox {
         for (n, h) in entries(&self.folder(None).await?).await? {
             let size = file_size(&h).await;
             total += size;
-            if let Some(piece) = parse(&self.site, &self.camera, &n, size) {
+            if let Some(piece) = parse(&self.home_id, &self.camera, &n, size) {
                 stills.push((Entry { piece, folder: None }, size));
             }
         }
-        let mut periods: Vec<(String, Vec<Entry>, u64)> = vec![];
+        let mut recordings: Vec<(String, Vec<Entry>, u64)> = vec![];
         for (pname, h) in entries(&subdir(&self.dir, "p").await?).await? {
             let d: FileSystemDirectoryHandle = h.unchecked_into();
             let (mut list, mut size) = (vec![], 0u64);
             for (n, fh) in entries(&d).await? {
                 let s = file_size(&fh).await;
                 size += s;
-                if let Some(piece) = parse(&self.site, &self.camera, &n, s) {
+                if let Some(piece) = parse(&self.home_id, &self.camera, &n, s) {
                     list.push(Entry { piece, folder: Some(pname.clone()) });
                 }
             }
             total += size;
-            periods.push((pname, list, size));
+            recordings.push((pname, list, size));
         }
         stills.sort_by_key(|(e, _)| e.piece.t0);
-        periods.sort_by(|a, b| a.0.cmp(&b.0));
+        recordings.sort_by(|a, b| a.0.cmp(&b.0));
         while total > CAP && !stills.is_empty() {
             let (e, s) = stills.remove(0);
             self.remove(&e).await?;
             total -= s;
         }
-        while total > CAP && !periods.is_empty() {
-            let (p, _, s) = periods.remove(0);
-            self.drop_period(&p).await?;
+        while total > CAP && !recordings.is_empty() {
+            let (p, _, s) = recordings.remove(0);
+            self.drop_recording(&p).await?;
             total -= s;
         }
         out.extend(stills.into_iter().map(|(e, _)| e));
-        for (_, mut list, _) in periods {
-            // the record last: the agent shows a period once its record arrives
-            list.sort_by_key(|e| (e.piece.kind == Kind::Period, e.piece.seq));
+        for (_, mut list, _) in recordings {
+            // the record last: the home computer shows a recording once its record arrives
+            list.sort_by_key(|e| (e.piece.kind == Kind::Recording, e.piece.seq));
             out.extend(list);
         }
         Ok((out, total))

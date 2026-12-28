@@ -15,7 +15,7 @@ The proof of concept (Dec 2026) is the evidence behind it:
 
 | Part | Who sets it up | How |
 |---|---|---|
-| **The home** (agent) | A developer, or anyone with an AI coding agent (Claude Code, Codex, Antigravity) | `./install.sh` on an always-on Linux computer, following the README |
+| **The home** (home computer) | A developer, or anyone with an AI coding home computer (Claude Code, Codex, Antigravity) | `./install.sh` on an always-on Linux computer, following the README |
 | **Cameras and viewers** | Anyone in the house | The Android app, or a browser page; open, name it, Start; the owner approves |
 | **Our server** | Today we run it, a test with one home; later anyone who pays | Self-service sign-up, with the paywall |
 
@@ -36,11 +36,11 @@ Cameras:
    camera or a viewer takes no login. The owner's password guards changes: approving and removing
    cameras, settings, deletes. A login to watch is in the backlog.
 4. **The storage is the owner's to protect.** The home's video is plain files in a folder: on the
-   agent's computer or on a network share. Who can reach that folder is up to the owner. Layers
-   that protect it (its own agent, access control, cloud storage) are in the backlog.
+   home computer's computer or on a network share. Who can reach that folder is up to the owner. Layers
+   that protect it (its own home computer, access control, cloud storage) are in the backlog.
 5. **One recording core.** Every camera records through `crates/camcore`; a device only supplies
    frames, an encoder and storage. A fix lands once for all cameras.
-6. **One way in for cameras.** Every camera connects to the home's agent and waits for the owner's
+6. **One way in for cameras.** Every camera connects to the home computer and waits for the owner's
    approval. Removing it stops it. No camera writes into a store itself.
 7. **Never silent.** A camera is recording, or it says why not: on the device, and to the owner.
    (On the device this holds; the owner isn't told yet when a camera is blind.)
@@ -62,9 +62,9 @@ Cameras:
 ```text
  CAPTURE                     HOME (1 per house)                 OUR SERVER (paid, optional)
 ┌────────────────────┐      ┌───────────────────────┐         ┌──────────────────────────┐
-│ Android app        │      │ homecamd-agent        │         │ homecamd-server          │
+│ Android app        │      │ homecamd-computer        │         │ homecamd-server          │
 │ browser camera     │─────►│  store, approvals,    │────────►│  owner login, homes,     │
-│ homecamd-camera    │◄─────│  watching at home,    │◄────────│  off-site copy,          │
+│ homecamd-camera    │◄─────│  watching at home,    │◄────────│  off-home_id copy,          │
 │  all on camcore    │ live │  live view, health    │ outside │  outside watching        │
 └────────────────────┘      ├───────────────────────┤ viewing └────────────▲─────────────┘
                             │ homecamd-recaps       │                      │
@@ -82,31 +82,31 @@ Cameras:
 | **Browser camera** | A laptop, a PC or an unsupported phone as a camera, while its page is open | Chrome (checked); Firefox, Safari and the others in the backlog |
 | **`homecamd-camera`** | A webcam on a Linux computer, or a Raspberry Pi's own camera, as a camera | Linux with ffmpeg |
 | **`homecamd-tray`** | Shows on the desktop bar that the webcam records, and stops it | A Linux desktop |
-| **`homecamd-agent`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux or Windows computer |
-| **`homecamd-see`** | Says what moved, for cameras that have it on (see Recognising what moved) | Started by the agent, on its store |
-| **`homecamd-recaps`** | Each day's picture and 10 s video, at low priority | Next to the agent, on its store |
-| **`homecamd-service`** | Keeps the agent and the recaps running where there is no systemd, as a service | Windows |
-| **`homecamd-server`** | Outside watching, an off-site copy, the owner's login, joining a camera from away; home names (DNS) so every home's page has a real certificate (free) | Our machine only; not installable by others |
-| **Web app** | Watching: cameras, videos, live view, recaps, health, settings; and the browser camera | Any browser; served by the agent and the server |
+| **`homecamd-computer`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux or Windows computer |
+| **`homecamd-see`** | Says what moved, for cameras that have it on (see Recognising what moved) | Started by the home computer, on its store |
+| **`homecamd-recaps`** | Each day's picture and 10 s video, at low priority | Next to the home computer, on its store |
+| **`homecamd-service`** | Keeps the home computer and the recaps running where there is no systemd, as a service | Windows |
+| **`homecamd-server`** | Outside watching, an off-home copy, the owner's login, joining a camera from away; home names (DNS) so every home's page has a real certificate (free) | Our machine only; not installable by others |
+| **Web app** | Watching: cameras, videos, live view, recaps, health, settings; and the browser camera | Any browser; served by the home computer and the server |
 
 Rules:
 
 - The parts talk only through `crates/proto`: pieces and messages. The one exception is recaps,
-  which share the agent's store files.
+  which share the home computer's store files.
 - One program per role (`crates/homecamd/src/bin/`), each with its folder: `home/`, `cloud/`,
   `camera/`, `recaps/`. Shared code is in `common/`, and a role never uses another role's folder.
 - Recaps never slow recording: their own process, low priority, capped threads. If they crash, the
-  agent goes on.
-- A **site** is one home: its agent (or several, one in charge: see Several home computers) and its
-  cameras. One server serves many sites, and every
-  record carries its site id.
+  home computer goes on.
+- A **home** is one home: its home computer (or several, one in charge: see Several home computers) and its
+  cameras. One server serves many homes, and every
+  record carries its home id.
 - **Our server is optional and ours.** A home works without it, on the home Wi-Fi only.
-  - It is paid: outside watching, an off-site copy, and later notifications, many homes in one
+  - It is paid: outside watching, an off-home copy, and later notifications, many homes in one
     login and family sharing.
   - With the paywall: when payment stops, the account is read-only for 30 days, then deleted. A
     home's own folder is never touched.
 - **Later:**
-  - a hosted agent (paid): the server is the home, for homes without a computer;
+  - a cloud home computer (paid): the server is the home, for homes without a computer;
   - TODO, the Windows home computer in the Microsoft Store (decided 2026-12-26: later, after it passes on a real
     Windows). To find out first: whether the Store takes an app with a service, whether it then signs it (an
     installer of our own needs a paid certificate, or Windows warns people), and what it asks of the listing.
@@ -115,7 +115,7 @@ Rules:
 
 | What | Limit |
 |---|---|
-| Agent | A 1 GB RAM Linux computer, or 64-bit Windows 10 or later; under 100 MB per camera (a webcam or a Wi-Fi camera: about 160 MB); recaps build one at a time, about 160 MB |
+| Home computer | A 1 GB RAM Linux computer, or 64-bit Windows 10 or later; under 100 MB per camera (a webcam or a Wi-Fi camera: about 160 MB); recaps build one at a time, about 160 MB |
 | Recording | 1080p at 15 fps by default; 10 s before and 5 s after movement; a video splits at 10 minutes |
 | Volume | About 0.5 to 0.9 GB a day per camera with the defaults (continuous video: 5.4) |
 | Phone | Full quality when plugged in; on battery or hot, 720p at 10 fps at most |
@@ -124,7 +124,7 @@ Rules:
 | Coming back | A camera reconnects within about 10 s of its home returning |
 | Detection | Finds movement; what moved only with recognition on, and not every time; about 1.5 s late (the 10 s before cover it). A screen or a TV in view records like movement |
 | Home names | Let's Encrypt issues 50 certificates a week per registered domain: enough for few homes; many need the zone on the Public Suffix List |
-| Not supported | An iPhone, or any phone browser, recording with the screen off or in the background; a home without an always-on agent |
+| Not supported | An iPhone, or any phone browser, recording with the screen off or in the background; a home without an always-on home computer |
 
 ## Recording
 
@@ -185,7 +185,7 @@ each within 3 s of the last.
 
 - WebCodecs encoding, the detector in WebAssembly, the outbox in the browser's private storage
   (OPFS, persistent).
-- Browsers allow a camera only on a secure page, so the agent serves the app over HTTPS on port
+- Browsers allow a camera only on a secure page, so the home computer serves the app over HTTPS on port
   8767:
   - by the home's name, with a real certificate (see Home names below): no warning;
   - by its address, with a self-signed certificate: each device accepts a warning once. The
@@ -212,7 +212,7 @@ one on the home's page ([01-home.md](design/01-home.md)), and the home computer 
   address. ONVIF then says where the video is: for each picture the camera takes (a recorder has
   several), a large one to keep, up to 1080 lines and H.264 when it can, and its smallest one to look at. Without ONVIF, the addresses most makers use are tried, or
   the owner types a whole `rtsp://` address. Only addresses on a private network are asked.
-- **Recording it:** the agent keeps one `homecamd-camera` running per camera, with `WIFI_CAMERA` instead of
+- **Recording it:** the home computer keeps one `homecamd-camera` running per camera, with `WIFI_CAMERA` instead of
   a webcam. To the home it's a camera like the others, with its own key.
 - **Encode once, here too** (`camera/own.rs`, `camera/ts.rs`): the camera's video is kept as the camera made it
   and never opened. Movement is looked for in the small one, twice a second, and a picture is made out of the
@@ -238,12 +238,12 @@ one on the home's page ([01-home.md](design/01-home.md)), and the home computer 
 Everything that moves is a **piece**: a 2-second chunk of a video, a picture, a video's record, a
 recap.
 
-- Each piece is named by its SHA-256 and carries its site, camera, time range and video id.
+- Each piece is named by its SHA-256 and carries its home, camera, time range and video id.
 - Every hop runs the same exchange: "I have X, Y, Z", "send me Y", the bytes, "stored".
 - It is idempotent and resumes after any drop.
 - The sender deletes its copy only after the receiver acknowledges it.
 
-**Camera to home, on the home Wi-Fi only.** A camera talks only to its agent, over a WebSocket:
+**Camera to home, on the home Wi-Fi only.** A camera talks only to its home computer, over a WebSocket:
 
 - the Android app and `homecamd-camera`, given `http://<home>:8766`, over TLS on port 8767 (below);
 - browser cameras on `https://<home>:8767`.
@@ -260,16 +260,16 @@ the camera remembers it (its SHA-256) once the owner lets the camera in. From th
 - the home says which certificates its other computers have (`Msg::Home`), so that a spare that takes
   over is known before it's needed.
 
-What this doesn't stop: something that sits between the two the very first time. A home whose agent
+What this doesn't stop: something that sits between the two the very first time. A home whose home computer
 has no secure page (an old one) still gets plain HTTP. On the same machine nothing is encrypted.
 
 **Finding the home:**
 
-- The agent announces itself on the Wi-Fi (mDNS `_homecam._tcp`, with the home's name and id).
-- A browser camera uses the agent's own page, opened from its address.
+- The home computer announces itself on the Wi-Fi (mDNS `_homecam._tcp`, with the home's name and id).
+- A browser camera uses the home computer's own page, opened from its address.
 - A typed address works everywhere.
 - **Joining from away** (the Android app): a phone that can't find its home lets the owner log in
-  through our server. The server approves it on the agent and gives it the home's addresses. The
+  through our server. The server approves it on the home computer and gives it the home's addresses. The
   phone records into itself and sends once it is on the home Wi-Fi; the video never passes through
   the server.
 - If the home's address changes, the Android app looks for the same home (by its id) after 20 s
@@ -278,29 +278,29 @@ has no secure page (an old one) still gets plain HTTP. On the same machine nothi
 **Home names.** A browser camera needs a secure page, and a secure page needs a certificate for a
 name. Our server gives every home one, free:
 
-- The agent asks it once for an id (kept in its folder, `name.json`). Its page's name is its
+- The home computer asks it once for an id (kept in its folder, `name.json`). Its page's name is its
   address with dashes, under that id: `192-168-1-194.<id>.home.<our domain>`.
 - Our server answers DNS for that zone and reads the address back from the name. It answers only
   home-network addresses.
-- The agent gets a Let's Encrypt certificate for `*.<id>.home.<our domain>`, proving it with a TXT
+- The home computer gets a Let's Encrypt certificate for `*.<id>.home.<our domain>`, proving it with a TXT
   our server answers, and renews it every 60 days. The certificate names no address, so the public
   certificate logs show nothing about the home, and a new address needs no new certificate.
-- The certificate's key stays on the agent. The internet is needed only to get and renew it.
+- The certificate's key stays on the home computer. The internet is needed only to get and renew it.
 - A router that blocks public names pointing to home addresses ("DNS rebinding protection") breaks
   the name. The page checks that the name answers before it links to it, and links to the address
   (self-signed) when it doesn't.
 
 **Home to our server.**
 
-- The agent keeps an outgoing WebSocket to the server; no router ports are opened.
+- The home computer keeps an outgoing WebSocket to the server; no router ports are opened.
 - It forwards every video's record, its picture and the pictures between videos, and the video
   itself where the home keeps it on the server.
-- The same connection carries outside watching: the server asks, the agent answers.
+- The same connection carries outside watching: the server asks, the home computer answers.
 
 **Live view** is on demand. Nothing streams while nobody watches. When someone does, the camera
 forwards its recording stream, frame by frame, as fragmented MP4:
 
-- through the agent to viewers at home;
+- through the home computer to viewers at home;
 - through the server to viewers outside.
 
 ## Recognising what moved
@@ -318,14 +318,14 @@ a pre-processor: the heavy part happens at home, and only the label travels. The
 - **The model** is YOLO26n (10 MB, AGPL-3.0, 80 everyday things), run in Rust with RTen on one core. It's
   fetched once, from Hugging Face, when a camera first wants it, and checked against a fixed hash;
   `SEE_MODEL_URL` names another place. It's loaded while there is something to look at, then let go.
-- **Its own process,** at the lowest priority, without the agent's token: if it fails, the cameras stay
-  connected and the agent starts it again a minute later. It runs only on the computer in charge.
+- **Its own process,** at the lowest priority, without the home computer's token: if it fails, the cameras stay
+  connected and the home computer starts it again a minute later. It runs only on the computer in charge.
 - **What it costs:** about 0.2 s of one core a recording, 45 MB of memory while it looks.
 - **How right it is** (2026-12-26): in one home, on 116 pictures checked by eye, 70 of 89 cats and 6 of 8
   people, and 4 of 19 with nothing in them named anyway. On 60 public pictures of each kind: people 54,
   cats and dogs 49, birds 39, vehicles 39. It misses most in the dark. Cats and dogs are both "pet": it
   mixes them up.
-- **What it's for:** choosing a day's best moments (`Period::worth`): what was recognised counts more, and
+- **What it's for:** choosing a day's best moments (`Recording::worth`): what was recognised counts more, and
   what moved without being anything it knows counts little. Recordings nobody looked at count as before.
   Nothing is ever deleted or left out of the list because of it.
 
@@ -353,7 +353,7 @@ nothing of it is kept anywhere.
 ## Several home computers
 
 A home needs one. With another one on the same Wi-Fi, that one keeps a copy of everything and takes
-over when the main one is off (`crates/homecamd/src/home/peers.rs`). With one computer nothing of
+over when the main one is off (`crates/homecamd/src/home/computers.rs`). With one computer nothing of
 this runs, and no page speaks of it.
 
 **Joining.** `./install.sh --join` finds the home on the Wi-Fi and asks. Both computers show the same
@@ -373,7 +373,7 @@ it and turn cameras away.
 - Cut off from each other, both are in charge and both record. That is harmless: when they meet, the
   recordings merge. So two are enough, and nothing needs a majority.
 
-**The copy** goes both ways over one connection (`/ws/peer`, TLS; the later one connects):
+**The copy** goes both ways over one connection (`/ws/computer`, TLS; the later one connects):
 
 - *Recordings:* the usual exchange (have, want, stored). Pieces are named by their content, so the
   same one twice is one. What happens now goes first, then the past, newest first. A computer with
@@ -400,20 +400,20 @@ after a hard stop.
 
 ## Storage
 
-- **Layout:** files under `<root>/<site>/<camera>/YYYY/MM/DD/`, named in UTC.
+- **Layout:** files under `<root>/<home_id>/<camera>/YYYY/MM/DD/`, named in UTC.
   - A SQLite index of videos, pieces and pictures can be rebuilt from the file names.
-  - `homecam.json` at the top names the home, and an agent refuses a folder of another home.
-  - On a network share, `INDEX_FILE` keeps the index on the agent's own disk.
-  - On the home network the files are browsable as they are (`/files/` on the agent's page,
+  - `homecam.json` at the top names the home, and a home computer refuses a folder of another home.
+  - On a network share, `INDEX_FILE` keeps the index on the home computer's own disk.
+  - On the home network the files are browsable as they are (`/files/` on the home computer's page,
     linked from the watch page): read-only, and only the home's folder, never the store's root
-    (it holds the agent's keys).
+    (it holds the home computer's keys).
 - **Time:** stored in UTC; each home has a time zone, and the viewer shows local time.
 - **Where video is kept:** a setting per home, which a camera can override. At least one place is
   ticked.
 
   | Place | What it is |
   |---|---|
-  | **Home** (default) | The agent's folder |
+  | **Home** (default) | The home computer's folder |
   | **Server** | Our server's copy (paid) |
   | **Camera** | The camera itself; the home lists the video and fetches it while someone watches, keeping nothing. A camera that is off shows "on the camera, offline" |
 
@@ -422,7 +422,7 @@ after a hard stop.
 - **Retention:** each store applies the disk floor (the larger of 10% and 20 GB free) and its days
   limit on its own, oldest video first. Pictures and records go last, and recap pictures stay for
   good.
-- **Deletes reach everywhere.** The owner deleting a video removes it from the camera, the agent
+- **Deletes reach everywhere.** The owner deleting a video removes it from the camera, the home computer
   and the server.
   - Each place remembers a delete for 7 days and passes it on again on every reconnect, so one
     that was away catches up.
@@ -433,15 +433,15 @@ after a hard stop.
 | Where | Who | What |
 |---|---|---|
 | Home Wi-Fi | Anyone on it | Watch live and the history; start a camera (it waits for approval) |
-| Home Wi-Fi | The owner (password; a 30-day session per device) | Approve and remove cameras, settings, deletes |
+| Home Wi-Fi | The owner (password; a 30-day login per device) | Approve and remove cameras, settings, deletes |
 | Outside | The owner, logged in on our server (password, optional 2FA code) | Everything, through the server |
 
-- **What counts as the home Wi-Fi:** the agent accepts a no-login session only when the connection
+- **What counts as the home Wi-Fi:** the home computer accepts a no-login connection only when the connection
   comes from its own network. Behind a reverse proxy (`PUBLIC_URL`), the proxy's
   `X-Forwarded-For` names who connects.
 - **The owner's password:**
-  - Set on the agent at install.
-  - With a server, the server's password, synced to the agent as a hash, so owner actions also
+  - Set on the home computer at install.
+  - With a server, the server's password, synced to the home computer as a hash, so owner actions also
     work while the internet is down.
   - Login guessing is limited per address.
 - **Cameras:** a camera makes its key on first use, and its id comes from it.
@@ -450,8 +450,8 @@ after a hard stop.
     through the server) gets in, through the home's public address; there is no waiting list.
   - Removing a camera, even one still waiting, stops it with "The owner removed this camera from
     the home." It stays out: its reconnects are refused. Started again by a person, it asks again.
-- **Grouping:** a home is one place, one Wi-Fi: its agent and its cameras, one list by name. No
-  rooms or tags. Cameras that record to our server without an agent are in the home they were paired
+- **Grouping:** a home is one place, one Wi-Fi: its home computer and its cameras, one list by name. No
+  rooms or tags. Cameras that record to our server without a home computer are in the home they were paired
   with; the server asks the owner once about one that comes from another internet connection than the
   rest ([design/01-home.md](design/01-home.md), the place question), and moves it with its videos.
   Pages say nothing about homes while there is only one.
@@ -459,7 +459,7 @@ after a hard stop.
 
 ## Watching
 
-- **The web app:** Rust with Leptos, rendered in the browser. The agent and the server serve the
+- **The web app:** Rust with Leptos, rendered in the browser. The home computer and the server serve the
   same files plus an API. It can be added to a phone's home screen.
 - **What it shows:**
   - each camera's videos by day and hour, with their pictures, and playback;
@@ -467,7 +467,7 @@ after a hard stop.
   - the day's recap;
   - saving a video as one MP4.
 - **Health,** under each home:
-  - the agent, its link to our server and what is still to send;
+  - the home computer, its link to our server and what is still to send;
   - the disks;
   - each camera: online, its last movement and picture, battery and heat.
 
@@ -491,15 +491,15 @@ time-lapse of its pictures.
 
 | What fails | What happens |
 |---|---|
-| The agent is down (off, crashed, stolen) | Cameras record into their outboxes and deliver when it returns. The server has what was forwarded before. A stolen home computer takes its video with it (the storage is the owner's to protect). |
+| The home computer is down (off, crashed, stolen) | Cameras record into their outboxes and deliver when it returns. The server has what was forwarded before. A stolen home computer takes its video with it (the storage is the owner's to protect). |
 | The main one of several home computers is down | After 30 s a spare takes over with a copy of everything; the main one catches up when it returns. |
-| The internet is down | Recording and watching at home go on. Outside watching waits; the agent queues for the server. |
+| The internet is down | Recording and watching at home go on. Outside watching waits; the home computer queues for the server. |
 | The camera's Wi-Fi drops | It records into its outbox and catches up within seconds of coming back. |
 | Another app takes the phone's camera | The app and its notification say "Camera paused"; it records again when the camera is free. |
 | The app is updated, or the phone restarts, while on | A notification "Camera off · tap to start the camera again" (Android allows no camera start from the background). |
 | Android stops the app | The app says so when opened; the home sees the camera offline. |
 | A browser camera's page closes or its screen locks | It stops; the home shows it offline. |
-| The recap worker crashes | Recording and the agent are unaffected; the next pass builds what is missing. |
+| The recap worker crashes | Recording and the home computer are unaffected; the next pass builds what is missing. |
 | A disk reaches the floor | That store deletes its oldest video; other stores are unaffected. |
 | The browser clears its storage | Avoided by asking for persistent storage; if it happens, the outbox is lost. |
 
@@ -529,7 +529,7 @@ crates/media      fragmented MP4: writing and reading            native + wasm
 crates/camcore    the recording core of every camera             native + Android + wasm
 crates/see        recognising what moved, and its program         native
 crates/store      time, pieces, index, retention                 native
-crates/homecamd   one program per role: agent, server, camera, recaps, tray
+crates/homecamd   one program per role: computer, server, camera, recaps, tray
 android/          the Android camera app (Kotlin + camcore)
 web/              the web app (watching + browser camera)        wasm
 ```
@@ -551,7 +551,7 @@ computer's name, private files, priority, the network's size, local time), in `c
 - **The service** runs as LocalService, an account that can do little, also when nobody is logged in. It keeps
   the computer from going to sleep (`KEEP_AWAKE=no` in the settings: it doesn't), starts again what ends, and
   writes what the programs say in `logs`.
-- **Programs that others start** (recorders, recognition, and under the service the agent and the recaps) end when
+- **Programs that others start** (recorders, recognition, and under the service the home computer and the recaps) end when
   their input closes: told to, or because the one that started them is gone. The same on Linux.
 - **Not there yet:** the computer's own webcam (its browser's camera page works), and the sign on the bar.
 
@@ -561,8 +561,8 @@ computer's name, private files, priority, the network's size, local time), in `c
 |---|---|
 | Continuous recording | 99% of it is an empty room |
 | WebRTC between cameras and the home, through the server | One path on the home Wi-Fi is simpler and needs no internet |
-| A browser camera writing a folder itself, without an agent | Every camera goes through the home's approval and health |
-| Finding homes by their public IP | Replaced by the agent's own address, mDNS and joining through the server |
+| A browser camera writing a folder itself, without a home computer | Every camera goes through the home's approval and health |
+| Finding homes by their public IP | Replaced by the home computer's own address, mDNS and joining through the server |
 | Encrypting video so our server can't read it | Not now; the server is trusted for the homes that use it |
 | Rooms or tags for cameras | One list by name is enough for a home |
 | Re-encoding old video to save space | Encode once |

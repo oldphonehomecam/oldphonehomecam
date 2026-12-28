@@ -1,5 +1,5 @@
-//! The native camera's link to the home's agent: a WebSocket to the agent's `/ws/view`, hello and
-//! the key's proof, then the exchange every camera follows ([`crate::uplink`]): offering what the
+//! The native camera's link to the home computer: a WebSocket to the home computer's `/ws/view`, hello and
+//! the key's proof, then the exchange every camera follows ([`crate::upload`]): offering what the
 //! outbox holds, live video on request, settings from the owner. It reconnects until the camera
 //! stops.
 
@@ -15,12 +15,12 @@ use tungstenite::{Message, WebSocket};
 
 use crate::native::LiveTx;
 use crate::trust::{provider, Known, Pinned};
-use crate::uplink::{Step, Uplink};
+use crate::upload::{Step, Upload};
 use crate::voice::Voice;
 use crate::Shared;
 
-/// An address of the home's agent (`http://host:port` or `https://<name>:port`), or a direct
-/// cloud server camera endpoint (`https://api.oldphonehomecam.com/ws/camera?site=<id>`).
+/// An address of the home computer (`http://host:port` or `https://<name>:port`), or a direct
+/// cloud server camera endpoint (`https://api.oldphonehomecam.com/ws/camera?home_id=<id>`).
 struct Endpoint {
     /// host:port to connect to
     hp: String,
@@ -28,7 +28,7 @@ struct Endpoint {
     authority: String,
     /// the name the certificate must carry, for `https` / `wss`
     tls: Option<String>,
-    /// WebSocket path (defaults to `/ws/view` for LAN agents, or `/ws/camera?site=...` for cloud)
+    /// WebSocket path (defaults to `/ws/view` for LAN home computers, or `/ws/camera?home_id=...` for cloud)
     path: String,
 }
 
@@ -42,8 +42,8 @@ impl Endpoint {
     }
 }
 
-fn endpoint(agent: &str) -> Result<Endpoint, String> {
-    let a = agent.trim();
+fn endpoint(computer: &str) -> Result<Endpoint, String> {
+    let a = computer.trim();
     let (secure, rest) = if let Some(r) = a.strip_prefix("https://").or_else(|| a.strip_prefix("wss://")) {
         (true, r)
     } else if let Some(r) = a.strip_prefix("http://").or_else(|| a.strip_prefix("ws://")) {
@@ -69,7 +69,7 @@ fn endpoint(agent: &str) -> Result<Endpoint, String> {
     Ok(Endpoint { hp, authority, tls, path })
 }
 
-/// A connection to the agent: plain on the home's network, or TLS to its secure name.
+/// A connection to the home computer: plain on the home's network, or TLS to its secure name.
 pub(crate) enum Stream {
     Plain(TcpStream),
     Tls(Box<rustls::StreamOwned<rustls::ClientConnection, TcpStream>>),
@@ -142,9 +142,9 @@ fn connect(e: &Endpoint, home: Option<&Arc<Pinned>>) -> Result<Stream, String> {
     Ok(Stream::Tls(Box::new(tls)))
 }
 
-/// The home an agent serves.
+/// The home a home computer serves.
 pub struct Found {
-    pub site: String,
+    pub home_id: String,
     pub name: String,
     /// its secure address by name (`https://<name>:port`, a real certificate), when it has one
     pub secure: Option<String>,
@@ -157,27 +157,27 @@ fn in_the_open(e: &Endpoint) -> bool {
     e.tls.is_none() && e.path == "/ws/view" && !here
 }
 
-/// The port of the secure page of the computer at `agent`, if it has one.
-fn secure_port(agent: &str) -> Result<Option<u16>, String> {
-    let list = ask(agent, "POST /api/discover", "{}")?;
+/// The port of the secure page of the computer at `computer`, if it has one.
+fn secure_port(computer: &str) -> Result<Option<u16>, String> {
+    let list = ask(computer, "POST /api/discover", "{}")?;
     Ok(list[0]["secure_ip"].as_str().and_then(|u| u.rsplit_once(':')?.1.parse().ok()))
 }
 
 /// Connect to one of the home's addresses: with encryption wherever the home can. Also what this
 /// camera remembers of the home once it's let in, when that's new.
-fn reach(sh: &Shared, agent: &str, site: &str) -> Result<(Endpoint, Stream, Option<Known>), String> {
-    let e = endpoint(agent)?;
+fn reach(sh: &Shared, computer: &str, home_id: &str) -> Result<(Endpoint, Stream, Option<Known>), String> {
+    let e = endpoint(computer)?;
     if !in_the_open(&e) {
         let s = connect(&e, None)?;
         return Ok((e, s, None));
     }
     let host = e.host().to_string();
     let to = |port: u16| Endpoint { hp: format!("{host}:{port}"), authority: format!("{host}:{port}"), tls: Some(host.clone()), path: e.path.clone() };
-    if let Some(known) = Known::load(&sh.dir, site) {
+    if let Some(known) = Known::load(&sh.dir, home_id) {
         let home = Pinned::new(known.certificates.clone());
         let first = connect(&to(known.port), Some(&home));
         // it may serve it on another port now
-        let moved = || secure_port(agent).ok().flatten().filter(|p| *p != known.port);
+        let moved = || secure_port(computer).ok().flatten().filter(|p| *p != known.port);
         let (port, stream) = match first {
             Ok(s) => (known.port, s),
             Err(why) => match moved() {
@@ -189,7 +189,7 @@ fn reach(sh: &Shared, agent: &str, site: &str) -> Result<(Endpoint, Stream, Opti
     }
     // not let in yet: the computer there may be too old to have a secure page
     let any = Pinned::new(vec![]);
-    if let Some((port, s)) = secure_port(agent)?.and_then(|p| Some((p, connect(&to(p), Some(&any)).ok()?))) {
+    if let Some((port, s)) = secure_port(computer)?.and_then(|p| Some((p, connect(&to(p), Some(&any)).ok()?))) {
         let seen = any.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         return Ok((to(port), s, Some(Known { certificates: vec![seen], port })));
     }
@@ -197,28 +197,28 @@ fn reach(sh: &Shared, agent: &str, site: &str) -> Result<(Endpoint, Stream, Opti
     Ok((e, s, None))
 }
 
-/// The home an agent serves.
-pub fn discover(agent: &str) -> Result<Found, String> {
-    let list = ask(agent, "POST /api/discover", "{}")?;
+/// The home a home computer serves.
+pub fn discover(computer: &str) -> Result<Found, String> {
+    let list = ask(computer, "POST /api/discover", "{}")?;
     let first = &list[0];
     // by name only: by address it is self-signed, which the camera refuses
     let secure = first["secure"].as_str().filter(|u| endpoint(u).is_ok_and(|e| e.tls.as_deref().is_some_and(|h| h.parse::<std::net::IpAddr>().is_err())));
     match (first["id"].as_str(), first["name"].as_str()) {
-        (Some(id), Some(name)) => Ok(Found { site: id.into(), name: name.into(), secure: secure.map(Into::into) }),
-        _ => Err("this address is not a homecam agent".into()),
+        (Some(id), Some(name)) => Ok(Found { home_id: id.into(), name: name.into(), secure: secure.map(Into::into) }),
+        _ => Err("this address isn't a home computer's".into()),
     }
 }
 
-/// The plain pages of the home's computers that agent knows of, the one in charge first; none
+/// The plain pages of the home's computers that home computer knows of, the one in charge first; none
 /// while the home has one computer.
-pub fn computers(agent: &str) -> Result<Vec<String>, String> {
-    let v = ask(agent, "GET /api/computers", "")?;
+pub fn computers(computer: &str) -> Result<Vec<String>, String> {
+    let v = ask(computer, "GET /api/computers", "")?;
     Ok(v["urls"].as_array().map_or_default(|a| a.iter().filter_map(|u| u.as_str()).filter(|u| u.starts_with("http://")).map(String::from).collect()))
 }
 
-/// Ask an agent (`what`: the method and path), and its JSON answer.
-fn ask(agent: &str, what: &str, body: &str) -> Result<serde_json::Value, String> {
-    let e = endpoint(agent)?;
+/// Ask a home computer (`what`: the method and path), and its JSON answer.
+fn ask(computer: &str, what: &str, body: &str) -> Result<serde_json::Value, String> {
+    let e = endpoint(computer)?;
     let mut s = connect(&e, None)?;
     let (hp, len) = (&e.hp, body.len());
     write!(s, "{what} HTTP/1.1\r\nHost: {hp}\r\nContent-Type: application/json\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{body}").map_err(|e| e.to_string())?;
@@ -230,11 +230,11 @@ fn ask(agent: &str, what: &str, body: &str) -> Result<serde_json::Value, String>
         }
     }
     let resp = String::from_utf8_lossy(&resp);
-    let (head, body) = resp.split_once("\r\n\r\n").ok_or("no answer from the agent")?;
+    let (head, body) = resp.split_once("\r\n\r\n").ok_or("no answer from the home computer")?;
     if !head.starts_with("HTTP/1.1 200") {
-        return Err(format!("the agent answered {}", head.lines().next().unwrap_or("")));
+        return Err(format!("the home computer answered {}", head.lines().next().unwrap_or("")));
     }
-    serde_json::from_str(body.trim()).map_err(|_| "this address is not a homecam agent".to_string())
+    serde_json::from_str(body.trim()).map_err(|_| "this address isn't a home computer's".to_string())
 }
 
 fn send(ws: &mut WebSocket<Stream>, m: &Msg) -> Result<(), String> {
@@ -242,21 +242,21 @@ fn send(ws: &mut WebSocket<Stream>, m: &Msg) -> Result<(), String> {
 }
 
 /// Runs until the camera stops.
-/// `sh.agent` may hold several addresses (space-separated, e.g. the agent's addresses the server
+/// `sh.computer` may hold several addresses (space-separated, e.g. the home computer's addresses the server
 /// gave): each failed try moves to the next. The device may change them while it runs (the home
 /// found at a new address).
 pub fn run(sh: &Arc<Shared>) {
     let stopped = || sh.stop.load(Ordering::Relaxed);
     let mut i = 0;
     while !stopped() {
-        let agent = sh.agent.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        let addrs: Vec<&str> = agent.split_whitespace().filter(|a| endpoint(a).is_ok()).collect();
+        let computer = sh.computer.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let addrs: Vec<&str> = computer.split_whitespace().filter(|a| endpoint(a).is_ok()).collect();
         let wait = match addrs.get(i % addrs.len().max(1)) {
             None => {
-                sh.set_link("no address for the home's agent");
+                sh.set_link("no address for the home computer");
                 10
             }
-            Some(addr) => match session(sh, addr) {
+            Some(addr) => match connection(sh, addr) {
                 Ok(w) => w,
                 Err(e) => {
                     i += 1;
@@ -281,12 +281,12 @@ pub fn run(sh: &Arc<Shared>) {
 }
 
 /// One connection: Ok(seconds to wait before the next).
-fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
-    let (camera, site) = {
+fn connection(sh: &Arc<Shared>, computer: &str) -> Result<u64, String> {
+    let (camera, home_id) = {
         let r = sh.rec();
-        (r.camera.clone(), r.site.clone())
+        (r.camera.clone(), r.home_id.clone())
     };
-    let (e, stream, mut news) = reach(sh, agent, &site)?;
+    let (e, stream, mut news) = reach(sh, computer, &home_id)?;
     let encrypted = e.tls.is_some();
     let (mut ws, _) = tungstenite::client(e.url(&e.path).as_str(), stream).map_err(|e| e.to_string())?;
     ws.get_ref().tcp().set_read_timeout(Some(Duration::from_millis(100))).ok();
@@ -295,8 +295,8 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
         &mut ws,
         &Msg::Hello {
             role: Role::Camera,
-            version: 2,
-            site: site.clone(),
+            version: proto::VERSION,
+            home_id: home_id.clone(),
             camera: Some(camera),
             name: Some(sh.name.clone()),
             codecs: vec!["avc1".into()],
@@ -309,7 +309,7 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
     let live = LiveTx { tx: live_tx, queued: Arc::default() };
     let t0 = Instant::now();
     let now = || t0.elapsed().as_secs_f64();
-    let mut up = Uplink::<Piece>::new(now());
+    let mut up = Upload::<Piece>::new(now());
     let mut sent_power = None;
     loop {
         if sh.stop.load(Ordering::Relaxed) {
@@ -348,12 +348,12 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
         };
         match up.on_message(m, now()) {
             Step::Prove(nonce) => send(&mut ws, &Msg::Proof { sig: sh.key.sign(&nonce)? })?,
-            Step::Welcome { site_name, settings, .. } => {
-                sh.set_link(&format!("connected to {site_name}"));
+            Step::Welcome { home_name, settings, .. } => {
+                sh.set_link(&format!("connected to {home_name}"));
                 sh.encrypted.store(encrypted, Ordering::Relaxed);
                 // the owner let it in: this computer is its home
                 if let Some(k) = news.take() {
-                    k.save(&sh.dir, &site).map_err(|e| format!("can't remember the home: {e}"))?;
+                    k.save(&sh.dir, &home_id).map_err(|e| format!("can't remember the home: {e}"))?;
                 }
                 if let Some(s) = settings {
                     sh.rec().settings = s;
@@ -361,7 +361,7 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
                 }
             }
             // only the home itself says which its others are
-            Step::Home(certificates) => Known::learn(&sh.dir, &site, certificates),
+            Step::Home(certificates) => Known::learn(&sh.dir, &home_id, certificates),
             Step::Send(wanted) => send_wanted(sh, &mut ws, &mut up, wanted)?,
             Step::Done { pieces, prune } => sent(sh, pieces, prune),
             Step::Live(on) => {
@@ -370,8 +370,8 @@ fn session(sh: &Arc<Shared>, agent: &str) -> Result<u64, String> {
                 r.set_live(on);
             }
             Step::Say { id, volume, pcm } => sh.voice.hear(id, Voice { volume, pcm }),
-            Step::Forget(period) => {
-                sh.outbox.forget(&period);
+            Step::Forget(recording) => {
+                sh.outbox.forget(&recording);
                 sh.outbox_ready();
             }
             Step::Replaced => return Ok(end(sh, "stopped: this camera was started again somewhere else")),
@@ -392,8 +392,8 @@ fn end(sh: &Shared, why: &str) -> u64 {
     0
 }
 
-/// Send what the agent wants: offered now, or a kept clip someone is watching.
-fn send_wanted(sh: &Shared, ws: &mut WebSocket<Stream>, up: &mut Uplink<Piece>, wanted: Vec<(String, Option<Piece>)>) -> Result<(), String> {
+/// Send what the home computer wants: offered now, or a kept video someone is watching.
+fn send_wanted(sh: &Shared, ws: &mut WebSocket<Stream>, up: &mut Upload<Piece>, wanted: Vec<(String, Option<Piece>)>) -> Result<(), String> {
     for (h, offered) in wanted {
         let bytes = match offered {
             Some(p) => sh.outbox.read(&p).ok(),
@@ -410,8 +410,8 @@ fn send_wanted(sh: &Shared, ws: &mut WebSocket<Stream>, up: &mut Uplink<Piece>, 
     Ok(())
 }
 
-/// The agent has these: drop each, or keep its video on the camera, within the home's limits.
-fn sent(sh: &Shared, pieces: Vec<(Piece, bool)>, prune: Option<proto::Hold>) {
+/// The home computer has these: drop each, or keep its video on the camera, within the home's limits.
+fn sent(sh: &Shared, pieces: Vec<(Piece, bool)>, prune: Option<proto::CameraRetention>) {
     for (p, keep) in pieces {
         if keep {
             sh.outbox.keep(&p);
@@ -437,9 +437,9 @@ mod tests {
         assert_eq!(named.url("/ws/view"), "wss://192-168-1-4.k7f3ab9q.home.example.com:8767/ws/view");
         assert_eq!(named.tls.as_deref(), Some("192-168-1-4.k7f3ab9q.home.example.com"));
         assert_eq!(endpoint("https://x.example.com").unwrap().hp, "x.example.com:443");
-        let cloud = endpoint("https://api.oldphonehomecam.com/ws/camera?site=home").unwrap();
+        let cloud = endpoint("https://api.oldphonehomecam.com/ws/camera?home_id=home").unwrap();
         assert_eq!(cloud.hp, "api.oldphonehomecam.com:443");
-        assert_eq!(cloud.url(&cloud.path), "wss://api.oldphonehomecam.com/ws/camera?site=home");
+        assert_eq!(cloud.url(&cloud.path), "wss://api.oldphonehomecam.com/ws/camera?home_id=home");
         assert_eq!(cloud.tls.as_deref(), Some("api.oldphonehomecam.com"));
         assert!(endpoint("https://x/y").is_err());
         assert!(endpoint("").is_err());
@@ -450,7 +450,7 @@ mod tests {
         let open = |a: &str| in_the_open(&endpoint(a).unwrap());
         assert!(open("http://192.168.1.10:8766") && open("http://nas.local:8766"));
         assert!(!open("http://127.0.0.1:8766") && !open("http://localhost:8766") && !open("https://192-168-1-4.x.example.com:8767"));
-        assert!(!open("https://api.oldphonehomecam.com/ws/camera?site=home"));
+        assert!(!open("https://api.oldphonehomecam.com/ws/camera?home_id=home"));
     }
 
     /// Against a real home's secure name: `HOME_SECURE=https://… cargo test -p camcore -- --ignored`
@@ -459,7 +459,7 @@ mod tests {
     fn discovers_over_tls() {
         let url = std::env::var("HOME_SECURE").expect("HOME_SECURE");
         let found = discover(&url).unwrap();
-        assert!(!found.site.is_empty() && !found.name.is_empty());
+        assert!(!found.home_id.is_empty() && !found.name.is_empty());
         assert_eq!(found.secure.as_deref(), Some(url.as_str()));
     }
 }

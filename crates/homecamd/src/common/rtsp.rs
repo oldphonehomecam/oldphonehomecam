@@ -69,7 +69,7 @@ fn percent(s: &str) -> String {
 
 fn with_login(view: &str, login: &WifiLogin) -> Option<String> {
     let (host, port, path) = parts(view)?;
-    let who = if login.user.is_empty() && login.password.is_empty() { String::new() } else { format!("{}:{}@", percent(&login.user), percent(&login.password)) };
+    let who = if login.login_name.is_empty() && login.password.is_empty() { String::new() } else { format!("{}:{}@", percent(&login.login_name), percent(&login.password)) };
     Some(format!("rtsp://{who}{host}:{port}{path}"))
 }
 
@@ -117,7 +117,7 @@ mod tests {
     use super::*;
 
     fn login() -> WifiLogin {
-        WifiLogin { user: "me".into(), password: "a'b c/@:%\n".into() }
+        WifiLogin { login_name: "me".into(), password: "a'b c/@:%\n".into() }
     }
 
     #[test]
@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn only_a_camera_s_address() {
-        assert_eq!(parts("rtsp://cam.local:8554/live/0"), Some(("cam.local", 8554, "/live/0")));
+        assert_eq!(parts("rtsp://camera.local:8554/live/0"), Some(("camera.local", 8554, "/live/0")));
         assert_eq!(parts("rtsp://10.0.0.2"), Some(("10.0.0.2", 554, "")));
         for bad in ["http://10.0.0.2/x", "file:///etc/passwd", "rtsp://a b/x", "rtsp://h/x'\nfile 'y", "rtsp://u:p@h/x", "rtsp:///x", "rtsp://h:0/x", "rtsp://h:99999/x"] {
             assert_eq!(parts(bad), None, "{bad}");
@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn complaints_without_the_login() {
-        let l = WifiLogin { user: "camuser".into(), password: "Te-st#1".into() };
+        let l = WifiLogin { login_name: "camuser".into(), password: "Te-st#1".into() };
         let line = "[concat @ 0x7] Impossible to open 'rtsp://camuser:Te%2Dst%231@10.0.0.2:554/stream1'";
         assert_eq!(hide(line, &l), "[concat @ 0x7] Impossible to open 'rtsp://10.0.0.2:554/stream1'");
         assert_eq!(hide("two rtsp://a:b@c/d and rtsp://e/f@g", &l), "two rtsp://c/d and rtsp://e/f@g");

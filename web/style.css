@@ -1786,16 +1786,16 @@ dl.facts dd {
   margin: 0 0 var(--sp-2);
   overflow-wrap: anywhere;
 }
-.cam-rows {
+.camera-rows {
   list-style: none;
   margin: var(--sp-2) 0;
   padding: 0;
 }
-.cam-rows li {
+.camera-rows li {
   margin-bottom: var(--sp-2);
   overflow-wrap: anywhere;
 }
-.cam-rows .name {
+.camera-rows .name {
   font-weight: 700;
 }
 
@@ -2029,9 +2029,6 @@ dl.facts dd {
 }
 .login-page form > .quiet {
   margin-top: var(--sp-2);
-}
-.login-page .session {
-  margin: var(--sp-2) 0 0;
 }
 .login-page input.code {
   width: 9rem;
@@ -2557,7 +2554,7 @@ button.srow:disabled {
 }
 
 /* the camera page (DESIGN §7): read from across the room. Its eye blinks; red, it watches */
-.cam-page {
+.camera-page {
   --shout: clamp(2.75rem, 15vw, 5.5rem);
   --band: var(--here);
   --on-band: var(--on-here);
@@ -2565,32 +2562,32 @@ button.srow:disabled {
   margin: 0 auto;
   padding-bottom: calc(var(--tap) + 56px);
 }
-.cam-head {
+.camera-head {
   padding-top: var(--sp-2);
 }
-.cam-head h1 {
+.camera-head h1 {
   overflow-wrap: anywhere;
 }
-.cam-page .lead {
+.camera-page .lead {
   color: var(--muted);
   margin: var(--sp-1) 0 0;
   overflow-wrap: anywhere;
 }
-.cam-page .elsewhere {
+.camera-page .elsewhere {
   margin-top: var(--sp-1);
   font-size: var(--fs-sm);
 }
-.cam-page .elsewhere a {
+.camera-page .elsewhere a {
   display: inline-flex;
   min-height: var(--tap);
   align-items: center;
 }
-.cam-page > h2 {
+.camera-page > h2 {
   margin-top: var(--sp-5);
 }
-.cam-page > p,
-.cam-page > .jobs,
-.cam-page > a.button {
+.camera-page > p,
+.camera-page > .jobs,
+.camera-page > a.button {
   margin-top: var(--sp-3);
 }
 .band {
@@ -2702,7 +2699,7 @@ button.srow:disabled {
 }
 /* at night the page doesn't light the room: only the eye and the words */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .cam-page {
+  :root:not([data-theme="light"]) .camera-page {
     --band: #1d1b18;
     --on-band: var(--here);
   }
@@ -2724,32 +2721,32 @@ button.srow:disabled {
   align-items: center;
   gap: var(--sp-2);
 }
-.cam-pic {
+.camera-pic {
   margin-top: var(--sp-4);
 }
-.cam-pic[hidden] {
+.camera-pic[hidden] {
   display: none;
 }
-.cam-stage {
+.camera-stage {
   border-radius: var(--r-box);
 }
-.cam-stage video.mirror {
+.camera-stage video.mirror {
   transform: scaleX(-1);
 }
-.cam-stage button.lens {
+.camera-stage button.lens {
   position: absolute;
   right: 8px;
   bottom: 8px;
 }
-.cam-rest {
+.camera-rest {
   display: grid;
   gap: var(--sp-3);
   margin-top: var(--sp-4);
 }
-.cam-rest .field {
+.camera-rest .field {
   margin-top: 0;
 }
-.cam-rest .field .hint {
+.camera-rest .field .hint {
   margin: 0 0 var(--sp-2);
 }
 .names {
@@ -2771,15 +2768,15 @@ button.srow:disabled {
   color: var(--on-here);
   border-color: var(--ring);
 }
-.cam-rest .power {
+.camera-rest .power {
   display: flex;
   align-items: flex-start;
   gap: var(--sp-2);
 }
-.cam-rest .power.warn .i {
+.camera-rest .power.warn .i {
   color: var(--bad);
 }
-.cam-rest > button.quiet {
+.camera-rest > button.quiet {
   justify-self: start;
 }
 .facts {
@@ -2797,7 +2794,7 @@ button.srow:disabled {
   overflow-wrap: anywhere;
 }
 /* the one button, at the bottom edge, always in view; 24 px free under it */
-.cam-bar {
+.camera-bar {
   position: fixed;
   inset: auto 0 0;
   z-index: 5;
@@ -2808,32 +2805,32 @@ button.srow:disabled {
   justify-items: center;
   gap: var(--sp-1);
 }
-.cam-bar > * {
+.camera-bar > * {
   width: min(100%, 34rem);
 }
-.cam-bar button {
+.camera-bar button {
   min-height: 60px;
   font: 700 1.25rem var(--head);
 }
-.cam-bar #cam-stop {
+.camera-bar #camera-stop {
   border-width: 3px;
 }
-.cam-login {
+.camera-login {
   margin-top: var(--sp-4);
 }
 /* a phone on its side: the picture on the left, the rest beside it */
 @media (max-height: 30rem) and (min-width: 40rem) {
-  .cam-page {
+  .camera-page {
     max-width: 60rem;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     column-gap: var(--sp-5);
     align-items: start;
   }
-  .cam-page > * {
+  .camera-page > * {
     grid-column: 2;
   }
-  .cam-page > .cam-pic {
+  .camera-page > .camera-pic {
     grid-column: 1;
     grid-row: 1 / span 6;
     position: sticky;

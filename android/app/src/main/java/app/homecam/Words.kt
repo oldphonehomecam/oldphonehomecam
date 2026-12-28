@@ -28,7 +28,7 @@ object Words {
         val conn: Conn = conn(s.optString("link"))
         val recording = s.optBoolean("recording")
         val live = s.optBoolean("live")
-        private val videos = s.optInt("periods")
+        private val videos = s.optInt("recordings")
 
         /** another app holds the camera: nothing is recorded */
         val blind = s.optBoolean("blind")
@@ -108,7 +108,7 @@ object Words {
         link.startsWith("connected to ") -> Conn.In(link.removePrefix("connected to "))
         link.startsWith("not connected") || link.startsWith("no address") -> Conn.Away
         link.contains("approv") -> Conn.Waiting
-        else -> Conn.Refused(link.removePrefix("the agent refused: "))
+        else -> Conn.Refused(link.removePrefix("the home computer refused: "))
     }
 
     /** One power notice at a time: low battery, then heat, then on battery. */
