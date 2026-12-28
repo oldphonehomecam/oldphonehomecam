@@ -1,7 +1,7 @@
 # homecam visual system
 
 Every screen follows it. If a screen needs something new, add it here and keep it short. All
-values are CSS variables on `:root` in `web/style.css`, with dark values in
+values are CSS variables on `:root` in `web/styles/01-tokens.css`, with dark values in
 `@media (prefers-color-scheme: dark)`. No web fonts, no icon fonts, no libraries: system fonts,
 Unicode, small inline SVG.
 

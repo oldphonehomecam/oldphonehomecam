@@ -13,7 +13,7 @@ found (the bug's case stays, as a regression check).
 |---|---|---|
 | **AUTO** | The code's own checks | `./check.sh` (linters for every file type, our own rules, all tests) |
 | **PAIR** | A throwaway test server (`127.0.0.1:3095`) and home computer (`:3096` http, `:3097` https) from `target/release`, stores in `~/.cache/homecam-e2e-*`, headless Chrome with a fake camera playing kitchen footage | the QA harness scripts (outside the repo); both stopped by PID after |
-| **HOME** | The kitchen, our real home: `homecam-computer` (`:8766`), `homecam-camera`, `homecam-recaps`, `homecam-prune.timer` | `http://home-computer:8766/watch`; `journalctl --user -u homecam-*` |
+| **HOME** | The kitchen, our real home: `homecam-computer` (`:8766`), `homecam-camera`, `homecam-recaps` | `http://home-computer:8766/watch`; `journalctl --user -u homecam-*` |
 | **SRV** | Our server: `https://api.oldphonehomecam.com` (VPS, Caddy in front, `homecam-server` unit), linked to the kitchen | a browser outside the home network (or headless Chrome mapping the name to the VPS) |
 | **EMU** | The Android app on the emulator (`emulator-5560`) | `adb`; the emulator reaches this machine as `10.0.2.2` |
 | **PHONE** | The owner's phone with the app (a Pixel, Android 17), joined to HOME as "Phone" | `adb` over USB; settings a test changes are put back |
@@ -93,7 +93,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | E13 | Home computer offline | PAIR | outside view shows the home offline and its cameras offline; past recordings kept on the server still play |
 | E14 | Owner actions from outside | PAIR | rename a camera, change Video kept, approve: they reach the home computer; refused without login |
 | E15 | Joining a camera through the server | PAIR, EMU | `/api/homes` lists the home with its LAN addresses; `/api/join` approves the camera on the home computer now, or when the home computer links |
-| E16 | Other homes on the VPS | SRV | Caddy's other homes answer as before (the homecam block is the only change) |
+| E16 | The VPS's other websites | SRV | Caddy's other websites answer as before (the homecam block is the only change) |
 | E17 | Deploy | SRV | the server deploy builds, copies, restarts, and `/api/me` answers |
 
 ## F. Viewer (the web app's watch mode)
@@ -244,9 +244,7 @@ or a silent failure if it breaks; run those first.
 
 | # | Case | Env | Expected |
 |---|---|---|---|
-| J1 | Units | HOME | home computer, camera, recaps, viewer active; prune timer waiting; no failed unit |
-| J2 | Old recordings viewer | HOME | `http://127.0.0.1:8765` lists and plays the old 24/7 recordings |
-| J3 | Prune | HOME | old 24/7 recordings older than 30 days are gone; nothing newer |
+| J1 | Units | HOME | home computer, camera and recaps active; no failed unit |
 | J4 | Server unit | SRV | active, restarts on failure, runs as `homecam`, logs clean |
 | J5 | Disk on the VPS | SRV | well above the floor |
 
@@ -303,7 +301,7 @@ or a silent failure if it breaks; run those first.
 | O3 | Voice edge cases & gates | PAIR | Concurrent talk returns busy message; plain HTTP explains HTTPS mic rule; untapped browser camera asks `"Let it speak"`; non-owner & legacy cameras hide Talk |
 | O4 | Object recognition (`homecamd-recognition`) | PAIR, HOME | Per-camera toggle runs locally (pictures never leave home), labels Person/Pet/Bird/Vehicle, boosts recap ranking, hidden on cloud-only cameras, and recovers cleanly if worker crashes |
 
-## P. Cloud cloud mode, places, recap emails, plans & Play compliance
+## P. Cloud homes, where video is kept, recap emails, plans & Play compliance
 
 | # | Case | Env | Expected |
 |---|---|---|---|

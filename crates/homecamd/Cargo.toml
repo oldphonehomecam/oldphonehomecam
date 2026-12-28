@@ -1,6 +1,6 @@
 [package]
 name = "homecamd"
-description = "Camera daemon: runs the recorder and finds recordings with movement live"
+description = "The home's one program: home computer, camera, recaps, the sign on the bar, the Windows service"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

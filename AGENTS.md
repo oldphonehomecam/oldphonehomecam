@@ -128,7 +128,7 @@ Check that it was set: `curl -s http://127.0.0.1:8766/api/me` shows `"no_owner":
 ### 6. Check, then hand over
 
 ```sh
-systemctl --user is-active homecam-computer homecam-recaps   # active, active
+systemctl --user is-active homecam-computer homecam-recaps.timer   # active, active
 curl -s http://127.0.0.1:8766/api/status                  # answers
 journalctl --user -u homecam-computer -n 20 --no-pager       # no errors
 ```
@@ -142,9 +142,9 @@ Then tell the person what to do next:
 1. On a phone or laptop on the same Wi-Fi, open the address install.sh printed
    (`http://<this computer's address>:8766/`).
 2. **To watch:** "Watch", then "Owner log in" with the owner password.
-3. **To add a camera:** on the old Android phone, install the app (Google Play: "
-   Old Phone Home Cam - Camera", or the APK from oldphonehomecam.com), or on any laptop open the same address and choose "Use this device
-   as a camera". Name it, press Start, then approve it on the watch page.
+3. **To add a camera:** on the old Android phone, install the app (Google Play: "Old Phone Home Cam - Camera", or
+   the APK from oldphonehomecam.com), or on any laptop open the same address and choose "Use this device as a
+   camera". Name it, press Start, then approve it on the watch page.
 4. Keep this computer on and plugged in; the cameras keep recording through Wi-Fi drops and send
    it all when it's back.
 
@@ -179,7 +179,7 @@ the new one over the old one and run `./install.sh`. `bin/package` makes them.
 
 - **Update:** `git pull && ./install.sh` (asks nothing; restarts what runs).
 - **Change the owner password:** the person runs `./install.sh password`.
-- **Stop it:** `systemctl --user stop homecam-computer homecam-recaps homecam-camera`.
+- **Stop it:** `systemctl --user stop homecam-computer homecam-recaps.timer homecam-camera`.
 - **Phones can't reach the page:** the firewall (step 4), the phone on a guest Wi-Fi, or a router
   that keeps devices apart ("AP isolation"): the person turns that off in the router.
 
@@ -194,6 +194,7 @@ the new one over the old one and run `./install.sh`. `bin/package` makes them.
 - Before a commit: `./check.sh` must say "all good": linters for every file type, at most 100 lines
   of code a file, the words of [docs/DICTIONARY.md](docs/DICTIONARY.md), who may use whom, the tests.
   Its tools come from `mise.toml` (`mise install`); `lefthook install` turns on the commit hook.
-  Files over a limit today are listed in `tools/allow/`; those lists only shrink.
+  What breaks a rule today is listed in `tools/allow/`; those lists only shrink.
+- Where new code goes: ARCHITECTURE's [Layers](docs/ARCHITECTURE.md#layers).
 - Words people see follow [docs/design/SYSTEM.md](docs/design/SYSTEM.md) §11: plain sentences,
   "home computer", "picture", "video".

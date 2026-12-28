@@ -15,7 +15,7 @@ The proof of concept (Dec 2026) is the evidence behind it:
 
 | Part | Who sets it up | How |
 |---|---|---|
-| **The home** (home computer) | A developer, or anyone with an AI coding home computer (Claude Code, Codex, Antigravity) | `./install.sh` on an always-on Linux computer, following the README |
+| **The home** (home computer) | A developer, or anyone with an AI coding agent (Claude Code, Codex, Antigravity) | `./install.sh` on an always-on Linux computer, following the README |
 | **Cameras and viewers** | Anyone in the house | The Android app, or a browser page; open, name it, Start; the owner approves |
 | **Our server** | Today we run it, a test with one home; later anyone who pays | Self-service sign-up, with the paywall |
 
@@ -36,8 +36,8 @@ Cameras:
    camera or a viewer takes no login. The owner's password guards changes: approving and removing
    cameras, settings, deletes. A login to watch is in the backlog.
 4. **The storage is the owner's to protect.** The home's video is plain files in a folder: on the
-   home computer's computer or on a network share. Who can reach that folder is up to the owner. Layers
-   that protect it (its own home computer, access control, cloud storage) are in the backlog.
+   home computer's disk or on a network share. Who can reach that folder is up to the owner. Layers
+   that protect it (a system login of its own, access control, cloud storage) are in the backlog.
 5. **One recording core.** Every camera records through `crates/recorder`; a device only supplies
    frames, an encoder and storage. A fix lands once for all cameras.
 6. **One way in for cameras.** Every camera connects to the home computer and waits for the owner's
@@ -99,7 +99,7 @@ Rules:
   `crates/shared`.
 - Recaps never slow recording: their own process, low priority, capped threads. If they crash, the
   home computer goes on.
-- A **home** is one home: its home computer (or several, one in charge: see Several home computers) and its
+- A **home** is its home computer (or several, one in charge: see Several home computers) and its
   cameras. One server serves many homes, and every
   record carries its home id.
 - **Our server is optional and ours.** A home works without it, on the home Wi-Fi only.
@@ -537,7 +537,29 @@ crates/shared       what the home computer and our server both do         native
 crates/homecamd     one program: computer, camera, recaps, tray, service native
 android/            the Android camera app (Kotlin + recorder)
 web/                the web app (watching + browser camera)              wasm
+installer/          install.sh's steps
 ```
+
+### Layers
+
+Every program, the web app and the Android app have the same folders. Each may use itself and the ones
+its row names, never one below it in this table. A folder exists only where there is something to put in it.
+
+| Folder | What is in it | May use |
+|---|---|---|
+| `models/` | The nouns of the [dictionary](DICTIONARY.md) and their rules | nothing |
+| `locales/` | The words people read, by area and language | nothing |
+| `config/` | Settings and command lines, read once into types | `models` |
+| `services/` | Decisions: no files, network or clock; the time is passed in | `models` |
+| `adapters/` | Everything outside the program: HTTP, sockets, SQLite, ffmpeg, cameras, files, a browser's storage | `models`, `config` |
+| `actions/` | What the program does, a file each: load, decide, save | all of the above |
+| `components/`, `pages/` | Pieces of a screen, and the screens (web and Android) | all of the above |
+
+- A file has at most 100 lines of code; blank lines and comments don't count. Tests are in a file of their own
+  next to it (`pick.rs`, `pick_tests.rs`).
+- Database tables are in `.sql` files next to the adapter that uses them.
+- A trait only where a test really swaps the part.
+- `tools/rules/layers.toml` says the same to `./check.sh`, and which crate may use which.
 
 Libraries: `axum` and `rustls` (with `instant-acme` for certificates), `rusqlite`, `mdns-sd`,
 `leptos` 0.8 in the browser, CameraX and MediaCodec on Android, ffmpeg for webcams and recaps.

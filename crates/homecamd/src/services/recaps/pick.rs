@@ -2,7 +2,7 @@
 
 use domain::Recording;
 
-/// a recordings close to one already chosen counts less, within this
+/// a recording close to one already chosen counts less, within this
 pub(crate) const SPREAD_MS: f64 = 15.0 * 60_000.0;
 
 /// The `n` best recordings, spread over the day, in time order.
