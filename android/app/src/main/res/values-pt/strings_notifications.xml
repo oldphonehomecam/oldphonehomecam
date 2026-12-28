@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera notifications -->
+    <string name="notification_stopped_channel">Câmera parada</string>
+    <string name="notification_stopped_channel_description">Quando o Android parou a câmera e é preciso tocar para iniciar de novo.</string>
+    <string name="notification_camera_off">Câmera desligada</string>
+    <string name="notification_camera_off_named">Câmera desligada · %1$s</string>
+    <string name="notification_app_updated">O app foi atualizado. Toque para iniciar a câmera de novo.</string>
+    <string name="notification_phone_restarted">O celular reiniciou. Toque para iniciar a câmera de novo.</string>
+    <string name="camera_on">Câmera ligada</string>
+    <string name="notification_connecting">Conectando ao computador de casa…</string>
+    <string name="notification_camera_channel_description">Aparece enquanto este celular funciona como câmera, com um botão para parar.</string>
+    <string name="notification_named_camera">%1$s · %2$s</string>
+</resources>

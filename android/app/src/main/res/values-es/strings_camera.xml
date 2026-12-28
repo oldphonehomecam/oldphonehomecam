@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera setup and preview -->
+    <string name="camera_setup_title">Usar este teléfono como cámara</string>
+    <string name="camera_preview_description">Lo que ve la cámara</string>
+    <string name="camera_viewer_badge">Alguien está mirando</string>
+    <string name="camera_switch_front">Cambiar a la cámara frontal</string>
+    <string name="camera_switch_back">Cambiar a la cámara trasera</string>
+    <string name="camera_name">Nombre de la cámara</string>
+    <string name="camera_name_help">Dónde está, como Puerta principal. La familia ve este nombre.</string>
+    <string name="camera_start">Iniciar cámara</string>
+    <string name="camera_switch_home">Cambiar de casa o cuenta</string>
+    <string name="camera_battery_optimization">Android puede detener la cámara para ahorrar batería.</string>
+    <string name="camera_battery_optimization_help">En la lista, elige Old Phone Home Cam y luego “No optimizar” (o “Sin restricciones”) para que siga grabando.</string>
+    <string name="camera_open_battery_settings">Abrir la lista de batería</string>
+    <string name="camera_tip_place">Coloca el teléfono en horizontal y enchúfalo.</string>
+    <string name="camera_tip_point">Apúntalo hacia lo que quieres vigilar.</string>
+    <string name="camera_screen_off_help">Sigue grabando con la pantalla apagada. Detenla aquí o desde la notificación.</string>
+    <string name="camera_not_recording">No está grabando</string>
+    <string name="camera_permission_blocked">Old Phone Home Cam no puede usar la cámara</string>
+    <string name="camera_permission_settings_help">En los ajustes de Android, abre “Permisos”, luego “Cámara” y elige “Permitir solo con la app en uso”.</string>
+    <string name="camera_open_settings">Abrir ajustes</string>
+    <string name="camera_permission_needed">Old Phone Home Cam necesita la cámara</string>
+    <string name="camera_permission_help">Cuando Android pregunte, elige “Mientras la app está en uso”. Si eliges “Solo esta vez”, volverá a preguntar cada vez.</string>
+    <string name="camera_allow">Permitir la cámara</string>
+    <string name="camera_missing">No se encontró ninguna cámara</string>
+    <string name="camera_missing_help">Este teléfono no tiene ninguna cámara que la app pueda usar.</string>
+    <string name="camera_busy">La cámara está ocupada</string>
+    <string name="camera_busy_help">Puede que otra app la esté usando. Ciérrala e intenta de nuevo.</string>
+    <string name="camera_name_required">⚠ Ponle un nombre a esta cámara.</string>
+    <string name="camera_name_too_long">⚠ Usa 60 caracteres o menos.</string>
+    <string name="camera_tip_bullet">"•  %1$s"</string>
+    <string name="camera_for_cloud_home">Para %1$s · Nube</string>
+    <string name="camera_for_wifi_home">Para %1$s · Wi-Fi de casa</string>
+
+    <!-- Camera status and details -->
+    <string name="camera_stop">Detener cámara</string>
+    <string name="camera_announce_on">Cámara encendida.</string>
+    <string name="camera_announce_off">Cámara apagada.</string>
+    <string name="camera_recording_badge">Grabando</string>
+    <string name="camera_on_badge">Encendida</string>
+    <string name="camera_notifications_off">Las notificaciones de Old Phone Home Cam están desactivadas.</string>
+    <string name="camera_notifications_help">Con la pantalla apagada, la notificación es la única señal de que está grabando.</string>
+    <string name="camera_allow_notifications">Permitir notificaciones</string>
+    <string name="camera_details_show">Mostrar ▾</string>
+    <string name="camera_details_hide">Ocultar ▴</string>
+    <string name="camera_details">Detalles</string>
+    <string name="camera_off_notice">La cámara está apagada.</string>
+    <string name="camera_off_help">Este teléfono no está grabando.</string>
+    <string name="camera_stopped_notice">La cámara se detuvo sola.</string>
+
+    <!-- Camera status messages -->
+    <string name="camera_paused">Cámara en pausa</string>
+    <string name="camera_recording_video">Grabando un video</string>
+    <string name="camera_in_use">Otra app está usando la cámara.</string>
+    <string name="camera_connecting">Conectando…</string>
+    <string name="camera_waiting">Esperando aprobación. Mientras tanto, graba aquí.</string>
+    <string name="camera_videos_wait">Por ahora, los videos esperan en este teléfono.</string>
+    <string name="camera_watching_live">Alguien está viendo en vivo.</string>
+    <string name="camera_movement">Algo se movió. Graba hasta que todo vuelva a quedarse quieto.</string>
+    <string name="camera_waiting_for_movement">Graba un video cuando algo se mueve.</string>
+    <string name="camera_in_use_help">No se graba nada hasta que la deje libre. La cámara volverá a empezar sola.</string>
+    <string name="camera_waiting_help">El dueño la aprueba en la página de la casa. Mientras tanto, graba aquí y envía los videos después.</string>
+    <string name="camera_home_away">No se puede conectar con tu casa.</string>
+    <string name="camera_home_away_help">Sigue grabando aquí y envía los videos cuando vuelva la conexión.</string>
+    <string name="camera_home_refused">Tu casa rechazó esta cámara.</string>
+    <string name="camera_waiting_for_owner">Esperando a que el dueño apruebe %1$s.</string>
+    <string name="camera_voice_play_failed">el teléfono no pudo reproducirlo</string>
+
+    <!-- Camera stopped -->
+    <string name="camera_stopped_replaced">Esta cámara se volvió a iniciar en otro dispositivo. Iníciala de nuevo abajo.</string>
+    <string name="camera_stopped_update">Se detuvo cuando la app se actualizó. Iníciala de nuevo abajo.</string>
+    <string name="camera_stopped_restart">Se detuvo cuando el teléfono se reinició. Iníciala de nuevo abajo.</string>
+    <string name="camera_stopped_android">Android la detuvo. Iníciala de nuevo abajo.</string>
+    <string name="camera_stopped_permission">Android la detuvo y no la dejó volver a usar la cámara. Iníciala de nuevo abajo.</string>
+    <string name="camera_stopped_removed">El dueño quitó esta cámara de la casa. Si la inicias de nuevo, esperará la aprobación del dueño. Iníciala de nuevo abajo.</string>
+    <string name="camera_stopped_storage">Este teléfono no pudo guardar los videos (%1$s). Iníciala de nuevo abajo.</string>
+    <string name="camera_stopped_encoder">Este teléfono no pudo codificar el video. Iníciala de nuevo abajo.</string>
+    <string name="camera_stopped_start">No pudo iniciarse (%1$s). Iníciala de nuevo abajo.</string>
+    <string name="camera_stopped_other">%1$s Iníciala de nuevo abajo.</string>
+</resources>

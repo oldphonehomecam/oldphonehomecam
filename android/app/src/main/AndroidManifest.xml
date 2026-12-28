@@ -21,7 +21,7 @@
         android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
         <!-- landscape: the video is recorded the way the camera sensor sits -->
         <activity
-            android:name=".MainActivity"
+            android:name=".pages.MainActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:screenOrientation="fullSensor">
@@ -31,7 +31,7 @@
             </intent-filter>
         </activity>
         <receiver
-            android:name=".Restarted"
+            android:name=".actions.Restarted"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -39,7 +39,7 @@
             </intent-filter>
         </receiver>
         <service
-            android:name=".CameraService"
+            android:name=".actions.CameraService"
             android:exported="false"
             android:foregroundServiceType="camera" />
         <!-- persists AppCompatDelegate.setApplicationLocales on Android 12 and earlier -->

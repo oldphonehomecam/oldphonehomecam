@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pairing and sign-in -->
+    <string name="setup_cloud_account">J’ai un compte cloud</string>
+    <string name="setup_use_wifi">Utiliser l’ordinateur de la maison sur ce Wi-Fi</string>
+    <string name="setup_scan_qr">Scanner le code QR</string>
+    <string name="setup_cancel_qr">Annuler le scan du code QR</string>
+    <string name="setup_qr_help">Scannez le code QR depuis Voir ou Réglages sur votre autre appareil.</string>
+    <string name="setup_qr_aim">Pointez vers le code QR dans Voir ou Réglages</string>
+    <string name="setup_server_address">Adresse du serveur</string>
+    <string name="setup_owner_password">Mot de passe du propriétaire</string>
+    <string name="setup_password_help">Ou connectez-vous avec votre mot de passe plutôt qu’avec le code QR.</string>
+    <string name="setup_code">Code à 6 chiffres</string>
+    <string name="setup_code_help">Depuis votre appli d’authentification.</string>
+    <string name="setup_sign_in">Se connecter et associer</string>
+    <string name="setup_custom_server">Utiliser un serveur personnalisé</string>
+    <string name="setup_hide_custom_server">Masquer le serveur personnalisé</string>
+    <string name="setup_pairing">Association…</string>
+    <string name="setup_signing_in">Connexion…</string>
+    <string name="setup_password_required">⚠ Saisissez le mot de passe du propriétaire.</string>
+    <string name="setup_choose_home">Choisissez une maison</string>
+    <string name="setup_code_required">Saisissez le code à 6 chiffres de votre appli d’authentification.</string>
+    <string name="setup_default_server">Par défaut&#160;: %1$s</string>
+
+    <!-- Home Wi-Fi setup -->
+    <string name="setup_home_address">Adresse de la maison</string>
+    <string name="setup_home_address_help">Par exemple 192.168.1.10:8766. Visible sous «&#160;Voir sur votre Wi-Fi&#160;».</string>
+    <string name="setup_manual_address">Saisir l’adresse manuellement</string>
+    <string name="setup_home_computer">Configurer un ordinateur de la maison (gratuit)</string>
+    <string name="setup_computer_missing">Aucun ordinateur de la maison trouvé sur ce Wi-Fi. Appuyez ci-dessous pour saisir son adresse.</string>
+    <string name="setup_searching_computer">Recherche d’un ordinateur de la maison sur ce Wi-Fi…</string>
+    <string name="setup_searching_home">Recherche de votre maison…</string>
+    <string name="setup_home_unreachable">⚠ Impossible de joindre un ordinateur de la maison sur ce Wi-Fi. Vérifiez son adresse et qu’il est bien allumé.</string>
+    <string name="setup_home_found">%1$s trouvée sur ce Wi-Fi (%2$s).</string>
+
+    <!-- Sign-in and pairing errors -->
+    <string name="setup_pair_failed">Échec de l’association.</string>
+    <string name="setup_sign_in_failed">Échec de la connexion.</string>
+    <string name="setup_login_again">Reconnectez-vous avec le mot de passe du propriétaire.</string>
+    <string name="setup_no_homes">Aucune maison sur ce compte pour l’instant. Créez-en une dans Réglages.</string>
+    <string name="setup_server_status">Le serveur a répondu %1$d.</string>
+    <string name="setup_server_https">L’adresse du serveur commence par https://.</string>
+    <string name="setup_server_login_failed">Le serveur ne vous a pas connecté.</string>
+    <string name="setup_server_unreachable">Impossible de joindre le serveur&#160;: %1$s.</string>
+    <string name="setup_server_unreachable_no_detail">Impossible de joindre le serveur.</string>
+    <string name="setup_error_warning">⚠ %1$s</string>
+</resources>

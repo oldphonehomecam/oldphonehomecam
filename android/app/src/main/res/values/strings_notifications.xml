@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera notifications -->
+    <string name="notification_stopped_channel">Camera stopped</string>
+    <string name="notification_stopped_channel_description">When Android stopped the camera and it needs a tap to start again.</string>
+    <string name="notification_camera_off">Camera off</string>
+    <string name="notification_camera_off_named">Camera off · %1$s</string>
+    <string name="notification_app_updated">The app was updated. Tap to start the camera again.</string>
+    <string name="notification_phone_restarted">The phone restarted. Tap to start the camera again.</string>
+    <string name="camera_on">Camera on</string>
+    <string name="notification_connecting">Connecting to the home computer…</string>
+    <string name="notification_camera_channel_description">Shows while this phone is a camera, with a button to stop it.</string>
+    <string name="notification_named_camera">%1$s · %2$s</string>
+</resources>

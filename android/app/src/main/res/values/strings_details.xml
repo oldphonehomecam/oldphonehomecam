@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera details -->
+    <string name="details_home">Home</string>
+    <string name="details_waiting">Waiting for the owner\'s approval</string>
+    <string name="details_retrying">Can\'t reach your home, trying again</string>
+    <string name="details_refused">Refused</string>
+    <!-- The count is shown separately. English uses the same heading for all counts. -->
+    <plurals name="details_videos">
+        <item quantity="one">Videos since it started</item>
+        <item quantity="other">Videos since it started</item>
+    </plurals>
+    <string name="details_outbox">Waiting to send</string>
+    <string name="details_outbox_empty">Nothing</string>
+    <string name="details_picture">Picture</string>
+    <string name="details_picture_starting">Starting…</string>
+    <string name="details_power">Power</string>
+    <string name="details_camera_id">Camera id</string>
+    <string name="details_sending_to">Sending to %1$s</string>
+    <string name="details_outbox_size">%1$.1f MB</string>
+
+    <!-- Camera power notices and details -->
+    <string name="power_low_battery_help">Plug it in: the camera stops when the battery runs out.</string>
+    <string name="power_hot">This phone is hot.</string>
+    <string name="power_hot_help">It records at lower quality to cool down. Move it out of the sun or away from heat.</string>
+    <string name="power_saver">On battery: it records at lower quality.</string>
+    <string name="power_saver_help">Plug it in for full quality.</string>
+    <string name="power_low_battery">The battery is low (%1$d%%).</string>
+    <string name="power_details_unknown">Not known</string>
+    <string name="power_details_hot">Hot</string>
+    <string name="power_details_saver">Lower quality to save power</string>
+    <string name="power_details_hot_saver">Hot, lower quality to save power</string>
+    <string name="power_details_battery">Battery %1$d%%</string>
+    <string name="power_details_battery_hot">Battery %1$d%%, hot</string>
+    <string name="power_details_battery_saver">Battery %1$d%%, lower quality to save power</string>
+    <string name="power_details_battery_hot_saver">Battery %1$d%%, hot, lower quality to save power</string>
+    <string name="power_details_charging">Battery %1$d%%, charging</string>
+    <string name="power_details_charging_hot">Battery %1$d%%, charging, hot</string>
+    <string name="power_details_charging_saver">Battery %1$d%%, charging, lower quality to save power</string>
+    <string name="power_details_charging_hot_saver">Battery %1$d%%, charging, hot, lower quality to save power</string>
+</resources>

@@ -13,7 +13,9 @@ PLACE = re.compile(rf"(?:^|/)(?:src|homecam)/({NAMES})(?:/|\.rs$)")
 RUST = re.compile(rf"\bcrate::(?:\{{[^}}]*?\b)?({NAMES})\b")
 KOTLIN = re.compile(rf"^import app\.homecam\.({NAMES})\b", re.MULTILINE)
 PURE = [re.compile(word, re.MULTILINE) for word in RULE["pure"]["words"]]
-START = re.compile(r"(^|/)(main|lib|build)\.rs$|/bin/|/tests?/|_tests?\.rs$|/examples/")
+# what only starts things, the tests, and the Android app's door to the Rust core: the core's functions
+# carry its full name (Java_app_homecam_Native_...), so it can't move into a layer's package
+START = re.compile(r"(^|/)(main|lib|build)\.rs$|/bin/|/tests?/|_tests?\.rs$|/examples/|/app/homecam/Native\.kt$")
 
 
 def code(path: Path) -> str:

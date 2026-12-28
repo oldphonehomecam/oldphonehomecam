@@ -1,3 +1,4 @@
+/* The door to the Rust core. It stays in this package: the core's functions carry its full name (Java_app_homecam_Native_...). */
 package app.homecam
 
 import java.nio.ByteBuffer

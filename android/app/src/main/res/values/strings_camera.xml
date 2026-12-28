@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera setup and preview -->
+    <string name="camera_setup_title">Use this phone as a camera</string>
+    <string name="camera_preview_description">What the camera sees</string>
+    <string name="camera_viewer_badge">Someone is watching</string>
+    <string name="camera_switch_front">Switch to front camera</string>
+    <string name="camera_switch_back">Switch to back camera</string>
+    <string name="camera_name">Camera name</string>
+    <string name="camera_name_help">Where it is, like Front door. The family sees this name.</string>
+    <string name="camera_start">Start camera</string>
+    <string name="camera_switch_home">Switch home or account</string>
+    <string name="camera_battery_optimization">Android may stop the camera to save battery.</string>
+    <string name="camera_battery_optimization_help">In the list, choose Old Phone Home Cam, then Don\'t optimize (or Unrestricted), so it keeps recording.</string>
+    <string name="camera_open_battery_settings">Open the battery list</string>
+    <string name="camera_tip_place">Place it sideways and plug it in.</string>
+    <string name="camera_tip_point">Point it at what you want to watch.</string>
+    <string name="camera_screen_off_help">It keeps recording with the screen off. Stop it here or from the notification.</string>
+    <string name="camera_not_recording">Not recording</string>
+    <string name="camera_permission_blocked">Old Phone Home Cam can\'t use the camera</string>
+    <string name="camera_permission_settings_help">In Android\'s settings, open Permissions, then Camera, and choose Allow only while using the app.</string>
+    <string name="camera_open_settings">Open settings</string>
+    <string name="camera_permission_needed">Old Phone Home Cam needs the camera</string>
+    <string name="camera_permission_help">When Android asks, choose While using the app. Only this time makes it ask again every time.</string>
+    <string name="camera_allow">Allow the camera</string>
+    <string name="camera_missing">No camera found</string>
+    <string name="camera_missing_help">This phone has no camera the app can use.</string>
+    <string name="camera_busy">The camera is busy</string>
+    <string name="camera_busy_help">Another app may be using it. Close that app, then try again.</string>
+    <string name="camera_name_required">⚠ Give this camera a name.</string>
+    <string name="camera_name_too_long">⚠ Use 60 characters or fewer.</string>
+    <string name="camera_tip_bullet">"•  %1$s"</string>
+    <string name="camera_for_cloud_home">For %1$s · Cloud</string>
+    <string name="camera_for_wifi_home">For %1$s · Home Wi-Fi</string>
+
+    <!-- Camera status and details -->
+    <string name="camera_stop">Stop camera</string>
+    <string name="camera_announce_on">Camera on.</string>
+    <string name="camera_announce_off">Camera off.</string>
+    <string name="camera_recording_badge">Recording</string>
+    <string name="camera_on_badge">On</string>
+    <string name="camera_notifications_off">Notifications are off for Old Phone Home Cam.</string>
+    <string name="camera_notifications_help">With the screen off, the notification is the only sign that it records.</string>
+    <string name="camera_allow_notifications">Allow notifications</string>
+    <string name="camera_details_show">Show ▾</string>
+    <string name="camera_details_hide">Hide ▴</string>
+    <string name="camera_details">Details</string>
+    <string name="camera_off_notice">The camera is off.</string>
+    <string name="camera_off_help">This phone isn\'t recording.</string>
+    <string name="camera_stopped_notice">The camera stopped by itself.</string>
+
+    <!-- Camera status messages -->
+    <string name="camera_paused">Camera paused</string>
+    <string name="camera_recording_video">Recording a video</string>
+    <string name="camera_in_use">Another app is using the camera.</string>
+    <string name="camera_connecting">Connecting…</string>
+    <string name="camera_waiting">Waiting for approval. It records here meanwhile.</string>
+    <string name="camera_videos_wait">Videos wait on this phone for now.</string>
+    <string name="camera_watching_live">Someone is watching live.</string>
+    <string name="camera_movement">Something moved. It records until things are still.</string>
+    <string name="camera_waiting_for_movement">Records a video when something moves.</string>
+    <string name="camera_in_use_help">Nothing is recorded until it lets go. It starts again by itself.</string>
+    <string name="camera_waiting_help">The owner approves it on the home\'s page. Until then it records here and sends the videos later.</string>
+    <string name="camera_home_away">Can\'t reach your home.</string>
+    <string name="camera_home_away_help">It keeps recording here and sends the videos when it\'s back.</string>
+    <string name="camera_home_refused">Your home refused this camera.</string>
+    <string name="camera_waiting_for_owner">Waiting for the owner to approve %1$s.</string>
+    <string name="camera_voice_play_failed">the phone couldn\'t play it</string>
+
+    <!-- Camera stopped -->
+    <string name="camera_stopped_replaced">This camera was started again somewhere else. Start it again below.</string>
+    <string name="camera_stopped_update">It stopped when the app was updated. Start it again below.</string>
+    <string name="camera_stopped_restart">It stopped when the phone restarted. Start it again below.</string>
+    <string name="camera_stopped_android">Android stopped it. Start it again below.</string>
+    <string name="camera_stopped_permission">Android stopped it and didn\'t let it use the camera again. Start it again below.</string>
+    <string name="camera_stopped_removed">The owner removed this camera from the home. Started again, it waits for the owner to approve it. Start it again below.</string>
+    <string name="camera_stopped_storage">This phone couldn\'t save the videos (%1$s). Start it again below.</string>
+    <string name="camera_stopped_encoder">This phone\'s video encoder didn\'t work. Start it again below.</string>
+    <string name="camera_stopped_start">It couldn\'t start (%1$s). Start it again below.</string>
+    <string name="camera_stopped_other">%1$s Start it again below.</string>
+</resources>

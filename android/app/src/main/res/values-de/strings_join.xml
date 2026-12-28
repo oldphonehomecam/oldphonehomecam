@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pairing and sign-in -->
+    <string name="setup_cloud_account">Ich habe ein Cloud-Konto</string>
+    <string name="setup_use_wifi">Computer zu Hause in diesem WLAN nutzen</string>
+    <string name="setup_scan_qr">QR-Code scannen</string>
+    <string name="setup_cancel_qr">QR-Scan abbrechen</string>
+    <string name="setup_qr_help">Scanne den QR-Code unter Ansehen oder Einstellungen auf deinem anderen Gerät.</string>
+    <string name="setup_qr_aim">Halte die Kamera auf den QR-Code unter Ansehen oder Einstellungen</string>
+    <string name="setup_server_address">Serveradresse</string>
+    <string name="setup_owner_password">Besitzerpasswort</string>
+    <string name="setup_password_help">Oder melde dich statt mit QR-Code mit deinem Passwort an.</string>
+    <string name="setup_code">6-stelliger Code</string>
+    <string name="setup_code_help">Aus deiner Authentifizierungs-App.</string>
+    <string name="setup_sign_in">Anmelden und koppeln</string>
+    <string name="setup_custom_server">Eigenen Server verwenden</string>
+    <string name="setup_hide_custom_server">Eigenen Server ausblenden</string>
+    <string name="setup_pairing">Kopple…</string>
+    <string name="setup_signing_in">Melde an…</string>
+    <string name="setup_password_required">⚠ Gib das Besitzerpasswort ein.</string>
+    <string name="setup_choose_home">Zuhause wählen</string>
+    <string name="setup_code_required">Gib den 6-stelligen Code aus deiner Authentifizierungs-App ein.</string>
+    <string name="setup_default_server">Standard: %1$s</string>
+
+    <!-- Home Wi-Fi setup -->
+    <string name="setup_home_address">Adresse des Zuhauses</string>
+    <string name="setup_home_address_help">Zum Beispiel 192.168.1.10:8766. Zu finden unter „Im WLAN zu Hause ansehen“.</string>
+    <string name="setup_manual_address">Adresse manuell eingeben</string>
+    <string name="setup_home_computer">Computer zu Hause einrichten (kostenlos)</string>
+    <string name="setup_computer_missing">Kein Computer zu Hause in diesem WLAN gefunden. Tippe unten, um die Adresse einzugeben.</string>
+    <string name="setup_searching_computer">Suche nach einem Computer zu Hause in diesem WLAN…</string>
+    <string name="setup_searching_home">Suche nach deinem Zuhause…</string>
+    <string name="setup_home_unreachable">⚠ Kein Computer zu Hause in diesem WLAN erreichbar. Prüfe die Adresse und ob der Computer zu Hause eingeschaltet ist.</string>
+    <string name="setup_home_found">%1$s gefunden (in diesem WLAN, %2$s).</string>
+
+    <!-- Sign-in and pairing errors -->
+    <string name="setup_pair_failed">Koppeln fehlgeschlagen.</string>
+    <string name="setup_sign_in_failed">Anmeldung fehlgeschlagen.</string>
+    <string name="setup_login_again">Melde dich erneut mit dem Besitzerpasswort an.</string>
+    <string name="setup_no_homes">In diesem Konto gibt es noch kein Zuhause. Erstelle eines unter Einstellungen.</string>
+    <string name="setup_server_status">Der Server hat mit %1$d geantwortet.</string>
+    <string name="setup_server_https">Die Serveradresse beginnt mit https://.</string>
+    <string name="setup_server_login_failed">Der Server hat dich nicht angemeldet.</string>
+    <string name="setup_server_unreachable">Server nicht erreichbar: %1$s.</string>
+    <string name="setup_server_unreachable_no_detail">Server nicht erreichbar.</string>
+    <string name="setup_error_warning">⚠ %1$s</string>
+</resources>

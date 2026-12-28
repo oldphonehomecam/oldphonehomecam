@@ -5,7 +5,7 @@
 The app's one screen: this phone as one of the home's cameras, recording with the screen off.
 Same states and words as the camera page ([04-camera.md](04-camera.md)); follows
 [SYSTEM.md](SYSTEM.md), §18 in particular. Built in code (no XML layouts) from the SYSTEM tokens
-in `android/.../Ui.kt`; the words are in `Words.kt`.
+in `android/.../components/Ui.kt`; the words are in `res/values*/strings_*.xml`.
 
 ## Principles
 

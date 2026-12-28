@@ -1,14 +1,3 @@
-android/app/src/main/java/app/homecam/CameraService.kt 554
-android/app/src/main/java/app/homecam/Join.kt 101
-android/app/src/main/java/app/homecam/MainActivity.kt 1218
-android/app/src/main/java/app/homecam/Ui.kt 181
-android/app/src/main/java/app/homecam/WebPanel.kt 333
-android/app/src/main/java/app/homecam/Words.kt 149
-android/app/src/main/res/values-de/strings.xml 177
-android/app/src/main/res/values-es/strings.xml 177
-android/app/src/main/res/values-fr/strings.xml 177
-android/app/src/main/res/values-pt/strings.xml 177
-android/app/src/main/res/values/strings.xml 178
 web/src/camera.rs 850
 web/src/campage.rs 704
 web/src/client.rs 194

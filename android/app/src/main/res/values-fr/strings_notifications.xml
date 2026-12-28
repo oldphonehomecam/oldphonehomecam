@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera notifications -->
+    <string name="notification_stopped_channel">Caméra arrêtée</string>
+    <string name="notification_stopped_channel_description">Quand Android a arrêté la caméra et qu’il faut appuyer pour la relancer.</string>
+    <string name="notification_camera_off">Caméra éteinte</string>
+    <string name="notification_camera_off_named">Caméra éteinte · %1$s</string>
+    <string name="notification_app_updated">L’appli a été mise à jour. Appuyez pour redémarrer la caméra.</string>
+    <string name="notification_phone_restarted">Le téléphone a redémarré. Appuyez pour redémarrer la caméra.</string>
+    <string name="camera_on">Caméra allumée</string>
+    <string name="notification_connecting">Connexion à l’ordinateur de la maison…</string>
+    <string name="notification_camera_channel_description">S’affiche tant que ce téléphone sert de caméra, avec un bouton pour l’arrêter.</string>
+    <string name="notification_named_camera">%1$s · %2$s</string>
+</resources>

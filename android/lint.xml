@@ -19,6 +19,4 @@
     <issue id="DiscouragedApi" severity="ignore" />
     <!-- a camera records until it's turned off -->
     <issue id="WakelockTimeout" severity="ignore" />
-    <!-- goes with the split into layers -->
-    <issue id="UseKtx" severity="informational" />
 </lint>

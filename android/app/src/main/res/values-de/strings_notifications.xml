@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera notifications -->
+    <string name="notification_stopped_channel">Kamera gestoppt</string>
+    <string name="notification_stopped_channel_description">Wenn Android die Kamera gestoppt hat und sie zum Neustart angetippt werden muss.</string>
+    <string name="notification_camera_off">Kamera aus</string>
+    <string name="notification_camera_off_named">Kamera aus · %1$s</string>
+    <string name="notification_app_updated">Die App wurde aktualisiert. Tippe, um die Kamera wieder zu starten.</string>
+    <string name="notification_phone_restarted">Das Handy wurde neu gestartet. Tippe, um die Kamera wieder zu starten.</string>
+    <string name="camera_on">Kamera an</string>
+    <string name="notification_connecting">Verbinde mit dem Computer zu Hause…</string>
+    <string name="notification_camera_channel_description">Wird angezeigt, solange dieses Handy als Kamera läuft, mit einem Knopf zum Stoppen.</string>
+    <string name="notification_named_camera">%1$s · %2$s</string>
+</resources>

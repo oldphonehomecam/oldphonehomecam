@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pairing and sign-in -->
+    <string name="setup_cloud_account">Tenho uma conta na nuvem</string>
+    <string name="setup_use_wifi">Usar o computador de casa neste Wi-Fi</string>
+    <string name="setup_scan_qr">Ler código QR</string>
+    <string name="setup_cancel_qr">Cancelar leitura do QR</string>
+    <string name="setup_qr_help">Leia o código QR em Ver ou Ajustes no seu outro aparelho.</string>
+    <string name="setup_qr_aim">Aponte para o código QR em Ver ou em Ajustes</string>
+    <string name="setup_server_address">Endereço do servidor</string>
+    <string name="setup_owner_password">Senha do dono</string>
+    <string name="setup_password_help">Ou entre com sua senha em vez do código QR.</string>
+    <string name="setup_code">Código de 6 dígitos</string>
+    <string name="setup_code_help">Do seu app autenticador.</string>
+    <string name="setup_sign_in">Entrar e vincular</string>
+    <string name="setup_custom_server">Usar um servidor próprio</string>
+    <string name="setup_hide_custom_server">Ocultar servidor próprio</string>
+    <string name="setup_pairing">Vinculando…</string>
+    <string name="setup_signing_in">Entrando…</string>
+    <string name="setup_password_required">⚠ Digite a senha do dono.</string>
+    <string name="setup_choose_home">Escolha uma casa</string>
+    <string name="setup_code_required">Digite o código de 6 dígitos do seu app autenticador.</string>
+    <string name="setup_default_server">Padrão: %1$s</string>
+
+    <!-- Home Wi-Fi setup -->
+    <string name="setup_home_address">Endereço de casa</string>
+    <string name="setup_home_address_help">Como 192.168.1.10:8766. Fica em “Ver no Wi-Fi de casa”.</string>
+    <string name="setup_manual_address">Digitar endereço manualmente</string>
+    <string name="setup_home_computer">Configurar um computador de casa (grátis)</string>
+    <string name="setup_computer_missing">Não encontramos um computador de casa neste Wi-Fi. Toque abaixo para digitar o endereço.</string>
+    <string name="setup_searching_computer">Procurando um computador de casa neste Wi-Fi…</string>
+    <string name="setup_searching_home">Procurando sua casa…</string>
+    <string name="setup_home_unreachable">⚠ Não foi possível conectar a um computador de casa neste Wi-Fi. Confira o endereço e se o computador de casa está ligado.</string>
+    <string name="setup_home_found">%1$s encontrada neste Wi-Fi (%2$s).</string>
+
+    <!-- Sign-in and pairing errors -->
+    <string name="setup_pair_failed">Não foi possível vincular.</string>
+    <string name="setup_sign_in_failed">Não foi possível entrar.</string>
+    <string name="setup_login_again">Entre de novo com a senha do dono.</string>
+    <string name="setup_no_homes">Ainda não há casas nesta conta. Crie uma em Ajustes.</string>
+    <string name="setup_server_status">O servidor respondeu %1$d.</string>
+    <string name="setup_server_https">O endereço do servidor começa com https://.</string>
+    <string name="setup_server_login_failed">O servidor não iniciou sua sessão.</string>
+    <string name="setup_server_unreachable">Não foi possível conectar ao servidor: %1$s.</string>
+    <string name="setup_server_unreachable_no_detail">Não foi possível conectar ao servidor.</string>
+    <string name="setup_error_warning">⚠ %1$s</string>
+</resources>

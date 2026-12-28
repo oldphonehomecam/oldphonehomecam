@@ -1,12 +1,3 @@
-android/app/src/main/java/app/homecam/CameraService.kt 1
-android/app/src/main/java/app/homecam/Discover.kt 1
-android/app/src/main/java/app/homecam/Join.kt 1
-android/app/src/main/java/app/homecam/MainActivity.kt 1
-android/app/src/main/java/app/homecam/Native.kt 1
-android/app/src/main/java/app/homecam/Restarted.kt 1
-android/app/src/main/java/app/homecam/Ui.kt 1
-android/app/src/main/java/app/homecam/WebPanel.kt 1
-android/app/src/main/java/app/homecam/Words.kt 1
 web/src/cache.rs 1
 web/src/camera.rs 1
 web/src/campage.rs 1

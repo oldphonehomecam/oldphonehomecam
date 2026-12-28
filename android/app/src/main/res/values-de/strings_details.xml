@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera details -->
+    <string name="details_home">Zuhause</string>
+    <string name="details_waiting">Wartet auf Freigabe durch den Besitzer</string>
+    <string name="details_retrying">Zuhause nicht erreichbar, versuche es erneut</string>
+    <string name="details_refused">Abgelehnt</string>
+    <!-- The count is shown separately. English uses the same heading for all counts. -->
+    <plurals name="details_videos">
+        <item quantity="one">Videos seit dem Start</item>
+        <item quantity="other">Videos seit dem Start</item>
+    </plurals>
+    <string name="details_outbox">Wartet auf Versand</string>
+    <string name="details_outbox_empty">Nichts</string>
+    <string name="details_picture">Bild</string>
+    <string name="details_picture_starting">Startet…</string>
+    <string name="details_power">Strom</string>
+    <string name="details_camera_id">Kamera-ID</string>
+    <string name="details_sending_to">Sendet an %1$s</string>
+    <string name="details_outbox_size">%1$.1f&#160;MB</string>
+
+    <!-- Camera power notices and details -->
+    <string name="power_low_battery_help">Schließe es ans Ladegerät an: Die Kamera stoppt, wenn der Akku leer ist.</string>
+    <string name="power_hot">Dieses Handy ist heiß.</string>
+    <string name="power_hot_help">Es nimmt in geringerer Qualität auf, um abzukühlen. Nimm es aus der Sonne oder weg von der Wärme.</string>
+    <string name="power_saver">Im Akkubetrieb: Aufnahme in geringerer Qualität.</string>
+    <string name="power_saver_help">Schließe es für volle Qualität ans Ladegerät an.</string>
+    <string name="power_low_battery">Der Akku ist schwach (%1$d&#160;%%).</string>
+    <string name="power_details_unknown">Unbekannt</string>
+    <string name="power_details_hot">Heiß</string>
+    <string name="power_details_saver">Geringere Qualität zum Stromsparen</string>
+    <string name="power_details_hot_saver">Heiß, geringere Qualität zum Stromsparen</string>
+    <string name="power_details_battery">Akku %1$d&#160;%%</string>
+    <string name="power_details_battery_hot">Akku %1$d&#160;%%, heiß</string>
+    <string name="power_details_battery_saver">Akku %1$d&#160;%%, geringere Qualität zum Stromsparen</string>
+    <string name="power_details_battery_hot_saver">Akku %1$d&#160;%%, heiß, geringere Qualität zum Stromsparen</string>
+    <string name="power_details_charging">Akku %1$d&#160;%%, lädt</string>
+    <string name="power_details_charging_hot">Akku %1$d&#160;%%, lädt, heiß</string>
+    <string name="power_details_charging_saver">Akku %1$d&#160;%%, lädt, geringere Qualität zum Stromsparen</string>
+    <string name="power_details_charging_hot_saver">Akku %1$d&#160;%%, lädt, heiß, geringere Qualität zum Stromsparen</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Navigation and watching -->
+    <string name="tab_watch">Ver</string>
+    <string name="tab_camera">Cámara</string>
+    <string name="tab_camera_active">● Cámara</string>
+    <string name="tab_settings">Ajustes</string>
+    <string name="watch_searching">Buscando tu casa en este Wi-Fi…</string>
+    <string name="watch_check_wifi">Comprueba que estés en el Wi-Fi de casa y que la computadora de casa esté encendida.</string>
+    <string name="try_again">Intentar de nuevo</string>
+    <string name="watch_open_in_browser">Abrir página local en el navegador</string>
+    <string name="watch_home_missing">No se encuentra tu casa en este Wi-Fi</string>
+    <string name="watch_home_title">Ver %1$s en el Wi-Fi de casa</string>
+    <string name="watch_local_address">Esta computadora de casa usa una dirección Wi-Fi local (%1$s). Ábrela en el navegador para ver en este Wi-Fi.</string>
+
+    <!-- Web viewer and downloads -->
+    <string name="web_load_failed">No se puede cargar la página</string>
+    <string name="web_server_unreachable">No se pudo conectar con el servidor.</string>
+    <string name="web_update_title">Actualiza la vista web de este teléfono</string>
+    <string name="web_update_action">Actualizarla</string>
+    <string name="web_share_failed">No se pudo compartir el video</string>
+    <string name="web_allow_saving">Permite guardar y guárdalo de nuevo</string>
+    <string name="web_update_help">Para ver videos hace falta una versión más reciente de “Android System WebView” que la que tiene este teléfono (%1$d). La cámara funciona sin ella.</string>
+    <string name="web_video_saved">Se guardó %1$s en Descargas</string>
+    <string name="web_video_not_saved">No se pudo guardar %1$s</string>
+</resources>

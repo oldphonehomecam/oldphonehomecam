@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera details -->
+    <string name="details_home">Casa</string>
+    <string name="details_waiting">Esperando la aprobación del dueño</string>
+    <string name="details_retrying">No se puede conectar con tu casa, reintentando</string>
+    <string name="details_refused">Rechazada</string>
+    <!-- The count is shown separately. English uses the same heading for all counts. -->
+    <plurals name="details_videos">
+        <item quantity="one">Videos desde que empezó</item>
+        <item quantity="other">Videos desde que empezó</item>
+    </plurals>
+    <string name="details_outbox">Esperando para enviar</string>
+    <string name="details_outbox_empty">Nada</string>
+    <string name="details_picture">Imagen</string>
+    <string name="details_picture_starting">Iniciando…</string>
+    <string name="details_power">Energía</string>
+    <string name="details_camera_id">ID de la cámara</string>
+    <string name="details_sending_to">Enviando a %1$s</string>
+    <string name="details_outbox_size">%1$.1f MB</string>
+
+    <!-- Camera power notices and details -->
+    <string name="power_low_battery_help">Enchúfalo: la cámara se detiene cuando se acaba la batería.</string>
+    <string name="power_hot">Este teléfono está caliente.</string>
+    <string name="power_hot_help">Graba a menor calidad para enfriarse. Quítalo del sol o aléjalo del calor.</string>
+    <string name="power_saver">Con batería: graba a menor calidad.</string>
+    <string name="power_saver_help">Enchúfalo para obtener la calidad completa.</string>
+    <string name="power_low_battery">La batería está baja (%1$d%%).</string>
+    <string name="power_details_unknown">Sin datos</string>
+    <string name="power_details_hot">Caliente</string>
+    <string name="power_details_saver">Menor calidad para ahorrar batería</string>
+    <string name="power_details_hot_saver">Caliente, menor calidad para ahorrar batería</string>
+    <string name="power_details_battery">Batería %1$d%%</string>
+    <string name="power_details_battery_hot">Batería %1$d%%, caliente</string>
+    <string name="power_details_battery_saver">Batería %1$d%%, menor calidad para ahorrar batería</string>
+    <string name="power_details_battery_hot_saver">Batería %1$d%%, caliente, menor calidad para ahorrar batería</string>
+    <string name="power_details_charging">Batería %1$d%%, cargando</string>
+    <string name="power_details_charging_hot">Batería %1$d%%, cargando, caliente</string>
+    <string name="power_details_charging_saver">Batería %1$d%%, cargando, menor calidad para ahorrar batería</string>
+    <string name="power_details_charging_hot_saver">Batería %1$d%%, cargando, caliente, menor calidad para ahorrar batería</string>
+</resources>

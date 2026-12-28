@@ -204,7 +204,7 @@ restricts it): the app opens Android's battery list instead. No microphone, no l
 ## Before submitting
 
 - [x] **The app's label:** `homecam` → "Old Phone Home Cam" in `AndroidManifest.xml`, and in
-      every sentence that names the app (`Words.kt`, `MainActivity.kt`: "homecam starts again by
+      every sentence that names the app ("homecam starts again by
       itself", "Let homecam run in the background", "the homecam server", etc.).
 - [x] **Battery permission:** `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` is restricted on Play. Drop
       it, and open Android's battery list with `ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`
