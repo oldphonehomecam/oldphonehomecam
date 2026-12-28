@@ -8,8 +8,8 @@ use crate::actions::homes::say_place::say_place;
 use crate::actions::settings::op::Op;
 use crate::components::place::new_place::NewPlace;
 use crate::locales::{fill, w};
-use crate::models::home_meta::PlaceAsk;
 use leptos::prelude::*;
+use protocol::answers::PlaceAsk;
 
 /// The question about one camera of `home`, until it's answered.
 #[component]
@@ -75,7 +75,7 @@ pub(crate) fn PlaceQuestion(home: HomeCtx, ask: PlaceAsk) -> impl IntoView {
 pub(crate) fn PlaceQuestions(home: HomeCtx, #[prop(optional, into)] only: Option<String>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let asks = Memo::new(move |_| {
-        let mut v = home.meta(ctx).map_or_default(|m| m.place_asks);
+        let mut v = home.row(ctx).map_or_default(|m| m.place_asks);
         v.retain(|a| only.as_ref().is_none_or(|id| a.camera == *id));
         v
     });

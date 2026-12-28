@@ -8,8 +8,8 @@ use crate::actions::homes::record_for::{follow_home, follow_home_name};
 use crate::actions::homes::use_home::Homes;
 use crate::adapters::storage;
 use crate::models::camera_page::{Does, Lacks, OffNote, Preview};
-use crate::models::found::Found;
 use leptos::prelude::*;
+use protocol::answers::Found;
 
 /// The page's state; copied into every closure.
 #[derive(Clone, Copy)]

@@ -4,14 +4,15 @@ use crate::actions::wording::refusals::refusal;
 use crate::locales::{fill, w};
 use crate::models::account_info::AccountInfo;
 use crate::models::failure::Failure;
+use protocol::answers::Plan;
 
 impl AccountInfo {
     pub(crate) fn plan_title(&self) -> &'static str {
-        match self.plan.as_str() {
-            "plus" => w().watch.plus,
-            "basic" => w().watch.basic,
-            "read_only" => w().watch.read_only,
-            _ => w().watch.free,
+        match self.plan {
+            Some(Plan::Plus) => w().watch.plus,
+            Some(Plan::Basic) => w().watch.basic,
+            Some(Plan::ReadOnly) => w().watch.read_only,
+            Some(Plan::Free) | None => w().watch.free,
         }
     }
 }

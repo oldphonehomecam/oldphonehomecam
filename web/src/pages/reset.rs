@@ -1,7 +1,7 @@
 //! A new password from the emailed link (`/reset#t=…`). Cloud only: a home computer has no email.
 
 use crate::actions::frame::Frame;
-use crate::actions::login::new_password::NewPassword;
+use crate::actions::login::replaced_password::NewPassword;
 use crate::adapters::address::replace_url;
 use crate::adapters::me::me;
 use crate::adapters::page;
@@ -25,7 +25,7 @@ pub(crate) fn ResetPage() -> impl IntoView {
     // a home computer's own page has no accounts (an unreachable server: the form says so on Save)
     let cloud = RwSignal::new(None::<bool>);
     spawn_local(async move {
-        let lan = me().await.is_ok_and(|m| m["lan"].as_bool() == Some(true));
+        let lan = me().await.is_ok_and(|me| me.at_home());
         cloud.try_set(Some(!lan));
     });
     let done = Callback::new(move |()| {

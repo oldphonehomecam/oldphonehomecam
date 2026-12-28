@@ -14,13 +14,14 @@ use crate::components::ask::Ask;
 use crate::components::fold::Fold;
 use crate::locales::{rich, w};
 use leptos::prelude::*;
+use protocol::answers::ComputerToken;
 
 /// The home computer's link to this account: its state, and a code for a new one.
 #[component]
 pub(crate) fn ComputerRow(home: HomeCtx, several: bool) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let code = ComputerCode::new(ctx, home);
-    let line = Signal::derive(move || match home.meta(ctx) {
+    let line = Signal::derive(move || match home.row(ctx) {
         Some(m) if m.computer_connected => w().settings_page.connected.to_string(),
         Some(m) if m.has_computer => w().settings_page.offline.into(),
         _ => w().settings_page.none_cameras_record_straight_to.into(),
@@ -52,7 +53,7 @@ impl ComputerCode {
         let (open, op) = (RwSignal::new(false), Op::new());
         let (token, copied) = (RwSignal::new(Option::<String>::None), RwSignal::new(false));
         let asking = RwSignal::new(false);
-        let has = Memo::new(move |_| home.meta(ctx).is_some_and(|m| m.has_computer));
+        let has = Memo::new(move |_| home.row(ctx).is_some_and(|m| m.has_computer));
         // shown once: closing the row forgets it
         Effect::new(move |_| {
             if !open.get() {
@@ -79,16 +80,13 @@ impl ComputerCode {
         let url = home_url(self.home, "/token");
         op.run(
             w().settings.make_code_failed,
-            async move { http::ask("POST", &url, None).await },
-            move |body| {
-                let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+            async move { http::read::<ComputerToken>("POST", &url, None).await },
+            move |made| {
                 let origin = page::window().location().origin().unwrap_or_default();
-                token.set(v["computer_token"].as_str().map(|t| {
-                    format!(
-                        "CLOUD_URL={origin}\nHOME_ID={}\nCOMPUTER_TOKEN={t}",
-                        v["id"].as_str().unwrap_or_default()
-                    )
-                }));
+                token.set(Some(format!(
+                    "CLOUD_URL={origin}\nHOME_ID={}\nCOMPUTER_TOKEN={}",
+                    made.id, made.computer_token
+                )));
             },
         );
     }
@@ -114,7 +112,7 @@ impl ComputerCode {
             <p class="hint">{w().settings_page.a_linux_computer_at_home}</p>
             <Show when=move || asking.get() fallback=move || view! {
                 <div class="actions">
-                    <button type="button" class="secondary" disabled=move || op.busy.get() || !ctx.account.with(|a| a.cloud_enabled) aria-busy=move || op.busy.get().to_string()
+                    <button type="button" class="secondary" disabled=move || op.busy.get() || !ctx.account.with(|a| a.limits.cloud_enabled) aria-busy=move || op.busy.get().to_string()
                         on:click=move |_| if has.get_untracked() { asking.set(true) } else { self.make() }>
                         {move || if op.busy.get() { w().settings_page.making } else { w().settings_page.make_a_new_code }}
                     </button>

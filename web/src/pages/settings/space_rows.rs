@@ -37,8 +37,8 @@ pub(crate) fn SpaceRows() -> impl IntoView {
     move || {
         let a = ctx.account.get();
         view! {
-            {(a.storage_bytes > 0 || a.storage_used > 0).then(|| meter(w().account.space, a.storage_used, a.storage_bytes))}
-            {(a.egress_bytes > 0 || a.egress_used > 0).then(|| meter(w().account.watched_from_outside_this_month, a.egress_used, a.egress_bytes))}
+            {(a.limits.storage_bytes > 0 || a.storage_used > 0).then(|| meter(w().account.space, a.storage_used, a.limits.storage_bytes))}
+            {(a.limits.egress_bytes > 0 || a.egress_used > 0).then(|| meter(w().account.watched_from_outside_this_month, a.egress_used, a.limits.egress_bytes))}
         }
     }
 }

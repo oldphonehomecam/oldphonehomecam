@@ -6,9 +6,9 @@ use crate::actions::wording::times::ago;
 use crate::adapters::clock;
 use crate::adapters::store::client::Client;
 use crate::models::account_info::AccountInfo;
-use crate::models::home_meta::HomeMeta;
 use domain::{HomeInfo, Ms};
 use leptos::prelude::*;
+use protocol::answers::HomeRow;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -24,7 +24,7 @@ pub(crate) struct Ctx {
     /// cloud plan limits & grace metadata from `/api/me`
     pub account: RwSignal<AccountInfo>,
     /// topology metadata per home id from `GET /api/homes`
-    pub home_meta: RwSignal<HashMap<String, HomeMeta>>,
+    pub home_rows: RwSignal<HashMap<String, HomeRow>>,
     /// true once a still fetch failed due to monthly viewing limit
     pub quota_hit: RwSignal<bool>,
     /// the page's connection is up; when it isn't, what shows is the last we saw

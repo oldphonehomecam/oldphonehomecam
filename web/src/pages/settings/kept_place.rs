@@ -13,11 +13,11 @@ impl Kept {
     /// Cameras that record straight to the cloud, past the home computer.
     pub(crate) fn only_in_cloud(self) -> Vec<String> {
         let Self { ctx, home, .. } = self;
-        let movable = home.meta(ctx).map_or_default(|m| m.movable);
+        let movable = home.row(ctx).map_or_default(|m| m.movable);
         home.info.with_untracked(|s| {
             s.cameras
                 .iter()
-                .filter(|c| movable.contains(&c.id) || home.is_cloud_only(ctx))
+                .filter(|c| movable.contains(&c.id) || home.cloud_only(ctx))
                 .map(|c| c.name.clone())
                 .collect()
         })

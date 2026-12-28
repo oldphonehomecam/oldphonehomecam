@@ -4,9 +4,9 @@ use crate::actions::frame::Frame;
 use crate::adapters::address::param;
 use crate::adapters::discover::discover;
 use crate::adapters::me::me;
-use crate::models::found::Found;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::answers::{Found, Me};
 
 /// Which home a page is about.
 #[derive(Clone, Copy)]
@@ -41,18 +41,15 @@ pub(crate) fn use_home() -> Homes {
         set_searched.set(false);
         spawn_local(async move {
             let me = me().await;
-            let is_lan = me.as_ref().is_ok_and(|m| m["lan"].as_bool() == Some(true));
-            let is_signed_in = me.as_ref().is_ok_and(|m| {
-                !crate::services::account_answers::must_change(m)
-                    && (m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true))
-            });
+            let is_lan = me.as_ref().is_ok_and(Me::at_home);
+            let is_signed_in = me.as_ref().is_ok_and(Me::logged_in);
             set_lan.set(is_lan);
             set_signed_in.set(is_signed_in);
             if let Some(frame) = use_context::<Frame>() {
                 frame.lan.set(is_lan);
-                frame.cloud_signed_in.set(!is_lan && is_signed_in);
+                frame.cloud_signed_in.set(is_signed_in);
             }
-            let list = if me.as_ref().is_ok_and(crate::services::account_answers::must_change) {
+            let list = if me.as_ref().is_ok_and(Me::must_change_password) {
                 vec![]
             } else {
                 discover().await.unwrap_or_default()

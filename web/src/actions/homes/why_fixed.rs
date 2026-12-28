@@ -38,7 +38,7 @@ pub(crate) fn home_off(ctx: Ctx, home: HomeCtx) -> Option<String> {
 
 /// The camera records straight to the cloud, past any home computer.
 pub(crate) fn is_cloud_camera(ctx: Ctx, home: HomeCtx, id: &str) -> bool {
-    home.is_cloud_only(ctx) || home.meta(ctx).is_some_and(|m| m.movable.iter().any(|c| c == id))
+    home.cloud_only(ctx) || home.row(ctx).is_some_and(|m| m.movable.iter().any(|c| c == id))
 }
 
 pub(crate) fn camera_off(ctx: Ctx, home: HomeCtx, id: &str) -> Option<String> {

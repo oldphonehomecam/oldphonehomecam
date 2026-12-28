@@ -1,8 +1,10 @@
 //! The words for each state.
 
-use crate::models::sign::{Home, Sign, State};
+use protocol::answers::HomeStatus;
 
-pub(crate) fn sign(camera: Option<bool>, home: Option<Home>) -> Sign {
+use crate::models::sign::{Sign, State};
+
+pub(crate) fn sign(camera: Option<bool>, home: Option<HomeStatus>) -> Sign {
     Sign {
         state: State { camera, home },
         camera_name: "Kitchen".into(),
@@ -10,13 +12,14 @@ pub(crate) fn sign(camera: Option<bool>, home: Option<Home>) -> Sign {
     }
 }
 
-pub(crate) fn flat(online: u64, cameras: u64, waiting: u64) -> Home {
-    Home {
+pub(crate) fn flat(online: usize, cameras: usize, waiting: usize) -> HomeStatus {
+    HomeStatus {
         name: "Our flat".into(),
         cameras,
         online,
         waiting,
-        spare: false,
+        in_charge: true,
+        joining: None,
     }
 }
 

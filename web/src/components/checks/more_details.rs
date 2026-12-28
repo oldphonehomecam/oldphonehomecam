@@ -19,7 +19,7 @@ use leptos::prelude::*;
 #[allow(clippy::needless_pass_by_value, reason = "Leptos props are owned")]
 pub(crate) fn MoreDetails(home: HomeCtx, h: Health, tz: String) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let cloud_only = home.is_cloud_only(ctx);
+    let cloud_only = home.cloud_only(ctx);
     let hybrid_online = home.hybrid_offline_cloud_cameras(ctx);
     let computer_up = h.computer_online && hybrid_online == 0;
     let at = h.at;

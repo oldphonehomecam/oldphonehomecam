@@ -3,6 +3,7 @@
 use crate::adapters::http;
 use crate::adapters::page::window;
 use crate::adapters::storage::{local_get, local_set};
+use protocol::answers::Computers;
 
 /// On the home Wi-Fi: the pages of the home's other computers, for when this page's one is off.
 pub(crate) const OTHERS: &str = "hc_computers";
@@ -26,10 +27,7 @@ pub fn others() -> Vec<String> {
 
 /// Ask this home computer about the others, for when it's off.
 pub(crate) async fn learn_others() {
-    let Ok(t) = http::ask("GET", "/api/computers", None).await else {
-        return;
-    };
-    let v: serde_json::Value = serde_json::from_str(&t).unwrap_or_default();
-    let urls: Vec<String> = serde_json::from_value(v["urls"].clone()).unwrap_or_default();
-    keep_others(urls.iter());
+    if let Ok(computers) = http::read::<Computers>("GET", "/api/computers", None).await {
+        keep_others(computers.urls.iter());
+    }
 }

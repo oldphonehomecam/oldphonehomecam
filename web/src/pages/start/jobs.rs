@@ -5,8 +5,8 @@ use crate::actions::homes::follow_answers::at_home;
 use crate::adapters::page::secure_page;
 use crate::components::icon;
 use crate::locales::w;
-use crate::models::found::Found;
 use leptos::prelude::*;
+use protocol::answers::Found;
 
 /// One of the page's jobs: where it leads, what it is, what it does.
 pub(crate) fn job(href: String, title: &'static str, line: &'static str, more: Option<&'static str>) -> impl IntoView {

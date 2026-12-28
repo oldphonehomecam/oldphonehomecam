@@ -1,54 +1,46 @@
-//! What the server says of the account: its plan, what it allows, what is used of it.
+//! What the cloud says of the account: its plan, what it allows, what is used of it.
+
+use protocol::answers::{Me, Plan, PlanLimits};
 
 pub(crate) const READ_ONLY_GRACE_SECS: u64 = 30 * 86_400;
 
-/// Cloud account plan & capability flags read from `/api/me`.
+/// The account behind the page; on the home's own page there is none, and nothing is limited.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub(crate) struct AccountInfo {
-    pub plan: String,
-    pub watch_enabled: bool,
-    pub cloud_enabled: bool,
-    pub retention_days: u32,
-    pub storage_bytes: u64,
+    /// none: at home
+    pub plan: Option<Plan>,
+    pub limits: PlanLimits,
     pub read_only_since: Option<u64>,
     pub email: String,
     pub storage_used: u64,
-    /// watched and downloaded this month, and the most the plan allows
+    /// watched and downloaded this month
     pub egress_used: u64,
-    pub egress_bytes: u64,
     /// the account has a password (none: it logs in with passkeys only)
     pub has_password: bool,
-    /// times as "2:05 PM"; none: this server can't change it
+    /// times as "2:05 PM"; none: the home's page can't change it
     pub hour12: Option<bool>,
 }
 
-impl AccountInfo {
-    pub(crate) fn from_me(me: &serde_json::Value) -> Self {
-        let plan = me["plan"].as_str().unwrap_or("").to_string();
-        let limits = &me["limits"];
-        let watch_enabled = limits["watch_enabled"].as_bool().unwrap_or(true);
-        let cloud_enabled = limits["cloud_enabled"].as_bool().unwrap_or(true);
-        let retention_days = limits["retention_days"].as_u64().unwrap_or(0) as u32;
-        let storage_bytes = limits["storage_bytes"].as_u64().unwrap_or(0);
-        let read_only_since = me["read_only_since"].as_u64();
-        let usage = |k: &str| me["usage"][k].as_u64().unwrap_or(0);
+impl From<&Me> for AccountInfo {
+    fn from(me: &Me) -> Self {
+        let Some(account) = me.account() else {
+            return Self::default();
+        };
         Self {
-            plan,
-            watch_enabled,
-            cloud_enabled,
-            retention_days,
-            storage_bytes,
-            read_only_since,
-            email: me["email"].as_str().unwrap_or_default().into(),
-            storage_used: usage("storage_bytes"),
-            egress_used: usage("egress_bytes"),
-            egress_bytes: limits["egress_bytes"].as_u64().unwrap_or(0),
-            has_password: me["has_password"].as_bool().unwrap_or(false),
-            hour12: me["hour12"].as_bool(),
+            plan: Some(account.plan),
+            limits: account.limits,
+            read_only_since: account.read_only_since,
+            email: account.email.clone(),
+            storage_used: account.usage.storage_bytes,
+            egress_used: account.usage.egress_bytes,
+            has_password: account.has_password,
+            hour12: Some(account.hour12),
         }
     }
+}
 
+impl AccountInfo {
     pub(crate) fn is_read_only(&self) -> bool {
-        self.plan == "read_only"
+        self.plan == Some(Plan::ReadOnly)
     }
 }

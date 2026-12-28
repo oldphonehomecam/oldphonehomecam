@@ -7,8 +7,8 @@ use crate::adapters::storage;
 use crate::locales::w;
 use crate::models::camera_page::Lacks;
 use crate::models::filming::Conn;
-use crate::models::found::Found;
 use leptos::prelude::*;
+use protocol::answers::Found;
 
 pub(crate) fn another_home(a: Option<&Option<Found>>, b: Option<&Option<Found>>) -> bool {
     let key =

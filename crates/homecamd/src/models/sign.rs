@@ -1,22 +1,14 @@
 //! What the sign on the bar shows, and its words.
 
+use protocol::answers::HomeStatus;
+
 /// What the tray shows.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct State {
     /// this computer's webcam: None if it isn't set up here, else whether it is on
     pub camera: Option<bool>,
     /// the home, as the home computer says: None if the home computer doesn't answer
-    pub home: Option<Home>,
-}
-
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
-pub struct Home {
-    pub name: String,
-    pub cameras: u64,
-    pub online: u64,
-    pub waiting: u64,
-    /// this computer keeps a copy; another one of the home is in charge
-    pub spare: bool,
+    pub home: Option<HomeStatus>,
 }
 
 pub struct Sign {
@@ -52,7 +44,7 @@ impl Sign {
         let Some(h) = &self.state.home else {
             return "The home's page doesn't answer on this computer.".into();
         };
-        if h.spare {
+        if !h.in_charge {
             return format!("{} · spare computer", h.name);
         }
         let cameras = match (h.online, h.cameras) {

@@ -11,5 +11,6 @@
 pub mod models;
 
 pub use models::{
-    cameras::*, computer, frame::*, message::*, password::*, reason::*, request::*, role::*, say::*, version::*, voice,
+    answers, cameras::*, computer, frame::*, message::*, password::*, reason::*, request::*, role::*, say::*,
+    version::*, voice,
 };

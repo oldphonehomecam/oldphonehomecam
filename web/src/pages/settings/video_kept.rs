@@ -25,7 +25,7 @@ pub(crate) fn VideoKept(home: HomeCtx) -> impl IntoView {
     let why = Memo::new(move |_| home_off(ctx, home));
     let off = Signal::derive(move || why.with(Option::is_some));
     let has_cloud = Memo::new(move |_| home.info.with(|s| s.cloud));
-    let cloud_only = Memo::new(move |_| home.is_cloud_only(ctx));
+    let cloud_only = Memo::new(move |_| home.cloud_only(ctx));
     let keep = s.get(|k| *k);
     let k = Kept {
         ctx,

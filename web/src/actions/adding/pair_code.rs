@@ -6,7 +6,7 @@ use crate::adapters::interval::Interval;
 use crate::adapters::page::visible;
 use crate::adapters::{clock, http};
 use crate::models::failure::Failure;
-use crate::models::pair_code::{Code, QrPair};
+use crate::models::pair_code::Code;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use protocol::Reason;
@@ -54,16 +54,8 @@ impl PairCode {
         asking.set_value(true);
         let home_id = home.info.with_untracked(|s| s.id.clone());
         spawn_local(async move {
-            let next = match http::ask("POST", &format!("/api/homes/{home_id}/pair"), None).await {
-                Ok(body) => match serde_json::from_str::<QrPair>(&body) {
-                    Ok(mut q) => {
-                        if q.expires_at == 0 {
-                            q.expires_at = now_secs().saturating_add(300);
-                        }
-                        Code::Ready(q)
-                    }
-                    Err(e) => Code::Failed(reason(&e.into())),
-                },
+            let next = match http::read("POST", &format!("/api/homes/{home_id}/pair"), None).await {
+                Ok(code) => Code::Ready(code),
                 Err(Failure::Refused(Reason::PlanNeeded)) => Code::Forbidden,
                 Err(e) => Code::Failed(reason(&e)),
             };

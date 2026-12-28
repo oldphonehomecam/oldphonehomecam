@@ -36,7 +36,7 @@ pub fn follow_answers(homes: Homes, hush: Signal<bool>) -> RwSignal<bool> {
             // the page was left meanwhile
             let Some(was) = down.try_get_untracked() else { return };
             if let Ok(me) = me {
-                storage::local_set(AT_HOME, if me["lan"].as_bool() == Some(true) { "1" } else { "" });
+                storage::local_set(AT_HOME, if me.at_home() { "1" } else { "" });
                 if was {
                     down.set(false);
                     back.set(true);

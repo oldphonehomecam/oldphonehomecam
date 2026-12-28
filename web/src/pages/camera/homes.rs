@@ -4,8 +4,8 @@ use crate::components::icon;
 use crate::components::login::whole_page::LoginForm;
 use crate::locales::{rich, w};
 use crate::models::camera_page::Lacks;
-use crate::models::found::Found;
 use leptos::prelude::*;
+use protocol::answers::Found;
 
 /// The homes to pick from. Full loads: the page reads its home from the address as it opens.
 pub(crate) fn pick_home(homes: Vec<Found>) -> impl IntoView {

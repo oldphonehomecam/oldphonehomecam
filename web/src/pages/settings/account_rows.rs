@@ -28,7 +28,7 @@ pub(crate) fn AccountRows(conn: Connection) -> impl IntoView {
             a.email.clone()
         };
         // no plans in the app
-        let plan = (!android::in_app() && !a.plan.is_empty()).then(|| a.plan_title().to_string());
+        let plan = (!android::in_app() && a.plan.is_some()).then(|| a.plan_title().to_string());
         view! { <li><div class="srow"><span class="text"><span class="title">{email}</span>{plan.map(|p| view! { <span class="sub">{p}</span> })}</span></div></li> }
     };
     view! {
@@ -77,8 +77,8 @@ pub(crate) fn OtherDevices() -> impl IntoView {
     let click = move |_| {
         op.run(
             w().settings.logout_others_failed,
-            http::ask("POST", "/api/me/logout-others", None),
-            move |body| done.set(logged_out(&body).to_string()),
+            http::read("POST", "/api/me/logout-others", None),
+            move |ended| done.set(logged_out(ended).to_string()),
         );
     };
     view! {

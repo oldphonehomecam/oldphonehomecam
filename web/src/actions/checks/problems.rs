@@ -19,7 +19,7 @@ use leptos::prelude::*;
 /// What needs a look, the worst first; empty when nothing does. While the home computer is offline its
 /// cameras being offline follows from it and isn't listed.
 pub(crate) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Problem> {
-    let cloud_only = home.is_cloud_only(ctx);
+    let cloud_only = home.cloud_only(ctx);
     let ended = plan_ended(ctx);
     let gone = computer_offline(ctx, home);
     let mut l = Look {

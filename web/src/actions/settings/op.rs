@@ -22,11 +22,11 @@ impl Op {
     }
 
     /// Ask, then `ok` with the answer; else say "Couldn't <what>: <why>".
-    pub(crate) fn run(
+    pub(crate) fn run<T: 'static>(
         self,
         failure: &'static str,
-        ask: impl Future<Output = Res<String>> + 'static,
-        ok: impl FnOnce(String) + 'static,
+        ask: impl Future<Output = Res<T>> + 'static,
+        ok: impl FnOnce(T) + 'static,
     ) {
         if self.busy.get_untracked() {
             return;
@@ -40,7 +40,7 @@ impl Op {
                 return;
             }
             match r {
-                Ok(body) => ok(body),
+                Ok(answer) => ok(answer),
                 Err(e) => self.err.set(fill(failure, &[("error", &reason(&e))])),
             }
         });

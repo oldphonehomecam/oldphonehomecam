@@ -9,6 +9,7 @@ use crate::pages::start::set_up::{NewHome, SetUpDone};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use protocol::MIN_PASSWORD;
+use protocol::answers::SetUp;
 
 impl NewHome {
     pub(crate) fn new(home_id: String) -> Self {
@@ -63,23 +64,15 @@ impl NewHome {
         busy.set(true);
         let body = serde_json::json!({ "name": n, "password": self.password.get_untracked() });
         spawn_local(async move {
-            let r = http::ask("POST", "/api/setup", Some(body)).await;
+            let r = http::read::<SetUp>("POST", "/api/setup", Some(body)).await;
             busy.set(false);
-            match r.and_then(|t| Ok(serde_json::from_str::<serde_json::Value>(&t)?)) {
-                Ok(v) => {
-                    storage::local_set(
-                        &format!("hc_owner:{}", home_id.get_value()),
-                        v["login"].as_str().unwrap_or_default(),
-                    );
+            match r {
+                Ok(home) => {
+                    storage::local_set(&format!("hc_owner:{}", home_id.get_value()), &home.login);
                     forget_me();
                     // the plain address is short enough to type on a phone
-                    let urls = v["urls"].as_array().cloned().unwrap_or_default();
                     done.set(Some(SetUpDone {
-                        address: urls
-                            .iter()
-                            .filter_map(|u| u.as_str())
-                            .find(|u| u.starts_with("http://"))
-                            .map(String::from),
+                        address: home.urls.into_iter().find(|u| u.starts_with("http://")),
                     }));
                     focus_soon("#page-title");
                 }

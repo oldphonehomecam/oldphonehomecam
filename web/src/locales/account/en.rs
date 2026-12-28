@@ -45,4 +45,5 @@ pub const WORDS: Account = Account {
     with_every_camera_and_video: "With every camera and video in it.",
     your_account_plan_usage_and: "Your account, plan, usage and cameras, as one file. Videos are downloaded from each camera.",
     your_homes_videos_and_account: "Your homes, videos and account details are gone.",
+    cancel_your_subscription_too: "Your subscription is still active: cancel it too, in the billing portal.",
 };

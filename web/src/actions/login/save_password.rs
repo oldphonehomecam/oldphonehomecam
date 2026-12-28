@@ -15,6 +15,7 @@ use crate::models::failure::Failure;
 use crate::services::account_answers::login_too_old;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::answers::LoginsEnded;
 use protocol::{MAX_PASSWORD, MIN_PASSWORD, Reason};
 
 impl PasswordChange {
@@ -40,12 +41,12 @@ impl PasswordChange {
         busy.set(true);
         spawn_local(async move {
             let body = serde_json::json!({ "current": current, "new": next });
-            let r = http::ask("POST", "/api/me/password", Some(body)).await;
+            let r = http::read("POST", "/api/me/password", Some(body)).await;
             if busy.try_set(false).is_some() {
                 return;
             }
             match r {
-                Ok(body) => self.changed(add, &body),
+                Ok(ended) => self.changed(add, ended),
                 // adding one is allowed only for a while after logging in
                 Err(e) if add && login_too_old(&e) => self.fail("pw-submit", w().auth.log_in_again_to_add.into()),
                 Err(Failure::Refused(Reason::WrongPassword { .. })) => {
@@ -59,7 +60,7 @@ impl PasswordChange {
         });
     }
 
-    pub(crate) fn changed(self, add: bool, body: &str) {
+    pub(crate) fn changed(self, add: bool, ended: LoginsEnded) {
         let Self { ctx, done, .. } = self;
         ctx.account.update(|a| a.has_password = true);
         self.now.set(String::new());
@@ -70,7 +71,7 @@ impl PasswordChange {
             done.set(w().auth.password_added.into());
             ctx.frame.say(w().auth.password_added, false);
         } else {
-            done.set(fill(w().account.password_changed, &[("value", &logged_out(body))]));
+            done.set(fill(w().account.password_changed, &[("value", &logged_out(ended))]));
             ctx.frame.say(w().account.password_changed_2, false);
         }
         // the form closed under the focus: back to its row

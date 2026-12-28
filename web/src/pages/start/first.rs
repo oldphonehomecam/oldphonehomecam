@@ -9,6 +9,7 @@ use crate::locales::{fill, w};
 use crate::pages::start::jobs::{at_cloud, for_home, no_answer, outside};
 use crate::pages::start::set_up::SetUp;
 use leptos::prelude::*;
+use protocol::answers::Me;
 
 #[component]
 pub fn Start() -> impl IntoView {
@@ -31,7 +32,7 @@ pub fn Start() -> impl IntoView {
     // a new home, seen from the home computer itself
     let new = RwSignal::new(false);
     leptos::task::spawn_local(async move {
-        new.try_set(me().await.is_ok_and(|m| m["setup"].as_bool() == Some(true)));
+        new.try_set(me().await.is_ok_and(|me| matches!(me, Me::AtHome { setup: true, .. })));
     });
     // the camera page was left with its camera on, which stopped it
     let left = RwSignal::new(left_camera());

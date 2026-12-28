@@ -11,11 +11,11 @@ use crate::adapters::http;
 use crate::adapters::page::focus_soon;
 use crate::locales::w;
 use crate::models::failure::Failure;
-use crate::models::passkey::Passkey;
 use crate::services::account_answers::login_too_old;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use protocol::Reason;
+use protocol::answers::Passkey;
 
 /// Take a passkey off the account.
 pub(crate) fn remove_passkey(

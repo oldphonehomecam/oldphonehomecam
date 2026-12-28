@@ -34,7 +34,7 @@ impl Watching {
             owner: RwSignal::new(false),
             lan: RwSignal::new(false),
             account: RwSignal::new(AccountInfo::default()),
-            home_meta: RwSignal::new(HashMap::new()),
+            home_rows: RwSignal::new(HashMap::new()),
             quota_hit: RwSignal::new(false),
             connected: RwSignal::new(false),
             starting: RwSignal::new(false),

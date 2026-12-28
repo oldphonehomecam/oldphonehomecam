@@ -1,25 +1,14 @@
 //! Saves a password the person chose: after a temporary one, or from the emailed link.
 
+use crate::actions::login::replaced_password::NewPassword;
 use crate::actions::wording::login_errors::login_failure;
-use crate::adapters::http;
 use crate::adapters::page::focus_soon;
 use crate::locales::{fill, w};
 use crate::models::failure::Failure;
 use crate::models::res::Res;
-use crate::services::account_answers::logged_in;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use protocol::{MAX_PASSWORD, MIN_PASSWORD, Reason};
-use serde_json::json;
-
-/// What the new password replaces.
-#[derive(Clone)]
-pub(crate) enum NewPassword {
-    /// the temporary password just used to log in, kept in memory from the form
-    Temporary(String),
-    /// the token of the emailed link
-    Reset(String),
-}
 
 /// The new password as it is typed, twice.
 #[derive(Clone, Copy)]
@@ -80,12 +69,9 @@ impl PasswordChoice {
         self.bad.set(None);
         self.shown.set(false);
         self.busy.set(true);
-        let (url, body) = self.kind.with_value(|k| match k {
-            NewPassword::Temporary(current) => ("/api/me/password", json!({ "current": current, "new": password })),
-            NewPassword::Reset(token) => ("/api/password/reset", json!({ "token": token, "password": password })),
-        });
+        let kind = self.kind.get_value();
         spawn_local(async move {
-            let r = http::ask("POST", url, Some(body)).await;
+            let r = kind.save(password).await;
             // the page may have gone meanwhile
             if self.busy.try_set(false).is_some() {
                 return;
@@ -94,7 +80,7 @@ impl PasswordChoice {
         });
     }
 
-    pub(crate) fn answered(self, r: Res<String>) {
+    pub(crate) fn answered(self, r: Res<bool>) {
         let Self {
             expired,
             on_done,
@@ -102,11 +88,11 @@ impl PasswordChoice {
             ..
         } = self;
         match r {
-            Ok(body) => {
+            Ok(logged_in) => {
                 self.next.set(String::new());
                 self.again.set(String::new());
                 match on_log_in {
-                    Some(log_in) if !logged_in(&body) => log_in.run(()),
+                    Some(log_in) if !logged_in => log_in.run(()),
                     _ => on_done.run(()),
                 }
             }

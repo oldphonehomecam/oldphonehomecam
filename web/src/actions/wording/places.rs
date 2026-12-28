@@ -42,7 +42,7 @@ pub(crate) fn places_words(p: StoragePlaces, has_cloud: bool, heading: bool) -> 
 /// What the cloud keeps at most, in days: the plan's.
 pub(crate) fn cloud_cap(ctx: Ctx) -> Option<u32> {
     (!ctx.lan.get())
-        .then(|| ctx.account.with(|a| a.retention_days))
+        .then(|| ctx.account.with(|a| a.limits.retention_days))
         .filter(|d| *d > 0)
 }
 

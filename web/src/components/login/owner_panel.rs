@@ -9,6 +9,7 @@ use crate::components::login::fields::password_field;
 use crate::locales::{rich, w};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::answers::Me;
 
 /// The panel "Owner log in" opens on the home Wi-Fi.
 #[component]
@@ -19,8 +20,8 @@ pub(crate) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl
     let here = StoredValue::new(false);
     spawn_local(async move {
         let me = me().await;
-        here.try_set_value(me.as_ref().is_ok_and(|m| m["setup"].as_bool() == Some(true)));
-        let none = me.is_ok_and(|m| m["no_owner"].as_bool() == Some(true));
+        here.try_set_value(me.as_ref().is_ok_and(|me| matches!(me, Me::AtHome { setup: true, .. })));
+        let none = me.is_ok_and(|me| matches!(me, Me::AtHome { no_owner: true, .. }));
         no_owner.try_set(Some(none));
         request_animation_frame(move || {
             focus(if none { ".panel.login button" } else { "#owner-pw" });

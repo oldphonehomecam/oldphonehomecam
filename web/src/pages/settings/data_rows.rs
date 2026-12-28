@@ -12,6 +12,7 @@ use crate::components::ask::Ask;
 use crate::components::fold::Fold;
 use crate::locales::w;
 use leptos::prelude::*;
+use protocol::answers::{AccountDeleted, Plan};
 
 /// A copy of the person's data, deleting it all, and the policies.
 #[component]
@@ -29,20 +30,19 @@ pub(crate) fn DataRows(conn: Connection, deleted: RwSignal<Option<String>>) -> i
     let act = Callback::new(move |()| {
         erase.run(
             w().settings.delete_account_failed,
-            http::ask("DELETE", "/api/me", None),
-            move |body| {
-                let bill = serde_json::from_str::<serde_json::Value>(&body)
-                    .ok()
-                    .and_then(|v| v["billing_notice"].as_str().map(String::from));
-                deleted.set(Some(
-                    bill.unwrap_or_else(|| w().account.your_homes_videos_and_account.into()),
-                ));
+            http::read::<AccountDeleted>("DELETE", "/api/me", None),
+            move |answer| {
+                let mut said = w().account.your_homes_videos_and_account.to_string();
+                if answer.subscribed {
+                    said = format!("{said} {}", w().account.cancel_your_subscription_too);
+                }
+                deleted.set(Some(said));
                 conn.signed_out(None);
             },
         );
     });
     let question = Signal::derive(move || {
-        let paid = ctx.account.with(|a| matches!(a.plan.as_str(), "basic" | "plus"));
+        let paid = ctx.account.with(|a| a.plan.is_some_and(Plan::paid));
         if paid && !android::in_app() {
             w().account.erase_with_plan
         } else {

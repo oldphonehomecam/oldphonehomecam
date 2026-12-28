@@ -35,7 +35,6 @@ web/src/actions/filming/start_filming.rs 106
 web/src/actions/filming/uploader.rs 120
 web/src/actions/homes/joining.rs 150
 web/src/actions/homes/tile_now.rs 122
-web/src/actions/login/new_password.rs 107
 web/src/adapters/files.rs 103
 web/src/adapters/microphone.rs 108
 web/src/components/day/hour_bar.rs 112
@@ -48,7 +47,7 @@ web/src/pages/camera_view/play_live.rs 101
 web/src/pages/camera_view/save_video.rs 140
 web/src/pages/recap/shown_day.rs 137
 web/src/pages/recap/summary.rs 123
-web/src/pages/settings/computer_row.rs 114
+web/src/pages/settings/computer_row.rs 112
 web/src/pages/settings/home_rows.rs 120
 web/src/pages/settings/lists.rs 125
 web/src/pages/watch/cameras_now.rs 122

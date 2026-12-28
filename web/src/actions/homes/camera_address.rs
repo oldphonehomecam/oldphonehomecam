@@ -1,7 +1,7 @@
 //! Where this device becomes a camera of a home.
 
 use crate::adapters::page::secure_page;
-use crate::models::found::Found;
+use protocol::answers::Found;
 
 /// Where "Use this device as a camera" goes: this address's camera page when it can use the
 /// camera, else the home computer's secure address, else nowhere.

@@ -12,6 +12,7 @@ use crate::adapters::{clock, http};
 use crate::locales::w;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::answers::Placed;
 
 /// Tell the server where a camera is: `to` a home by its id, or a new one by its name. `done`
 /// gets that home's name; the list is read again.
@@ -33,16 +34,12 @@ pub(crate) fn say_place(
     };
     op.run(
         w().settings.save_failed,
-        async move { http::ask("POST", &url, Some(body)).await },
-        move |body| {
-            let name = serde_json::from_str::<serde_json::Value>(&body)
-                .ok()
-                .and_then(|v| v["name"].as_str().map(String::from))
-                .unwrap_or_default();
+        async move { http::read::<Placed>("POST", &url, Some(body)).await },
+        move |home| {
             // answered: the question goes at once
-            ctx.home_meta
+            ctx.home_rows
                 .update(|m| m.values_mut().for_each(|h| h.place_asks.retain(|a| a.camera != camera)));
-            done(name);
+            done(home.name);
             ctx.refresh();
             // a moved camera connects again: online by then
             spawn_local(async move {

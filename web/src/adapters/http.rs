@@ -6,6 +6,7 @@ use crate::adapters::me::forget_me;
 use crate::adapters::page::window;
 use crate::models::failure::Failure;
 use crate::models::res::Res;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
@@ -30,6 +31,11 @@ pub async fn ask(method: &str, url: &str, body: Option<Value>) -> Res<String> {
         leptos::logging::log!("{method} {url}: {e:?}");
     }
     answer
+}
+
+/// Ask, and read the answer.
+pub async fn read<T: DeserializeOwned>(method: &str, url: &str, body: Option<Value>) -> Res<T> {
+    Ok(serde_json::from_str(&ask(method, url, body).await?)?)
 }
 
 async fn sent(method: &str, url: &str, body: Option<Value>) -> Res<String> {

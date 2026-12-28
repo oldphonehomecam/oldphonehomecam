@@ -12,19 +12,15 @@ use crate::actions::wording::account_answers::refused;
 use crate::adapters::http;
 use crate::adapters::page::focus_soon;
 use crate::locales::w;
-use crate::models::passkey::Passkey;
 use crate::services::account_answers::login_too_old;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::answers::Passkey;
 
 pub(crate) async fn load_passkeys() -> Result<Vec<Passkey>, &'static str> {
-    let body = http::ask("GET", "/api/passkeys", None)
+    http::read("GET", "/api/passkeys", None)
         .await
-        .map_err(|e| refused(&e, w().auth.passkey_list_failed))?;
-    serde_json::from_str(&body).map_err(|e| {
-        leptos::logging::log!("passkeys: {e}");
-        w().auth.passkey_list_failed
-    })
+        .map_err(|e| refused(&e, w().auth.passkey_list_failed))
 }
 
 /// The account's passkeys, as the server lists them.

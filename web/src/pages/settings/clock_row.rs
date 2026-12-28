@@ -7,6 +7,7 @@ use crate::adapters::http;
 use crate::components::switch::Switch;
 use crate::locales::w;
 use leptos::prelude::*;
+use protocol::answers::Clock;
 
 /// How times are written, everywhere: here, on the home's own page, in the recap and its email.
 #[component]
@@ -18,7 +19,7 @@ pub(crate) fn ClockRow() -> impl IntoView {
         let body = serde_json::json!({ "hour12": want });
         op.run(
             w().settings.change_failed,
-            async move { http::ask("PUT", "/api/me/clock", Some(body)).await },
+            async move { http::read::<Clock>("PUT", "/api/me/clock", Some(body)).await },
             move |_| {
                 ctx.account.update(|a| a.hour12 = Some(want));
                 use_clock(want);

@@ -9,6 +9,7 @@ use crate::components::home_control::HomeControl;
 use crate::locales::w;
 use leptos::prelude::*;
 use leptos_router::components::A;
+use protocol::answers::CreatedHome;
 
 /// An account that keeps nothing in the cloud: where watching is free.
 #[component]
@@ -31,17 +32,14 @@ pub(crate) fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
         let body = serde_json::json!({ "name": w().watch.home, "tz": clock::browser_tz(), "mode": "cloud" });
         op.run(
             w().watch.create_home_failed,
-            async move { http::ask("POST", "/api/homes", Some(body)).await },
-            move |body| {
-                let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
-                on_made.run((v["id"].as_str().unwrap_or_default().into(), w().watch.home.into()));
-            },
+            async move { http::read::<CreatedHome>("POST", "/api/homes", Some(body)).await },
+            move |home| on_made.run((home.id, home.name)),
         );
     };
     move || {
         if !ctx.lan.get() && ctx.is_read_only() {
             view! { <div class="empty"><h2>{w().watch.no_cameras}</h2><p>{w().watch.this_account_cant_add_any}</p></div> }.into_any()
-        } else if !ctx.lan.get() && ctx.account.with(|a| a.cloud_enabled) {
+        } else if !ctx.lan.get() && ctx.account.with(|a| a.limits.cloud_enabled) {
             view! {
                 <div class="empty">
                     <h2>{w().watch.make_your_first_camera}</h2>

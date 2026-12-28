@@ -7,8 +7,8 @@ use crate::adapters::store::client::Client;
 use crate::adapters::{cache, http, page};
 use crate::models::account_info::AccountInfo;
 use crate::models::failure::Failure;
-use crate::services::account_answers::must_change;
 use protocol::Reason;
+use protocol::answers::Me;
 use std::rc::Rc;
 
 /// This page at another of the home's computers.
@@ -67,12 +67,13 @@ pub(crate) async fn connect(known: bool) -> Result<Connected, ConnectErr> {
         }
         ConnectErr::Other { lan: None, failure }
     })?;
-    let lan = me["lan"].as_bool().unwrap_or(false);
-    let authed = me["owner"].as_bool().unwrap_or(false) || me["authenticated"].as_bool().unwrap_or(false);
-    let account = AccountInfo::from_me(&me);
-    let refused = if !lan && (!authed || must_change(&me)) {
+    let lan = me.at_home();
+    let account = AccountInfo::from(&me);
+    let refused = if lan {
+        None
+    } else if !me.logged_in() {
         Some(ConnectErr::NeedLogin)
-    } else if !lan && (account.plan == "free" || !account.watch_enabled) {
+    } else if !account.limits.watch_enabled {
         Some(ConnectErr::FreePlan(account.clone()))
     } else {
         None
@@ -84,7 +85,7 @@ pub(crate) async fn connect(known: bool) -> Result<Connected, ConnectErr> {
         return Err(e);
     }
     // somebody else's homes were kept here
-    if cache::get::<serde_json::Value>("me").is_some_and(|(_, was)| was["account_id"] != me["account_id"]) {
+    if cache::get::<Me>("me").is_some_and(|(_, was)| account_id(&was) != account_id(&me)) {
         cache::clear();
     }
     cache::put("me", &me);
@@ -100,6 +101,10 @@ pub(crate) async fn connect(known: bool) -> Result<Connected, ConnectErr> {
         client,
         lan,
         account,
-        no_owner: lan && me["no_owner"].as_bool() == Some(true),
+        no_owner: matches!(me, Me::AtHome { no_owner: true, .. }),
     })
+}
+
+fn account_id(me: &Me) -> Option<&str> {
+    me.account().map(|account| account.account_id.as_str())
 }

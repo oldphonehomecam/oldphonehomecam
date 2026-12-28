@@ -35,7 +35,7 @@ pub(crate) fn PlaceSetting(
     let id = move || camera.with_untracked(|c| c.as_ref().map(|c| (c.id.clone(), c.name.clone())));
     let shown = Memo::new(move |_| {
         let one = camera.with(|c| c.as_ref().map(|c| c.id.clone()));
-        ctx.homes.with(|v| v.len() > 1) && one.is_some_and(|id| home.meta(ctx).is_some_and(|m| m.movable.contains(&id)))
+        ctx.homes.with(|v| v.len() > 1) && one.is_some_and(|id| home.row(ctx).is_some_and(|m| m.movable.contains(&id)))
     });
     let go = move |to: Result<String, String>| {
         let Some((id, name)) = id() else { return };

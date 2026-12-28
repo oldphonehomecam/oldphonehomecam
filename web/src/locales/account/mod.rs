@@ -49,4 +49,5 @@ pub struct Account {
     pub with_every_camera_and_video: &'static str,
     pub your_account_plan_usage_and: &'static str,
     pub your_homes_videos_and_account: &'static str,
+    pub cancel_your_subscription_too: &'static str,
 }

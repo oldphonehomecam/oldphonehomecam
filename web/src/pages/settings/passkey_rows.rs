@@ -10,8 +10,8 @@ use crate::adapters::{clock, storage};
 use crate::components::ask::Ask;
 use crate::components::fold::Fold;
 use crate::locales::{fill, w};
-use crate::models::passkey::Passkey;
 use leptos::prelude::*;
+use protocol::answers::Passkey;
 
 /// The account's passkeys: each with when it was added and last used, and Remove; and "Add a
 /// passkey" where the browser can make one.
@@ -72,7 +72,7 @@ pub(crate) fn PasskeyItem(
         created_at,
         last_used_at,
     } = key;
-    let date = |s: i64| day_label(s.saturating_mul(1000), &clock::browser_tz(), clock::now_ms(), true);
+    let date = |s: u64| day_label(s as i64 * 1000, &clock::browser_tz(), clock::now_ms(), true);
     let added = fill(w().auth.passkey_added_on, &[("date", &date(created_at))]);
     let used = last_used_at.map_or_else(
         || w().auth.passkey_never_used.into(),

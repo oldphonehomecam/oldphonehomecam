@@ -1,6 +1,7 @@
 //! Choosing a password after a temporary one, or a new one from the emailed link.
 
-use crate::actions::login::new_password::{NewPassword, PasswordChoice};
+use crate::actions::login::new_password::PasswordChoice;
+use crate::actions::login::replaced_password::NewPassword;
 use crate::adapters::page::focus_soon;
 use crate::components::login::expired_link::ExpiredLink;
 use crate::locales::w;

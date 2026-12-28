@@ -7,6 +7,7 @@ use crate::adapters::http;
 use crate::adapters::js::{get, set};
 use crate::adapters::page;
 use js_sys::Array;
+use protocol::answers::Me;
 use serde_json::json;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
@@ -22,8 +23,8 @@ pub(crate) async fn options(url: &str) -> Result<JsValue, PasskeyError> {
     Ok(public_key)
 }
 
-/// Log in with a passkey the browser offers; the answer is the `/api/me` body (the cookie is set).
-pub(crate) async fn passkey_login() -> Result<String, PasskeyError> {
+/// Log in with a passkey the browser offers (the cookie is set).
+pub(crate) async fn passkey_login() -> Result<Me, PasskeyError> {
     let public_key = options("/api/login/passkey/options").await?;
     let opts = CredentialRequestOptions::new();
     set(&opts, "publicKey", public_key);
@@ -36,7 +37,7 @@ pub(crate) async fn passkey_login() -> Result<String, PasskeyError> {
         "signature": text_of(&answer.signature()),
         "userHandle": answer.user_handle().as_ref().map_or_default(text_of),
     });
-    Ok(http::ask("POST", "/api/login/passkey", Some(body)).await?)
+    Ok(http::read("POST", "/api/login/passkey", Some(body)).await?)
 }
 
 /// Make a passkey for the account on this device, and give it to the server.

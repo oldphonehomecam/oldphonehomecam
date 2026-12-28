@@ -4,11 +4,15 @@ use crate::actions::homes::ctx::Ctx;
 use crate::actions::wording::times::use_clock;
 use crate::adapters::{cache, clock, http};
 use crate::models::account_info::AccountInfo;
-use crate::models::home_meta::home_metas;
 use domain::HomeInfo;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::answers::{HomeRow, Me};
 use std::collections::{HashMap, HashSet};
+
+fn by_id(rows: Vec<HomeRow>) -> HashMap<String, HomeRow> {
+    rows.into_iter().map(|row| (row.id.clone(), row)).collect()
+}
 
 impl Ctx {
     /// Read the homes and cameras again, and Cloud's word on each home, at the same time; false
@@ -18,20 +22,20 @@ impl Ctx {
             return false;
         };
         let lan = self.lan.get_untracked();
-        let metas = async {
+        let rows = async {
             if lan {
                 None
             } else {
-                http::ask("GET", "/api/homes", None).await.ok()
+                http::read::<Vec<HomeRow>>("GET", "/api/homes", None).await.ok()
             }
         };
-        let (list, metas) = futures::future::join(c.homes(), metas).await;
+        let (list, rows) = futures::future::join(c.homes(), rows).await;
         // the one the account had first comes first
         let Ok(list) = list else { return false };
         cache::put("homes", &list);
-        if let Some(rows) = metas.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
+        if let Some(rows) = rows {
             cache::put("home_rows", &rows);
-            self.home_meta.try_set(home_metas(rows));
+            self.home_rows.try_set(by_id(rows));
         }
         use_clock(list.first().is_some_and(|s| s.hour12));
         let now = clock::now_ms();
@@ -57,21 +61,18 @@ impl Ctx {
 
     /// What this browser saw last time, until the server answers.
     pub(crate) fn restore(self) {
-        let (Some((_, me)), Some((at, homes))) = (
-            cache::get::<serde_json::Value>("me"),
-            cache::get::<Vec<HomeInfo>>("homes"),
-        ) else {
+        let (Some((_, me)), Some((at, homes))) = (cache::get::<Me>("me"), cache::get::<Vec<HomeInfo>>("homes")) else {
             return;
         };
         if homes.is_empty() {
             return;
         }
-        let lan = me["lan"].as_bool().unwrap_or(false);
+        let lan = me.at_home();
         self.lan.set(lan);
         self.owner.set(!lan);
-        self.account.set(AccountInfo::from_me(&me));
+        self.account.set(AccountInfo::from(&me));
         if let Some((_, rows)) = cache::get("home_rows") {
-            self.home_meta.set(home_metas(rows));
+            self.home_rows.set(by_id(rows));
         }
         use_clock(homes.first().is_some_and(|s| s.hour12));
         self.homes.set(homes);
@@ -85,7 +86,7 @@ impl Ctx {
         self.loaded.try_set(false);
         self.fresh.try_set(false);
         self.homes.try_set(vec![]);
-        self.home_meta.try_set(HashMap::new());
+        self.home_rows.try_set(HashMap::new());
         self.pics.revoke_all();
     }
 

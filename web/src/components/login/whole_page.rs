@@ -3,7 +3,7 @@
 //! things when it doesn't work.
 
 use crate::actions::frame::Frame;
-use crate::actions::login::new_password::NewPassword;
+use crate::actions::login::replaced_password::NewPassword;
 use crate::actions::login::what_for::what_for;
 use crate::adapters::page;
 use crate::components::login::choose_password::ChoosePassword;

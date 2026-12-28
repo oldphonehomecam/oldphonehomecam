@@ -86,6 +86,6 @@ impl Store for HomeStore {
     }
 
     fn at_home(&self) -> bool {
-        !self.home.is_cloud_only(self.ctx)
+        !self.home.cloud_only(self.ctx)
     }
 }

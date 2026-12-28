@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use axum::extract::{ConnectInfo, State};
 use axum::http::{header, HeaderMap};
+use axum::Json;
+use protocol::answers::SetUp;
 use protocol::{password_fits, Reason};
 use shared::{password, Refusal};
 
@@ -37,8 +39,8 @@ pub(crate) async fn setup(
     State(a): State<Arc<ThisComputer>>,
     ConnectInfo(caller): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    axum::Json(s): axum::Json<Setup>,
-) -> Result<axum::Json<serde_json::Value>, Refusal> {
+    Json(s): Json<Setup>,
+) -> Result<Json<SetUp>, Refusal> {
     if !may_set_up(&a, caller, &headers) {
         return Err(Reason::SetUpAtComputer.into());
     }
@@ -52,7 +54,8 @@ pub(crate) async fn setup(
     a.set_owner(&password::hash_password(&s.password));
     let _ = a.store.lock().expect("store lock").set("home_name", name);
     a.renamed.notify_one();
-    Ok(axum::Json(
-        serde_json::json!({ "login": new_login(&a), "urls": a.lan_urls() }),
-    ))
+    Ok(Json(SetUp {
+        login: new_login(&a),
+        urls: a.lan_urls(),
+    }))
 }

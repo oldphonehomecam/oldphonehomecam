@@ -11,9 +11,9 @@ use crate::actions::homes::home_ctx::HomeCtx;
 use crate::adapters::android;
 use crate::adapters::interval::Interval;
 use crate::adapters::page::visible;
-use crate::models::found::Found;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::answers::Found;
 use std::collections::HashSet;
 
 /// The cameras that are in: not those that wait.

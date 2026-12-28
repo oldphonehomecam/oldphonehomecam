@@ -15,8 +15,8 @@ use leptos::prelude::*;
 pub(crate) fn RecapRow(home: HomeCtx, several: bool) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let op = Op::new();
-    let to = Memo::new(move |_| home.meta(ctx).and_then(|m| m.recap_email));
-    let on = Memo::new(move |_| home.meta(ctx).is_some_and(|m| m.recap_email_on));
+    let to = Memo::new(move |_| home.row(ctx).and_then(|m| m.recap_email));
+    let on = Memo::new(move |_| home.row(ctx).is_some_and(|m| m.recap_email_on));
     let set = Callback::new(move |want: bool| {
         let url = home_url(home, "/recap-email");
         let body = serde_json::json!({ "on": want });
@@ -25,7 +25,7 @@ pub(crate) fn RecapRow(home: HomeCtx, several: bool) -> impl IntoView {
             async move { http::ask("PUT", &url, Some(body)).await },
             move |_| {
                 let id = home.info.with_untracked(|s| s.id.clone());
-                ctx.home_meta.update(|m| {
+                ctx.home_rows.update(|m| {
                     if let Some(m) = m.get_mut(&id) {
                         m.recap_email_on = want;
                     }

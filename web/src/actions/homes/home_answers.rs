@@ -7,26 +7,26 @@
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
-use crate::models::home_meta::HomeMeta;
 use leptos::prelude::*;
+use protocol::answers::{HomeMode, HomeRow};
 
 impl HomeCtx {
     pub(crate) fn tz(self) -> String {
         self.info.with(|s| s.tz.clone())
     }
 
-    pub(crate) fn meta(self, ctx: Ctx) -> Option<HomeMeta> {
+    pub(crate) fn row(self, ctx: Ctx) -> Option<HomeRow> {
         let id = self.info.with(|s| s.id.clone());
-        ctx.home_meta.with(|m| m.get(&id).cloned())
+        ctx.home_rows.with(|m| m.get(&id).cloned())
     }
 
     /// True when this is a cloud-only Cloud home (no home computer linked).
-    pub(crate) fn is_cloud_only(self, ctx: Ctx) -> bool {
+    pub(crate) fn cloud_only(self, ctx: Ctx) -> bool {
         if ctx.lan.get() {
             return false;
         }
-        if let Some(m) = self.meta(ctx) {
-            return m.is_cloud_only();
+        if let Some(m) = self.row(ctx) {
+            return m.cloud_only();
         }
         self.health.with(|h| {
             h.as_ref()
@@ -36,11 +36,11 @@ impl HomeCtx {
 
     /// Count of online direct cloud cameras when a linked/hybrid home computer is offline.
     pub(crate) fn hybrid_offline_cloud_cameras(self, ctx: Ctx) -> usize {
-        if ctx.lan.get() || self.is_cloud_only(ctx) {
+        if ctx.lan.get() || self.cloud_only(ctx) {
             return 0;
         }
-        self.meta(ctx).map_or(0, |m| {
-            if m.is_hybrid_partial_offline() {
+        self.row(ctx).map_or(0, |m| {
+            if m.without_its_computer() {
                 m.direct_cameras_online
             } else {
                 0
@@ -51,12 +51,15 @@ impl HomeCtx {
     /// A home made on the web with a home computer: from outside, our server answers for that computer
     /// and doesn't pass changes on. They are made at home.
     pub(crate) fn fixed_from_here(self, ctx: Ctx) -> bool {
-        !ctx.lan.get() && self.meta(ctx).is_some_and(|m| m.mode == "cloud" && m.has_computer)
+        !ctx.lan.get()
+            && self
+                .row(ctx)
+                .is_some_and(|m| m.mode == HomeMode::Cloud && m.has_computer)
     }
 
     /// Of a camera: whether that holds for it (those that record straight to the cloud are ours).
     pub(crate) fn camera_fixed_from_here(self, ctx: Ctx, camera: &str) -> bool {
-        self.fixed_from_here(ctx) && self.meta(ctx).is_none_or(|m| !m.movable.iter().any(|c| c == camera))
+        self.fixed_from_here(ctx) && self.row(ctx).is_none_or(|m| !m.movable.iter().any(|c| c == camera))
     }
 
     /// Seen from outside, the home computer is offline (the server's last word).
@@ -68,7 +71,7 @@ impl HomeCtx {
     pub(crate) fn blocked(self, ctx: Ctx) -> Option<bool> {
         if !ctx.connected.get() {
             Some(true)
-        } else if !self.is_cloud_only(ctx) && self.offline() {
+        } else if !self.cloud_only(ctx) && self.offline() {
             Some(false)
         } else {
             None
