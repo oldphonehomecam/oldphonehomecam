@@ -49,4 +49,4 @@ pub mod wifi;
 pub mod words;
 
 pub use fill::{fill, rich, whole};
-pub use language::{choose, init, lang, saved, w};
+pub use language::{lang, saved, set_language, w};

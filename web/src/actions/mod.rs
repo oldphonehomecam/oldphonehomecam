@@ -7,6 +7,7 @@ pub(crate) mod day;
 pub(crate) mod filming;
 pub(crate) mod frame;
 pub(crate) mod homes;
+pub(crate) mod language;
 pub(crate) mod layer;
 pub(crate) mod login;
 pub(crate) mod passkeys;

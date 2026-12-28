@@ -2,6 +2,7 @@
 //! device as one of its cameras, or watch.
 
 use crate::actions::connection::open_frame::open_frame;
+use crate::actions::language::start_language;
 use crate::actions::layer::listen;
 use crate::adapters::page::window;
 use crate::adapters::text_size::measure_text;
@@ -23,19 +24,12 @@ pub(crate) mod models;
 pub(crate) mod pages;
 pub(crate) mod services;
 
-/// What `locales` asks of the browser.
-pub(crate) mod util {
-    pub(crate) use crate::adapters::android::{android_app_language, android_set_language, android_system_language};
-    pub(crate) use crate::adapters::page::window;
-    pub(crate) use crate::adapters::storage::local_get;
-}
-
 use leptos::prelude::*;
 use leptos_router::components::{Route, Router, Routes};
 use leptos_router::path;
 
 fn main() {
-    locales::init();
+    start_language();
     adapters::texts::set_texts(actions::wording::browser_texts::TEXTS);
     console_error_panic_hook::set_once();
     listen();

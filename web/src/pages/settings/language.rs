@@ -1,5 +1,6 @@
 //! The language of the pages.
 
+use crate::actions::language::choose;
 use crate::components::choices::choices;
 use crate::components::fold::Fold;
 use crate::locales;
@@ -16,7 +17,7 @@ pub(crate) fn LanguageRow() -> impl IntoView {
     let error = RwSignal::new(false);
     let label = |choice: Option<Lang>| choice.map_or_else(|| w().settings_page.language_automatic, Lang::name);
     let list = move || std::iter::once(None).chain(Lang::ALL.map(Some)).map(|choice| (choice, label(choice).to_string(), "")).collect();
-    let choose = move |choice| error.set(!locales::choose(choice));
+    let choose = move |choice| error.set(!choose(choice));
     view! {
         <li>
             <Fold title=Signal::stored(w().settings_page.language_title.to_string()) line=Signal::stored(label(saved).to_string()) open=open>
