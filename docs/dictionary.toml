@@ -9,14 +9,12 @@ skip = [
   '^docs/design/',
   '^docs/ux/',
   '^docs/legal/',                                  # as the website shows them
-  '^get\.sh$',                                     # installs older releases too, by their own names
   '^tools/rules/terms\.py$',
   '^LICENSE$',
   '(^|/)gradlew',
   '\.lock$',
   '(^|/)(de|es|fr|pt)\.rs$',
   '/values-\w+/',
-  '^tools/allow/',
 ]
 
 # where such a word means something else, or is a name we don't choose (regular expressions)
@@ -35,8 +33,7 @@ fine = [
   '(?i)get_?user_?media\w*',
   'clip-path|clipToOutline|ClipData|clipData|overflow(-[xy])?: clip',
   'PublicKeyCredentialUserEntity|"user"',
-  # names of the past: the files older releases shipped, the Firebase route that must stay gone
-  'homecamd-agent\.exe',
+  # a name of the past: the Firebase route that must stay gone
   '/api/auth/session',
   # systemd, Linux, Windows, Docker
   '--user\b|systemd user|user (services?|units?)|\.config/systemd/user|%u\b|multi-user\.target|\w*(USER|User)[=:]|\$USER|graphical-session\S*',
@@ -52,6 +49,8 @@ fine = [
   'hc_session',
   # Windows' own word, for when a service that failed counts as well again
   'ServiceFailureResetPeriod|reset_period',
+  # Python's own word, to start a program that stays
+  'start_new_session',
   # Chrome's developer tools
   'CDPSession',
   # RTSP's own word, a payment page's, and ffmpeg's `clip(value, least, most)`

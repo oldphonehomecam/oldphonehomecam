@@ -3,7 +3,7 @@
 # by install.sh):
 #   bin/homecamd computer|camera|recaps|tray|recognition [args]
 #   bin/homecamd camera stop|start|status   this computer's webcam (homecam-camera.service)
-# The home computer's link to a server (CLOUD_URL, COMPUTER_TOKEN, from `homecamd-server add-home`) is kept
+# The home computer's link to a server (CLOUD_URL, COMPUTER_TOKEN, from `homecam-cloud add-home`) is kept
 # out of the repository, in ~/.config/homecam/cloud.env (chmod 600).
 # Caller-provided overrides (e.g. HTTP_ADDR=... bin/homecamd computer) take precedence over homecam.env.
 set -euo pipefail

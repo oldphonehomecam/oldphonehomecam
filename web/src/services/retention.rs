@@ -2,8 +2,6 @@
 
 use domain::{Retention, StoragePlaces};
 
-// ---- how long a home keeps its videos
-
 /// Camera, home, cloud: whether each keeps video.
 pub(crate) const fn places_on(p: StoragePlaces) -> [bool; 3] {
     [p.camera, p.home, p.cloud]

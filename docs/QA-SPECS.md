@@ -14,7 +14,7 @@ found (the bug's case stays, as a regression check).
 | **AUTO** | The code's own checks | `./check.sh` (linters for every file type, our own rules, all tests) |
 | **PAIR** | A throwaway test server (`127.0.0.1:3095`) and home computer (`:3096` http, `:3097` https) from `target/release`, stores in `~/.cache/homecam-e2e-*`, headless Chrome with a fake camera playing kitchen footage | the QA harness scripts (outside the repo); both stopped by PID after |
 | **HOME** | The kitchen, our real home: `homecam-computer` (`:8766`), `homecam-camera`, `homecam-recaps` | `http://home-computer:8766/watch`; `journalctl --user -u homecam-*` |
-| **SRV** | Our server: `https://api.oldphonehomecam.com` (VPS, Caddy in front, `homecam-server` unit), linked to the kitchen | a browser outside the home network (or headless Chrome mapping the name to the VPS) |
+| **SRV** | Our server: `https://api.oldphonehomecam.com` (VPS, Caddy in front, `homecam-cloud` unit), linked to the kitchen | a browser outside the home network (or headless Chrome mapping the name to the VPS) |
 | **EMU** | The Android app on the emulator (`emulator-5560`) | `adb`; the emulator reaches this machine as `10.0.2.2` |
 | **PHONE** | The owner's phone with the app (a Pixel, Android 17), joined to HOME as "Phone" | `adb` over USB; settings a test changes are put back |
 | **DEV** | Real devices: other phones, phone browsers, Safari, Firefox | by hand (the owner) |
@@ -74,7 +74,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | D3 | Rebuild on delete or late footage | PAIR | the day is rebuilt with a higher `seq`; the disk floor never rebuilds |
 | D4 | Never slows recording | HOME | runs at low priority; the camera's log shows no gaps during a pass |
 
-## E. Server (`homecamd-server`, `api.oldphonehomecam.com`)
+## E. Server (`homecam-cloud`, `api.oldphonehomecam.com`)
 
 | # | Case | Env | Expected |
 |---|---|---|---|

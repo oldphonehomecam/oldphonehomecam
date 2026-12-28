@@ -4,8 +4,6 @@ use crate::actions::saving::change::Change;
 use crate::locales::w;
 use domain::{Between, CameraSettings, Orientation, StoragePlaces};
 
-// ---- a camera
-
 /// One thing about a camera.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum CameraSet {

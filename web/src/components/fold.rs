@@ -4,8 +4,6 @@ use crate::adapters::storage;
 use crate::components::icon;
 use leptos::prelude::*;
 
-// ---- controls
-
 /// A row's words: what it is, and how it is now.
 pub(crate) fn row_words(title: Signal<String>, line: Signal<String>) -> impl IntoView {
     view! { <span class="text"><span class="title">{title}</span><Show when=move || !line.with(String::is_empty)><span class="sub">{line}</span></Show></span> }

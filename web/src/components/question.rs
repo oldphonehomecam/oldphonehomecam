@@ -6,8 +6,6 @@ use crate::components::ask::Ask;
 use crate::locales::w;
 use leptos::prelude::*;
 
-// ---- a question before what can't be undone
-
 #[derive(Clone)]
 pub(crate) struct Asked {
     /// where it stands: its control's field

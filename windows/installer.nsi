@@ -51,18 +51,7 @@ Section
   SetShellVarContext all
   SetOutPath "$INSTDIR"
   ; an update: the old one lets go of its files
-  ${If} ${FileExists} "$INSTDIR\homecamd-service.exe"
-    ; from when each program was a file of its own
-    DetailPrint "Stopping the one that's here"
-    nsExec::ExecToLog '"$INSTDIR\homecamd-service.exe" take-down'
-    Pop $0
-    ; the names those releases shipped (up to release 0.1.4)
-    Delete "$INSTDIR\homecamd-agent.exe"
-    Delete "$INSTDIR\homecamd-camera.exe"
-    Delete "$INSTDIR\homecamd-recaps.exe"
-    Delete "$INSTDIR\homecamd-see.exe"
-    Delete "$INSTDIR\homecamd-service.exe"
-  ${ElseIf} ${FileExists} "$INSTDIR\homecamd.exe"
+  ${If} ${FileExists} "$INSTDIR\homecamd.exe"
     DetailPrint "Stopping the one that's here"
     nsExec::ExecToLog '"$INSTDIR\homecamd.exe" service take-down'
     Pop $0

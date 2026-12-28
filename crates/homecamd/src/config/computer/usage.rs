@@ -13,7 +13,7 @@ pub(crate) const COMPUTER_USAGE: &str = "usage:
       the home_id's store on the LAN. Environment: STORE_DIR (the home folder), INDEX_FILE
       (optional: the index elsewhere, needed when STORE_DIR is a network share), HOME_ID,
       CLOUD_URL (https://host) and
-      COMPUTER_TOKEN (from `homecamd-server add-home`; without them, LAN only), SERVER_CA (optional
+      COMPUTER_TOKEN (from `homecam-cloud add-home`; without them, LAN only), SERVER_CA (optional
       extra CA, PEM), HTTP_ADDR (e.g. 0.0.0.0:8766: the viewer on the LAN over HTTP),
       HTTPS_ADDR (e.g. 0.0.0.0:8767: the whole app, cameras too, self-signed) with WEB_DIR;
       NAMES_SERVER (e.g. https://api.oldphonehomecam.com: a home name with a real certificate for that

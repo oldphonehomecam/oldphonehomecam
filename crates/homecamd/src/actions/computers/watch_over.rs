@@ -15,8 +15,6 @@ impl ThisComputer {
     }
 }
 
-// ----- who is in charge
-
 /// Decide every second who is in charge, and look for the others. Runs forever.
 pub(crate) async fn run(computer: Arc<ThisComputer>) {
     let me = &computer.computers;

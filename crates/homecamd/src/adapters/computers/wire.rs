@@ -9,8 +9,6 @@ use tokio::sync::mpsc;
 
 use crate::adapters::http::connection::{In, Out};
 
-// ----- one connection
-
 /// The two sides of a connection, whichever library it came from. `say` goes before `send`: what
 /// is said never waits for pieces, so two computers sending each other a lot can't lock up.
 pub(crate) struct Wire {

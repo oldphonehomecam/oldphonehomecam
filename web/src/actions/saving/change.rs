@@ -3,8 +3,6 @@
 use crate::actions::homes::ctx::Ctx;
 use crate::models::res::Res;
 
-// ---- a choice that saves itself
-
 /// One field's new value.
 pub(crate) trait Change: Clone + PartialEq + Send + Sync + 'static {
     /// what the field is part of

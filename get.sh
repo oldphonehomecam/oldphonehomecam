@@ -143,32 +143,26 @@ if command -v bash >/dev/null 2>&1; then
 fi
 
 # Minimal POSIX fallback (e.g. Alpine without bash)
-# releases up to 0.1 call the home computer "agent", and its settings SITE and AGENT_HTTP(S)
-if grep -q AGENT_HTTP "$DIR/install.sh" 2>/dev/null; then
-  role=agent home_key=SITE http_key=AGENT_HTTP https_key=AGENT_HTTPS
-else
-  role=computer home_key=HOME_ID http_key=HTTP_ADDR https_key=HTTPS_ADDR
-fi
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/homecam"
 mkdir -p "$CONF"
 chmod 700 "$CONF"
 if [ ! -f "$CONF/homecam.env" ]; then
   HOME_ID="home-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
   STORE="${OPT_STORE:-${STORE_DIR:-$HOME/Videos/homecam}}"
-  HTTP="${HTTP_ADDR:-${AGENT_HTTP:-0.0.0.0:8766}}"
-  HTTPS="${HTTPS_ADDR:-${AGENT_HTTPS:-0.0.0.0:8767}}"
+  HTTP="${HTTP_ADDR:-0.0.0.0:8766}"
+  HTTPS="${HTTPS_ADDR:-0.0.0.0:8767}"
   NAMES="${NAMES_SERVER-https://api.oldphonehomecam.com}"
   cat >"$CONF/homecam.env" <<EOF
 STORE_DIR="$STORE"
-$home_key=$HOME_ID
-$http_key=$HTTP
-$https_key=$HTTPS
+HOME_ID=$HOME_ID
+HTTP_ADDR=$HTTP
+HTTPS_ADDR=$HTTPS
 NAMES_SERVER=$NAMES
 EOF
   if [ -n "$OPT_NAME" ]; then
-    STORE_DIR="$STORE" "$DIR/target/release/homecamd" "$role" name "$OPT_NAME"
+    STORE_DIR="$STORE" "$DIR/target/release/homecamd" computer name "$OPT_NAME"
   fi
 fi
 echo "Installed to $DIR (POSIX mode, no bash/systemd)."
 echo "Start the home computer with:"
-echo "  set -a; . $CONF/homecam.env; set +a; $DIR/target/release/homecamd $role"
+echo "  set -a; . $CONF/homecam.env; set +a; $DIR/target/release/homecamd computer"

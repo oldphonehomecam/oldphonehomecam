@@ -8,8 +8,6 @@ use crate::locales::{fill, w};
 use domain::StoragePlaces;
 use leptos::prelude::*;
 
-// ---- where videos are kept
-
 /// "at home and in the cloud"
 pub(crate) fn places_words(p: StoragePlaces, has_cloud: bool, heading: bool) -> String {
     let mut places = Vec::new();

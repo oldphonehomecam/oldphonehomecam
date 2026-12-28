@@ -62,7 +62,7 @@ Cameras:
 ```text
  CAPTURE                     HOME (1 per house)                 OUR SERVER (paid, optional)
 ┌────────────────────┐      ┌───────────────────────┐         ┌──────────────────────────┐
-│ Android app        │      │ homecamd computer     │         │ homecamd-server          │
+│ Android app        │      │ homecamd computer     │         │ homecam-cloud            │
 │ browser camera     │─────►│  store, approvals,    │────────►│  owner login, homes,     │
 │ homecamd camera    │◄─────│  watching at home,    │◄────────│  off-home copy,          │
 │  all on recorder   │ live │  live view, health    │ outside │  outside watching        │
@@ -86,7 +86,7 @@ Cameras:
 | **`homecamd-recognition`** | Says what moved, for cameras that have it on (see Recognising what moved) | Started by the home computer, on its store |
 | **`homecamd recaps`** | Each day's picture and 10 s video, at low priority | Next to the home computer, on its store |
 | **`homecamd service`** | Keeps the home computer and the recaps running where there is no systemd, as a service | Windows |
-| **`homecamd-server`** | Outside watching, an off-home copy, the owner's login, joining a camera from away; home names (DNS) so every home's page has a real certificate (free) | Our machine only; not installable by others |
+| **`homecam-cloud`** | Outside watching, an off-home copy, the owner's login, joining a camera from away; home names (DNS) so every home's page has a real certificate (free) | Our machine only; not installable by others |
 | **Web app** | Watching: cameras, videos, live view, recaps, health, settings; and the browser camera | Any browser; served by the home computer and the server |
 
 Rules:
