@@ -63,4 +63,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("com.google.zxing:core:3.5.3")
+    testImplementation("junit:junit:4.13.2")
+    // the unit tests' android.jar has only stubs of org.json: the real one, to read the core's JSON
+    testImplementation("org.json:json:20250517")
 }

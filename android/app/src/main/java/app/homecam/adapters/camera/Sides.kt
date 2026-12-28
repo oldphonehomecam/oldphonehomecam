@@ -4,6 +4,7 @@ package app.homecam.adapters.camera
 import android.content.Context
 import android.view.OrientationEventListener
 import android.view.Surface
+import app.homecam.models.Orientation
 import kotlin.math.abs
 
 internal class Sides(private val ctx: Context) {
@@ -28,17 +29,17 @@ internal class Sides(private val ctx: Context) {
         }
     }
 
-    /** How the owner says it stands ("up", "left", "right", "down"), from the status; else "". */
-    @Volatile var fixed = ""
+    /** How the owner says it stands, from the status; null: nothing said. */
+    @Volatile var fixed: Orientation? = null
 
     /** The side the frames follow: the owner's, else the phone's, else the screen's. Lying on
      *  its right side (seen from behind it, its top to the right) is the screen turned to 270. */
     fun forFrames(): Int = when (fixed) {
-        "up" -> Surface.ROTATION_0
-        "right" -> Surface.ROTATION_270
-        "down" -> Surface.ROTATION_180
-        "left" -> Surface.ROTATION_90
-        else -> orientation.takeIf { it >= 0 } ?: ofScreen()
+        Orientation.Up -> Surface.ROTATION_0
+        Orientation.Right -> Surface.ROTATION_270
+        Orientation.Down -> Surface.ROTATION_180
+        Orientation.Left -> Surface.ROTATION_90
+        null -> orientation.takeIf { it >= 0 } ?: ofScreen()
     }
 
     fun ofScreen(): Int = ctx.screenRotation() ?: Surface.ROTATION_0

@@ -4,20 +4,21 @@ package app.homecam.actions
 import android.content.Context
 import app.homecam.R
 import app.homecam.locales.powerLine
+import app.homecam.models.CameraStatus
 import app.homecam.models.HomeLink
 import app.homecam.models.Notice
-import org.json.JSONObject
+import app.homecam.models.Outbox
 
-/** The status (JSON), read for people: the same states and words as the browser's camera page
+/** The status, read for people: the same states and words as the browser's camera page
  *  (docs/design/04-camera.md). */
-class CameraWords(ctx: Context, s: JSONObject, name: String) {
-    val link: HomeLink = HomeLink.of(s.optJSONObject("link"))
-    val recording = s.optBoolean("recording")
-    val live = s.optBoolean("live")
-    private val videos = s.optInt("recordings")
+class CameraWords(ctx: Context, s: CameraStatus, name: String) {
+    val link: HomeLink = s.link
+    val recording = s.recording
+    val live = s.live
+    private val videos = s.recordings
 
     /** another app holds the camera: nothing is recorded */
-    private val blind = s.optBoolean("blind")
+    private val blind = s.blind
     val headline: String = ctx.getString(
         when {
             blind -> R.string.camera_paused
@@ -39,7 +40,7 @@ class CameraWords(ctx: Context, s: JSONObject, name: String) {
     val notices: List<Notice> = listOfNotNull(
         if (blind) blindNotice(ctx) else null,
         linkNotice(ctx, link, name),
-        powerNotice(ctx, s.optJSONObject("power"))
+        powerNotice(ctx, s.power)
     )
     val details: List<Pair<String, String>> = listOf(
         ctx.getString(R.string.details_home) to when (link) {
@@ -50,16 +51,16 @@ class CameraWords(ctx: Context, s: JSONObject, name: String) {
             is HomeLink.In -> ctx.getString(R.string.details_sending_to, link.home)
         },
         ctx.resources.getQuantityString(R.plurals.details_videos, videos) to videos.toString(),
-        ctx.getString(R.string.details_outbox) to outbox(ctx, s),
+        ctx.getString(R.string.details_outbox) to outbox(ctx, s.outbox),
         ctx.getString(R.string.details_picture) to
-            s.optString("video").replace("×", " × ").ifEmpty { ctx.getString(R.string.details_picture_starting) },
-        ctx.getString(R.string.details_power) to powerLine(ctx, s.optJSONObject("power")),
-        ctx.getString(R.string.details_camera_id) to s.optString("camera")
+            s.video.replace("×", " × ").ifEmpty { ctx.getString(R.string.details_picture_starting) },
+        ctx.getString(R.string.details_power) to
+            powerLine(ctx, s.power.battery, s.power.charging == true, s.power.hot, s.power.saver),
+        ctx.getString(R.string.details_camera_id) to s.camera
     )
 
-    private fun outbox(ctx: Context, s: JSONObject): String {
-        val o = s.optJSONArray("outbox")
-        if (o == null || o.getInt(0) == 0) return ctx.getString(R.string.details_outbox_empty)
-        return ctx.getString(R.string.details_outbox_size, o.getLong(1) / 1e6)
+    private fun outbox(ctx: Context, o: Outbox): String {
+        if (o.pieces == 0) return ctx.getString(R.string.details_outbox_empty)
+        return ctx.getString(R.string.details_outbox_size, o.bytes / 1e6)
     }
 }

@@ -5,8 +5,8 @@ import android.content.Context
 import app.homecam.R
 import app.homecam.models.HomeLink
 import app.homecam.models.Notice
+import app.homecam.models.Power
 import app.homecam.models.Tone
-import org.json.JSONObject
 
 internal fun blindNotice(ctx: Context) =
     Notice(Tone.Warn, ctx.getString(R.string.camera_in_use), ctx.getString(R.string.camera_in_use_help))
@@ -35,24 +35,22 @@ internal fun linkNotice(ctx: Context, link: HomeLink, name: String): Notice? = w
 }
 
 /** One power notice at a time: low battery, then heat, then on battery. */
-internal fun powerNotice(ctx: Context, p: JSONObject?): Notice? {
-    p ?: return null
-    val pct = if (p.isNull("battery")) -1 else p.optInt("battery", -1)
-    val charging = p.optBoolean("charging")
+internal fun powerNotice(ctx: Context, p: Power): Notice? {
+    val pct = p.battery ?: -1
     return when {
-        pct in 0..19 && !charging -> Notice(
+        pct in 0..19 && p.charging != true -> Notice(
             Tone.Warn,
             ctx.getString(R.string.power_low_battery, pct),
             ctx.getString(R.string.power_low_battery_help)
         )
 
-        p.optBoolean("hot") -> Notice(
+        p.hot -> Notice(
             Tone.Warn,
             ctx.getString(R.string.power_hot),
             ctx.getString(R.string.power_hot_help)
         )
 
-        p.optBoolean("saver") -> Notice(
+        p.saver -> Notice(
             Tone.Info,
             ctx.getString(R.string.power_saver),
             ctx.getString(R.string.power_saver_help)

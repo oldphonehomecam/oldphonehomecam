@@ -13,6 +13,7 @@ import app.homecam.adapters.preferences.saveOff
 import app.homecam.adapters.preferences.saveOn
 import app.homecam.adapters.preferences.saved
 import app.homecam.adapters.preferences.text
+import app.homecam.models.CameraStatus
 import app.homecam.models.Stop
 import app.homecam.models.Stop.Why
 
@@ -36,8 +37,8 @@ class CameraService : LifecycleService() {
     private val sign by lazy { CameraNotification(this, Intent(this, CameraService::class.java).setAction(STOP)) }
     private var camera: RunningCamera? = null
 
-    /** The core's status now (JSON). */
-    val status: String get() = camera?.status ?: "{}"
+    /** The core's status now. */
+    val status: CameraStatus get() = camera?.status ?: CameraStatus.NONE
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)

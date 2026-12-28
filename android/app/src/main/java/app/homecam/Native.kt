@@ -49,6 +49,6 @@ object Native {
     /** Whether it plays now; else it can't. */
     @JvmStatic external fun voiced(h: Long, plays: Boolean)
 
-    /** JSON: link, recording, live, recordings, video, outbox [n, bytes], encode [height, fps], power, failed. */
+    /** JSON (crates/recorder, Status): read it as [app.homecam.models.CameraStatus]. */
     @JvmStatic external fun status(h: Long): String
 }

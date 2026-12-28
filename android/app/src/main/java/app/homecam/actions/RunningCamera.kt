@@ -11,9 +11,9 @@ import app.homecam.adapters.notifications.CameraNotification
 import app.homecam.adapters.power.KeepAwake
 import app.homecam.adapters.power.tellPower
 import app.homecam.adapters.sound.startSpeaker
+import app.homecam.models.CameraStatus
 import app.homecam.models.HomeLink
 import app.homecam.models.Stop
-import org.json.JSONObject
 
 /** The core runs already, as [handle]; when it fails, [failed] gets its reason. Main thread only. */
 internal class RunningCamera(
@@ -28,7 +28,7 @@ internal class RunningCamera(
     private val speaker = startSpeaker(service, handle)
     private val awake = KeepAwake()
 
-    @Volatile var status: String = "{}"
+    @Volatile var status: CameraStatus = CameraStatus.NONE
         private set
     private var ticks = 0
 
@@ -43,16 +43,16 @@ internal class RunningCamera(
     /** Once a second: status, power every 10 s, and a new pipeline when the size or rate changes. */
     private fun tick() {
         if (handle == 0L) return
-        val s = JSONObject(Native.status(handle))
-        s.optJSONObject("failed")?.let { return failed(Stop.of(it)) }
+        val core = CameraStatus.of(Native.status(handle))
+        core.failed?.let { return failed(it) }
         // another app holds the camera: say so (a pipeline being rebuilt closes it for a moment)
         closedTicks = if (camera.open) 0 else closedTicks + 1
-        if (closedTicks >= 3) s.put("blind", true)
-        status = s.toString()
-        search.tick(handle, away = HomeLink.of(s.optJSONObject("link")) == HomeLink.Away)
+        val s = core.copy(blind = closedTicks >= 3)
+        status = s
+        search.tick(handle, away = s.link == HomeLink.Away)
         if (ticks % 10 == 0) tellPower(service, handle)
-        camera.turn(fixed = if (s.isNull("orientation")) "" else s.optString("orientation"))
-        camera.encodeAt(s.getJSONArray("encode").let { Pair(it.getInt(0), it.getInt(1)) })
+        camera.turn(fixed = s.orientation)
+        camera.encodeAt(s.encode)
         val words = CameraWords(service, s, sign.name)
         sign.say(words.headline, words.sub)
         ticks++

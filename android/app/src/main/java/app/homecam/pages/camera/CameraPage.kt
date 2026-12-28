@@ -16,7 +16,6 @@ import app.homecam.pages.keepRefusals
 import app.homecam.pages.keepScreenOn
 import app.homecam.pages.mayUseCamera
 import app.homecam.pages.setup.Setup
-import org.json.JSONObject
 
 class CameraPage(private val screen: Screen) {
     private val ctx = screen.activity
@@ -86,7 +85,7 @@ class CameraPage(private val screen: Screen) {
         on.view.isVisible = running
         ctx.keepScreenOn(running)
         heading.refresh(running)
-        if (service != null) return showOn(CameraWords(ctx, JSONObject(service.status), screen.saved.text("name")))
+        if (service != null) return showOn(CameraWords(ctx, service.status, screen.saved.text("name")))
         stage.hideWatching()
         off.refresh()
         picture.refresh()

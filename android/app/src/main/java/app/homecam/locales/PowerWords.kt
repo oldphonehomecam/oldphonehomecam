@@ -3,14 +3,12 @@ package app.homecam.locales
 
 import android.content.Context
 import app.homecam.R
-import org.json.JSONObject
 
-fun powerLine(ctx: Context, p: JSONObject?): String {
-    val hot = p?.optBoolean("hot") == true
-    val saver = p?.optBoolean("saver") == true
-    if (p == null || p.isNull("battery")) return ctx.getString(withoutBattery(hot, saver))
-    val label = if (p.optBoolean("charging")) charging(hot, saver) else onBattery(hot, saver)
-    return ctx.getString(label, p.getInt("battery"))
+/** [battery]: percent, null when the phone doesn't tell. */
+fun powerLine(ctx: Context, battery: Int?, plugged: Boolean, hot: Boolean, saver: Boolean): String {
+    battery ?: return ctx.getString(withoutBattery(hot, saver))
+    val label = if (plugged) charging(hot, saver) else onBattery(hot, saver)
+    return ctx.getString(label, battery)
 }
 
 private fun withoutBattery(hot: Boolean, saver: Boolean): Int = when {

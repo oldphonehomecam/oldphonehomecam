@@ -11,7 +11,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import app.homecam.Native
 import app.homecam.adapters.preferences.saved
-import org.json.JSONObject
+import app.homecam.models.CameraStatus
+import app.homecam.models.Orientation
 
 /** All of it runs on the main thread, except the frames. [handle] is the running core's, 0 when it's off. */
 class RecordingCamera(private val service: LifecycleService, main: Handler, private val handle: () -> Long) {
@@ -67,7 +68,7 @@ class RecordingCamera(private val service: LifecycleService, main: Handler, priv
     /** Every second: the frames (and so the video) follow how the phone stands ([fixed]: how the
      *  owner says it does), once it has stood so for 2 s and no video is being recorded (a video
      *  keeps one shape; the encoder restarts at the new one). */
-    fun turn(fixed: String) {
+    fun turn(fixed: Orientation?) {
         sides.fixed = fixed
         val r = sides.forFrames()
         if (r != wanted) {
@@ -79,7 +80,7 @@ class RecordingCamera(private val service: LifecycleService, main: Handler, priv
         val a = analysis ?: return
         if (a.targetRotation == r || wantedFor < 2) return
         // asked now, not from the last second's status: a video opening meanwhile keeps its shape
-        if (JSONObject(Native.status(handle())).optBoolean("recording")) return
+        if (CameraStatus.of(Native.status(handle())).recording) return
         a.targetRotation = r
         Native.turned(handle())
     }
