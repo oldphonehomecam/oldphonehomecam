@@ -10,7 +10,7 @@ use super::{Ctx, address, day, focus, focus_soon, hash, lan_login_key};
 use crate::{Frame, net, util};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::Action;
+use protocol::Action;
 
 /// Why a try didn't get in, read from the server's or the home computer's answer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

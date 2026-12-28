@@ -6,10 +6,10 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use camcore::Camera;
 use homecamd::common::marks::approved_key;
 use homecamd::home::{connection, run, Config, Join, Times};
-use store::db::{default_floor, disk_space, Store};
+use recorder::Camera;
+use storage::db::{default_floor, disk_space, Store};
 
 struct Home {
     dir: PathBuf,
@@ -103,7 +103,7 @@ fn a_camera_sends_encrypted_and_to_its_own_home_only() {
     let mut home = Home::new("home");
     let camera_dir = home.dir.join("camera");
     std::fs::create_dir_all(&camera_dir).unwrap();
-    let id = camcore::camera_id(&camera_dir).unwrap();
+    let id = recorder::camera_id(&camera_dir).unwrap();
     home.approve(&id);
     home.start(http, Some(https));
     std::thread::sleep(Duration::from_millis(500));
@@ -142,7 +142,7 @@ fn a_home_without_a_secure_page_still_works() {
     let mut home = Home::new("old");
     let camera_dir = home.dir.join("camera");
     std::fs::create_dir_all(&camera_dir).unwrap();
-    let id = camcore::camera_id(&camera_dir).unwrap();
+    let id = recorder::camera_id(&camera_dir).unwrap();
     home.approve(&id);
     home.start(http, None);
     std::thread::sleep(Duration::from_millis(500));

@@ -11,7 +11,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use camcore::Camera;
+use recorder::Camera;
 
 use super::pipe::Pipe;
 use super::ts::{Reader, Video};

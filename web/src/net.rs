@@ -5,10 +5,11 @@ use crate::words::w;
 
 use std::cell::RefCell;
 
+use domain::Ms;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use futures::future::{LocalBoxFuture, Shared};
 use futures::{FutureExt, StreamExt};
-use proto::{Ms, Msg};
+use protocol::Msg;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{BinaryType, MessageEvent, WebSocket};

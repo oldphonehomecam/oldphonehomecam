@@ -8,9 +8,10 @@ use crate::words::{fill, w};
 
 use std::collections::HashMap;
 
+use domain::{Ms, Recording, days_from_civil};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Ms, Query, Recording, days_from_civil};
+use protocol::Query;
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::parts::{and, since};
@@ -171,7 +172,7 @@ pub(super) fn crop_style([x, y, w, h]: [f64; 4]) -> String {
 
 /// What was recognised in a recording: "Pet", "Person, pet"; empty: nothing, or nobody looked.
 pub(super) fn seen_words(p: &Recording, in_sentence: bool) -> String {
-    use proto::Subject;
+    use domain::Subject;
     p.recognition
         .iter()
         .flat_map(|r| &r.sightings)

@@ -128,18 +128,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
-name = "camcore"
-version = "0.1.4"
-dependencies = [
- "detect",
- "jni",
- "media",
- "proto",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "camino"
 version = "1.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -348,6 +336,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "domain"
+version = "0.1.4"
+dependencies = [
+ "serde",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -574,15 +570,16 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 name = "homecam-web"
 version = "0.1.0"
 dependencies = [
- "camcore",
  "console_error_panic_hook",
  "detect",
+ "domain",
  "futures",
  "js-sys",
  "leptos",
  "leptos_router",
  "media",
- "proto",
+ "protocol",
+ "recorder",
  "serde",
  "serde_json",
  "wasm-bindgen",
@@ -1172,14 +1169,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "proto"
+name = "protocol"
 version = "0.1.4"
 dependencies = [
  "base64",
- "detect",
+ "domain",
  "serde",
  "serde_json",
- "sha2 0.11.3",
 ]
 
 [[package]]
@@ -1270,6 +1266,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "recorder"
+version = "0.1.4"
+dependencies = [
+ "detect",
+ "domain",
+ "jni",
+ "media",
+ "protocol",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

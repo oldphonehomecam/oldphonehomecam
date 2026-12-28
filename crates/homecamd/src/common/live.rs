@@ -1,4 +1,4 @@
-//! Live video fan-out: one camera's frames (binary frames, see `proto::Bin`) to any number of
+//! Live video fan-out: one camera's frames (binary frames, see `protocol::Bin`) to any number of
 //! viewers. The latest init segment is kept so a new viewer can start at the next keyframe.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -23,7 +23,7 @@ impl Default for Live {
 impl Live {
     /// A frame from the camera (already encoded as a binary frame).
     pub fn publish(&self, frame: Bytes) {
-        let is_init = proto::decode_bin(&frame).is_some_and(|(h, _)| h.init);
+        let is_init = protocol::decode_bin(&frame).is_some_and(|(h, _)| h.init);
         if is_init {
             *self.init.lock().expect("live lock") = Some(frame.clone());
         }
@@ -63,7 +63,7 @@ impl Viewer {
         loop {
             match self.rx.recv().await {
                 Ok(f) => {
-                    let Some((h, _)) = proto::decode_bin(&f) else { continue };
+                    let Some((h, _)) = protocol::decode_bin(&f) else { continue };
                     if h.init {
                         self.synced = false;
                         return Some(f);

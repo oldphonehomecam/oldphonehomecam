@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Rust core (crates/camcore) for Android into app/src/main/jniLibs.
+# Builds the Rust core (crates/recorder) for Android into app/src/main/jniLibs.
 # Needs rustup (it installs the version in rust-toolchain.toml and the Android targets) and the NDK (ANDROID_HOME, default ~/Android/sdk). Pass ABIs
 # to build only some: `./build-rust.sh x86_64` (the emulator), `arm64-v8a` (phones),
 # `armeabi-v7a` (older 32-bit phones); default all three, as Google Play needs.
@@ -25,8 +25,8 @@ for abi in "$@"; do
   cc="$BIN/${target/armv7/armv7a}${API}-clang"
   up=$(echo "$target" | tr 'a-z-' 'A-Z_')
   env "CARGO_TARGET_${up}_LINKER=$cc" "CC_${target//-/_}=$cc" "AR_${target//-/_}=$BIN/llvm-ar" RUSTC="$TC/rustc" \
-    "$TC/cargo" build --manifest-path ../Cargo.toml --release -p camcore --lib --target "$target"
+    "$TC/cargo" build --manifest-path ../Cargo.toml --release -p recorder --lib --target "$target"
   mkdir -p "app/src/main/jniLibs/$abi"
-  cp "../target/$target/release/libcamcore.so" "app/src/main/jniLibs/$abi/"
-  ls -l "app/src/main/jniLibs/$abi/libcamcore.so"
+  cp "../target/$target/release/librecorder.so" "app/src/main/jniLibs/$abi/"
+  ls -l "app/src/main/jniLibs/$abi/librecorder.so"
 done

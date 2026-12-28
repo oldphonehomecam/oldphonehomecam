@@ -6,10 +6,11 @@ use crate::words::{fill, w};
 
 use std::pin::pin;
 
+use domain::{Between, Camera, CameraSettings, Orientation, Retention, StoragePlaces};
 use futures::future::{Either, join_all, select};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Between, Camera, CameraSettings, Orientation, Retention, StoragePlaces};
+use protocol::Action;
 
 use super::health::computer_offline;
 use super::parts::{Ask, Header, and};
@@ -1390,9 +1391,9 @@ fn own_place(f: Form) -> impl IntoView {
 fn voice(f: Form) -> impl IntoView {
     let open = RwSignal::new(false);
     let now = f.s.get(|v| v.1.voice);
-    let line = Signal::derive(move || match now.get().unwrap_or(proto::voice::VOLUME) {
+    let line = Signal::derive(move || match now.get().unwrap_or(protocol::voice::VOLUME) {
         40 => w().settings_quiet.to_string(),
-        proto::voice::VOLUME => w().settings_normal.into(),
+        protocol::voice::VOLUME => w().settings_normal.into(),
         100 => w().settings_loud.into(),
         n => fill(w().settings_volume_percent, &[("n", &n)]),
     });

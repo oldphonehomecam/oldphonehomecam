@@ -2,9 +2,10 @@
 
 use crate::words::{fill, rich, w};
 
+use domain::{Camera, Ms, Piece};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Camera, Ms, Piece, Query};
+use protocol::{Action, Query};
 
 use super::day::DayVideos;
 use super::health::{computer_offline, next_month};

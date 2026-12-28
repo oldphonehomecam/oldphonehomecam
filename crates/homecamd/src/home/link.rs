@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, Stream, StreamExt};
-use proto::{Action, Msg, Role};
-use store::db::safe_id;
+use protocol::{Action, Msg, Role};
+use storage::db::safe_id;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
@@ -248,8 +248,8 @@ impl Link<'_> {
         };
         // video not kept on the server goes there as an entry only (held): watching it from
         // outside pulls it from here through the server, which keeps nothing
-        let in_cloud = |p: &proto::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| retention.places_for(&c.settings).cloud);
-        let pieces: Vec<_> = todo.into_iter().filter(|p| !self.inflight.contains(&p.hash)).take(40).map(|p| if in_cloud(&p) { p } else { proto::Piece { held: true, ..p } }).collect();
+        let in_cloud = |p: &domain::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| retention.places_for(&c.settings).cloud);
+        let pieces: Vec<_> = todo.into_iter().filter(|p| !self.inflight.contains(&p.hash)).take(40).map(|p| if in_cloud(&p) { p } else { domain::Piece { held: true, ..p } }).collect();
         if pieces.is_empty() {
             return true;
         }

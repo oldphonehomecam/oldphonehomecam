@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use camcore::{Camera, Voice};
+use recorder::{Camera, Voice};
 
 /// `PipeWire`'s and `PulseAudio`'s, then ALSA's own.
 const PLAYERS: [(&str, &[&str]); 2] =
@@ -40,7 +40,7 @@ impl Speaker {
     fn play(&self, camera: &Camera, v: &Voice) -> Result<(), String> {
         let mut child = Command::new(self.0).args(self.1).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().map_err(|e| e.to_string())?;
         let mut to = child.stdin.take().ok_or("no input")?;
-        let bytes: Vec<u8> = proto::voice::at_volume(&v.pcm, v.volume).into_iter().flat_map(i16::to_le_bytes).collect();
+        let bytes: Vec<u8> = protocol::voice::at_volume(&v.pcm, v.volume).into_iter().flat_map(i16::to_le_bytes).collect();
         // it takes the sound as fast as it plays it
         let feed = thread::spawn(move || to.write_all(&bytes).is_ok());
         // without a speaker it ends at once

@@ -92,7 +92,7 @@ pub fn keep(programs: &Path, file: &Path, logs: &Path, stop: &Receiver<()>) -> R
     std::fs::create_dir_all(logs).map_err(|e| format!("{}: {e}", logs.display()))?;
     let read = || std::fs::read_to_string(file).map(|t| settings(&t)).map_err(|e| format!("{}: {e}", file.display()));
     if read()?.get("KEEP_AWAKE").is_none_or(|v| v != "no") {
-        os::keep_awake();
+        platform::keep_awake();
     }
     let mut all = PROGRAMS.map(|name| Kept { name, child: None, next: Instant::now() });
     loop {
@@ -147,7 +147,7 @@ mod tests {
     fn a_new_home_has_its_own_id_and_reads_back() {
         let s = settings(&new_settings(Path::new(r"D:\Old Phone Home Cam")));
         assert_eq!(s["STORE_DIR"], r"D:\Old Phone Home Cam");
-        assert!(store::db::safe_id(&s["HOME_ID"]) && s["HOME_ID"].len() == 13);
+        assert!(storage::db::safe_id(&s["HOME_ID"]) && s["HOME_ID"].len() == 13);
         assert_ne!(s["HOME_ID"], settings(&new_settings(Path::new("x")))["HOME_ID"]);
     }
 

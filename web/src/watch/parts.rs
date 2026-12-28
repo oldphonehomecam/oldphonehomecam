@@ -2,9 +2,9 @@
 
 use crate::words::{fill, w};
 
+use domain::Ms;
 use leptos::prelude::*;
 use leptos_router::components::A;
-use proto::Ms;
 
 use super::time::{hm, midnight, short_day};
 use super::{Ctx, focus_soon, icon};

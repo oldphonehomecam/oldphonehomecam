@@ -18,8 +18,8 @@ use axum::routing::{get, post};
 use axum::Router;
 use bytes::Bytes;
 use futures_util::{SinkExt, StreamExt};
-use proto::{Action, Msg, Query, Role, WifiAct};
-use store::db::safe_id;
+use protocol::{Action, Msg, Query, Role, WifiAct};
+use storage::db::safe_id;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -284,8 +284,8 @@ impl Conn {
 
     /// A message from the browser; false ends the connection.
     async fn text(&mut self, t: &str) -> bool {
-        if self.role.is_none() && proto::other_version(t) {
-            return self.refuse(proto::OTHER_VERSION).await;
+        if self.role.is_none() && protocol::other_version(t) {
+            return self.refuse(protocol::OTHER_VERSION).await;
         }
         let Ok(msg) = Msg::from_json(t) else { return true };
         let can_watch = self.lan || self.owner;
@@ -381,7 +381,7 @@ impl Conn {
     }
 
     /// What the camera has: want what the store lacks, acknowledge the rest.
-    async fn have(&mut self, pieces: Vec<proto::Piece>) {
+    async fn have(&mut self, pieces: Vec<domain::Piece>) {
         let computer = &self.computer;
         let (home_id, camera) = (computer.home_id.clone(), self.device.clone());
         // video kept on the camera only: listed here, the bytes stay there
@@ -513,7 +513,7 @@ impl Conn {
             return;
         }
         let computer = &self.computer;
-        let Some((h, payload)) = proto::decode_bin(&b) else { return };
+        let Some((h, payload)) = protocol::decode_bin(&b) else { return };
         if h.id.starts_with("live/") {
             computer.publish_live(&self.device, b);
             return;
@@ -526,7 +526,7 @@ impl Conn {
                 let hash = piece.hash.clone();
                 let a = computer.clone();
                 let res = tokio::task::spawn_blocking(move || -> Result<(), String> {
-                    let prepared = store::db::Store::prepare_put(&a.store_root, &piece, &bytes).map_err(|e| e.to_string())?;
+                    let prepared = storage::db::Store::prepare_put(&a.store_root, &piece, &bytes).map_err(|e| e.to_string())?;
                     a.store.lock().expect("store lock").commit_put(prepared).map_err(|e| e.to_string())?;
                     Ok(())
                 })

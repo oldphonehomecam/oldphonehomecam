@@ -6,8 +6,8 @@ use crate::words::{fill, w};
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::Action;
-use proto::voice::{MAX_S, RATE, VOLUME};
+use protocol::Action;
+use protocol::voice::{MAX_S, RATE, VOLUME};
 
 use super::{Ctx, reason};
 use crate::client::Client;
@@ -21,7 +21,7 @@ const LEAST_S: f64 = 0.4;
 
 /// Play `pcm` on a camera; done once it starts to.
 async fn say(c: &Client, home_id: String, camera: String, pcm: &[i16], volume: Option<u8>) -> Res<()> {
-    let sent = c.act(Action::Say { home_id, camera, sound: proto::voice::encode(pcm), volume });
+    let sent = c.act(Action::Say { home_id, camera, sound: protocol::voice::encode(pcm), volume });
     match futures::future::select(Box::pin(sent), Box::pin(sleep(40_000))).await {
         futures::future::Either::Left((r, _)) => r.map_err(|e| reason(&e)),
         futures::future::Either::Right(_) => Err(w().talk_no_answer_came.into()),

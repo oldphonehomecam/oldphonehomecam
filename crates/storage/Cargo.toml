@@ -1,0 +1,16 @@
+[package]
+name = "storage"
+description = "The piece store: files on disk with an SQLite index"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+platform = { path = "../platform" }
+domain = { path = "../domain" }
+protocol = { path = "../protocol" }
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde_json = "1.0.157"
+
+[lints]
+workspace = true

@@ -2,7 +2,7 @@
 //! account, the homes, their recaps and lists of videos. Words and numbers only, no picture or
 //! video. Log-out forgets it.
 
-use proto::Ms;
+use domain::Ms;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 

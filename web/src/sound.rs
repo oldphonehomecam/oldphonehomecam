@@ -1,12 +1,12 @@
 //! The owner's voice: recorded here with the microphone, and played here when this browser is a
-//! camera. In between it's a message (`proto::voice`); nothing of it is kept.
+//! camera. In between it's a message (`protocol::voice`); nothing of it is kept.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
 use futures::channel::oneshot;
 use futures::future::select;
-use proto::voice::{BUSY, MAX_S, RATE};
+use protocol::voice::{BUSY, MAX_S, RATE};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;

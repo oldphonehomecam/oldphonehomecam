@@ -17,11 +17,11 @@ pub fn random<const N: usize>() -> [u8; N] {
     b
 }
 
-pub use proto::hex;
+pub use domain::hex;
 
 /// SHA-256 of a token, hex: what is stored instead of the token itself.
 pub fn token_hash(token: &str) -> String {
-    proto::hash(token.as_bytes())
+    domain::hash(token.as_bytes())
 }
 
 /// The PHC string for a password (Argon2id, default parameters).
@@ -110,11 +110,11 @@ mod tests {
     }
 }
 
-use proto::unhex;
+use domain::unhex;
 
 /// A browser camera's id for its public key (hex, raw P-256 point).
 pub fn camera_id(key_hex: &str) -> String {
-    format!("k-{}", &proto::hash(&unhex(key_hex).unwrap_or_default())[..24])
+    format!("k-{}", &domain::hash(&unhex(key_hex).unwrap_or_default())[..24])
 }
 
 /// Did the holder of `key_hex` sign this challenge?

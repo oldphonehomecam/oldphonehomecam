@@ -2,10 +2,10 @@ package app.homecam
 
 import java.nio.ByteBuffer
 
-/** The Rust core (crates/camcore): recording, outbox, and the link to the home computer. */
+/** The Rust core (crates/recorder): recording, outbox, and the link to the home computer. */
 object Native {
     init {
-        System.loadLibrary("camcore")
+        System.loadLibrary("recorder")
     }
 
     /** `{"id", "name", "secure"}` of the home the home computer at [computer] (`http://host:port`) serves;

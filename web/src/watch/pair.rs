@@ -238,7 +238,7 @@ fn Added(home: HomeCtx, id: String, name: String, done: Callback<()>, another: C
         }
     });
     let camera = id.clone();
-    let first = Memo::new(move |was: Option<&Option<proto::Recording>>| {
+    let first = Memo::new(move |was: Option<&Option<domain::Recording>>| {
         was.cloned().flatten().or_else(|| d.all.with(|v| v.iter().rev().find(|v| v.p.camera == camera && v.p.start >= since && v.p.picture.is_some()).map(|v| v.p.clone())))
     });
     let pic = RwSignal::new(None::<String>);

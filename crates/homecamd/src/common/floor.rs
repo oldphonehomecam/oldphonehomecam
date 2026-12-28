@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use proto::{Camera, Retention};
-use store::db::{default_floor, disk_space, Store};
+use domain::{Camera, Retention};
+use storage::db::{default_floor, disk_space, Store};
 
 /// Which store this is, for [`apply_retention`].
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -66,16 +66,16 @@ pub fn every(recording: Duration, job: impl Fn() + Send + Sync + 'static) {
 
 /// The store's disk, for the health page: its size, free space, floor, and oldest video it
 /// holds (a server that only lists the home's video has none).
-pub fn disk(store: &Store, home_id: &str) -> proto::Disk {
+pub fn disk(store: &Store, home_id: &str) -> domain::Disk {
     let (free, total) = disk_space(store.root()).unwrap_or_default();
-    proto::Disk { total, free, floor: default_floor(total), oldest_video: store.oldest_stored_video(home_id).ok().flatten() }
+    domain::Disk { total, free, floor: default_floor(total), oldest_video: store.oldest_stored_video(home_id).ok().flatten() }
 }
 
 /// Keep the store's disk above its floor: delete the oldest recordings if it is below.
 pub fn enforce_floor(store: &mut Store) {
     let root = store.root().to_path_buf();
     let floor = disk_space(&root).map(|(_, total)| default_floor(total));
-    match floor.map_err(store::db::Error::from).and_then(|f| store.enforce_floor(f, || disk_space(&root).map(|(free, _)| free))) {
+    match floor.map_err(storage::db::Error::from).and_then(|f| store.enforce_floor(f, || disk_space(&root).map(|(free, _)| free))) {
         Ok(0) => {}
         Ok(n) => eprintln!("homecamd: disk floor: deleted {} MB of the oldest recordings", n >> 20),
         Err(e) => eprintln!("homecamd: disk floor: {e}"),
@@ -85,7 +85,7 @@ pub fn enforce_floor(store: &mut Store) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use proto::{CameraSettings, Kind, Piece, StoragePlaces};
+    use domain::{CameraSettings, Kind, Piece, StoragePlaces};
 
     fn store(name: &str) -> Store {
         let d = std::env::temp_dir().join(format!("homecamd-keep-{name}-{}", std::process::id()));

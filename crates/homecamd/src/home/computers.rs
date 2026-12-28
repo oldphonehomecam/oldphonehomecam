@@ -23,10 +23,11 @@ use axum::extract::{ConnectInfo, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bytes::Bytes;
-use camcore::DeviceKey;
+use domain::{ComputerHealth, Disk, Ms};
 use futures_util::{SinkExt, StreamExt};
-use proto::computer::{code, signed, ComputerMsg, Secrets, VERSION};
-use proto::{ComputerAct, ComputerHealth, Disk, Ms, Msg};
+use protocol::computer::{code, signed, ComputerMsg, Secrets, VERSION};
+use protocol::{ComputerAct, Msg};
+use recorder::DeviceKey;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message as TMsg;
@@ -162,10 +163,10 @@ pub fn leads(me: &Standing, others: &[Standing], vacant: Duration, patience: Dur
 
 impl Computers {
     pub(super) fn new(dir: &std::path::Path, port: Option<u16>, join: Join, times: Times, alone: bool, own_link: bool) -> Result<Self, Error> {
-        let name = std::env::var("COMPUTER_NAME").ok().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or_else(os::host_name).unwrap_or_else(|| "Computer".into());
+        let name = std::env::var("COMPUTER_NAME").ok().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or_else(platform::host_name).unwrap_or_else(|| "Computer".into());
         let certificate = std::fs::read(dir.join("computer-tls.crt")).ok().and_then(|pem| {
             use rustls::pki_types::pem::PemObject;
-            rustls::pki_types::CertificateDer::from_pem_slice(&pem).ok().map(|c| proto::hash(&c))
+            rustls::pki_types::CertificateDer::from_pem_slice(&pem).ok().map(|c| domain::hash(&c))
         });
         let file = dir.join("computer.key");
         let key = DeviceKey::load(&file)?;
@@ -206,7 +207,7 @@ pub(super) fn cloud_link(dir: &std::path::Path) -> Option<(String, String)> {
 }
 
 /// Has this computer company, or does it look for it? Decides whether it may be in charge at once.
-pub(super) fn alone(store: &store::db::Store, joins: bool) -> bool {
+pub(super) fn alone(store: &storage::db::Store, joins: bool) -> bool {
     !joins && store.get_prefix(RECORD).is_ok_and(|r| r.len() < 2) && store.get("out").is_ok_and(|o| o.is_none())
 }
 
@@ -436,7 +437,7 @@ impl ThisComputer {
                 return Ok(());
             }
             std::fs::create_dir_all(path.parent().expect("under the store"))?;
-            os::write_private(&path, text.as_bytes())
+            platform::write_private(&path, text.as_bytes())
         };
         for (f, text) in s.files.iter().filter(|(f, _)| FILES.contains(&f.as_str())) {
             write(f, text)?;
@@ -690,7 +691,7 @@ async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAddr) -> Resu
     let nonce = auth::token();
     w.say(&ComputerMsg::Challenge { key: me.key.public.clone(), name: me.name.clone(), sig: me.key.sign(&signed("other", &commit, &nonce, &me.certificate))?, nonce: nonce.clone() });
     let ComputerMsg::Proof { nonce: theirs, sig } = w.next(HELLO).await? else { return Err("no proof".into()) };
-    if proto::hash(theirs.as_bytes()) != commit || !auth::camera_proof_ok(&key, &signed("dialer", &commit, &nonce, &me.certificate), &sig) {
+    if domain::hash(theirs.as_bytes()) != commit || !auth::camera_proof_ok(&key, &signed("dialer", &commit, &nonce, &me.certificate), &sig) {
         return refuse(&w, "its key did not check out");
     }
     let id = auth::camera_id(&key);
@@ -730,7 +731,7 @@ async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAddr) -> Resu
 async fn connect(computer: &Arc<ThisComputer>, at: SocketAddr, key: Option<&str>) -> Result<(), Error> {
     let me = &computer.computers;
     // any certificate: the key's signature over it is what counts, below
-    let home = camcore::Pinned::new(vec![]);
+    let home = recorder::Pinned::new(vec![]);
     let connector = tokio_tungstenite::Connector::Rustls(home.config());
     let ask = tokio_tungstenite::connect_async_tls_with_config(format!("wss://{at}/ws/computer"), None, false, Some(connector));
     let (ws, _) = tokio::time::timeout(HELLO, ask).await.map_err(|_| "it doesn't answer")?.map_err(|e| match e {
@@ -752,7 +753,7 @@ async fn connect(computer: &Arc<ThisComputer>, at: SocketAddr, key: Option<&str>
         },
     );
     let mine = auth::token();
-    let commit = proto::hash(mine.as_bytes());
+    let commit = domain::hash(mine.as_bytes());
     w.say(&ComputerMsg::Hello {
         version: VERSION,
         home_id: computer.home_id.clone(),
@@ -965,13 +966,13 @@ impl Talk<'_> {
             (st.for_computer(self.id, 80).unwrap_or_default(), st.cameras(&computer.home_id).unwrap_or_default())
         };
         // video the home doesn't keep is only listed there too
-        let at_home = |p: &proto::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| retention.places_for(&c.settings).home);
+        let at_home = |p: &domain::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| retention.places_for(&c.settings).home);
         let (mut pieces, mut sent) = (vec![], vec![]);
         for (p, in_cloud) in next.into_iter().filter(|(p, _)| !self.inflight.contains(&p.hash)).take(40) {
             if in_cloud {
                 sent.push(p.hash.clone());
             }
-            pieces.push(if at_home(&p) { p } else { proto::Piece { held: true, ..p } });
+            pieces.push(if at_home(&p) { p } else { domain::Piece { held: true, ..p } });
         }
         if pieces.is_empty() {
             return;
@@ -1062,7 +1063,7 @@ impl Talk<'_> {
         }
     }
 
-    async fn settings(&self, changes: Vec<proto::computer::Change>) {
+    async fn settings(&self, changes: Vec<protocol::computer::Change>) {
         let computer = self.computer;
         let (mut computers, mut cameras) = (false, false);
         for c in changes {
@@ -1097,7 +1098,7 @@ impl Talk<'_> {
         }
     }
 
-    fn have(&mut self, pieces: Vec<proto::Piece>, sent: &[String]) {
+    fn have(&mut self, pieces: Vec<domain::Piece>, sent: &[String]) {
         let computer = self.computer;
         // it has them all: none to send back
         let offered: Vec<String> = pieces.iter().map(|p| p.hash.clone()).collect();
@@ -1105,7 +1106,7 @@ impl Talk<'_> {
         let since = {
             let mut st = computer.store.lock().expect("store lock");
             let _ = st.computer_has(self.id, &offered);
-            let full = || store::db::disk_space(st.root()).is_ok_and(|(free, total)| free < store::db::default_floor(total));
+            let full = || storage::db::disk_space(st.root()).is_ok_and(|(free, total)| free < storage::db::default_floor(total));
             if full() {
                 floor::enforce_floor(&mut st);
                 st.oldest_stored_video(&computer.home_id).ok().flatten()
@@ -1128,7 +1129,7 @@ impl Talk<'_> {
 
     fn piece(&mut self, b: &Bytes) {
         let computer = self.computer;
-        let Some((h, payload)) = proto::decode_bin(b) else { return };
+        let Some((h, payload)) = protocol::decode_bin(b) else { return };
         match self.inbox.frame(&computer.store, &h, payload) {
             Ok(Some(hash)) => {
                 let one = [hash];

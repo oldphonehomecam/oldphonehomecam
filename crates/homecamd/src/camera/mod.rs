@@ -1,5 +1,5 @@
 //! The Linux camera (`homecamd-camera`): a webcam on any Linux machine, recording exactly like
-//! the phones, through `camcore`, and connecting to its home computer like them.
+//! the phones, through `recorder`, and connecting to its home computer like them.
 //!
 //! ffmpeg reads the camera and gives two streams: H.264 at the rate and size the recording asks
 //! for (Annex B on stdout; a keyframe every 2 s), and a JPEG twice a second (through a FIFO),
@@ -25,8 +25,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use camcore::Camera;
-use proto::{CameraSettings, WifiLogin, WifiTrouble};
+use domain::{CameraSettings, WifiLogin, WifiTrouble};
+use recorder::Camera;
 
 use crate::common::rtsp;
 use own::{Latest, Own};
@@ -430,8 +430,8 @@ fn encode_of(s: &serde_json::Value) -> Option<(u32, u32)> {
 /// Record until `stop` is set: the recording open then ends where its chunks do.
 pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     std::fs::create_dir_all(&c.dir).map_err(|e| format!("{}: {e}", c.dir.display()))?;
-    let camcore::Found { home_id, name: home, .. } = camcore::discover(&c.computer)?;
-    eprintln!("homecamd-camera: {} for {home} ({home_id}); camera {}", c.name, camcore::camera_id(&c.dir)?);
+    let recorder::Found { home_id, name: home, .. } = recorder::discover(&c.computer)?;
+    eprintln!("homecamd-camera: {} for {home} ({home_id}); camera {}", c.name, recorder::camera_id(&c.dir)?);
     let speaker = speaker::find();
     let camera = Arc::new(Camera::start(&c.dir, &c.computer, &home_id, &c.name, speaker.is_some())?);
     let quiet = Arc::new(AtomicBool::new(false));
@@ -456,7 +456,7 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
         // in a home with several computers another one may take over: then it sends there
         if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
             asked = Some(Instant::now());
-            if let Ok(others) = camcore::computers(&c.computer) {
+            if let Ok(others) = recorder::computers(&c.computer) {
                 camera.set_computer(&std::iter::once(c.computer.clone()).chain(others).collect::<Vec<_>>().join(" "));
             }
         }
@@ -564,7 +564,7 @@ pub fn cli_main(args: &[String]) {
     use crate::common::cli::{die, end_with_parent, need_env};
     let dir = std::env::var_os("CAMERA_DIR").map_or_else(default_dir, Into::into);
     match args.first().map(String::as_str) {
-        Some("id") => match camcore::camera_id(&dir) {
+        Some("id") => match recorder::camera_id(&dir) {
             Ok(id) => println!("{id}"),
             Err(e) => die(&e),
         },

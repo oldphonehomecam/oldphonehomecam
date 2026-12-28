@@ -4,9 +4,10 @@
 
 use crate::words::{fill, w};
 
+use domain::{Camera, WifiCamera, WifiFound, WifiLogin, WifiLook, WifiTrouble, WifiView};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Camera, WifiAct, WifiCamera, WifiFound, WifiLogin, WifiLook, WifiTrouble, WifiView};
+use protocol::WifiAct;
 use serde::de::DeserializeOwned;
 
 use super::{Ctx, focus_soon, reason};

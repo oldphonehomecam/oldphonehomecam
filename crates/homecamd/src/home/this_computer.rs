@@ -6,8 +6,9 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 
 use bytes::Bytes;
-use proto::{Action, CameraHealth, CameraRetention, CameraSettings, Health, HomeInfo, Kind, Ms, Msg, Power, Retention, StoragePlaces};
-use store::db::Store;
+use domain::{CameraHealth, CameraRetention, CameraSettings, Health, HomeInfo, Kind, Ms, Power, Retention, StoragePlaces};
+use protocol::{Action, Msg};
+use storage::db::Store;
 use tokio::sync::{mpsc, Notify};
 
 use super::connection::{self, Out};
@@ -47,7 +48,7 @@ pub(super) struct ThisComputer {
     pub(super) forward: Notify,
     /// a camera came or went: send the health report again
     pub(super) health_changed: Notify,
-    /// a camera's settings or list changed: re-check whether homecamd-see is wanted
+    /// a camera's settings or list changed: re-check whether homecamd-recognition is wanted
     pub(super) sight_changed: Notify,
     pub(super) limiter: auth::Limiter,
     /// UTC ms
@@ -78,7 +79,7 @@ pub(super) enum Waiter {
 impl ThisComputer {
     /// Ask the server a question about this home (a day recap: only the server makes them); an
     /// error when it isn't linked or doesn't answer within 10 s.
-    pub(super) async fn ask_cloud(&self, query: proto::Query) -> Result<serde_json::Value, String> {
+    pub(super) async fn ask_cloud(&self, query: protocol::Query) -> Result<serde_json::Value, String> {
         let tx = self.link.lock().expect("link lock").clone().ok_or("not linked to the cloud")?;
         let id = self.next_ask.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let (done, answer) = tokio::sync::oneshot::channel();
@@ -141,7 +142,7 @@ impl ThisComputer {
     }
 
     /// A frame from a camera: true if it was a pulled video's (passed on, not stored).
-    pub(super) async fn pulled_frame(&self, h: &proto::Bin, len: usize, frame: &Bytes) -> bool {
+    pub(super) async fn pulled_frame(&self, h: &protocol::Bin, len: usize, frame: &Bytes) -> bool {
         let Some(waiters) = sync::pull_waiters(&self.pulls, h, len) else { return false };
         for w in waiters {
             match w {
@@ -445,7 +446,7 @@ impl ThisComputer {
     async fn say(&self, camera: &str, sound: String, volume: Option<u8>) -> Result<(), String> {
         let tx = self.cameras.lock().expect("cameras lock").get(camera).cloned().ok_or("the camera is offline")?;
         let own = self.store.lock().expect("store lock").camera(&self.home_id, camera).ok().flatten().and_then(|c| c.settings.voice);
-        let (msg, asked) = self.voices.ask(camera, sound, volume.or(own).unwrap_or(proto::voice::VOLUME))?;
+        let (msg, asked) = self.voices.ask(camera, sound, volume.or(own).unwrap_or(protocol::voice::VOLUME))?;
         // one that just went away: the wait ends by itself
         let _ = tx.send(Out::Text(msg.to_json())).await;
         self.voices.answer(asked).await

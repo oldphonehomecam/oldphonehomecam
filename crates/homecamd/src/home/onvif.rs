@@ -6,7 +6,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
-use proto::{WifiLogin, WifiTrouble};
+use domain::{WifiLogin, WifiTrouble};
 use sha1::{Digest, Sha1};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
@@ -287,7 +287,7 @@ fn unescape(s: &str) -> String {
 fn uuid() -> String {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("random bytes");
-    let h = proto::hex(&b);
+    let h = domain::hex(&b);
     format!("{}-{}-4{}-a{}-{}", &h[..8], &h[8..12], &h[13..16], &h[17..20], &h[20..])
 }
 

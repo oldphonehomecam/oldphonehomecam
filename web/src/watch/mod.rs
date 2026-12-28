@@ -9,10 +9,11 @@ use crate::words::{fill, w};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use domain::{Health, HomeInfo, Ms};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::components::A;
-use proto::{Action, Health, HomeInfo, Ms, Query};
+use protocol::{Action, Query};
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::{JsCast, JsValue};
 
@@ -397,7 +398,7 @@ impl HomeCtx {
             tz: String::new(),
             cameras: vec![],
             codecs: vec![],
-            retention: proto::Retention::default(),
+            retention: domain::Retention::default(),
             cloud: false,
             hour12: false,
         });
@@ -519,7 +520,7 @@ pub(super) fn reason_sentence(e: &str) -> String {
 fn reason_words(e: &str, sentence: bool) -> String {
     // Older other computers send diagnostic text rather than structured error codes.
     let l = e.to_lowercase();
-    if e == proto::voice::BUSY {
+    if e == protocol::voice::BUSY {
         w().talk_already_playing.into()
     } else if e == crate::words::en::EN.sound_its_page_needs_a_tap {
         w().sound_its_page_needs_a_tap.into()
@@ -1743,7 +1744,7 @@ impl Connection {
 /// login this browser kept (forgotten once it no longer works: then the second answer is
 /// true, the login has ended).
 async fn is_owner(c: &Client) -> (bool, bool) {
-    if matches!(&*c.welcome.borrow(), Some(proto::Msg::Welcome { owner: true, .. })) {
+    if matches!(&*c.welcome.borrow(), Some(protocol::Msg::Welcome { owner: true, .. })) {
         return (true, false);
     }
     if !c.is_lan() {

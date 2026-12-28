@@ -4,9 +4,9 @@
 
 use crate::words::{fill, w};
 
+use domain::Camera;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::Camera;
 
 use super::prefs::Op;
 use super::settings::{Fold, Gone};

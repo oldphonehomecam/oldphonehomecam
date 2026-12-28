@@ -4,11 +4,11 @@
 
 use crate::words::{self, Lang, fill, rich, w};
 
+use domain::Camera;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use leptos_router::NavigateOptions;
 use leptos_router::hooks::use_navigate;
-use proto::Camera;
 use wasm_bindgen::JsCast;
 
 use super::account::{AccountRows, ClockRow, DataRows, LogOut, SpaceRows};

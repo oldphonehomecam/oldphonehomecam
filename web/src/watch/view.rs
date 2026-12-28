@@ -10,9 +10,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use domain::{Camera, Kind, Ms, Piece, Recording};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, Camera, Kind, Ms, Piece, Query, Recording};
+use protocol::{Action, Query};
 use wasm_bindgen::{JsCast, JsValue};
 
 use super::day::{Chips, DayStrip, DayVideos, Hours, Load, Vid, Videos, day_ms, focus_vid, recording, seen_words};

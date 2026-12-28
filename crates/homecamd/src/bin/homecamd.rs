@@ -66,7 +66,7 @@ fn service_run(args: &[String]) {
             let me = std::env::current_exe().unwrap_or_else(|e| die(&e.to_string()));
             let programs = me.parent().map_or_else(std::path::PathBuf::new, Path::to_path_buf);
             let (tell, told) = std::sync::mpsc::channel();
-            os::end_with_parent(move || drop(tell));
+            platform::end_with_parent(move || drop(tell));
             homecamd::service::keep(&programs, &dir.join("homecam.env"), &dir.join("logs"), &told).unwrap_or_else(|e| die(&e));
         }
         _ => die("usage: homecamd service run [folder]"),

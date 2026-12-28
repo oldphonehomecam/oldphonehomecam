@@ -3,8 +3,8 @@
 
 use crate::words::{fill, w};
 
+use domain::{Disk, Health};
 use leptos::prelude::*;
-use proto::{Disk, Health};
 use wasm_bindgen::JsCast;
 
 use super::day::DayVideos;
@@ -48,7 +48,7 @@ pub(super) fn plan_ended(ctx: Ctx) -> Option<String> {
 pub(super) fn next_month(ctx: Ctx) -> String {
     let c = super::time::clock(ctx.now.get(), "");
     let m = if c[1] == 12 { 1 } else { c[1] + 1 };
-    let mid = proto::days_from_civil(if c[1] == 12 { c[0] + 1 } else { c[0] }, m, 1) * super::time::DAY + super::time::DAY / 2;
+    let mid = domain::days_from_civil(if c[1] == 12 { c[0] + 1 } else { c[0] }, m, 1) * super::time::DAY + super::time::DAY / 2;
     month_day(mid, "UTC")
 }
 
@@ -111,7 +111,7 @@ pub(super) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
         v.push(Problem { broken: true, headline: fill(w().health_has_been_offline_since, args), short_headline: Some(fill(w().health_short_offline, args)), detail, todo, lead });
     }
     for c in cameras.iter().filter(|c| c.online) {
-        let every = settings(&c.id).and_then(|s| if let proto::Between::Pictures { every_s } = s.0 { Some(i64::from(every_s)) } else { None });
+        let every = settings(&c.id).and_then(|s| if let domain::Between::Pictures { every_s } = s.0 { Some(i64::from(every_s)) } else { None });
         // while it records a video it takes no pictures: one that began after the last may go on
         let newest = c.last_still.max(c.last_recording);
         let long = if c.last_recording > c.last_still { 3_600_000 } else { 600_000 };
@@ -198,7 +198,7 @@ pub(super) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
 }
 
 /// Why a camera may be offline, and what to do: (detail, what to do).
-pub(super) fn offline_words(c: &proto::CameraHealth) -> (String, String) {
+pub(super) fn offline_words(c: &domain::CameraHealth) -> (String, String) {
     let p = c.power.unwrap_or_default();
     match p.battery {
         Some(b) if b <= 20 && p.charging != Some(true) => (fill(w().health_its_battery_was_at_and, &[("b", &b)]), w().health_plug_it_in_and_start.into()),
@@ -263,7 +263,7 @@ pub(super) fn ago_or_never(ctx: Ctx, seen: i64, tz: &str) -> String {
 
 /// A camera's state in More details: "Online · battery 54%, saving power", "Offline · seen 3 h
 /// ago (battery was 100%)".
-fn camera_now(ctx: Ctx, c: &proto::CameraHealth, tz: &str) -> String {
+fn camera_now(ctx: Ctx, c: &domain::CameraHealth, tz: &str) -> String {
     let p = c.power.unwrap_or_default();
     if c.pending {
         return w().health_waits_for_the_owner.into();
@@ -282,8 +282,8 @@ fn camera_now(ctx: Ctx, c: &proto::CameraHealth, tz: &str) -> String {
 }
 
 /// "Moved 1 min ago · picture just now"
-fn camera_activity(ctx: Ctx, c: &proto::CameraHealth, tz: &str) -> String {
-    let when = |t: Option<proto::Ms>| t.filter(|&t| t > 0).map(|t| ctx.ago(t, tz));
+fn camera_activity(ctx: Ctx, c: &domain::CameraHealth, tz: &str) -> String {
+    let when = |t: Option<domain::Ms>| t.filter(|&t| t > 0).map(|t| ctx.ago(t, tz));
     let moved = when(c.last_recording).map_or_else(|| w().health_no_movement_yet.to_string(), |a| fill(w().health_moved, &[("a", &a)]));
     let picture = when(c.last_still).map_or_else(|| w().health_no_picture_yet.to_string(), |a| fill(w().health_picture, &[("a", &a)]));
     fill(w().health_camera_activity, &[("moved", &moved), ("picture", &picture)])

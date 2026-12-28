@@ -1,0 +1,15 @@
+[package]
+name = "protocol"
+description = "homecam wire format: messages and binary frames (native and wasm)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+base64 = "0.22"
+domain = { path = "../domain" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[lints]
+workspace = true

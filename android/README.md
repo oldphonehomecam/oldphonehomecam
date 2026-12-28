@@ -3,7 +3,7 @@
 A phone as a homecam camera that keeps recording with the screen off (a foreground service whose
 notification says "Camera on" or "Recording a video" and has "Stop camera"). The screen is
 docs/design/06-android.md. It records exactly like the browser camera: the Rust core
-(`crates/camcore`: movement detection, MP4 pieces, outbox, the link to the home computer) runs inside
+(`crates/recorder`: movement detection, MP4 pieces, outbox, the link to the home computer) runs inside
 the app; Kotlin handles the camera (CameraX), the hardware H.264 encoder (MediaCodec), battery
 and heat, and the screen.
 

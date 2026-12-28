@@ -5,9 +5,9 @@
 
 use crate::words::{fill, rich, w};
 
+use domain::Between;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::Between;
 
 use crate::camera::{self, Conn, NoCamera, Status, Why};
 use crate::start::{at_home, follow_answers, secure_page, set_title};
@@ -103,7 +103,7 @@ fn keeps(b: Between) -> String {
 }
 
 /// "Battery 80%, charging", "Battery 15%", plus "hot".
-fn power_words(p: proto::Power) -> String {
+fn power_words(p: domain::Power) -> String {
     let mut v = vec![];
     match (p.battery, p.charging) {
         (Some(b), Some(true)) => v.push(fill(w().camera_battery_charging, &[("b", &b)])),
@@ -546,7 +546,7 @@ impl Camera {
                     <dd>{move || match s.outbox.get() { (_, 0) => w().camera_nothing.to_string(), (_, b) => mb(b) }}</dd>
                     <dt>{w().camera_picture}</dt>
                     <dd>{move || { let v = s.video.get(); if v.is_empty() { w().camera_not_known_yet.to_string() } else { v.replace('×', " × ") } }}</dd>
-                    <Show when=move || s.power.get() != proto::Power::default()>
+                    <Show when=move || s.power.get() != domain::Power::default()>
                         <dt>{w().camera_power}</dt>
                         <dd>{move || power_words(s.power.get())}</dd>
                     </Show>

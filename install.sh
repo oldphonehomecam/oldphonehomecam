@@ -7,7 +7,7 @@
 # From a ready-made package (bin/package) it builds nothing, and needs only ffmpeg.
 #   --no-service      set up without systemd: run `bin/homecamd computer` yourself
 #   --check           only check the tools: what's missing, and exit 1 if anything is
-#   --with-see        also build optional homecamd-see (AI recognition; off by default)
+#   --with-see        also build optional homecamd-recognition (AI recognition; off by default)
 # For an AI agent, which can't answer questions (AGENTS.md): any of these sets the home up
 # without asking; it never runs sudo (it prints what the person should run) and leaves the owner
 # password for the person:
@@ -275,8 +275,8 @@ if ((! prebuilt)); then
   (
     cd "$ROOT"
     HOMECAM_WEB_DIR="$ROOT/web/dist" cargo build --release -p homecamd --bin homecamd --features embed-web
-    if ((with_see)) || [[ -x target/release/homecamd-see ]]; then
-      cargo build --release -p see
+    if ((with_see)) || [[ -x target/release/homecamd-recognition ]]; then
+      cargo build --release -p recognition
     fi
   )
   echo "Built."

@@ -4,7 +4,7 @@
 # Options (passed via `sh -s -- ...`):
 #   --dir DIR         where to unpack (default ~/.local/share/oldphonehomecam)
 #   --version TAG     release tag (default: latest)
-#   --with-see        also install homecamd-see (optional AI object recognition)
+#   --with-see        also install homecamd-recognition (optional AI object recognition)
 #   Any other flags (--name, --store, --webcam, --join, --no-service) are forwarded to install.sh.
 set -eu
 

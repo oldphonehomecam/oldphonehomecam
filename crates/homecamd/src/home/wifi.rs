@@ -14,7 +14,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::prelude::{Engine, BASE64_STANDARD};
-use proto::{WifiAct, WifiCamera, WifiFound, WifiLogin, WifiLook, WifiTrouble, WifiView};
+use domain::{WifiCamera, WifiFound, WifiLogin, WifiLook, WifiTrouble, WifiView};
+use protocol::WifiAct;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -68,7 +69,7 @@ impl Wifi {
             if !d.join(FILE).exists() {
                 continue;
             }
-            match Source::load(&d.join(FILE)).and_then(|s| Ok((camcore::camera_id(&d)?, s))) {
+            match Source::load(&d.join(FILE)).and_then(|s| Ok((recorder::camera_id(&d)?, s))) {
                 Ok((id, source)) => {
                     kept.insert(id, Kept { dir: d, source, trouble: None, recorder: None });
                 }
@@ -127,8 +128,8 @@ impl Wifi {
             return Err(format!("this home has {MOST} Wi-Fi cameras already"));
         }
         let dir = self.dir.join(&auth::token()[..12]);
-        os::private_dir(&dir).map_err(|e| e.to_string())?;
-        let id = camcore::camera_id(&dir)?;
+        platform::private_dir(&dir).map_err(|e| e.to_string())?;
+        let id = recorder::camera_id(&dir)?;
         write_private(&dir.join(FILE), &source).map_err(|e| e.to_string())?;
         kept.insert(id.clone(), Kept { dir, source, trouble: None, recorder: None });
         Ok((id, vec![]))
@@ -150,7 +151,7 @@ impl Wifi {
 /// Written whole, for this user's eyes only.
 fn write_private(file: &Path, source: &Source) -> std::io::Result<()> {
     let part = file.with_extension("part");
-    os::write_private(&part, &serde_json::to_vec(source).expect("a source serializes"))?;
+    platform::write_private(&part, &serde_json::to_vec(source).expect("a source serializes"))?;
     std::fs::rename(part, file)
 }
 

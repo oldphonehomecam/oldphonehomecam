@@ -10,8 +10,8 @@
 //!
 //! `<name>` is `<t0>_<t1>_<kind>_<recording|->_<seq>_<hash>`.
 
+use domain::{Kind, Piece};
 use js_sys::{AsyncIterator, Reflect};
-use proto::{Kind, Piece};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::JsValue;
 use web_sys::{FileSystemDirectoryHandle, FileSystemFileHandle, FileSystemGetDirectoryOptions, FileSystemGetFileOptions, FileSystemRemoveOptions, FileSystemWritableFileStream};
@@ -36,7 +36,7 @@ pub struct Entry {
     pub folder: Option<String>,
 }
 
-impl camcore::upload::Pending for Entry {
+impl recorder::upload::Pending for Entry {
     fn piece(&self) -> &Piece {
         &self.piece
     }
@@ -193,7 +193,7 @@ impl Outbox {
 
     /// Delete kept videos, oldest first, past `gb`, older than `days` (0: no limit), or while
     /// this home uses more than 80% of what the browser grants it.
-    pub async fn prune_kept(&self, gb: u32, days: u32, now: proto::Ms) -> Res<()> {
+    pub async fn prune_kept(&self, gb: u32, days: u32, now: domain::Ms) -> Res<()> {
         let list = self.kept_list().await?;
         let mut total: u64 = list.iter().map(|(p, _)| p.size).sum();
         let (mut usage, quota) = storage_estimate().await;

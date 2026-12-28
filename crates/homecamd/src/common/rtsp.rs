@@ -7,7 +7,7 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use proto::{WifiLogin, WifiTrouble};
+use domain::{WifiLogin, WifiTrouble};
 use serde::{Deserialize, Serialize};
 
 /// ffmpeg's arguments before the rest: read the list on its input. `arrival`: pictures are timed as they

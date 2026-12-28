@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use proto::Msg;
+use protocol::Msg;
 use tokio::sync::oneshot;
 
 /// a camera on a slow link gets the message within this, or it didn't work
@@ -47,7 +47,7 @@ impl Voices {
 
     /// The message to send to the camera, and what to wait for ([`Self::answer`]) after that.
     pub fn ask(&self, camera: &str, sound: String, volume: u8) -> Result<(Msg, Asked), String> {
-        if proto::voice::decode(&sound).is_none() {
+        if protocol::voice::decode(&sound).is_none() {
             return Err("that isn't a voice message of at most 30 seconds".into());
         }
         if !self.can(camera) {
@@ -84,7 +84,7 @@ mod tests {
     #[tokio::test]
     async fn only_its_own_camera_answers() {
         let v = Voices::default();
-        let sound = proto::voice::encode(&[0; 160]);
+        let sound = protocol::voice::encode(&[0; 160]);
         assert!(v.ask("a", sound.clone(), 70).is_err(), "it never said it can");
         v.joined("a", true);
         assert!(v.ask("a", "?".into(), 70).is_err());

@@ -32,7 +32,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use store::db::{safe_id, Store};
+use storage::db::{safe_id, Store};
 use tokio::sync::Notify;
 
 pub use self::computers::{leads, Join, Standing, Times};
@@ -79,7 +79,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
     }
     // read again for every connection (DHCP renewals, Wi-Fi reconnects); this is the fallback
     let lan_ip = connection::lan_ip().unwrap_or_else(|| IpAddr::from([127, 0, 0, 1]));
-    store::db::claim_folder(&cfg.store, &cfg.home_id)?;
+    storage::db::claim_folder(&cfg.store, &cfg.home_id)?;
     let own = cfg.https.map(|_| crate::common::acme::self_signed(&cfg.store, lan_ip)).transpose()?;
     let store = Store::open_with(&cfg.store, cfg.index.as_deref())?;
     // the only computer of its home is in charge from the start

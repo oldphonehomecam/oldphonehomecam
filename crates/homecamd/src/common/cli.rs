@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use store::db::Store;
+use storage::db::Store;
 
 /// This program's name, for messages.
 pub fn prog() -> String {
@@ -23,7 +23,7 @@ pub fn need_env(k: &str, usage: &str) -> String {
 /// doing `end`.
 pub fn end_with_parent(end: impl FnOnce() + Send + 'static) {
     if opt_env("END_WITH_PARENT").is_some() {
-        os::end_with_parent(end);
+        platform::end_with_parent(end);
     }
 }
 

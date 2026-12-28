@@ -17,4 +17,4 @@ ndk=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail 
 bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
 rustup -q target add x86_64-linux-android
 CC_x86_64_linux_android="$bin/x86_64-linux-android29-clang" AR_x86_64_linux_android="$bin/llvm-ar" \
-  cargo clippy -q -p camcore --lib --target x86_64-linux-android -- -D warnings
+  cargo clippy -q -p recorder --lib --target x86_64-linux-android -- -D warnings

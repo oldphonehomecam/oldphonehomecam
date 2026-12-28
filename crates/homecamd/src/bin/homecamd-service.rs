@@ -40,7 +40,7 @@ fn main() {
         ["run"] | ["run", _] => {
             let dir = args.get(1).map_or_else(folder, PathBuf::from);
             let (tell, told) = std::sync::mpsc::channel();
-            os::end_with_parent(move || drop(tell));
+            platform::end_with_parent(move || drop(tell));
             keep(&programs(), &dir.join("homecam.env"), &dir.join("logs"), &told).unwrap_or_else(|e| die(&e));
         }
         _ => die(USAGE),

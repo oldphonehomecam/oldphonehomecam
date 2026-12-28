@@ -29,7 +29,7 @@ object Join {
     /** Result of `POST /api/pair` after scanning a QR code. */
     data class PairResult(val homeId: String, val homeName: String, val wsPath: String, val lan: List<String>)
 
-    /** Direct cloud WebSocket endpoint accepted by `camcore::link`. */
+    /** Direct cloud WebSocket endpoint accepted by `recorder::link`. */
     fun cloudEndpoint(server: String, homeId: String): String = "${server.trimEnd('/')}/ws/camera?home_id=$homeId"
 
     /** Parse a pairing QR payload (`homecam://pair?s=...&h=...&t=...`). */

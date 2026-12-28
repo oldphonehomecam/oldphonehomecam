@@ -4,8 +4,9 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use proto::{Assembler, Bin, Piece};
-use store::db::Store;
+use domain::Piece;
+use protocol::{Assembler, Bin};
+use storage::db::Store;
 
 #[derive(Default)]
 pub struct Inbox {
@@ -88,10 +89,11 @@ pub fn pull_waiters<T: Clone, S: std::hash::BuildHasher>(pulls: &Mutex<HashMap<S
 }
 
 /// Answer a viewer's query from a store (`Homes` and `Fetch` are answered by the caller).
-pub fn query(store: &Mutex<Store>, q: &proto::Query) -> Result<serde_json::Value, String> {
-    use proto::{Kind, Query};
+pub fn query(store: &Mutex<Store>, q: &protocol::Query) -> Result<serde_json::Value, String> {
+    use domain::Kind;
+    use protocol::Query;
     let st = store.lock().expect("store lock");
-    let e = |e: store::db::Error| e.to_string();
+    let e = |e: storage::db::Error| e.to_string();
     Ok(match q {
         Query::Recordings { home_id, camera, from, to } => serde_json::to_value(st.recordings(home_id, camera, *from, *to).map_err(e)?),
         Query::Stills { home_id, camera, from, to } => serde_json::to_value(st.pieces(home_id, camera, Kind::Still, *from, *to).map_err(e)?),
@@ -109,7 +111,7 @@ pub fn query(store: &Mutex<Store>, q: &proto::Query) -> Result<serde_json::Value
 /// The binary frames of a stored piece, or `None` if this store lacks it.
 pub fn fetch(store: &Mutex<Store>, hash: &str) -> Result<Option<Vec<Vec<u8>>>, String> {
     let bytes = store.lock().expect("store lock").read(hash).map_err(|e| e.to_string())?;
-    Ok(bytes.map(|b| proto::piece_frames(hash, &b).collect()))
+    Ok(bytes.map(|b| protocol::piece_frames(hash, &b).collect()))
 }
 
 /// Stream a stored piece's binary frames from disk in 60 KB chunks without holding the store lock
@@ -124,7 +126,7 @@ pub async fn stream_piece<T: Send + 'static>(store: &Mutex<Store>, hash: &str, t
         use std::io::Read;
         let mut f = std::fs::File::open(&path).map_err(|e| e.to_string())?;
         let total = f.metadata().map_err(|e| e.to_string())?.len();
-        let mut buf = vec![0u8; proto::FRAME_PAYLOAD];
+        let mut buf = vec![0u8; protocol::FRAME_PAYLOAD];
         let mut off = 0u64;
         loop {
             let mut filled = 0;
@@ -138,7 +140,7 @@ pub async fn stream_piece<T: Send + 'static>(store: &Mutex<Store>, hash: &str, t
             if filled == 0 && off > 0 {
                 break;
             }
-            let frame = proto::encode_bin(&Bin { id: hash.clone(), off, total, ..Default::default() }, &buf[..filled]);
+            let frame = protocol::encode_bin(&Bin { id: hash.clone(), off, total, ..Default::default() }, &buf[..filled]);
             if tx.blocking_send(wrap(frame.into())).is_err() {
                 break;
             }
@@ -156,8 +158,8 @@ pub async fn stream_piece<T: Send + 'static>(store: &Mutex<Store>, hash: &str, t
 
 /// The largest piece of each kind a store accepts: pieces are held in memory until complete, so
 /// this bounds what one sender can make a home computer on a small machine hold.
-pub const fn max_size(kind: proto::Kind) -> u64 {
-    use proto::Kind;
+pub const fn max_size(kind: domain::Kind) -> u64 {
+    use domain::Kind;
     match kind {
         Kind::Chunk | Kind::RecapVideo => 16 << 20,
         Kind::Init | Kind::Recording => 256 << 10,

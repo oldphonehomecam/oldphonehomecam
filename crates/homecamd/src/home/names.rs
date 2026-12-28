@@ -104,7 +104,7 @@ async fn name(server: &str, dir: &Path, ca: Option<&Path>) -> Result<Name, Error
     if !crate::common::valid_name_id(&n.id) || n.zone.is_empty() {
         return Err(format!("the names server gave an unusable name: {n:?}").into());
     }
-    os::write_private(&f, &serde_json::to_vec(&n)?)?;
+    platform::write_private(&f, &serde_json::to_vec(&n)?)?;
     Ok(n)
 }
 

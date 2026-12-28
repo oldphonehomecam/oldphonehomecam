@@ -3,8 +3,8 @@
 
 use crate::words::{fill, w};
 
+use domain::{DayRecap, Ms, Recording};
 use media::About;
-use proto::{DayRecap, Ms, Recording};
 
 use super::day::videos;
 use super::time::{full_day, hm, hms, iso};

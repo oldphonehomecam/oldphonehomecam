@@ -294,14 +294,14 @@ or a silent failure if it breaks; run those first.
 | N3 | Main return & split-brain merge | PAIR | Main catches up missed recordings before taking charge again; isolated split-brain recordings merge with zero duplicates and newest settings win |
 | N4 | Promote main & take out computer | PAIR | `"Make it the main computer"` hands over cleanly; `"Take it out"` revokes credentials/access while leaving local recordings intact |
 
-## O. Talking through a camera & object recognition (`homecamd-see`)
+## O. Talking through a camera & object recognition (`homecamd-recognition`)
 
 | # | Case | Env | Expected |
 |---|---|---|---|
 | O1 | Hold-to-talk & tap-to-talk | PAIR, PHONE | Hold >0.5 s or tap-to-start/tap-to-send plays on camera speaker (`"✓ Played on <name>."`); <0.4 s rejected as too short; 30 s cap auto-sends; nothing saved |
 | O2 | Volume & 3-note chime test | PAIR, PHONE | Volume slider applies; `"Play a test sound"` plays 3 rising notes; Android sets media volume while playing |
 | O3 | Voice edge cases & gates | PAIR | Concurrent talk returns busy message; plain HTTP explains HTTPS mic rule; untapped browser camera asks `"Let it speak"`; non-owner & legacy cameras hide Talk |
-| O4 | Object recognition (`homecamd-see`) | PAIR, HOME | Per-camera toggle runs locally (pictures never leave home), labels Person/Pet/Bird/Vehicle, boosts recap ranking, hidden on cloud-only cameras, and recovers cleanly if worker crashes |
+| O4 | Object recognition (`homecamd-recognition`) | PAIR, HOME | Per-camera toggle runs locally (pictures never leave home), labels Person/Pet/Bird/Vehicle, boosts recap ranking, hidden on cloud-only cameras, and recovers cleanly if worker crashes |
 
 ## P. Cloud cloud mode, places, recap emails, plans & Play compliance
 

@@ -9,7 +9,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{CryptoKey, IdbDatabase, IdbOpenDbRequest, IdbRequest, IdbTransactionMode};
 
-use proto::hex;
+use domain::hex;
 
 use crate::util::{self, Res, msg, wait_any};
 
@@ -72,7 +72,7 @@ pub async fn device_key() -> Res<DeviceKey> {
     let public: CryptoKey = util::get(&pair, "publicKey").unchecked_into();
     let private: CryptoKey = util::get(&pair, "privateKey").unchecked_into();
     let raw = Uint8Array::new(&wait_any(subtle.export_key("raw", &public).map_err(msg)?).await?).to_vec();
-    let id = format!("k-{}", &proto::hash(&raw)[..24]);
+    let id = format!("k-{}", &domain::hash(&raw)[..24]);
     Ok(DeviceKey { id, public: hex(&raw), private })
 }
 

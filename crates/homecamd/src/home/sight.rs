@@ -1,4 +1,4 @@
-//! Recognising what moves is another program's work (`homecamd-see`): a model that fails must not
+//! Recognising what moves is another program's work (`homecamd-recognition`): a model that fails must not
 //! take the cameras' connections with it. The home computer starts it while a camera wants it, and stops
 //! it when none does. Homes installed without it don't offer it.
 
@@ -39,7 +39,7 @@ pub(super) async fn keep_looking(computer: &ThisComputer, index: Option<&Path>) 
             let now = tokio::time::Instant::now();
             if rest_until.is_none_or(|until| now >= until) {
                 if looker.is_some() {
-                    eprintln!("homecamd: homecamd-see ended; starting it again");
+                    eprintln!("homecamd: homecamd-recognition ended; starting it again");
                 }
                 let root = computer.store_root.clone();
                 let mut cmd = tokio::process::Command::new(&see);
@@ -48,7 +48,7 @@ pub(super) async fn keep_looking(computer: &ThisComputer, index: Option<&Path>) 
                 if let Some(index) = index {
                     cmd.env("INDEX_FILE", index);
                 }
-                looker = cmd.spawn().inspect_err(|e| eprintln!("homecamd: homecamd-see: {e}")).ok();
+                looker = cmd.spawn().inspect_err(|e| eprintln!("homecamd: homecamd-recognition: {e}")).ok();
                 // a minute until the next restart attempt if it crashes
                 rest_until = Some(now + Duration::from_secs(60));
             }

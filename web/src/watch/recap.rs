@@ -4,9 +4,10 @@
 
 use crate::words::{fill, w};
 
+use domain::{CameraRecap, DayRecap, DayVideo, Moment, Ms};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{CameraRecap, DayRecap, DayVideo, Moment, Ms, Query};
+use protocol::Query;
 use wasm_bindgen::JsValue;
 
 use super::day::{Chips, DayStrip, DayVideos, Hours, Load, Vid, Videos, crop_style, day_ms, parse_day, videos};
@@ -410,7 +411,7 @@ pub(super) fn DayPage(home: HomeCtx) -> impl IntoView {
 /// The recap's cameras whose gaps say something: one that keeps no pictures between videos has one in
 /// every quiet half hour.
 fn known_gaps(home: HomeCtx, r: &DayRecap) -> Vec<&CameraRecap> {
-    r.cameras.iter().filter(|c| home.info.with(|s| s.cameras.iter().find(|x| x.id == c.camera).is_none_or(|x| x.settings.between != proto::Between::Nothing))).collect()
+    r.cameras.iter().filter(|c| home.info.with(|s| s.cameras.iter().find(|x| x.id == c.camera).is_none_or(|x| x.settings.between != domain::Between::Nothing))).collect()
 }
 
 /// What our server made of a finished day: the film, a few moments, and who was off.

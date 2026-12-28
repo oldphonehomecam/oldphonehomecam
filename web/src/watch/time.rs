@@ -4,9 +4,9 @@ use crate::words::{fill, w};
 
 use std::cell::RefCell;
 
+use domain::{Ms, clock_hour, days_from_civil, half, hour_words, time_words};
 use js_sys::Intl::DateTimeFormat;
 use leptos::prelude::*;
-use proto::{Ms, clock_hour, days_from_civil, half, hour_words, time_words};
 use wasm_bindgen::JsCast;
 
 use crate::util;

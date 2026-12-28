@@ -4,10 +4,10 @@
 //! which recordings the owner deleted lately (so every place drops them, and late pieces of them
 //! are not stored again).
 
+use domain::Ms;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
-use proto::Ms;
-use store::db::Store;
+use storage::db::Store;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -101,7 +101,7 @@ pub fn recent_deletes(store: &mut Store, of_home: &str) -> Vec<(String, String)>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use proto::{Kind, Piece};
+    use domain::{Kind, Piece};
     use std::sync::Mutex;
 
     #[test]

@@ -5,12 +5,13 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use camcore::DeviceKey;
+use domain::{Camera, CameraSettings, Health, Kind, Piece};
 use futures_util::{SinkExt, StreamExt};
 use homecamd::common::auth;
 use homecamd::home::{run, Config, Join, Times};
-use proto::{Action, Camera, CameraSettings, ComputerAct, Health, Kind, Msg, Piece, Query, Role};
-use store::db::{default_floor, disk_space, Store};
+use protocol::{Action, ComputerAct, Msg, Query, Role};
+use recorder::DeviceKey;
+use storage::db::{default_floor, disk_space, Store};
 use tokio_tungstenite::tungstenite::Message;
 
 const TIMES: Times = Times { beat: Duration::from_millis(200), dead: Duration::from_millis(1500), patience: Duration::from_millis(800) };
@@ -102,7 +103,7 @@ impl Computer {
         let mut ws = self.ws().await.expect("its page");
         ws.say(&Msg::Hello {
             role: Role::Viewer,
-            version: proto::VERSION,
+            version: protocol::VERSION,
             home_id: String::new(),
             camera: Some("viewer".into()),
             name: None,
@@ -182,7 +183,7 @@ impl Phone {
         let mut ws = c.ws().await.expect("a computer in charge");
         ws.say(&Msg::Hello {
             role: Role::Camera,
-            version: proto::VERSION,
+            version: protocol::VERSION,
             home_id: "home".into(),
             camera: Some(self.key.id.clone()),
             name: Some("Porch".into()),
@@ -215,7 +216,7 @@ impl Phone {
                     _ => {}
                 }
             }
-            for f in proto::piece_frames(&p.hash, bytes) {
+            for f in protocol::piece_frames(&p.hash, bytes) {
                 ws.0.send(Message::Binary(f.into())).await.unwrap();
             }
             while !matches!(ws.hear().await, Msg::Ack { .. }) {}

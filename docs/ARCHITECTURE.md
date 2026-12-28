@@ -38,7 +38,7 @@ Cameras:
 4. **The storage is the owner's to protect.** The home's video is plain files in a folder: on the
    home computer's computer or on a network share. Who can reach that folder is up to the owner. Layers
    that protect it (its own home computer, access control, cloud storage) are in the backlog.
-5. **One recording core.** Every camera records through `crates/camcore`; a device only supplies
+5. **One recording core.** Every camera records through `crates/recorder`; a device only supplies
    frames, an encoder and storage. A fix lands once for all cameras.
 6. **One way in for cameras.** Every camera connects to the home computer and waits for the owner's
    approval. Removing it stops it. No camera writes into a store itself.
@@ -65,7 +65,7 @@ Cameras:
 │ Android app        │      │ homecamd-computer     │         │ homecamd-server          │
 │ browser camera     │─────►│  store, approvals,    │────────►│  owner login, homes,     │
 │ homecamd-camera    │◄─────│  watching at home,    │◄────────│  off-home copy,          │
-│  all on camcore    │ live │  live view, health    │ outside │  outside watching        │
+│  all on recorder   │ live │  live view, health    │ outside │  outside watching        │
 └────────────────────┘      ├───────────────────────┤ viewing └────────────▲─────────────┘
                             │ homecamd-recaps       │                      │
                             │  same store files     │                      │
@@ -83,7 +83,7 @@ Cameras:
 | **`homecamd-camera`** | A webcam on a Linux computer, or a Raspberry Pi's own camera, as a camera | Linux with ffmpeg |
 | **`homecamd-tray`** | Shows on the desktop bar that the webcam records, and stops it | A Linux desktop |
 | **`homecamd-computer`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux or Windows computer |
-| **`homecamd-see`** | Says what moved, for cameras that have it on (see Recognising what moved) | Started by the home computer, on its store |
+| **`homecamd-recognition`** | Says what moved, for cameras that have it on (see Recognising what moved) | Started by the home computer, on its store |
 | **`homecamd-recaps`** | Each day's picture and 10 s video, at low priority | Next to the home computer, on its store |
 | **`homecamd-service`** | Keeps the home computer and the recaps running where there is no systemd, as a service | Windows |
 | **`homecamd-server`** | Outside watching, an off-home copy, the owner's login, joining a camera from away; home names (DNS) so every home's page has a real certificate (free) | Our machine only; not installable by others |
@@ -91,7 +91,7 @@ Cameras:
 
 Rules:
 
-- The parts talk only through `crates/proto`: pieces and messages. The one exception is recaps,
+- The parts talk only through `crates/protocol`: pieces and messages. The one exception is recaps,
   which share the home computer's store files.
 - One program per role (`crates/homecamd/src/bin/`), each with its folder: `home/`, `cloud/`,
   `camera/`, `recaps/`. Shared code is in `common/`, and a role never uses another role's folder.
@@ -165,7 +165,7 @@ each within 3 s of the last.
 
 ### The cameras
 
-**Android app** (`android/`, Kotlin with `camcore` inside):
+**Android app** (`android/`, Kotlin with `recorder` inside):
 
 - **Recording:**
   - a foreground service with a notification that stays, so it records with the screen off and
@@ -202,7 +202,7 @@ each within 3 s of the last.
   would drift from the computer's. Widths that are multiples of 128 (1280, 1920) have no padding.
 - A Pi 4's own encoder is used only if it passes a try at start: 60 frames, every one of them back,
   with a keyframe every 2 s. A Pi 5 has none, and uses x264.
-- `camcore` does the rest.
+- `recorder` does the rest.
 - `homecamd-tray` shows it on the desktop bar and stops it in one click.
 
 **Ready-made Wi-Fi cameras and recorders** (`home/wifi.rs`, `home/onvif.rs`, `common/rtsp.rs`): the owner adds
@@ -251,7 +251,7 @@ recap.
 Every connection proves the camera's key by signing a challenge. Video never crosses the internet
 on its way home.
 
-**Encrypted at home too** (`crates/camcore/src/trust.rs`). The Android app and `homecamd-camera` ask the
+**Encrypted at home too** (`crates/recorder/src/trust.rs`). The Android app and `homecamd-camera` ask the
 address they were given where its secure page is, and send there. Its certificate is self-signed, so
 the camera remembers it (its SHA-256) once the owner lets the camera in. From then on:
 
@@ -309,7 +309,7 @@ Off unless the owner turns it on, camera by camera ("Recognise what moves", `Cam
 The home computer then says what moved: a **person**, a **pet**, a **bird** or a **vehicle**. It works as
 a pre-processor: the heavy part happens at home, and only the label travels. The picture goes nowhere for it.
 
-- **When:** a recording is finished and its picture is here. `homecamd-see` (`crates/see`) reads the
+- **When:** a recording is finished and its picture is here. `homecamd-recognition` (`crates/recognition`) reads the
   picture and writes the record again, one `rev` higher, with `look`: the model's name and what it saw,
   how surely and where. That goes to the server like any record. Only recordings of the last day.
 - **How:** the detector's boxes say where something moved. Up to two parts of the picture, with room
@@ -336,7 +336,7 @@ Cameras that record straight to the server have no home computer to do this; the
 The owner holds a button under the live video, speaks and lets go; the camera plays it. One way, and
 nothing of it is kept anywhere.
 
-- **The message** (`crates/proto/src/voice.rs`): at most 30 s, one channel, 16 kHz, 8 bits a sample
+- **The message** (`crates/protocol/src/models/voice.rs`): at most 30 s, one channel, 16 kHz, 8 bits a sample
   (G.711 µ-law, about 16 KB a second), inside the owner action `Say`. Sent whole when the button
   comes up: on a bad link it arrives later, not in pieces.
 - **Its way:** the page, our server when outside, the home computer (`Say` again, with a number), the
@@ -523,15 +523,17 @@ has none, and Android's gallery showed 0:00. Nothing says where the home is: no 
 ## Code
 
 ```text
-crates/proto      the contract: pieces and messages              native + wasm
-crates/detect     the detector and the grouping into videos      native + wasm
-crates/media      fragmented MP4: writing and reading            native + wasm
-crates/camcore    the recording core of every camera             native + Android + wasm
-crates/see        recognising what moved, and its program         native
-crates/store      time, pieces, index, retention                 native
-crates/homecamd   one program per role: computer, server, camera, recaps, tray
-android/          the Android camera app (Kotlin + camcore)
-web/              the web app (watching + browser camera)        wasm
+crates/domain       homes, cameras, recordings, pieces, and their rules  native + wasm
+crates/protocol     the contract: messages and binary frames             native + wasm
+crates/detect       the detector and the grouping into videos            native + wasm
+crates/media        fragmented MP4: writing and reading                  native + wasm
+crates/recorder     the recording core of every camera                   native + Android + wasm
+crates/recognition  recognising what moved, and its program              native
+crates/storage      time, pieces, index, retention                       native
+crates/platform     what each system does its own way                    native
+crates/homecamd     one program per role: computer, camera, recaps, tray
+android/            the Android camera app (Kotlin + recorder)
+web/                the web app (watching + browser camera)              wasm
 ```
 
 Libraries: `axum` and `rustls` (with `instant-acme` for certificates), `rusqlite`, `mdns-sd`,
@@ -540,7 +542,7 @@ Libraries: `axum` and `rustls` (with `instant-acme` for certificates), `rusqlite
 
 ## The home computer on Windows
 
-The same programs, built for Windows. What each system does its own way is in `crates/os` (disk space, the
+The same programs, built for Windows. What each system does its own way is in `crates/platform` (disk space, the
 computer's name, private files, priority, the network's size, local time), in `camera/pipe.rs`, and in
 `homecamd-service`.
 

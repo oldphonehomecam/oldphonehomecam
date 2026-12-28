@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Runs one homecam program with this machine's settings (~/.config/homecam/homecam.env, written
 # by install.sh):
-#   bin/homecamd computer|camera|recaps|tray|see [args]
+#   bin/homecamd computer|camera|recaps|tray|recognition [args]
 #   bin/homecamd camera stop|start|status   this computer's webcam (homecam-camera.service)
 # The home computer's link to a server (CLOUD_URL, COMPUTER_TOKEN, from `homecamd-server add-home`) is kept
 # out of the repository, in ~/.config/homecam/cloud.env (chmod 600).
 # Caller-provided overrides (e.g. HTTP_ADDR=... bin/homecamd computer) take precedence over homecam.env.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-role="${1:?usage: homecamd computer|camera|recaps|tray|see [args]}"
+role="${1:?usage: homecamd computer|camera|recaps|tray|recognition [args]}"
 shift
 if [[ $role == camera && ${1:-} =~ ^(stop|start|status)$ ]]; then
   exec systemctl --user "$1" homecam-camera.service

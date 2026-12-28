@@ -36,7 +36,7 @@ pub fn same_network(local: IpAddr, caller: IpAddr) -> bool {
     if local == caller {
         return true;
     }
-    let Some(mask) = os::netmask(local) else { return false };
+    let Some(mask) = platform::netmask(local) else { return false };
     match (local, caller, mask) {
         (IpAddr::V4(l), IpAddr::V4(p), IpAddr::V4(m)) => u32::from(l) & u32::from(m) == u32::from(p) & u32::from(m),
         (IpAddr::V6(l), IpAddr::V6(p), IpAddr::V6(m)) => u128::from(l) & u128::from(m) == u128::from(p) & u128::from(m),

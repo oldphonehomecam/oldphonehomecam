@@ -1,7 +1,7 @@
 //! Camera mode: this device records recordings with movement at full quality, with pre- and
 //! post-roll, plus a still a minute, into its outbox, and uploads them to the home computer.
 //!
-//! The recording itself is `camcore` (the same core as the Android app and the Linux camera):
+//! The recording itself is `recorder` (the same core as the Android app and the Linux camera):
 //! this page gives it frames (gray, twice a second, for the detector), the `WebCodecs` encoder's
 //! output, the JPEGs it asks for, and battery and heat; and keeps what it makes in the OPFS
 //! outbox until the home computer has it.
@@ -14,14 +14,15 @@ use crate::words::{fill, w};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use camcore::upload::{Step, Upload};
-use camcore::{Out, Rec};
+use domain::{Between, CameraSettings, Ms, Piece, Power, Recording};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::future::{Either, select};
 use leptos::prelude::*;
 use media::{Codec, Track};
-use proto::{Between, CameraSettings, Ms, Msg, Piece, Power, Recording, Role};
+use protocol::{Msg, Role};
+use recorder::upload::{Step, Upload};
+use recorder::{Out, Rec};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{EncodedVideoChunk, EncodedVideoChunkType, HtmlVideoElement, MediaStreamTrack, OffscreenCanvas, OffscreenCanvasRenderingContext2d, VideoEncoder, VideoEncoderConfig, VideoFrame};
@@ -534,7 +535,7 @@ async fn writer(outbox: Outbox, mut jobs: futures::channel::mpsc::UnboundedRecei
 }
 
 /// Talks to the home computer: hello and the key's proof, then the exchange every camera follows
-/// (`camcore::upload`): settings, sending what the outbox holds, live requests. Ends when the
+/// (`recorder::upload`): settings, sending what the outbox holds, live requests. Ends when the
 /// camera stops.
 /// `fresh`: a person started it (not turned back on after a reload): it may ask again to join a
 /// home whose owner removed it.
@@ -563,7 +564,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
         let codecs = encodable(video.video_width(), video.video_height()).await;
         let _ = link.send(&Msg::Hello {
             role: Role::Camera,
-            version: proto::VERSION,
+            version: protocol::VERSION,
             home_id: home_id.clone(),
             camera: Some(camera.clone()),
             name: Some(name.clone()),
@@ -663,7 +664,7 @@ async fn speak(speaker: Rc<Speaker>, link: Rc<Link>, status: Status, id: u32, vo
     let _ = link.send(&Msg::Said { id, error });
     if plays {
         status.speaking.try_set(true);
-        sleep((pcm.len() as f64 / f64::from(proto::voice::RATE) * 1000.0) as i32).await;
+        sleep((pcm.len() as f64 / f64::from(protocol::voice::RATE) * 1000.0) as i32).await;
         status.speaking.try_set(false);
     }
 }
@@ -701,7 +702,7 @@ async fn send_wanted(outbox: &Outbox, link: &Link, up: &mut Upload<Entry>, wante
             up.lost(&h);
             continue;
         };
-        for f in proto::piece_frames(&h, &bytes) {
+        for f in protocol::piece_frames(&h, &bytes) {
             if link.send_bin(&f).await.is_err() {
                 break;
             }
@@ -710,7 +711,7 @@ async fn send_wanted(outbox: &Outbox, link: &Link, up: &mut Upload<Entry>, wante
 }
 
 /// The home computer has these: drop each, or keep its video on the camera, within the home's limits.
-async fn sent(outbox: &Outbox, status: Status, pieces: Vec<(Entry, bool)>, prune: Option<proto::CameraRetention>) {
+async fn sent(outbox: &Outbox, status: Status, pieces: Vec<(Entry, bool)>, prune: Option<domain::CameraRetention>) {
     for (e, keep) in pieces {
         let _ = if keep { outbox.keep(&e).await } else { outbox.remove(&e).await };
         status.outbox.update(|o| {

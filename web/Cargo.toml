@@ -11,14 +11,15 @@ path = "src/main.rs"
 
 [dependencies]
 console_error_panic_hook = "0.1.7"
-camcore = { path = "../crates/camcore", default-features = false }
+recorder = { path = "../crates/recorder", default-features = false }
 detect = { path = "../crates/detect" }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 js-sys = "0.3"
 leptos = { version = "=0.8.23", features = ["csr"] }
 leptos_router = "0.8"
 media = { path = "../crates/media" }
-proto = { path = "../crates/proto" }
+domain = { path = "../crates/domain" }
+protocol = { path = "../crates/protocol" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # must match the wasm-bindgen CLI used by build.sh

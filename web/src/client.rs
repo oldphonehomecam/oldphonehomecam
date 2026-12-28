@@ -7,8 +7,9 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use domain::HomeInfo;
 use futures::channel::oneshot;
-use proto::{Action, Assembler, Bin, HomeInfo, Msg, Query, Role};
+use protocol::{Action, Assembler, Bin, Msg, Query, Role};
 use serde::de::DeserializeOwned;
 
 use crate::net::{In, Incoming, Link};
@@ -62,7 +63,7 @@ impl Client {
         });
         c.link.send(&Msg::Hello {
             role: Role::Viewer,
-            version: proto::VERSION,
+            version: protocol::VERSION,
             home_id: home_id.into(),
             camera: Some(util::device_id()),
             name: None,
@@ -101,7 +102,7 @@ impl Client {
     }
 
     fn binary(&self, b: &[u8]) {
-        let Some((h, payload)) = proto::decode_bin(b) else { return };
+        let Some((h, payload)) = protocol::decode_bin(b) else { return };
         if let Some(rest) = h.id.strip_prefix("live/") {
             if let Some(f) = self.live.borrow_mut().get_mut(rest) {
                 f(&h, payload);
@@ -110,7 +111,7 @@ impl Client {
         }
         let done = self.asm.borrow_mut().push(&h, payload);
         if let Ok(Some((hash, bytes))) = done {
-            if proto::hash(&bytes) != hash {
+            if domain::hash(&bytes) != hash {
                 return; // damaged: the waiter times out
             }
             for tx in self.pieces.borrow_mut().remove(&hash).unwrap_or_default() {
@@ -173,7 +174,7 @@ impl Client {
     }
 
     /// About Wi-Fi cameras, at home.
-    pub async fn wifi<T: DeserializeOwned>(&self, what: proto::WifiAct) -> Res<T> {
+    pub async fn wifi<T: DeserializeOwned>(&self, what: protocol::WifiAct) -> Res<T> {
         serde_json::from_value(self.request(|id| Msg::Wifi { id, what }).await?).map_err(|e| e.to_string())
     }
 

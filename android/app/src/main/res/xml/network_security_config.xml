@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The server is reached over HTTPS; plain HTTP only to the emulator's host (testing). The
-     home computer link is in Rust (camcore) and does not go through this. -->
+     home computer link is in Rust (recorder) and does not go through this. -->
 <network-security-config>
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">10.0.2.2</domain>

@@ -17,11 +17,11 @@ use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 use crate::common::marks;
+use domain::{Kind, Ms, Piece, Recording};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
-use proto::{Kind, Ms, Piece, Recording};
-use store::db::Store;
+use storage::db::Store;
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -61,7 +61,7 @@ impl Day {
 
     fn hhmm(&self, ms: Ms, hour12: bool) -> String {
         let t = self.clock(ms);
-        proto::time_words(t.hour().unsigned_abs().into(), t.minute().unsigned_abs().into(), hour12)
+        domain::time_words(t.hour().unsigned_abs().into(), t.minute().unsigned_abs().into(), hour12)
     }
 }
 
@@ -574,7 +574,7 @@ pub fn cli_main(args: &[String]) {
             add(&open(&store), &home_id, &camera, &date, &tz, &std::path::PathBuf::from(dir)).unwrap_or_else(|e| die(&e.to_string()));
         }
         Some("once") if args.len() == 1 => {
-            os::lowest_priority();
+            platform::lowest_priority();
             let (store, home_id) = (open(&need_env("STORE_DIR", RECAPS_USAGE)), need_env("HOME_ID", RECAPS_USAGE));
             if store.lock().expect("store lock").get("in_charge").ok().flatten().as_deref() == Some("0") {
                 return;
@@ -594,7 +594,7 @@ pub fn cli_main(args: &[String]) {
             run_once(&open(&store), &home_id, &zone, now).unwrap_or_else(|e| die(&e.to_string()));
         }
         None => {
-            os::lowest_priority();
+            platform::lowest_priority();
             end_with_parent(|| std::process::exit(0));
             let (store, home_id) = (open(&need_env("STORE_DIR", RECAPS_USAGE)), need_env("HOME_ID", RECAPS_USAGE));
             eprintln!("homecamd-recaps: day recaps for home {home_id}");

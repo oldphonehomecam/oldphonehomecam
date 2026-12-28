@@ -4,7 +4,7 @@
 # Linux packages are built as a single 100% static musl multi-call binary (`homecamd`) with the
 # precompressed web app embedded (~5 MB tarball), so they run on ANY 64-bit Linux distro (Debian
 # 10+, Ubuntu 18+, Raspberry Pi OS, Alpine, Arch, Fedora, Synology/NAS) with zero glibc lock-in.
-# Optional `homecamd-see` (AI object recognition) is packaged separately as an add-on tarball.
+# Optional `homecamd-recognition` (AI object recognition) is packaged separately as an add-on tarball.
 # Windows gets an installer, with an ffmpeg built from Debian's sources (windows/).
 # Needs docker, and what web/build.sh needs.
 set -euo pipefail
@@ -31,9 +31,9 @@ windows() {
   docker build -q -t homecam-win-ffmpeg -f "$ROOT/windows/ffmpeg.Dockerfile" "$ROOT/windows" >/dev/null
   docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src:ro" -v "$OUT/cargo:/cargo" -w /src \
     -e "RUSTUP_TOOLCHAIN=$RUST" -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR=/cargo/win \
-    homecam-win-build cargo build --release --locked --target $target -p homecamd -p see
+    homecam-win-build cargo build --release --locked --target $target -p homecamd -p recognition
   mkdir -p "$app"
-  for role in computer camera recaps see service; do cp "$OUT/cargo/win/$target/release/homecamd-$role.exe" "$app/"; done
+  for role in computer camera recaps recognition service; do cp "$OUT/cargo/win/$target/release/homecamd-$role.exe" "$app/"; done
   docker run --rm -u "$(id -u):$(id -g)" -v "$app:/app" homecam-win-ffmpeg cp /out/bin/ffmpeg.exe /app/
   ff=$(docker run --rm homecam-win-ffmpeg cat /out/sources.txt | sed 's#.*/##; s#\.dsc$##' | tr '\n' ' ')
   cp -R "$work/web" "$app/web"
@@ -70,7 +70,7 @@ END
     -v "$ROOT:/src:ro" -v "$work/web:/web:ro" -v "$OUT/cargo:/cargo" -w /src \
     -e "RUSTUP_TOOLCHAIN=$RUST" -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR="/cargo/musl-$name" \
     -e HOMECAM_WEB_DIR=/web -e RUSTFLAGS="-C target-feature=+crt-static" \
-    "$image" sh -c "cargo build --release --locked --target $target -p homecamd --bin homecamd --features embed-web && cargo build --release --locked --target $target -p see"
+    "$image" sh -c "cargo build --release --locked --target $target -p homecamd --bin homecamd --features embed-web && cargo build --release --locked --target $target -p recognition"
 
   local rel="$OUT/cargo/musl-$name/$target/release"
   # Core package: single static binary (web embedded!) + install.sh + systemd units
@@ -85,7 +85,7 @@ END
   # Optional AI object recognition add-on (unpacks over the same directory)
   local see_to="$work/$name-see/oldphonehomecam"
   mkdir -p "$see_to/target/release"
-  cp "$rel/homecamd-see" "$see_to/target/release/homecamd-see"
+  cp "$rel/homecamd-recognition" "$see_to/target/release/homecamd-recognition"
   tar -C "$work/$name-see" --owner=0 --group=0 -czf "$OUT/oldphonehomecam-see-linux-$name.tar.gz" oldphonehomecam
 }
 

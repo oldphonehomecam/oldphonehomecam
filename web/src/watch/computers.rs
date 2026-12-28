@@ -3,9 +3,10 @@
 
 use crate::words::{fill, rich, w};
 
+use domain::ComputerHealth;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use proto::{Action, ComputerAct, ComputerHealth};
+use protocol::{Action, ComputerAct};
 
 use super::health::ago_or_never;
 use super::settings::Fold;
