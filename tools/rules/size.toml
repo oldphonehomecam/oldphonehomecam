@@ -8,3 +8,7 @@ why = "written by Gradle"
 [[exempt]]
 path = '^web/Cargo\.toml$'
 why = "the browser features web-sys turns on, one a line"
+
+[[exempt]]
+path = '(^|/)package-lock\.json$'
+why = "written by npm"

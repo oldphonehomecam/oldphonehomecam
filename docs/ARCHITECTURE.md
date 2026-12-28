@@ -539,6 +539,7 @@ web/                the web app (watching + browser camera)              wasm
 Libraries: `axum` and `rustls` (with `instant-acme` for certificates), `rusqlite`, `mdns-sd`,
 `leptos` 0.8 in the browser, CameraX and MediaCodec on Android, ffmpeg for webcams and recaps.
 `./check.sh` runs the linters for every file type, our own rules (`tools/rules`) and the tests.
+`e2e/run.sh` then uses the whole product as a person does: a home computer, a camera and a browser.
 
 ## The home computer on Windows
 

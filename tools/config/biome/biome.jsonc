@@ -1,5 +1,12 @@
 {
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 160 },
+  "overrides": [
+    {
+      // the flows read a page as a person does: only what is in sight
+      "includes": ["**/e2e/**"],
+      "linter": { "rules": { "performance": { "useDomNodeTextContent": "off" } } }
+    }
+  ],
   "linter": {
     "rules": {
       "preset": "recommended",
