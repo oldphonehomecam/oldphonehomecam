@@ -1,10 +1,10 @@
 //! How long a home keeps its videos, and where: a row that opens in place.
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
-use crate::actions::homes::why_fixed::home_off;
 use crate::actions::saving::saver::Saver;
 use crate::actions::settings::retention_set::HomeStore;
+use crate::actions::settings::why_fixed::home_off;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::places::days_words;
 use crate::components::choices::off_line;
 use crate::components::fold::Fold;

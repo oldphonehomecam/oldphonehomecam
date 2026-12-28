@@ -13,8 +13,8 @@ use futures_util::{SinkExt, StreamExt};
 use shared::receive_pieces::Inbox;
 use tokio::sync::mpsc;
 
-use crate::actions::home::this_computer::ThisComputer;
 use crate::actions::page::connection::Conn;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::http::browser::browser;
 use crate::adapters::http::connection::{Connection, In, Out};
 use crate::adapters::network::same_network;

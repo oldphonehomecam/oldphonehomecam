@@ -561,6 +561,9 @@ its row names, never one below it in this table. A folder exists only where ther
 - Tests are in a file of their own next to it (`pick.rs`, `pick_tests.rs`).
 - Database tables are in `.sql` files next to the adapter that uses them.
 - A trait only where a test really swaps the part.
+- The folders of one layer never use each other in a circle (`tools/rules/circles.py`). What every part
+  shares while the program runs is in `actions/state/` (the server, this computer, the web app's homes),
+  which uses no other folder of `actions`.
 - `tools/rules/layers.toml` says the same to `./check.sh`, and which crate may use which.
 
 Libraries: `axum` and `rustls` (with `instant-acme` for certificates), `rusqlite`, `mdns-sd`,

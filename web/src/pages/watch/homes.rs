@@ -6,8 +6,8 @@
 )]
 
 use crate::actions::checks::open_checks::Checks;
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::page;
 use crate::components::checks::sentence::Sentence;
 use crate::components::header::Header;

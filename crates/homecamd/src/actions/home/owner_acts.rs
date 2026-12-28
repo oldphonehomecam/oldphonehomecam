@@ -3,7 +3,7 @@
 use protocol::{Action, Msg, Reason};
 use shared::approvals::{approved_key, removed_key};
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::http::connection::Out;
 
 impl ThisComputer {

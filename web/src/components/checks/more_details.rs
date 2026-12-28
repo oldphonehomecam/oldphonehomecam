@@ -5,8 +5,8 @@
     reason = "handles of signals are Copy, and move into each closure"
 )]
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::camera_states::{camera_activity, camera_now, space};
 use crate::actions::wording::times::hm;
 use crate::locales::{fill, w};

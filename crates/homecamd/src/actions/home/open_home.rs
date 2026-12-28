@@ -13,8 +13,8 @@ use tokio::sync::Notify;
 
 use crate::actions::computers::records::alone;
 use crate::actions::computers::secrets::cloud_link;
-use crate::actions::computers::state::Computers;
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::computers::Computers;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::network::lan_ip;
 use crate::adapters::wifi::cameras::Wifi;
 use crate::config::computer::settings::{Config, Join};

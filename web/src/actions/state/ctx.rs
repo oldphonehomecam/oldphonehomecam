@@ -1,8 +1,7 @@
 //! What the homes' pages share: the connection, the homes, and what is known of them.
 
 use crate::actions::frame::Frame;
-use crate::actions::homes::pictures::{ClientSig, Pics};
-use crate::actions::wording::times::ago;
+use crate::actions::state::pictures::{ClientSig, Pics};
 use crate::adapters::clock;
 use crate::adapters::store::client::Client;
 use crate::models::account_info::AccountInfo;
@@ -70,11 +69,5 @@ impl Ctx {
             }
             clock::sleep(50).await;
         }
-    }
-
-    /// [`ago`], kept current.
-    pub(crate) fn ago(self, ms: Ms, tz: &str) -> String {
-        self.now.track();
-        ago(ms, tz)
     }
 }

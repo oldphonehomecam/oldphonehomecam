@@ -1,8 +1,8 @@
 //! A computer that asks to join a home, by the code both show.
 
 use crate::actions::homes::computers::{ComputerSay, computers_of};
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::locales::{fill, rich, w};
 use leptos::prelude::*;
 use protocol::ComputerAct;

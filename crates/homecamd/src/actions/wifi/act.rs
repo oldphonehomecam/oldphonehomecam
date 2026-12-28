@@ -7,7 +7,7 @@ use protocol::{Reason, WifiAct};
 use shared::approvals::{approved_key, removed_key};
 use shared::clock::now_ms;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::actions::wifi::look::look;
 use crate::actions::wifi::start::start;
 use crate::adapters::onvif::find::find;

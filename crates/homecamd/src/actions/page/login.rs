@@ -6,11 +6,9 @@ use std::time::Duration;
 use shared::clock::unix;
 use shared::{password, token};
 
-use crate::actions::home::this_computer::ThisComputer;
 use crate::actions::page::connection::Conn;
-
-/// kv prefix of LAN owner logins (token hash -> expiry, unix seconds)
-pub(crate) const LAN_LOGIN: &str = "lan_login:";
+use crate::actions::state::this_computer::ThisComputer;
+use crate::models::owner_login::LAN_LOGIN;
 
 /// An owner's login that a browser keeps, like the server's cookie.
 pub(crate) fn new_login(a: &ThisComputer) -> String {

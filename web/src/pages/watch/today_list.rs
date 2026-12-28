@@ -6,8 +6,8 @@
 )]
 
 use crate::actions::day::day_videos::DayVideos;
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::videos::videos;
 use crate::adapters::home_clock::{DAY, midnight};
 use crate::components::day::hours::Hours;

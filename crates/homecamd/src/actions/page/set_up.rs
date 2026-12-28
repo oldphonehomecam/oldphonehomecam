@@ -10,8 +10,8 @@ use protocol::answers::SetUp;
 use protocol::{password_fits, Reason};
 use shared::{password, Refusal};
 
-use crate::actions::home::this_computer::ThisComputer;
 use crate::actions::page::login::new_login;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::http::browser::browser;
 
 /// Only at the home computer, only once: a browser there, on its own address. The address in `Host`

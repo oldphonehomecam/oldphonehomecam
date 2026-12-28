@@ -6,7 +6,7 @@
 )]
 
 use crate::actions::adding::ask_wifi::ask_wifi;
-use crate::actions::homes::ctx::Ctx;
+use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::reasons::reason;
 use crate::adapters::page::focus_soon;
 use crate::locales::{fill, w};

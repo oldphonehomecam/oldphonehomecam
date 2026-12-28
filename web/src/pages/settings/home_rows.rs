@@ -1,10 +1,10 @@
 //! A home's name, time zone and end.
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
-use crate::actions::homes::why_fixed::home_off;
 use crate::actions::settings::home_change::{home_row_title, home_url, patch_home};
 use crate::actions::settings::op::Op;
+use crate::actions::settings::why_fixed::home_off;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::zones::zone_line;
 use crate::adapters::http;
 use crate::adapters::page::focus_soon;

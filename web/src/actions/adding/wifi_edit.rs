@@ -1,7 +1,7 @@
 //! Changes a Wi-Fi camera's login.
 
 use crate::actions::adding::ask_wifi::{ask_wifi, trouble_words};
-use crate::actions::homes::ctx::Ctx;
+use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::reasons::reason;
 use crate::locales::{fill, w};
 use domain::{Camera, WifiCamera, WifiLogin, WifiLook, WifiTrouble};

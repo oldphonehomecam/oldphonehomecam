@@ -6,9 +6,9 @@
 )]
 
 use crate::actions::day::day_videos::DayVideos;
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::homes::tile_now::TileNow;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::components::icon;
 use crate::locales::w;
 use crate::models::tile_picture::Pic;

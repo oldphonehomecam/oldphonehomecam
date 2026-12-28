@@ -19,6 +19,7 @@ pub(crate) mod look;
 pub(crate) mod one_camera;
 pub(crate) mod open_camera;
 pub(crate) mod preview;
+pub(crate) mod record_for;
 pub(crate) mod running;
 pub(crate) mod second_line;
 pub(crate) mod send_pieces;

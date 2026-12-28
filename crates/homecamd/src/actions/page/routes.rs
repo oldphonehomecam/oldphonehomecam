@@ -6,11 +6,11 @@ use std::sync::Arc;
 use axum::routing::{get, post};
 use axum::Router;
 
-use crate::actions::home::this_computer::ThisComputer;
 use crate::actions::page::elsewhere::elsewhere;
 use crate::actions::page::set_up::setup;
 use crate::actions::page::status::{computers, discover, me, status};
 use crate::actions::page::view::view;
+use crate::actions::state::this_computer::ThisComputer;
 
 /// The web app as the home computer serves it, and `/ws/view` bridged into a connection (viewers, and
 /// cameras when served over HTTPS).

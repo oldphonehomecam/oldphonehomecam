@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 
 /// Both limits, from now on.
 pub(crate) fn keep_to_limits(computer: &Arc<ThisComputer>) {

@@ -8,7 +8,7 @@ use protocol::computer::NotIn;
 
 use crate::actions::computers::connect::connect;
 use crate::actions::computers::records::records;
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::config::computer::settings::Join;
 
 /// Connect to the computers that joined before this one, and to a home to join.

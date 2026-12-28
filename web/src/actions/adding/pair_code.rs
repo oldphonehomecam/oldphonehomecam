@@ -1,6 +1,6 @@
 //! Asks the server for the code of an old phone.
 
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::reasons::reason;
 use crate::adapters::interval::Interval;
 use crate::adapters::page::visible;

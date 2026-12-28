@@ -4,7 +4,7 @@ use protocol::computer::{ComputerMsg, NotIn};
 use protocol::{ComputerAct, Reason};
 
 use crate::actions::computers::records::records;
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::http::connection::Out;
 use crate::models::computers::RECORD;
 

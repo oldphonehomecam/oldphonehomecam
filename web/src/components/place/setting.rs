@@ -1,10 +1,10 @@
 //! Which place a camera is in, in its settings.
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::homes::say_place::say_place;
 use crate::actions::settings::gone::Gone;
 use crate::actions::settings::op::Op;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::components::fold::Fold;
 use crate::components::place::new_place::NewPlace;
 use crate::locales::{fill, w};

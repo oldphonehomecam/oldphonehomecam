@@ -1,9 +1,9 @@
 //! The camera view's state.
 
 use crate::actions::day::day_videos::DayVideos;
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::layer::Layer;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::player::open::Player;
 use crate::adapters::store::client::Client;
 use crate::models::stage::{Mode, Note, Sum, Then};

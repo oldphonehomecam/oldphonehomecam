@@ -6,8 +6,8 @@
 )]
 
 use crate::actions::homes::camera_address::camera_href;
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::android;
 use crate::adapters::interval::Interval;
 use crate::adapters::page::visible;

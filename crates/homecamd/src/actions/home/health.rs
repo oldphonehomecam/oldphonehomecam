@@ -4,7 +4,7 @@ use domain::{CameraHealth, Health, HomeInfo, Kind};
 use shared::approvals::approved;
 use shared::clock::now_ms;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 
 impl ThisComputer {
     pub(crate) fn home_info(&self) -> HomeInfo {

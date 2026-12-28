@@ -5,11 +5,11 @@
     reason = "handles of signals are Copy, and move into each closure"
 )]
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::recap::read_recap::{kept_recap, read_recap, seen_key};
 use crate::actions::recap::recap_words::film_seconds;
 use crate::actions::recap::recaps::Recaps;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::videos::videos;
 use crate::adapters::home_clock::{DAY, midnight, stamp};
 use crate::adapters::{clock, storage};

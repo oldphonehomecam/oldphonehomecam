@@ -10,7 +10,7 @@ use shared::token;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::http::connection::Out;
 
 /// A camera asked to prove its key.

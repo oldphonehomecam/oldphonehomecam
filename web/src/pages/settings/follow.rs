@@ -6,7 +6,7 @@
 )]
 
 use crate::actions::connection::start_stop::Connection;
-use crate::actions::homes::ctx::Ctx;
+use crate::actions::state::ctx::Ctx;
 use crate::adapters::page::set_title;
 use crate::locales::w;
 use crate::pages::settings::camera_screen::CameraScreen;

@@ -1,9 +1,9 @@
 //! One home's cameras and videos in Settings.
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
-use crate::actions::homes::why_fixed::home_off;
 use crate::actions::settings::gone::Gone;
+use crate::actions::settings::why_fixed::home_off;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::camera_states::space;
 use crate::adapters::page::set_title;
 use crate::components::choices::off_line;

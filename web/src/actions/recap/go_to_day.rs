@@ -1,7 +1,7 @@
 //! Opens a day's page, goes to another day, and back.
 
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::recap::recaps::{Recaps, day_url};
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::address::{history_go, push_url, replace_url, watch_base_url};
 use crate::adapters::page;
 use crate::adapters::page::focus_soon;

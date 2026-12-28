@@ -3,7 +3,7 @@
 //! there.
 
 use crate::actions::adding::ask_wifi::look_at;
-use crate::actions::homes::ctx::Ctx;
+use crate::actions::state::ctx::Ctx;
 use crate::adapters::page::focus_soon;
 use crate::components::wifi::login::WifiLoginForm;
 use crate::components::wifi::names::NameWifi;

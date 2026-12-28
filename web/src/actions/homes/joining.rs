@@ -5,10 +5,10 @@
     reason = "handles of signals are Copy, and move into each closure"
 )]
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::layer::Layer;
 use crate::actions::settings::camera_store::camera_ref;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::reasons::reason;
 use crate::adapters::clock;
 use crate::adapters::page::{card_sel, focus_soon};

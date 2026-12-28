@@ -6,7 +6,7 @@ use domain::CameraSettings;
 use protocol::Msg;
 use shared::clock::now_ms;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 
 impl ThisComputer {
     /// What a browser connection hears once it is in.

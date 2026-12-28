@@ -1,6 +1,6 @@
 //! The page of a day, over the first one: which home and day it shows, and its address.
 
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::address::{address, hash};
 use crate::adapters::page;
 use crate::adapters::page::focus_soon;

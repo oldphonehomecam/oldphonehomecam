@@ -13,6 +13,7 @@ pub mod mjpeg;
 #[cfg(test)]
 mod mjpeg_tests;
 pub mod mpeg_ts;
+pub mod owner_login;
 pub mod picture_size;
 #[cfg(test)]
 mod picture_size_tests;

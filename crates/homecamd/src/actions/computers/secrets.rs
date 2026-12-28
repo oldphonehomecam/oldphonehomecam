@@ -2,7 +2,7 @@
 
 use protocol::computer::{NotIn, Secrets};
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 
 /// The files a computer in charge gives the others, under the store.
 pub(crate) const FILES: [&str; 5] = [

@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::programs::recognition;
 
 pub(crate) fn wanted(computer: &ThisComputer) -> bool {

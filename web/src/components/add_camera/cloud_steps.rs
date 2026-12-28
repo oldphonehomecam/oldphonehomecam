@@ -1,7 +1,7 @@
 //! What to do on the old phone, from outside: read a code.
 
 use crate::actions::adding::pair_code::PairCode;
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::locales::{fill, w};
 use crate::models::pair_code::Code;
 use crate::services::qr_path::qr_path;

@@ -1,7 +1,7 @@
 //! The account's password.
 
-use crate::actions::homes::ctx::Ctx;
 use crate::actions::login::password_change::PasswordChange;
+use crate::actions::state::ctx::Ctx;
 use crate::components::fold::Fold;
 use crate::locales::w;
 use leptos::prelude::*;

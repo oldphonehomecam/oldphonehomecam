@@ -2,10 +2,10 @@
 //! says when a camera just added comes from another one, and the owner is asked once. Who has one home never
 //! reads the word.
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::homes::say_place::say_place;
 use crate::actions::settings::op::Op;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::components::place::new_place::NewPlace;
 use crate::locales::{fill, w};
 use leptos::prelude::*;

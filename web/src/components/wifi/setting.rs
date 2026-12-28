@@ -2,7 +2,7 @@
 
 use crate::actions::adding::ask_wifi::trouble_words;
 use crate::actions::adding::wifi_edit::WifiEdit;
-use crate::actions::homes::ctx::Ctx;
+use crate::actions::state::ctx::Ctx;
 use crate::adapters::page::focus_soon;
 use crate::components::wifi::login::WifiLoginForm;
 use crate::locales::{fill, w};

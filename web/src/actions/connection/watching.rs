@@ -2,8 +2,8 @@
 
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::frame::Frame;
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::pictures::Pics;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::pictures::Pics;
 use crate::adapters::{cache, clock};
 use crate::models::account_info::AccountInfo;
 use leptos::prelude::*;

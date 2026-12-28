@@ -7,8 +7,8 @@
 
 use crate::actions::day::day_times::day_ms;
 use crate::actions::day::day_videos::DayVideos;
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::days::page_day_title;
 use crate::adapters::home_clock::midnight;
 use crate::adapters::{clock, page};

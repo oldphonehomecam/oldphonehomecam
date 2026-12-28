@@ -44,7 +44,7 @@ pub(crate) struct ThisComputer {
     /// the server it is linked to while it is in charge, and the token
     pub(crate) cloud: Mutex<Option<(String, String)>>,
     /// the home's other computers
-    pub(crate) computers: crate::actions::computers::state::Computers,
+    pub(crate) computers: crate::actions::state::computers::Computers,
     /// where it serves the app on the LAN: plain HTTP, HTTPS
     pub(crate) serves: (Option<SocketAddr>, Option<SocketAddr>),
     /// its address outside the home network (`Config::public`)

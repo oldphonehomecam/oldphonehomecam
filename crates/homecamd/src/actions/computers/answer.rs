@@ -12,9 +12,9 @@ use shared::{camera_key, token, Error, Refusal};
 use tokio::sync::watch;
 
 use crate::actions::computers::records::records;
-use crate::actions::computers::state::Pending;
 use crate::actions::computers::talk::connection::talk;
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::computers::Pending;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::computers::wire::{wire, Wire, HELLO};
 use crate::adapters::http::connection::{In, Out};
 use crate::adapters::network::same_network;

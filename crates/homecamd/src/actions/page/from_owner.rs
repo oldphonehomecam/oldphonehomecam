@@ -5,8 +5,8 @@ use shared::clock::unix;
 use shared::token;
 
 use crate::actions::page::connection::Conn;
-use crate::actions::page::login::LAN_LOGIN;
 use crate::adapters::http::connection::Out;
+use crate::models::owner_login::LAN_LOGIN;
 
 impl Conn {
     /// The owner's login, resuming a login, or an owner action.

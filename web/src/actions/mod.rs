@@ -15,5 +15,6 @@ pub(crate) mod playback;
 pub(crate) mod recap;
 pub(crate) mod saving;
 pub(crate) mod settings;
+pub(crate) mod state;
 pub(crate) mod talk;
 pub(crate) mod wording;

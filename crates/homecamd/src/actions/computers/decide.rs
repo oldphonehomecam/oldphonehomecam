@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 use domain::Ms;
 
 use crate::actions::computers::records::records;
-use crate::actions::computers::state::{Live, CAUGHT_UP};
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::computers::{Live, CAUGHT_UP};
+use crate::actions::state::this_computer::ThisComputer;
 use crate::config::computer::settings::Join;
 use crate::models::computers::Standing;
 use crate::models::computers::{Computer, RECORD};

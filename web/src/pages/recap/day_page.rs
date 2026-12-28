@@ -2,10 +2,10 @@
 //! a finished day of a home our server sums up, the day in a short film and a few moments. A home without one
 //! shows nothing in its place (no teaser, no upsell).
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::layer::Layer;
 use crate::actions::recap::recaps::Recaps;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::page::focus_soon;
 use crate::components::day::chips::Chips;
 use crate::components::day::hours::Hours;

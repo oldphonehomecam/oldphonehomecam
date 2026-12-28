@@ -3,9 +3,9 @@
 use domain::{CameraSettings, Retention, StoragePlaces};
 use shared::home_time;
 
-use crate::actions::home::this_computer::ThisComputer;
-use crate::actions::page::login::LAN_LOGIN;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::config::time_zone::local_tz;
+use crate::models::owner_login::LAN_LOGIN;
 
 impl ThisComputer {
     pub(crate) fn get(&self, key: &str) -> Option<String> {

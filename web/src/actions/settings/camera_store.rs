@@ -1,10 +1,10 @@
 //! A camera's settings: read from the list, sent to its home.
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
-use crate::actions::homes::why_fixed::is_cloud_camera;
 use crate::actions::saving::change::Store;
 use crate::actions::settings::camera_set::CameraSet;
+use crate::actions::settings::why_fixed::is_cloud_camera;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::android;
 use crate::adapters::store::client::Client;
 use crate::models::failure::Failure;

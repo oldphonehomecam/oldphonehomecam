@@ -1,8 +1,8 @@
 //! When live can't be watched, and what the view says of a video that doesn't play.
 
 use crate::actions::checks::camera_problems::offline_words;
-use crate::actions::homes::computer_offline::computer_offline;
 use crate::actions::homes::plan::plan_ended;
+use crate::actions::state::computer_offline::computer_offline;
 use crate::actions::wording::reasons::sentence;
 use crate::actions::wording::times::since;
 use crate::actions::wording::video_reasons::video_reason;

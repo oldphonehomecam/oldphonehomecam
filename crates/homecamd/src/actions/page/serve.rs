@@ -6,11 +6,11 @@ use std::sync::Arc;
 use shared::tls::Certs;
 use shared::Error;
 
-use crate::actions::home::keep_name::Ca;
-use crate::actions::home::this_computer::ThisComputer;
 use crate::actions::page::routes;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::names::by_name::ByName;
 use crate::config::computer::settings::Config;
+use crate::models::home_name::Ca;
 
 /// What the home's name needs: the names server, the CA, and where its certificate goes.
 pub(crate) type Naming = (String, Ca, Arc<ByName>);

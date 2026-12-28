@@ -1,11 +1,11 @@
 //! This device as a camera: all the page knows of it.
 
 use crate::actions::filming::open_camera::last_lens;
+use crate::actions::filming::record_for::{follow_home, follow_home_name};
 use crate::actions::filming::running::Running;
 use crate::actions::filming::status::Status;
 use crate::actions::frame::Frame;
-use crate::actions::homes::record_for::{follow_home, follow_home_name};
-use crate::actions::homes::use_home::Homes;
+use crate::actions::state::use_home::Homes;
 use crate::adapters::storage;
 use crate::models::camera_page::{Does, Lacks, OffNote, Preview};
 use leptos::prelude::*;

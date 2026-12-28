@@ -4,7 +4,7 @@ use domain::CameraSettings;
 use shared::approvals::{approved_key, removed_key};
 use shared::clock::now_ms;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 
 impl ThisComputer {
     /// A camera that proved its key: listed (by `label` the first time), and approved if the

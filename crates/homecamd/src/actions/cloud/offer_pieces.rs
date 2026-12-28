@@ -6,7 +6,7 @@ use protocol::Msg;
 use shared::send_pieces;
 
 use crate::actions::cloud::link::Link;
-use crate::actions::home::this_computer::Waiter;
+use crate::actions::state::this_computer::Waiter;
 use crate::adapters::cloud::connect::LinkOut;
 
 impl Link<'_> {

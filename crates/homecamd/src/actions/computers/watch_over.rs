@@ -6,7 +6,7 @@ use std::time::Duration;
 use crate::actions::computers::decide::decide;
 use crate::actions::computers::dial::dial;
 use crate::actions::computers::records::records;
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::config::computer::settings::Join;
 
 impl ThisComputer {

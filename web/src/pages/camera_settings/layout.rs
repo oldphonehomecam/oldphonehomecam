@@ -1,11 +1,11 @@
 //! A camera's settings: a screen of its own.
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
-use crate::actions::homes::why_fixed::{camera_off, is_cloud_camera};
 use crate::actions::saving::saver::Saver;
 use crate::actions::settings::camera_store::CameraStore;
 use crate::actions::settings::gone::Gone;
+use crate::actions::settings::why_fixed::{camera_off, is_cloud_camera};
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::page::focus_soon;
 use crate::adapters::{android, page};
 use crate::components::choices::off_line;

@@ -5,8 +5,8 @@
     reason = "handles of signals are Copy, and move into each closure"
 )]
 
-use crate::actions::homes::ctx::Ctx;
 use crate::actions::layer::Layer;
+use crate::actions::state::ctx::Ctx;
 use crate::adapters::address::replace_url;
 use crate::adapters::page::{card_sel, focus_soon};
 use crate::adapters::{address, page};

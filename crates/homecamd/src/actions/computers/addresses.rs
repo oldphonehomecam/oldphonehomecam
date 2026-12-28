@@ -5,8 +5,8 @@ use std::net::SocketAddr;
 use protocol::Msg;
 
 use crate::actions::computers::records::records;
-use crate::actions::computers::state::Live;
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::computers::Live;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::http::connection::Out;
 
 impl ThisComputer {

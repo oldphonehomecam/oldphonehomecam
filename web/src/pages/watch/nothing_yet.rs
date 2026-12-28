@@ -1,7 +1,7 @@
 //! What shows while there is nothing: connecting, no cloud, no home.
 
-use crate::actions::homes::ctx::Ctx;
 use crate::actions::settings::op::Op;
+use crate::actions::state::ctx::Ctx;
 use crate::adapters::page::focus_soon;
 use crate::adapters::{android, clock, http};
 use crate::components::header::Header;

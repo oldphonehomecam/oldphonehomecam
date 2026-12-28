@@ -13,7 +13,7 @@ use protocol::Reason;
 use shared::Refusal;
 use tower::ServiceExt;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::files::folder_page::listing;
 use crate::adapters::files::video_folder::{inside, parts};
 use crate::adapters::network::same_network;

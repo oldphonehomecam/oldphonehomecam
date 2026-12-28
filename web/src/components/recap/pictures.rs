@@ -1,6 +1,6 @@
 //! The pictures of a day: the best moments, in one or one by one.
 
-use crate::actions::homes::ctx::Ctx;
+use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::lengths::length;
 use crate::components::icon;
 use crate::locales::{fill, w};

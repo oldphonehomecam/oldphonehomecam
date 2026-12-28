@@ -6,7 +6,7 @@ use std::net::SocketAddr;
 use shared::clock::now_ms;
 use shared::Error;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::models::computers::{Computer, RECORD};
 
 /// The home's computers by id, this one too; none while it is the only one.

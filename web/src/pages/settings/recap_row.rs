@@ -1,9 +1,9 @@
 //! The daily recap by email.
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::settings::home_change::{home_row_title, home_url};
 use crate::actions::settings::op::Op;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::times::hour_label;
 use crate::adapters::http;
 use crate::components::switch::Switch;

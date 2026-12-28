@@ -4,7 +4,7 @@ use bytes::Bytes;
 use protocol::Msg;
 use shared::live::Viewer;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::http::connection::Out;
 
 impl ThisComputer {

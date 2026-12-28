@@ -2,7 +2,7 @@
 
 use std::future::Future;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 
 /// Run `job` whenever this computer is in charge of the home, and stop it when it isn't.
 pub(crate) async fn while_in_charge<F: Future<Output = ()>>(computer: &ThisComputer, mut job: impl FnMut() -> F) {

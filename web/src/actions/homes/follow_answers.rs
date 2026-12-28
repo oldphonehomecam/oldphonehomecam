@@ -1,7 +1,7 @@
 //! What to say when nobody answers, on the start page and on the camera's.
 
 use crate::actions::frame::{Banner, Frame, Tone};
-use crate::actions::homes::use_home::Homes;
+use crate::actions::state::use_home::Homes;
 use crate::adapters::me::{forget_me, me};
 use crate::adapters::other_computers::others;
 use crate::adapters::{clock, storage};

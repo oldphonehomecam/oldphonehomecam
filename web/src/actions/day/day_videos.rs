@@ -6,8 +6,8 @@
 )]
 
 use crate::actions::day::day_times::{end_of, vids};
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::home_clock::DAY;
 use crate::adapters::interval::Interval;
 use crate::adapters::page::visible;

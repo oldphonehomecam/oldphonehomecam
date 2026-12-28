@@ -20,6 +20,5 @@ pub mod list;
 pub mod owner_acts;
 pub mod records;
 pub mod secrets;
-pub mod state;
 pub mod talk;
 pub mod watch_over;

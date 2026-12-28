@@ -14,17 +14,10 @@ use std::time::Duration;
 use shared::acme::{Acme, SetTxt};
 use shared::Error;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::names::by_name::ByName;
 use crate::adapters::names::server::post;
-use crate::models::home_name::Name;
-
-/// Where the ACME CA is: Let's Encrypt, or `ACME_DIRECTORY` (with `ACME_ROOT`) for tests.
-#[derive(Clone)]
-pub struct Ca {
-    pub directory: String,
-    pub root: Option<PathBuf>,
-}
+use crate::models::home_name::{Ca, Name};
 
 /// Get the home's name (once), then keep its certificate. Retries every hour while the names
 /// server can't be reached. Runs forever.

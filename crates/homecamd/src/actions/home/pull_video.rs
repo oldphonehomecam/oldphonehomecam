@@ -4,7 +4,7 @@ use bytes::Bytes;
 use protocol::{Msg, Reason};
 use shared::send_pieces;
 
-use crate::actions::home::this_computer::{ThisComputer, Waiter};
+use crate::actions::state::this_computer::{ThisComputer, Waiter};
 use crate::adapters::cloud::connect::LinkOut;
 use crate::adapters::http::connection::Out;
 

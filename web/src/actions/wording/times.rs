@@ -1,5 +1,6 @@
 //! Times in words, on the clock the person chose, in the home's time zone.
 
+use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::dates::{day_words, short_day};
 use crate::adapters::clock::now_ms;
 use crate::adapters::home_clock::{clock, midnight};
@@ -94,5 +95,13 @@ pub(crate) fn hms(ms: Ms, tz: &str) -> String {
         format!("{}:{mi:02}:{s:02}\u{a0}{}", clock_hour(h as u32), half(h as u32))
     } else {
         format!("{h:02}:{mi:02}:{s:02}")
+    }
+}
+
+impl Ctx {
+    /// [`ago`], kept current.
+    pub(crate) fn ago(self, ms: Ms, tz: &str) -> String {
+        self.now.track();
+        ago(ms, tz)
     }
 }

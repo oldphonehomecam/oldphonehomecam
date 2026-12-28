@@ -1,6 +1,6 @@
 //! The first page's control: Settings, or the way to log in.
 
-use crate::actions::homes::ctx::Ctx;
+use crate::actions::state::ctx::Ctx;
 use crate::adapters::android;
 use crate::components::icon;
 use crate::locales::w;

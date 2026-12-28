@@ -1,6 +1,6 @@
 //! A camera's settings for the owner's voice.
 
-use crate::actions::homes::ctx::Ctx;
+use crate::actions::state::ctx::Ctx;
 use crate::actions::talk::play_on::play_on;
 use crate::actions::wording::reasons::reason;
 use crate::locales::{fill, w};

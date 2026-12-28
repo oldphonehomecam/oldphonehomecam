@@ -1,8 +1,8 @@
 //! Where and how long a home keeps video: one choice, and where it is kept.
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::saving::change::{Change, Store};
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::android;
 use crate::locales::w;
 use crate::models::failure::Failure;

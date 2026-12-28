@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use protocol::Reason;
 use shared::Refusal;
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::http::waiting_page::WAIT;
 
 /// Not a page that a person opens.

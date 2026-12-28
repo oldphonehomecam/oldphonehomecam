@@ -3,8 +3,8 @@
 use protocol::{Msg, Query, Reason};
 use shared::{answer_query, send_pieces};
 
-use crate::actions::home::this_computer::Waiter;
 use crate::actions::page::connection::Conn;
+use crate::actions::state::this_computer::Waiter;
 use crate::adapters::http::connection::Out;
 
 impl Conn {

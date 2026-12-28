@@ -8,8 +8,8 @@ use axum::http::HeaderMap;
 use axum::Json;
 use protocol::answers::{Computers, Found, HomeStatus, Joining, Me};
 
-use crate::actions::home::this_computer::ThisComputer;
 use crate::actions::page::set_up::may_set_up;
+use crate::actions::state::this_computer::ThisComputer;
 
 /// The home in a few numbers, for the sign on the home computer's bar (`homecamd tray`).
 pub(crate) async fn status(State(a): State<Arc<ThisComputer>>) -> Json<HomeStatus> {

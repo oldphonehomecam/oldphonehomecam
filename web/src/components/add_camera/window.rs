@@ -1,8 +1,8 @@
 //! "Add a camera", over the page.
 
 use crate::actions::adding::window::AddWindow;
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::page::focus_soon;
 use crate::components::add_camera::added::Added;
 use crate::components::add_camera::steps::Steps;

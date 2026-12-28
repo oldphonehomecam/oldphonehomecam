@@ -2,7 +2,7 @@
 
 use protocol::{Cameras, Msg, Reason};
 
-use crate::actions::home::this_computer::ThisComputer;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::cloud::connect::LinkOut;
 
 impl ThisComputer {

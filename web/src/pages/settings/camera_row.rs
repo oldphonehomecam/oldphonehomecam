@@ -5,9 +5,9 @@
     reason = "handles of signals are Copy, and move into each closure"
 )]
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::homes::newest_picture::newest_still;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::exceptions::exception;
 use crate::components::icon;
 use crate::locales::w;

@@ -1,6 +1,6 @@
 //! When a connection needs encryption.
 
-use crate::adapters::socket::reach::in_the_open;
+use crate::adapters::http::reach::in_the_open;
 use crate::models::endpoint::endpoint;
 
 #[test]

@@ -25,6 +25,5 @@ pub mod recognise;
 pub mod run;
 pub mod tell_camera;
 pub mod tell_cloud;
-pub mod this_computer;
 pub mod viewers;
 pub mod watch_live;

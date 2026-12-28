@@ -5,10 +5,10 @@
     reason = "handles of signals are Copy, and move into each closure"
 )]
 
-use crate::actions::homes::ctx::Ctx;
-use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::settings::home_change::{home_row_title, home_url};
 use crate::actions::settings::op::Op;
+use crate::actions::state::ctx::Ctx;
+use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::{http, page};
 use crate::components::ask::Ask;
 use crate::components::fold::Fold;

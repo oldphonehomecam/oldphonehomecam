@@ -1,7 +1,7 @@
 //! What a Wi-Fi camera sees, and its name.
 
 use crate::actions::adding::named_views::NamedViews;
-use crate::actions::homes::ctx::Ctx;
+use crate::actions::state::ctx::Ctx;
 use crate::locales::{fill, w};
 use crate::models::wifi_step::WifiStep;
 use domain::{WifiLogin, WifiView};
