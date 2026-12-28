@@ -1,0 +1,30 @@
+//! Parts that pages share.
+
+pub(crate) mod add_camera;
+pub(crate) mod ask;
+pub(crate) mod checks;
+pub(crate) mod choices;
+pub(crate) mod computers;
+pub(crate) mod day;
+pub(crate) mod fold;
+pub(crate) mod header;
+pub(crate) mod home_control;
+pub(crate) mod icon;
+pub(crate) mod join_request;
+pub(crate) mod login;
+pub(crate) mod notice;
+pub(crate) mod op_error;
+pub(crate) mod place;
+pub(crate) mod playbar;
+pub(crate) mod question;
+pub(crate) mod recap;
+pub(crate) mod route_sync;
+pub(crate) mod saved_note;
+pub(crate) mod sign;
+pub(crate) mod switch;
+pub(crate) mod talk;
+pub(crate) mod tile;
+pub(crate) mod top_bar;
+pub(crate) mod unsaved;
+pub(crate) mod wifi;
+pub(crate) mod zones;

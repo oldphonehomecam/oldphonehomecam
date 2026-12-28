@@ -1,0 +1,21 @@
+//! Settings (`/settings`).
+
+pub(crate) mod account_rows;
+pub(crate) mod camera_row;
+pub(crate) mod camera_screen;
+pub(crate) mod clock_row;
+pub(crate) mod computer_row;
+pub(crate) mod data_rows;
+pub(crate) mod first;
+pub(crate) mod follow;
+pub(crate) mod home_part;
+pub(crate) mod home_rows;
+pub(crate) mod kept_days;
+pub(crate) mod kept_place;
+pub(crate) mod language;
+pub(crate) mod lists;
+pub(crate) mod passkey_rows;
+pub(crate) mod password_row;
+pub(crate) mod recap_row;
+pub(crate) mod space_rows;
+pub(crate) mod video_kept;
