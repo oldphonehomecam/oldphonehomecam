@@ -251,7 +251,7 @@ recap.
 Every connection proves the camera's key by signing a challenge. Video never crosses the internet
 on its way home.
 
-**Encrypted at home too** (`crates/recorder/src/trust.rs`). The Android app and `homecamd-camera` ask the
+**Encrypted at home too** (`crates/recorder/src/adapters/socket/`). The Android app and `homecamd-camera` ask the
 address they were given where its secure page is, and send there. Its certificate is self-signed, so
 the camera remembers it (its SHA-256) once the owner lets the camera in. From then on:
 
