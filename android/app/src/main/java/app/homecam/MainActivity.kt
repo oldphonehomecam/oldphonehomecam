@@ -957,8 +957,11 @@ class MainActivity : AppCompatActivity() {
         thread {
             val r = runCatching {
                 val srv = Join.server(srvText)
-                val cookie = Join.login(srv, pass, c)
+                val login = Join.login(srv, pass, c, webPanel.deviceCookie(srv))
+                val cookie = login.session
                 webPanel.syncCookie(srv, cookie)
+                // the server keeps its device cookie 400 days
+                login.device?.let { webPanel.syncCookie(srv, it, 400L * 86_400) }
                 val homes = Join.homes(srv, cookie) ?: throw Join.DisplayError(R.string.setup_login_again)
                 if (homes.isEmpty()) throw Join.DisplayError(R.string.setup_no_homes)
                 Triple(srv, cookie, homes)

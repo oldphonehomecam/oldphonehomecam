@@ -65,9 +65,15 @@ object Join {
         return s
     }
 
-    /** Log in as the owner: the session cookie. */
-    fun login(server: String, password: String, code: String): String {
-        val c = open("$server/api/login", "POST", null)
+    /** A login: the session cookie, and the device cookie the server gives a phone that had none. */
+    data class Login(val session: String, val device: String?)
+
+    /**
+     * Log in as the owner. [device] is this phone's device cookie from an earlier login: with it,
+     * strangers failing on purpose never make the owner's login wait.
+     */
+    fun login(server: String, password: String, code: String, device: String?): Login {
+        val c = open("$server/api/login", "POST", device)
         send(c, JSONObject().put("password", password).put("code", code).toString())
         val (status, body, cookies) = read(c)
         if (status != 200) {
@@ -75,11 +81,13 @@ object Join {
             if (body.trim().equals("code needed", ignoreCase = true)) throw CodeNeeded()
             throw responseError(status, body)
         }
-        // "__Host-hc_session" on HTTPS (a name only the server's own address can set), else "hc_session"
-        val cookie = cookies.firstOrNull { it.startsWith("__Host-hc_session=") || it.startsWith("hc_session=") }
-            ?: throw DisplayError(R.string.setup_server_login_failed)
-        return cookie.substringBefore(';')
+        val session = cookieNamed(cookies, "hc_session") ?: throw DisplayError(R.string.setup_server_login_failed)
+        return Login(session, cookieNamed(cookies, "hc_device"))
     }
+
+    /** `name=value` of the cookie [name] among [cookies]: `__Host-` prefixed on HTTPS (a name only the server's own address can set). */
+    fun cookieNamed(cookies: List<String>, name: String): String? =
+        cookies.map { it.trim() }.firstOrNull { it.startsWith("__Host-$name=") || it.startsWith("$name=") }?.substringBefore(';')
 
     /** The owner's homes; null when the session is no longer valid. */
     fun homes(server: String, cookie: String): List<Home>? {

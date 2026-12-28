@@ -4,6 +4,8 @@
 
 use crate::words::{fill, rich, w};
 
+use super::auth::{self, ChoosePassword, NewPassword};
+use super::passkeys;
 use super::{Ctx, address, day, focus, focus_soon, hash, lan_session_key};
 use crate::{Frame, net, util};
 use leptos::prelude::*;
@@ -17,6 +19,14 @@ enum Refusal {
     Empty,
     /// not a 6-digit code (caught here)
     BadCode,
+    /// the server has several accounts and no email was given
+    EmailNeeded,
+    /// the account may not log in
+    Suspended,
+    /// a passkey the server doesn't know
+    PasskeyUnknown,
+    /// a passkey that couldn't be used or checked
+    PasskeyFailed,
     /// the password or (`code`) the code; `left`: wrong tries before waits start, when known
     Wrong { code: bool, left: Option<u32> },
     /// the password is right and two-step login is on
@@ -62,6 +72,10 @@ impl Refusal {
         match self {
             Self::Empty => w().login_type_the_password.into(),
             Self::BadCode => w().login_type_the_6_digit_code.into(),
+            Self::EmailNeeded => w().auth_email_needed.into(),
+            Self::Suspended => w().auth_suspended.into(),
+            Self::PasskeyUnknown => w().passkey_unknown.into(),
+            Self::PasskeyFailed => w().passkey_login_failed.into(),
             Self::Wrong { code: false, left } => fill(w().login_that_password_didnt_work, &[("value", &after(left))]),
             Self::Wrong { code: true, left } => {
                 let more = if left.is_some_and(|l| l <= 2) { format!(" {}", after(left)) } else { String::new() };
@@ -88,30 +102,40 @@ fn wait_line(s: u64) -> String {
 }
 
 /// One try: the server's `/api/login` from outside, or the home computer's login on its own page.
-async fn try_login(at_home: Option<Ctx>, password: String, code: String) -> Result<(), Refusal> {
+/// Ok: in; true when the temporary password was used and the person must choose their own.
+async fn try_login(at_home: Option<Ctx>, email: &str, password: &str, code: String) -> Result<bool, Refusal> {
     if let Some(ctx) = at_home {
         let c = ctx.client.get_untracked().ok_or(Refusal::Unreachable)?;
-        let token = c.act_for(Action::Login { password }).await.map_err(|e| {
+        let token = c.act_for(Action::Login { password: password.into() }).await.map_err(|e| {
             leptos::logging::log!("owner login: {e}");
             Refusal::of(&e)
         })?;
         if let Some(t) = token.as_str() {
             util::local_set(&lan_session_key(&c), t);
         }
-        return Ok(());
+        return Ok(false);
     }
-    let body = serde_json::json!({ "password": password, "code": code }).to_string();
-    match util::fetch_status("/api/login", Some(&body)).await {
-        Ok((200, _)) => Ok(()),
-        Ok((401 | 429, why)) => Err(Refusal::of(&why)),
-        Ok((status, why)) => {
-            leptos::logging::log!("login: {status} {why}");
-            Err(Refusal::Failed)
-        }
-        Err(e) => {
-            leptos::logging::log!("login: {e}");
-            Err(Refusal::Unreachable)
-        }
+    let body = serde_json::json!({ "email": email_of(email), "password": password, "code": code });
+    let me = auth::request("POST", "/api/login", Some(body)).await.map_err(|e| cloud_refusal(&e, false))?;
+    Ok(serde_json::from_str(&me).is_ok_and(|me| auth::must_change(&me)))
+}
+
+/// An email address as the server keeps it.
+fn email_of(typed: &str) -> String {
+    typed.trim().to_lowercase()
+}
+
+/// A cloud login's refusal (`passkey`: a passkey's).
+fn cloud_refusal(e: &auth::Refusal, passkey: bool) -> Refusal {
+    let why = e.body.trim();
+    match e.status {
+        0 => Refusal::Unreachable,
+        401 if why == "email needed" => Refusal::EmailNeeded,
+        401 if passkey && why == "that passkey isn't known here" => Refusal::PasskeyUnknown,
+        401 if passkey => Refusal::PasskeyFailed,
+        401 | 429 => Refusal::of(why),
+        403 if why == "account suspended" => Refusal::Suspended,
+        _ => Refusal::Failed,
     }
 }
 
@@ -121,6 +145,7 @@ struct Form {
     frame: Frame,
     /// the home computer's own page: it is asked, on the page's connection
     at_home: Option<Ctx>,
+    email: RwSignal<String>,
     pw: RwSignal<String>,
     code: RwSignal<String>,
     /// asking for the code (two-step login)
@@ -142,6 +167,7 @@ impl Form {
         Self {
             frame: expect_context::<Frame>(),
             at_home,
+            email: RwSignal::new(String::new()),
             pw: RwSignal::new(String::new()),
             code: RwSignal::new(String::new()),
             code_step: RwSignal::new(false),
@@ -155,7 +181,8 @@ impl Form {
         }
     }
 
-    fn submit(self, done: Callback<()>) {
+    /// `temporary`: where the password goes when it was a temporary one (the cloud's login page).
+    fn submit(self, done: Callback<()>, temporary: Option<Callback<String>>) {
         if self.busy.get_untracked() || self.wait.get_untracked() > 0 {
             return;
         }
@@ -173,16 +200,20 @@ impl Form {
         self.shown.set(false);
         self.busy.set(true);
         spawn_local(async move {
-            let r = try_login(self.at_home, password, if step2 { code } else { String::new() }).await;
+            let r = try_login(self.at_home, &self.email.get_untracked(), &password, if step2 { code } else { String::new() }).await;
             // the form may have gone meanwhile (the page left)
             if self.busy.try_set(false).is_some() {
                 return;
             }
             match r {
-                Ok(()) => {
+                Ok(must_change) => {
                     self.pw.set(String::new());
                     self.code.set(String::new());
-                    done.run(());
+                    if let Some(temporary) = temporary.filter(|_| must_change) {
+                        temporary.run(password);
+                    } else {
+                        done.run(());
+                    }
                 }
                 Err(Refusal::CodeNeeded) => {
                     self.code_step.set(true);
@@ -209,8 +240,43 @@ impl Form {
                 focus_soon("#owner-pw");
             }
             Refusal::Empty => focus_soon("#owner-pw"),
+            Refusal::EmailNeeded => {
+                self.code_step.set(false);
+                self.code.set(String::new());
+                focus_soon("#owner-email");
+            }
+            Refusal::PasskeyUnknown | Refusal::PasskeyFailed => focus_soon("#passkey-go"),
             _ => focus_soon("#owner-go"),
         }
+    }
+
+    /// Log in with a passkey the browser offers. Closing the browser's prompt says nothing.
+    fn passkey(self, done: Callback<()>) {
+        if self.busy.get_untracked() || self.wait.get_untracked() > 0 {
+            return;
+        }
+        self.err.set(None);
+        self.waited.set(false);
+        self.busy.set(true);
+        spawn_local(async move {
+            let r = passkeys::login().await;
+            if self.busy.try_set(false).is_some() {
+                return;
+            }
+            match r {
+                Ok(_) => {
+                    self.pw.set(String::new());
+                    self.code.set(String::new());
+                    done.run(());
+                }
+                Err(passkeys::Error::Cancelled) => focus_soon("#passkey-go"),
+                Err(passkeys::Error::Exists | passkeys::Error::Browser) => self.fail(Refusal::PasskeyFailed),
+                Err(passkeys::Error::Server(e)) => match cloud_refusal(&e, true) {
+                    Refusal::Wait(s) => self.start_wait(s),
+                    other => self.fail(other),
+                },
+            }
+        });
     }
 
     /// Count a wait down, then say it's over.
@@ -257,6 +323,11 @@ impl Form {
         }
     }
 
+    /// The email field is what's wrong.
+    fn email_invalid(self) -> &'static str {
+        if self.err.with(|e| *e == Some(Refusal::EmailNeeded)) { "true" } else { "false" }
+    }
+
     fn invalid(self, code: bool) -> &'static str {
         let bad = self.err.with(|e| match e {
             Some(Refusal::Empty) => !code,
@@ -296,10 +367,9 @@ fn password_field(f: Form) -> impl IntoView {
     let at_home = f.at_home.is_some();
     let caps = move |e: leptos::ev::KeyboardEvent| f.caps.set(e.get_modifier_state("CapsLock"));
     view! {
-        <input class="sr" type="text" name="username" autocomplete="username" value="owner" readonly tabindex="-1" aria-hidden="true" />
+        {at_home.then(|| view! { <input class="sr" type="text" name="username" autocomplete="username" value="owner" readonly tabindex="-1" aria-hidden="true" /> })}
         <div class="field">
             <label for="owner-pw">{if at_home { w().login_owner_password } else { w().password }}</label>
-            {(!at_home).then(|| view! { <p class="hint" id="owner-pw-hint">{w().login_the_one_chosen_when_the}</p> })}
             <div class="pwrow">
                 <input id="owner-pw" type=move || if f.shown.get() { "text" } else { "password" } name="password" autocomplete="current-password"
                     autocapitalize="none" spellcheck="false" readonly=move || f.busy.get() aria-invalid=move || f.invalid(false)
@@ -368,7 +438,7 @@ fn NoOwner(here: bool, keys: Callback<leptos::ev::KeyboardEvent>, on_cancel: Cal
 fn OwnerForm(keys: Callback<leptos::ev::KeyboardEvent>, on_done: Callback<()>, on_cancel: Callback<()>) -> impl IntoView {
     let f = Form::new(Some(expect_context::<Ctx>()));
     view! {
-        <form class="panel login" on:submit=move |e| { e.prevent_default(); f.submit(on_done); } on:keydown=move |e| keys.run(e) novalidate>
+        <form class="panel login" on:submit=move |e| { e.prevent_default(); f.submit(on_done, None); } on:keydown=move |e| keys.run(e) novalidate>
             <h2>{w().owner_log_in}</h2>
             <p>{w().login_the_owner_adds_cameras_and}</p>
             {password_field(f)}
@@ -413,22 +483,43 @@ pub(super) fn LoginPage(why: Signal<Option<&'static str>>, on_done: Callback<()>
     view! {
         <div class="login-page">
             <a class="mark" href="/"><img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam"</a>
-            <h1 id="page-title" tabindex="-1">{w().log_in}</h1>
-            <p id="login-line">{move || why.get().map_or_else(what_for, String::from)}</p>
-            <LoginForm on_done=on_done />
-            <p class="hint at-home">{w().login_at_home_on_the_home}</p>
+            <LoginForm on_done=on_done line=Signal::derive(move || why.get().map_or_else(what_for, String::from)) />
         </div>
     }
 }
 
-/// The account's login, from outside: the password, and the code where two-step login is on.
+/// The account's login, from outside: the email, the password, the code where two-step login is
+/// on, and passkeys; then, after a temporary password, the person's own. `line`: it is the page,
+/// with its heading and this line under it (else a part of another page).
 #[component]
-pub(crate) fn LoginForm(on_done: Callback<()>) -> impl IntoView {
+pub(crate) fn LoginForm(on_done: Callback<()>, #[prop(optional, into)] line: Option<Signal<String>>) -> impl IntoView {
+    // the temporary password just used, in memory only, while the new one is chosen (the form
+    // stays until the page that asked for the login replaces it)
+    let temporary = RwSignal::new(None::<String>);
+    let page = line.is_some();
+    let frame = expect_context::<Frame>();
+    let got_temporary = Callback::new(move |password: String| {
+        temporary.set(Some(password));
+        frame.say(w().auth_choose_password, false);
+    });
+    move || match temporary.get() {
+        Some(current) => view! { <ChoosePassword kind=NewPassword::Temporary(current) page=page on_done=on_done /> }.into_any(),
+        None => view! {
+            {line.map(|l| view! { <h1 id="page-title" tabindex="-1">{w().log_in}</h1><p id="login-line">{l}</p> })}
+            <CloudForm on_done=on_done temporary=got_temporary page=page />
+        }
+        .into_any(),
+    }
+}
+
+#[component]
+fn CloudForm(on_done: Callback<()>, temporary: Callback<String>, page: bool) -> impl IntoView {
     let f = Form::new(None);
-    let forgot = RwSignal::new(false);
+    let panel = RwSignal::new(None::<EmailPanelKind>);
+    let passkey = passkeys::supported();
     let host = util::window().location().host().unwrap_or_default();
     request_animation_frame(|| {
-        focus("#owner-pw");
+        focus("#owner-email");
     });
     let back = move |_| {
         f.code_step.set(false);
@@ -448,28 +539,148 @@ pub(crate) fn LoginForm(on_done: Callback<()>) -> impl IntoView {
             </div>
         }
     };
+    let email_field = move || {
+        view! {
+            <div class="field">
+                <label for="owner-email">{w().auth_email}</label>
+                <input id="owner-email" type="email" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
+                    readonly=move || f.busy.get() aria-invalid=move || f.email_invalid() aria-describedby="owner-err"
+                    prop:value=move || f.email.get() on:input=move |e| f.email.set(event_target_value(&e)) />
+            </div>
+        }
+    };
+    // "Forgot the password?" and "No account?" each open the email line under them, one at a time
+    let opener = move |kind: EmailPanelKind, label: &'static str| {
+        view! {
+            <button type="button" class="quiet" aria-expanded=move || (panel.get() == Some(kind)).to_string()
+                on:click=move |_| panel.update(|p| *p = if *p == Some(kind) { None } else { Some(kind) })>{label}</button>
+            <Show when=move || panel.get() == Some(kind)>
+                <EmailPanel kind=kind email=f.email.get_untracked() />
+            </Show>
+        }
+    };
     view! {
-        <form class="login-form" on:submit=move |e| { e.prevent_default(); f.submit(on_done); } novalidate>
-            <Show when=move || f.code_step.get() fallback=move || password_field(f)>
+        <form class="login-form" on:submit=move |e| { e.prevent_default(); f.submit(on_done, Some(temporary)); } novalidate>
+            <Show when=move || f.code_step.get() fallback=move || view! { {email_field()}{password_field(f)} }>
                 {code_field()}
             </Show>
             {f.messages()}
             {f.button()}
+            {passkey.then(|| view! {
+                <Show when=move || !f.code_step.get()>
+                    <div class="actions">
+                        <button type="button" class="secondary" id="passkey-go" disabled=move || f.held() on:click=move |_| f.passkey(on_done)>{w().passkey_login}</button>
+                    </div>
+                </Show>
+            })}
             <Show when=move || f.code_step.get() fallback=move || view! { <p class="hint">{fill(w().login_you_stay_logged_in_to, &[("host", &host)])}</p> }>
                 <button type="button" class="quiet" on:click=back>{w().login_use_another_password}</button>
             </Show>
         </form>
-        <button type="button" class="quiet forgot" aria-expanded=move || if forgot.get() { "true" } else { "false" }
-            on:click=move |_| forgot.update(|o| *o = !*o)>{w().login_forgot_the_password}</button>
-        <Show when=move || forgot.get()>
-            <p class="hint">{w().login_whoever_set_up_old_phone}</p>
-        </Show>
+        <div class="login-foot">
+            {page.then(|| view! { <p class="hint at-home">{w().login_at_home_on_the_home}</p> })}
+            {opener(EmailPanelKind::Forgot, w().login_forgot_the_password)}
+            {opener(EmailPanelKind::Signup, w().auth_signup)}
+        </div>
+    }
+}
+
+/// What the email line asks for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum EmailPanelKind {
+    /// a link to choose a new password
+    Forgot,
+    /// a new account, with a temporary password
+    Signup,
+}
+
+/// One line: the email address and "Send me a link" (or "Send my temporary password"), then what
+/// was sent. The server answers the same whether the address has an account or not.
+#[component]
+pub(super) fn EmailPanel(kind: EmailPanelKind, email: String) -> impl IntoView {
+    let signup = kind == EmailPanelKind::Signup;
+    let typed = RwSignal::new(email);
+    let (busy, sent) = (RwSignal::new(false), RwSignal::new(false));
+    // the error, and whether it is about the address
+    let err = RwSignal::new(None::<(&'static str, bool)>);
+    let fail = move |why: &'static str, field: bool| {
+        err.set(Some((why, field)));
+        focus_soon(if field { "#recovery-email" } else { "#recovery-go" });
+    };
+    let submit = move |e: leptos::ev::SubmitEvent| {
+        e.prevent_default();
+        if busy.get_untracked() {
+            return;
+        }
+        let email = email_of(&typed.get_untracked());
+        if email.is_empty() {
+            return fail(w().auth_email_needed, true);
+        }
+        err.set(None);
+        busy.set(true);
+        spawn_local(async move {
+            let url = if signup { "/api/signup" } else { "/api/password/forgot" };
+            let body = serde_json::json!({ "email": email, "lang": crate::words::lang().code() });
+            let r = auth::request("POST", url, Some(body)).await;
+            if busy.try_set(false).is_some() {
+                return;
+            }
+            match r {
+                Ok(_) => {
+                    sent.set(true);
+                    focus_soon("#recovery-sent");
+                }
+                Err(e) if e.status == 400 => fail(w().auth_email_invalid, true),
+                Err(e) => fail(e.line(), false),
+            }
+        });
+    };
+    move || {
+        if sent.get() {
+            view! { <p class="hint" id="recovery-sent" tabindex="-1" role="status">{if signup { w().auth_signup_sent } else { w().auth_reset_sent }}</p> }.into_any()
+        } else {
+            view! {
+                <form class="login-form" novalidate on:submit=submit>
+                    <div class="field">
+                        <label for="recovery-email">{w().auth_email}</label>
+                        <input id="recovery-email" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false"
+                            readonly=busy aria-describedby="recovery-err" aria-invalid=move || err.with(|e| e.is_some_and(|e| e.1)).to_string()
+                            prop:value=move || typed.get() on:input=move |e| typed.set(event_target_value(&e)) />
+                    </div>
+                    <p class="field-error" id="recovery-err" role="alert">{move || err.get().map(|e| e.0)}</p>
+                    <div class="actions">
+                        <button type="submit" id="recovery-go" disabled=busy aria-busy=move || busy.get().to_string()>
+                            {move || if busy.get() { w().auth_sending } else if signup { w().auth_send_temporary } else { w().auth_send_link }}
+                        </button>
+                    </div>
+                </form>
+            }
+            .into_any()
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Refusal;
+    use super::{Refusal, cloud_refusal, email_of};
+    use crate::watch::auth;
+
+    #[test]
+    fn reads_cloud_refusals() {
+        let of = |status, body: &str, passkey| cloud_refusal(&auth::Refusal { status, body: body.into() }, passkey);
+        assert_eq!(of(401, "email needed", false), Refusal::EmailNeeded);
+        assert_eq!(of(401, "email needed", true), Refusal::EmailNeeded);
+        assert_eq!(of(401, "wrong password: 2 tries left", false), Refusal::Wrong { code: false, left: Some(2) });
+        assert_eq!(of(401, "code needed", false), Refusal::CodeNeeded);
+        assert_eq!(of(429, "too many wrong tries: wait 8 s", true), Refusal::Wait(8));
+        assert_eq!(of(401, "that passkey isn't known here", true), Refusal::PasskeyUnknown);
+        assert_eq!(of(401, "the passkey couldn't be checked", true), Refusal::PasskeyFailed);
+        assert_eq!(of(403, "account suspended", false), Refusal::Suspended);
+        assert_eq!(of(403, "choose your own password first", false), Refusal::Failed);
+        assert_eq!(of(0, "TypeError", false), Refusal::Unreachable);
+        assert_eq!(of(500, "", false), Refusal::Failed);
+        assert_eq!(email_of("  Ana@Example.COM "), "ana@example.com");
+    }
 
     #[test]
     fn reads_refusals() {

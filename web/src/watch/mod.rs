@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use wasm_bindgen::{JsCast, JsValue};
 
 mod account;
+pub(crate) mod auth;
 mod cam;
 mod computers;
 mod day;
@@ -25,6 +26,7 @@ pub(crate) mod icon;
 pub(crate) mod login;
 mod pair;
 mod parts;
+mod passkeys;
 mod place;
 mod playbar;
 mod prefs;
@@ -145,7 +147,7 @@ pub(super) struct AccountInfo {
     /// watched and downloaded this month, and the most the plan allows
     pub egress_used: u64,
     pub egress_bytes: u64,
-    /// the server can change this account's password
+    /// the account has a password (none: it logs in with passkeys only)
     pub has_password: bool,
     /// times as "2:05 PM"; none: this server can't change it
     pub hour12: Option<bool>,
@@ -661,7 +663,7 @@ async fn connect(known: bool) -> Result<(Rc<Client>, bool, AccountInfo, bool), C
     let lan = me["lan"].as_bool().unwrap_or(false);
     let authed = me["owner"].as_bool().unwrap_or(false) || me["authenticated"].as_bool().unwrap_or(false);
     let account = AccountInfo::from_me(&me);
-    let refused = if !lan && !authed {
+    let refused = if !lan && (!authed || auth::must_change(&me)) {
         Some(ConnectErr::NeedLogin)
     } else if !lan && (account.plan == "free" || !account.watch_enabled) {
         Some(ConnectErr::FreePlan(account.clone()))

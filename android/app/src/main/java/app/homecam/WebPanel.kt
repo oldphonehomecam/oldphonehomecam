@@ -177,13 +177,18 @@ class WebPanel(
         webView.loadUrl(url)
     }
 
-    /** Share a session cookie obtained by native [Join.login] with the WebView. */
-    fun syncCookie(serverOrigin: String, cookiePair: String) {
+    /** Share a cookie obtained by native [Join.login] with the WebView; kept [maxAgeS] when given. */
+    fun syncCookie(serverOrigin: String, cookiePair: String, maxAgeS: Long? = null) {
         val cm = CookieManager.getInstance()
         val secure = if (serverOrigin.startsWith("https://")) "; Secure" else ""
-        cm.setCookie(serverOrigin, "$cookiePair; Path=/; SameSite=Strict$secure")
+        val age = maxAgeS?.let { "; Max-Age=$it" } ?: ""
+        cm.setCookie(serverOrigin, "$cookiePair; Path=/; SameSite=Strict$secure$age")
         cm.flush()
     }
+
+    /** This phone's device cookie for the server, from an earlier login here or in the WebView. */
+    fun deviceCookie(serverOrigin: String): String? =
+        CookieManager.getInstance().getCookie(serverOrigin)?.let { Join.cookieNamed(it.split(';'), "hc_device") }
 
     fun reload() {
         errorBox.visibility = View.GONE

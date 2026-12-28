@@ -87,14 +87,14 @@ fn use_site() -> Sites {
         spawn_local(async move {
             let me = net::me().await;
             let is_lan = me.as_ref().is_ok_and(|m| m["lan"].as_bool() == Some(true));
-            let is_signed_in = me.as_ref().is_ok_and(|m| m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true));
+            let is_signed_in = me.as_ref().is_ok_and(|m| !watch::auth::must_change(m) && (m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true)));
             set_lan.set(is_lan);
             set_signed_in.set(is_signed_in);
             if let Some(frame) = use_context::<Frame>() {
                 frame.lan.set(is_lan);
                 frame.cloud_signed_in.set(!is_lan && is_signed_in);
             }
-            let list = discover().await.unwrap_or_default();
+            let list = if me.as_ref().is_ok_and(watch::auth::must_change) { vec![] } else { discover().await.unwrap_or_default() };
             if let Some(s) = site.get_untracked() {
                 if let Some(f) = list.iter().find(|f| f.id == s.id) {
                     set_site.set(Some(f.clone()));
@@ -293,7 +293,7 @@ fn TopBar(frame: Frame) -> impl IntoView {
     // the camera's page while it's on: leaving it stops the camera
     let filming = move || path.get().trim_end_matches('/') == "/camera" && campage::is_on();
     let name = || view! { <img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam" };
-    let show_header = move || !frame.embedded && !matches!(path.get().trim_end_matches('/'), "/watch" | "/settings" | "/account");
+    let show_header = move || !frame.embedded && !matches!(path.get().trim_end_matches('/'), "/watch" | "/settings" | "/account" | "/reset");
     view! {
         <Show when=show_header>
             <header class="topbar" class:embedded=frame.embedded><div class="row">
@@ -381,7 +381,7 @@ fn main() {
         spawn_local(async move {
             if let Ok(m) = net::me().await {
                 let is_lan = m["lan"].as_bool() == Some(true);
-                let signed = m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true);
+                let signed = !watch::auth::must_change(&m) && (m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true));
                 frame.lan.set(is_lan);
                 frame.cloud_signed_in.set(!is_lan && signed);
             }
@@ -395,6 +395,7 @@ fn main() {
                     <Routes fallback=|| w().route_not_found>
                         <Route path=path!("/") view=start::Start/>
                         <Route path=path!("/camera") view=campage::CameraPage/>
+                        <Route path=path!("/reset") view=watch::auth::ResetPage/>
                         <Route path=path!("/watch") view=watch::Watch/>
                         <Route path=path!("/settings") view=watch::SettingsPage/>
                         // what the Android app's tab opens, and older links

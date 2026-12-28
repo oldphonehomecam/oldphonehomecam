@@ -420,11 +420,16 @@ dl.facts dd { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
 .login-page .host { font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; margin: 0 0 var(--sp-5); }
 .login-page .field:first-of-type { margin-top: 0; }
 .login-page #owner-go { width: 100%; margin-top: var(--sp-4); }
+.login-page #passkey-go { width: 100%; }
+/* the product's name over the form, its icon beside it */
+.login-page .mark { display: inline-flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-4); color: inherit; }
+.login-page .mark img { display: block; border-radius: 6px; }
 .login-page form > .quiet { margin-top: var(--sp-2); }
 .login-page .session { margin: var(--sp-2) 0 0; }
 .login-page input.code { width: 9rem; font-size: var(--fs-lg); font-variant-numeric: tabular-nums; letter-spacing: .1em; }
 .login-foot { margin-top: var(--sp-6); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
 .login-foot .hint { margin: 0; }
+.login-foot .quiet { text-align: left; }
 /* quiet buttons in the column line up with its text */
 .login-page .quiet { padding-left: 0; padding-right: 0; }
 /* a phone on its side: the keyboard takes half the height, so the form starts high, and the
