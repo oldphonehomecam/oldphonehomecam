@@ -72,13 +72,9 @@ impl Conn {
             }
             return self.refuse(Reason::CameraWaits).await;
         }
-        computer.voices.joined(&id, talks);
+        computer.online.voices.joined(&id, talks);
         // a reconnect, or another tab
-        let old = computer
-            .cameras
-            .lock()
-            .expect("cameras lock")
-            .insert(id.clone(), self.tx.clone());
+        let old = computer.online.senders().insert(id.clone(), self.tx.clone());
         if let Some(old) = old {
             let _ = old.send(Out::Text(Msg::Replaced.to_json())).await;
         }

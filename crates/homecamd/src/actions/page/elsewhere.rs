@@ -36,7 +36,7 @@ pub(crate) async fn elsewhere(State(computer): State<Arc<ThisComputer>>, r: Requ
         .and_then(|h| h.to_str().ok())
         .and_then(|h| h.rsplit_once(':'))
         .and_then(|(_, p)| p.parse::<u16>().ok());
-    let https = computer.serves.1.is_some_and(|a| Some(a.port()) == port);
+    let https = computer.reach.serves.1.is_some_and(|a| Some(a.port()) == port);
     let Some(there) = computer.boss_url(https) else {
         // the one in charge just went, and this one takes over; or this one just started
         if asked_by_a_program(path) {

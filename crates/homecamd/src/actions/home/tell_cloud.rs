@@ -9,10 +9,16 @@ impl ThisComputer {
     /// Ask the server a question about this home (a day recap: only the server makes them); an
     /// error when it isn't linked or doesn't answer within 10 s.
     pub(crate) async fn ask_cloud(&self, query: protocol::Query) -> Result<serde_json::Value, Reason> {
-        let tx = self.link.lock().expect("link lock").clone().ok_or(Reason::NoAnswer)?;
-        let id = self.next_ask.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tx = self
+            .cloud
+            .out
+            .lock()
+            .expect("link lock")
+            .clone()
+            .ok_or(Reason::NoAnswer)?;
+        let id = self.cloud.next_ask.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let (done, answer) = tokio::sync::oneshot::channel();
-        self.asks.lock().expect("asks lock").insert(id, done);
+        self.cloud.asks.lock().expect("asks lock").insert(id, done);
         let r = async {
             tx.send(LinkOut::Text(Msg::Query { id, query }.to_json()))
                 .await
@@ -23,12 +29,12 @@ impl ThisComputer {
             }
         }
         .await;
-        self.asks.lock().expect("asks lock").remove(&id);
+        self.cloud.asks.lock().expect("asks lock").remove(&id);
         r
     }
 
     pub(crate) async fn to_cloud(&self, m: LinkOut) {
-        let link = self.link.lock().expect("link lock").clone();
+        let link = self.cloud.out.lock().expect("link lock").clone();
         if let Some(l) = link {
             let _ = l.send(m).await;
         }

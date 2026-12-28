@@ -33,7 +33,7 @@ impl ThisComputer {
             if to_cloud {
                 self.to_cloud(LinkOut::Text(m.clone())).await;
             }
-            let tx = self.cameras.lock().expect("cameras lock").get(camera).cloned();
+            let tx = self.online.sender(camera);
             if let Some(tx) = tx {
                 let _ = tx.send(Out::Text(m)).await;
             }

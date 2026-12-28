@@ -31,7 +31,7 @@ pub(crate) async fn keep_linked(
             Ok(()) => eprintln!("homecamd: cloud link closed"),
             Err(e) => eprintln!("homecamd: cloud link: {e}"),
         }
-        *computer.link.lock().expect("link lock") = None;
+        *computer.cloud.out.lock().expect("link lock") = None;
         if started.elapsed() > Duration::from_secs(60) {
             backoff = 1;
         }
@@ -71,7 +71,7 @@ pub(crate) async fn link(
             }
         }
     });
-    *computer.link.lock().expect("link lock") = Some(tx.clone());
+    *computer.cloud.out.lock().expect("link lock") = Some(tx.clone());
     computer.announce_cameras().await;
     for m in computer.recent_forgets(None) {
         let _ = tx.send(LinkOut::Text(m)).await;

@@ -6,14 +6,16 @@ use std::sync::{Arc, Mutex};
 use shared::clock::now_ms;
 use shared::login_limit;
 use shared::tls::Certs;
-use shared::voices::Voices;
 use shared::Error;
 use storage::{safe_id, Store};
 use tokio::sync::Notify;
 
 use crate::actions::computers::records::alone;
 use crate::actions::computers::secrets::cloud_link;
+use crate::actions::state::cloud_link::CloudLink;
 use crate::actions::state::computers::Computers;
+use crate::actions::state::online::Online;
+use crate::actions::state::reach::Reach;
 use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::network::lan_ip;
 use crate::adapters::wifi::cameras::Wifi;
@@ -49,26 +51,15 @@ pub(crate) fn open_home(cfg: &Config) -> Result<(Arc<ThisComputer>, Option<Arc<C
         home_id: cfg.home_id.clone(),
         store: Mutex::new(store),
         store_root,
-        lan_ip,
-        cameras: Mutex::default(),
-        voices: Voices::default(),
-        power: Mutex::default(),
-        lives: Mutex::default(),
-        link: Mutex::default(),
-        asks: Mutex::default(),
-        next_ask: std::sync::atomic::AtomicU32::new(1),
-        pulls: Mutex::default(),
         forward: Notify::new(),
+        online: Online::default(),
+        cloud: CloudLink::new(cloud),
+        reach: Reach::new(lan_ip, (cfg.http, cfg.https), cfg.public.clone()),
         health_changed: Notify::new(),
         sight_changed: Notify::new(),
         limiter: login_limit::Limiter::default(),
         started: now_ms(),
-        cloud: Mutex::new(cloud),
         computers,
-        serves: (cfg.http, cfg.https),
-        public: cfg.public.clone(),
-        named: Mutex::default(),
-        renamed: Notify::new(),
         wifi: Wifi::load(&cfg.store),
     });
     eprintln!(

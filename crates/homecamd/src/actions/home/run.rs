@@ -37,7 +37,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
                 http,
                 https,
             );
-            computer.renamed.notified().await;
+            computer.reach.renamed.notified().await;
         }
     });
     let named = while_in_charge(&computer, || async {
@@ -53,7 +53,7 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         .await;
     });
     let linked = while_in_charge(&computer, || async {
-        let Some((server, token)) = computer.cloud.lock().expect("cloud lock").clone() else {
+        let Some((server, token)) = computer.cloud.linked.lock().expect("cloud lock").clone() else {
             return;
         };
         if let Err(e) = keep_linked(computer.clone(), server, token, cfg.ca.clone()).await {

@@ -4,7 +4,8 @@ use bytes::Bytes;
 use protocol::{Msg, Reason};
 use shared::send_pieces;
 
-use crate::actions::state::this_computer::{ThisComputer, Waiter};
+use crate::actions::state::online::Waiter;
+use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::cloud::connect::LinkOut;
 use crate::adapters::http::connection::Out;
 
@@ -15,11 +16,12 @@ impl ThisComputer {
         let Some(p) = piece.filter(|p| p.held) else {
             return Err(Reason::VideoGone);
         };
-        let tx = self.cameras.lock().expect("cameras lock").get(&p.camera).cloned();
+        let tx = self.online.sender(&p.camera);
         let Some(tx) = tx else {
             return Err(Reason::VideoOnCamera);
         };
-        self.pulls
+        self.online
+            .pulls
             .lock()
             .expect("pulls lock")
             .entry(hash.to_string())
@@ -37,7 +39,7 @@ impl ThisComputer {
 
     /// A frame from a camera: true if it was a pulled video's (passed on, not stored).
     pub(crate) async fn pulled_frame(&self, h: &protocol::Bin, len: usize, frame: &Bytes) -> bool {
-        let Some(waiters) = send_pieces::pull_waiters(&self.pulls, h, len) else {
+        let Some(waiters) = send_pieces::pull_waiters(&self.online.pulls, h, len) else {
             return false;
         };
         for w in waiters {

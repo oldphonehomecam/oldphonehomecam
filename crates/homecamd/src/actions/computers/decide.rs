@@ -3,15 +3,12 @@
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use domain::Ms;
-
 use crate::actions::computers::records::records;
-use crate::actions::state::computers::{Live, CAUGHT_UP};
+use crate::actions::state::computers::Live;
 use crate::actions::state::this_computer::ThisComputer;
 use crate::config::computer::settings::Join;
-use crate::models::computers::Standing;
-use crate::models::computers::{Computer, RECORD};
-use crate::services::home::main_computer::leads;
+use crate::models::computers::{Beat, Computer, Standing, RECORD};
+use crate::services::home::main_computer::{leads, rank, ready};
 
 pub(crate) fn decide(computer: &ThisComputer) {
     let me = &computer.computers;
@@ -36,27 +33,19 @@ pub(crate) fn decide(computer: &ThisComputer) {
         None => me.join == Join::Own,
         Some(own) => {
             let main = computer.get("main").unwrap_or_default();
-            let rank = |id: &str, joined: Ms| (id != main, joined, id.to_string());
             let live = me.live.lock().expect("live lock");
             let alive: Vec<(&String, &Live)> = live
                 .iter()
                 .filter(|(id, l)| known.contains_key(*id) && l.heard.elapsed() < me.times.dead)
                 .collect();
             let now = computer.in_charge();
-            // it has what it needs: nobody to get it from, or got it
-            let ready = now
-                || if alive.is_empty() {
-                    me.started.elapsed() >= me.times.patience
-                } else {
-                    alive
-                        .iter()
-                        .all(|(_, l)| l.synced && (!l.beat.charge || l.beat.behind <= CAUGHT_UP))
-                };
+            let heard: Vec<(bool, &Beat)> = alive.iter().map(|(_, l)| (l.synced, &l.beat)).collect();
+            let ready = ready(now, me.started.elapsed() >= me.times.patience, &heard);
             me.ready.store(ready, Ordering::Relaxed);
             let others: Vec<Standing> = alive
                 .iter()
                 .map(|(id, l)| Standing {
-                    rank: rank(id, known[*id].joined),
+                    rank: rank(&main, id, known[*id].joined),
                     ready: l.beat.ready,
                     charge: l.beat.charge,
                 })
@@ -73,7 +62,7 @@ pub(crate) fn decide(computer: &ThisComputer) {
             };
             leads(
                 &Standing {
-                    rank: rank(&me.key.id, own.joined),
+                    rank: rank(&main, &me.key.id, own.joined),
                     ready,
                     charge: now,
                 },

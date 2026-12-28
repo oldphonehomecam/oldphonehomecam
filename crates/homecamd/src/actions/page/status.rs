@@ -39,7 +39,7 @@ pub(crate) async fn discover(State(a): State<Arc<ThisComputer>>) -> Json<[Found;
         id: a.home_id.clone(),
         name: a.home_name(),
         secure: a.secure_url(),
-        secure_ip: a.serves.1.map(|s| a.url("https", s)),
+        secure_ip: a.reach.serves.1.map(|s| a.url("https", s)),
         here: true,
     }])
 }

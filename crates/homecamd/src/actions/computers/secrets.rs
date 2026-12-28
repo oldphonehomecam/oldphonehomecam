@@ -42,7 +42,7 @@ impl ThisComputer {
                 .map(|t| (f.to_string(), t))
         };
         Secrets {
-            cloud: self.cloud.lock().expect("cloud lock").clone(),
+            cloud: self.cloud.linked.lock().expect("cloud lock").clone(),
             files: FILES.iter().filter_map(|f| read(f)).collect(),
         }
     }
@@ -69,7 +69,7 @@ impl ThisComputer {
                 let _ = std::fs::remove_file(dir.join(SERVER_FILE));
             }
         }
-        self.cloud.lock().expect("cloud lock").clone_from(&s.cloud);
+        self.cloud.linked.lock().expect("cloud lock").clone_from(&s.cloud);
         Ok(())
     }
 }

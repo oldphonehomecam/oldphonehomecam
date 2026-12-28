@@ -30,7 +30,7 @@ pub(crate) async fn run(computer: Arc<ThisComputer>) {
                 &computer.home_id,
                 &me.key.id,
                 computer.lan_ip(),
-                computer.serves.1,
+                computer.reach.serves.1,
             );
         }
         if let Some(m) = &mdns {

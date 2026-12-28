@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use crate::models::computers::Standing;
-use crate::services::home::main_computer::leads;
+use crate::models::computers::{Beat, Standing};
+use crate::services::home::main_computer::{leads, rank, ready, CAUGHT_UP};
 
 #[test]
 fn the_best_one_that_is_ready_is_in_charge() {
@@ -35,4 +35,36 @@ fn the_best_one_that_is_ready_is_in_charge() {
     // both just started: the main one gets a moment, not forever
     assert!(!leads(&spare, std::slice::from_ref(&back), now, patience));
     assert!(leads(&spare, std::slice::from_ref(&back), later, patience));
+}
+
+#[test]
+fn ready_once_it_has_what_the_others_have() {
+    let beat = |charge, behind| Beat {
+        charge,
+        behind,
+        ..Beat::default()
+    };
+    let (in_charge, behind) = (beat(true, CAUGHT_UP + 1), beat(true, CAUGHT_UP));
+    assert!(ready(true, false, &[(false, &in_charge)]), "in charge already");
+    assert!(!ready(false, false, &[]), "alone, it waits a moment first");
+    assert!(ready(false, true, &[]), "alone, then ready");
+    assert!(
+        !ready(false, true, &[(false, &behind)]),
+        "not before it has their settings"
+    );
+    assert!(
+        !ready(false, true, &[(true, &in_charge)]),
+        "nor while it lacks much of the one in charge"
+    );
+    assert!(
+        ready(false, false, &[(true, &behind), (true, &beat(false, 999))]),
+        "a spare's backlog doesn't count"
+    );
+}
+
+#[test]
+fn the_main_one_comes_first_then_who_joined_first() {
+    let mut line = [rank("k-b", "k-a", 1), rank("k-b", "k-c", 2), rank("k-b", "k-b", 3)];
+    line.sort();
+    assert_eq!(line.map(|r| r.2), ["k-b", "k-a", "k-c"]);
 }

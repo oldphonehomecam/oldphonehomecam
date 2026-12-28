@@ -31,7 +31,7 @@ impl Talk<'_> {
         let computer = self.computer;
         self.beat_at = Instant::now();
         let charge = computer.in_charge();
-        let online: Vec<String> = computer.cameras.lock().expect("cameras lock").keys().cloned().collect();
+        let online: Vec<String> = computer.online.ids();
         let (behind, disk, cameras) = {
             let st = computer.store();
             let cameras = if charge {

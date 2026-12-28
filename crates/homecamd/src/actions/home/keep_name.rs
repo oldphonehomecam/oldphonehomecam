@@ -42,7 +42,7 @@ pub(crate) async fn keep_name(
     };
     let domain = name.domain();
     *by_name.suffix.write().expect("name lock") = Some(format!(".{domain}"));
-    *computer.named.lock().expect("name lock") = Some((domain.clone(), by_name.named.clone()));
+    *computer.reach.named.lock().expect("name lock") = Some((domain.clone(), by_name.named.clone()));
     eprintln!("homecamd: this home's name is *.{domain}");
     let acme = Acme {
         domains: vec![format!("*.{domain}")],

@@ -25,7 +25,7 @@ pub(crate) async fn view(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let caller = browser(computer.public.is_some(), caller, &headers);
+    let caller = browser(computer.reach.public.is_some(), caller, &headers);
     ws.on_upgrade(move |sock| async move {
         let (mut sink, mut stream) = sock.split();
         let (in_tx, rx) = mpsc::channel(64);

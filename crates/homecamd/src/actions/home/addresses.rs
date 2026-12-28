@@ -8,31 +8,32 @@ use crate::adapters::network::lan_ip;
 impl ThisComputer {
     /// This machine's address on the home network now.
     pub(crate) fn lan_ip(&self) -> IpAddr {
-        lan_ip().unwrap_or(self.lan_ip)
+        lan_ip().unwrap_or(self.reach.lan_ip)
     }
 
     /// The addresses of its own pages (`0.0.0.0` stands for its LAN address): by its name first,
     /// when it has a certificate for it.
     pub(crate) fn lan_urls(&self) -> Vec<String> {
-        let (http, https) = self.serves;
+        let (http, https) = self.reach.serves;
         let lan = self
             .named_url()
             .into_iter()
             .chain(http.map(|a| self.url("http", a)))
             .chain(https.map(|a| self.url("https", a)));
-        self.public.clone().into_iter().chain(lan).collect()
+        self.reach.public.clone().into_iter().chain(lan).collect()
     }
 
     /// Its HTTPS address, where a browser may use the camera: by its name (no warning) when it
     /// has a certificate for it, else by its address (self-signed: browsers warn once).
     pub(crate) fn secure_url(&self) -> Option<String> {
-        self.named_url().or_else(|| self.serves.1.map(|a| self.url("https", a)))
+        self.named_url()
+            .or_else(|| self.reach.serves.1.map(|a| self.url("https", a)))
     }
 
     /// Its HTTPS address by the home's name, with a certificate for it.
     pub(crate) fn named_url(&self) -> Option<String> {
-        let port = self.serves.1?.port();
-        let named = self.named.lock().expect("name lock");
+        let port = self.reach.serves.1?.port();
+        let named = self.reach.named.lock().expect("name lock");
         let (domain, certs) = named.as_ref()?;
         if !certs.has_cert() {
             return None;

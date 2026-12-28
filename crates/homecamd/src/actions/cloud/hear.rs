@@ -40,7 +40,7 @@ impl Link<'_> {
             Msg::Watch { camera, on, .. } => self.watch(camera, on).await,
             // the server's answer to a question this home computer asked (`ThisComputer::ask_cloud`)
             Msg::Reply { id, ok, error, data } => {
-                let done = computer.asks.lock().expect("asks lock").remove(&id);
+                let done = computer.cloud.asks.lock().expect("asks lock").remove(&id);
                 if let Some(done) = done {
                     let _ = done.send(if ok {
                         Ok(data)

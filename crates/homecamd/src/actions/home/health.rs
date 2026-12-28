@@ -8,7 +8,7 @@ use crate::actions::state::this_computer::ThisComputer;
 
 impl ThisComputer {
     pub(crate) fn home_info(&self) -> HomeInfo {
-        let online: Vec<String> = self.cameras.lock().expect("cameras lock").keys().cloned().collect();
+        let online: Vec<String> = self.online.ids();
         let st = self.store();
         let mut cameras = st.cameras().list(&self.home_id).unwrap_or_default();
         let recognises = crate::adapters::programs::recognition().is_some();
@@ -17,7 +17,7 @@ impl ThisComputer {
         for c in &mut cameras {
             c.online = online.contains(&c.id) && self.wifi.trouble(&c.id).is_none();
             c.pending = !approved(&st, &c.id);
-            c.talks = c.online && self.voices.can(&c.id);
+            c.talks = c.online && self.online.voices.can(&c.id);
             c.recognises = recognises;
         }
         drop(st);
@@ -37,7 +37,7 @@ impl ThisComputer {
     pub(crate) fn health(&self) -> Health {
         let computers = self.computers();
         let cameras = self.home_info().cameras;
-        let power = self.power.lock().expect("power lock").clone();
+        let power = self.online.power.lock().expect("power lock").clone();
         let st = self.store();
         let span = |camera: Option<&str>, kind| st.pieces().span(&self.home_id, camera, kind).unwrap_or_default();
         let cameras = cameras
@@ -60,7 +60,9 @@ impl ThisComputer {
             computer_started: self.started,
             disk: shared::disk_floor::disk(&st, &self.home_id),
             cloud_disk: None,
-            cloud_linked: self.has_cloud().then(|| self.link.lock().expect("link lock").is_some()),
+            cloud_linked: self
+                .has_cloud()
+                .then(|| self.cloud.out.lock().expect("link lock").is_some()),
             unsent: if self.has_cloud() {
                 st.forwarding().count().unwrap_or(0)
             } else {

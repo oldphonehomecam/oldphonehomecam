@@ -12,9 +12,8 @@ impl ThisComputer {
     pub(crate) async fn send_camera_retention(&self, camera: Option<&str>) {
         let retention = self.retention();
         let txs: Vec<(String, mpsc::Sender<Out>)> = self
-            .cameras
-            .lock()
-            .expect("cameras lock")
+            .online
+            .senders()
             .iter()
             .filter(|(id, _)| camera.is_none_or(|c| c == id.as_str()))
             .map(|(id, tx)| (id.clone(), tx.clone()))
@@ -30,13 +29,7 @@ impl ThisComputer {
 
     /// Play what the owner says on a camera: done once it starts to play.
     pub(crate) async fn say(&self, camera: &str, sound: String, volume: Option<u8>) -> Result<(), Reason> {
-        let tx = self
-            .cameras
-            .lock()
-            .expect("cameras lock")
-            .get(camera)
-            .cloned()
-            .ok_or(Reason::CameraOffline)?;
+        let tx = self.online.sender(camera).ok_or(Reason::CameraOffline)?;
         let own = self
             .store()
             .cameras()
@@ -45,10 +38,11 @@ impl ThisComputer {
             .flatten()
             .and_then(|c| c.settings.voice);
         let (msg, asked) = self
+            .online
             .voices
             .ask(camera, sound, volume.or(own).unwrap_or(protocol::voice::VOLUME))?;
         // one that just went away: the wait ends by itself
         let _ = tx.send(Out::Text(msg.to_json())).await;
-        self.voices.answer(asked).await
+        self.online.voices.answer(asked).await
     }
 }

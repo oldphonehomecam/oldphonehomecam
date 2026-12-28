@@ -19,8 +19,6 @@ use crate::config::computer::settings::{Join, Times};
 use crate::models::computers::Beat;
 
 /// Fewer pieces than this to copy, and a computer has caught up (new ones keep coming).
-pub(crate) const CAUGHT_UP: u64 = 20;
-
 pub(crate) struct Live {
     /// of its present connection: messages that go before pieces
     pub(crate) say: Option<mpsc::UnboundedSender<Out>>,

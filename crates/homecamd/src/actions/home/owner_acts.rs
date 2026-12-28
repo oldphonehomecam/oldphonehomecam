@@ -34,7 +34,7 @@ impl ThisComputer {
                 if r.is_ok() {
                     self.sight_changed.notify_one();
                     // a connected camera gets its new settings at once
-                    let tx = self.cameras.lock().expect("cameras lock").get(&camera).cloned();
+                    let tx = self.online.sender(&camera);
                     if let Some(tx) = tx {
                         let w = Msg::Welcome {
                             home_id: self.home_id.clone(),
@@ -60,7 +60,7 @@ impl ThisComputer {
                     st.cameras().remove(&self.home_id, &camera)
                 };
                 // and off it goes: it has to be approved again to come back
-                let connection = self.cameras.lock().expect("cameras lock").remove(&camera);
+                let connection = self.online.senders().remove(&camera);
                 if let Some(tx) = connection {
                     let _ = tx
                         .send(Out::Text(

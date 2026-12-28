@@ -11,26 +11,21 @@
 //! The recording touches no files, clocks or sockets itself: the device gives it an [`Out`]
 //! (native: files and a thread; the browser: OPFS and its link).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 
-use detect::{Detector, Grouper, Params};
+use detect::Params;
 use domain::{CameraSettings, Ms, Piece, Power, Recording};
 use media::Track;
 
 use crate::models::out::Out;
 use crate::models::video::{Gop, Smp};
+use crate::services::recording::looking::Looking;
 use crate::services::saving_power::effective;
 
 pub(super) struct Open {
     pub(super) rec: Recording,
     pub(super) seq: u32,
     pub(super) chunks: Vec<Piece>,
-}
-
-/// A JPEG the host was asked for.
-pub(super) enum Ask {
-    Peak(u32, f64),
-    Still(Ms),
 }
 
 pub struct Rec<O: Out> {
@@ -43,21 +38,13 @@ pub struct Rec<O: Out> {
     pub encode: (u32, u32),
     /// first frame: (µs on the host's clock, UTC ms)
     pub(super) base: Option<(i64, Ms)>,
-    pub(super) det: Detector,
-    pub(super) grouper: Grouper<u32>,
-    pub(super) next_det: f64,
-    /// looks left before the detector starts over: the device turned its frames
-    pub(super) turning: u8,
+    /// looking for movement
+    pub(super) looking: Looking,
     pub(super) track: Option<Track>,
     pub(super) init: Option<Vec<u8>>,
     pub(super) cur: Vec<Smp>,
     pub(super) ring: VecDeque<Gop>,
     pub(super) open: Option<Open>,
-    pub(super) peaks: HashMap<u32, (f64, Vec<u8>)>,
-    pub(super) next_peak: u32,
-    pub(super) asks: HashMap<u64, Ask>,
-    pub(super) next_ask: u64,
-    pub(super) last_still: f64,
     /// someone is watching live
     pub live: bool,
     pub(super) live_synced: bool,
@@ -69,7 +56,6 @@ pub struct Rec<O: Out> {
 
 impl<O: Out> Rec<O> {
     pub fn new(home_id: &str, camera: &str, settings: CameraSettings, out: O) -> Self {
-        let params = Params::default();
         Self {
             out,
             home_id: home_id.into(),
@@ -78,20 +64,12 @@ impl<O: Out> Rec<O> {
             power: Power::default(),
             encode: (settings.max_height, settings.fps),
             base: None,
-            det: Detector::new(&params),
-            grouper: Grouper::new(&params),
-            next_det: 0.0,
-            turning: 0,
+            looking: Looking::new(&Params::default()),
             track: None,
             init: None,
             cur: vec![],
             ring: VecDeque::new(),
             open: None,
-            peaks: HashMap::new(),
-            next_peak: 0,
-            asks: HashMap::new(),
-            next_ask: 1,
-            last_still: f64::MIN,
             live: false,
             live_synced: false,
             live_seq: 0,

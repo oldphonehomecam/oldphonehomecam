@@ -10,7 +10,7 @@ impl<O: Out> Rec<O> {
     /// Stop recording: a recording still open is finished now.
     pub fn stop(&mut self) {
         // finished as the grouper sees it now: movement (to its last moving frame), light, or nothing
-        let closed = self.grouper.flush();
+        let closed = self.looking.grouper.flush();
         self.close_recording(closed.as_ref());
     }
 
@@ -18,7 +18,7 @@ impl<O: Out> Rec<O> {
     pub(super) fn close_recording(&mut self, closed: Option<&Closed<u32>>) {
         let Some(open) = self.open.take() else { return };
         self.out.open(None);
-        let peaks = std::mem::take(&mut self.peaks);
+        let peaks = std::mem::take(&mut self.looking.peaks);
         let mut rec = match closed {
             Some(c) => recording_of(&self.home_id, &self.camera, c, |t| self.utc(t)),
             None => Recording {

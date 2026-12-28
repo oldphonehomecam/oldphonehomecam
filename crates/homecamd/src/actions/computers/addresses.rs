@@ -12,7 +12,7 @@ use crate::adapters::http::connection::Out;
 impl ThisComputer {
     /// Where the others reach this computer.
     pub(crate) fn answers_at(&self) -> Option<String> {
-        self.serves.1.map(|a| {
+        self.reach.serves.1.map(|a| {
             SocketAddr::new(if a.ip().is_unspecified() { self.lan_ip() } else { a.ip() }, a.port()).to_string()
         })
     }
@@ -38,7 +38,7 @@ impl ThisComputer {
                 certificates: now.clone(),
             }
             .to_json();
-            for tx in self.cameras.lock().expect("cameras lock").values() {
+            for tx in self.online.senders().values() {
                 let _ = tx.try_send(Out::Text(m.clone()));
             }
             *told = now;
@@ -59,6 +59,7 @@ impl ThisComputer {
     /// browser camera gets each one's name before that computer uses it itself.
     pub(crate) fn all_urls(&self) -> Vec<String> {
         let domain = self
+            .reach
             .named
             .lock()
             .expect("name lock")

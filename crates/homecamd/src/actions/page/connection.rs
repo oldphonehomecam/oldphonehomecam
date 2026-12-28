@@ -87,12 +87,15 @@ impl Conn {
             (Msg::Have { pieces }, Some(Role::Camera)) => self.have(pieces).await,
             (Msg::Power(p), Some(Role::Camera)) => {
                 self.computer
+                    .online
                     .power
                     .lock()
                     .expect("power lock")
                     .insert(self.device.clone(), p);
             }
-            (Msg::Said(Said { id, error }), Some(Role::Camera)) => self.computer.voices.said(&self.device, id, error),
+            (Msg::Said(Said { id, error }), Some(Role::Camera)) => {
+                self.computer.online.voices.said(&self.device, id, error);
+            }
             (Msg::Query { id, query }, Some(Role::Viewer)) if can_watch => self.query(id, &query).await,
             (Msg::Watch { camera, on, .. }, Some(Role::Viewer)) if can_watch => self.watch(camera, on).await,
             (Msg::Do { id, action }, Some(_)) => self.act(id, action).await,

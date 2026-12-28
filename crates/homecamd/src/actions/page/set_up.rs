@@ -22,7 +22,7 @@ pub(crate) fn may_set_up(a: &ThisComputer, caller: SocketAddr, headers: &HeaderM
         host.rsplit_once(':').map_or(host, |(h, _)| h),
         "localhost" | "127.0.0.1"
     );
-    here && browser(a.public.is_some(), caller, headers).ip().is_loopback()
+    here && browser(a.reach.public.is_some(), caller, headers).ip().is_loopback()
         && a.get("owner").is_none()
         && !a.has_cloud()
 }
@@ -53,7 +53,7 @@ pub(crate) async fn setup(
     }
     a.set_owner(&password::hash_password(&s.password));
     let _ = a.store().settings().set("home_name", name);
-    a.renamed.notify_one();
+    a.reach.renamed.notify_one();
     Ok(Json(SetUp {
         login: new_login(&a),
         urls: a.lan_urls(),

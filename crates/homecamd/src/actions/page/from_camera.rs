@@ -81,7 +81,7 @@ impl Conn {
             return;
         }
         {
-            let mut cameras = computer.cameras.lock().expect("cameras lock");
+            let mut cameras = computer.online.senders();
             if cameras.get(&self.device).is_some_and(|t| t.same_channel(&self.tx)) {
                 cameras.remove(&self.device);
                 computer.health_changed.notify_one();

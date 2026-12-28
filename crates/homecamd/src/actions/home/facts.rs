@@ -32,7 +32,7 @@ impl ThisComputer {
     }
 
     pub(crate) fn has_cloud(&self) -> bool {
-        self.cloud.lock().expect("cloud lock").is_some()
+        self.cloud.linked.lock().expect("cloud lock").is_some()
     }
 
     pub(crate) fn home_name(&self) -> String {
