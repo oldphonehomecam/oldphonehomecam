@@ -47,6 +47,8 @@ fine = [
   '(?i)self-hosted',
   # the login cookie's name, which the privacy policy tells
   'hc_session',
+  # Chrome's developer tools
+  'CDPSession',
   # RTSP's own word, a payment page's, and ffmpeg's `clip(value, least, most)`
   'RTSP session',
   '(?i)(checkout|portal)[._ /]?sessions?',
