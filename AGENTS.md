@@ -194,7 +194,8 @@ the new one over the old one and run `./install.sh`. `bin/package` makes them.
 - Before a commit: `./check.sh` must say "all good": linters for every file type, at most 100 lines
   of code a file, the words of [docs/DICTIONARY.md](docs/DICTIONARY.md), who may use whom, the tests.
   Its tools come from `mise.toml` (`mise install`); `lefthook install` turns on the commit hook.
-  What breaks a rule today is listed in `tools/allow/`; those lists only shrink.
+  Nothing breaks a rule today. A rare exception is marked where it is (`#[allow]`, `@Suppress`), with
+  its reason next to it.
 - Where new code goes: ARCHITECTURE's [Layers](docs/ARCHITECTURE.md#layers).
 - Words people see follow [docs/design/SYSTEM.md](docs/design/SYSTEM.md) §11: plain sentences,
   "home computer", "picture", "video".

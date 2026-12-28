@@ -17,6 +17,9 @@ import app.homecam.R
  *  turned all the way down). */
 class Speaker(private val handle: Long, private val audio: AudioManager, private val playbackError: String) {
     @Volatile private var on = true
+
+    // whatever the phone's audio throws, the owner hears that it failed and the next one still plays
+    @Suppress("TooGenericExceptionCaught")
     private val thread = Thread({
         while (on) {
             val v = Native.voice(handle) ?: continue

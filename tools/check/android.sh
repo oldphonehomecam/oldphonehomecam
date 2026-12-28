@@ -7,7 +7,7 @@ source "$(dirname "$0")/lib.sh"
 export PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$PATH" ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/sdk}"
 files '*.kt' '*.kts' | on ktlint --log-level=error
 detekt=$(find "$(mise where github:detekt/detekt)" -name 'detekt-cli-*-all.jar')
-java -jar "$detekt" --input android/app/src --config "$CONFIG/detekt.yml" --build-upon-default-config --baseline "$ROOT/tools/allow/detekt.xml"
+java -jar "$detekt" --input android/app/src --config "$CONFIG/detekt.yml" --build-upon-default-config
 if [[ ! -d $ANDROID_HOME/ndk ]]; then
   echo "note: no Android SDK and NDK here: Android Lint and the core's Android side aren't checked"
   exit 0

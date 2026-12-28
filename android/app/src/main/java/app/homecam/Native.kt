@@ -4,6 +4,8 @@ package app.homecam
 import java.nio.ByteBuffer
 
 /** The Rust core (crates/recorder): recording, outbox, and the link to the home computer. */
+// one function for each of the core's (Java_app_homecam_Native_...), with its arguments
+@Suppress("TooManyFunctions", "LongParameterList")
 object Native {
     init {
         System.loadLibrary("recorder")
