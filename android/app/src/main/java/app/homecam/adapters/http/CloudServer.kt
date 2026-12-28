@@ -27,7 +27,7 @@ object CloudServer {
         return PairResult(
             homeId = obj.getString("home_id"),
             homeName = obj.optString("home_name", obj.getString("home_id")),
-            wsPath = obj.optString("ws_path", "/ws/camera?home_id=${obj.getString("homeId")}"),
+            wsPath = obj.getString("ws_path"),
             lan = (0 until lanArr.length()).map { lanArr.getString(it) }
         )
     }
