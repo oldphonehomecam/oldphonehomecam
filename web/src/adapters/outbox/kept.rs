@@ -4,7 +4,6 @@ use crate::adapters::js;
 use crate::adapters::js::{failure, wait, wait_any};
 use crate::adapters::outbox::folders::{entries, file_size, storage_estimate, subdir};
 use crate::adapters::outbox::waiting::{Entry, Outbox};
-use crate::models::piece_name::{parse_name, piece_name};
 use crate::models::res::Res;
 use domain::Piece;
 use web_sys::{FileSystemFileHandle, FileSystemGetFileOptions, FileSystemWritableFileStream};
@@ -16,7 +15,7 @@ impl Outbox {
         let kept = subdir(&self.dir, "kept").await?;
         let o = FileSystemGetFileOptions::new();
         o.set_create(true);
-        let f: FileSystemFileHandle = wait(kept.get_file_handle_with_options(&piece_name(&e.piece), &o)).await?;
+        let f: FileSystemFileHandle = wait(kept.get_file_handle_with_options(&e.piece.outbox_name(), &o)).await?;
         let w: FileSystemWritableFileStream = wait(f.create_writable()).await?;
         wait_any(w.write_with_u8_array(&bytes).map_err(failure)?).await?;
         wait_any(w.close()).await?;
@@ -28,7 +27,7 @@ impl Outbox {
         let mut list = vec![];
         for (n, h) in entries(&subdir(&self.dir, "kept").await?).await? {
             let size = file_size(&h).await;
-            if let Some(p) = parse_name(&self.home_id, &self.camera, &n, size) {
+            if let Some(p) = Piece::from_outbox_name(&self.home_id, &self.camera, &n, size) {
                 list.push((p, n));
             }
         }

@@ -4,7 +4,6 @@
 use crate::adapters::js::{failure, wait, wait_any};
 use crate::adapters::outbox::folders::{entries, subdir};
 use crate::adapters::{js, page};
-use crate::models::piece_name::piece_name;
 use crate::models::res::Res;
 use domain::Piece;
 use web_sys::{
@@ -63,7 +62,7 @@ impl Outbox {
         let d = self.folder(None).await?;
         let o = FileSystemGetFileOptions::new();
         o.set_create(true);
-        let f: FileSystemFileHandle = wait(d.get_file_handle_with_options(&piece_name(p), &o)).await?;
+        let f: FileSystemFileHandle = wait(d.get_file_handle_with_options(&p.outbox_name(), &o)).await?;
         let w: FileSystemWritableFileStream = wait(f.create_writable()).await?;
         wait_any(w.write_with_u8_array(bytes).map_err(failure)?).await?;
         wait_any(w.close()).await?;
@@ -72,14 +71,14 @@ impl Outbox {
 
     pub async fn read(&self, e: &Entry) -> Res<Vec<u8>> {
         let d = self.folder(e.folder.as_deref()).await?;
-        let f: FileSystemFileHandle = wait(d.get_file_handle(&piece_name(&e.piece))).await?;
+        let f: FileSystemFileHandle = wait(d.get_file_handle(&e.piece.outbox_name())).await?;
         let file: web_sys::File = wait(f.get_file()).await?;
         Ok(js::bytes(&wait_any(file.array_buffer()).await?))
     }
 
     pub async fn remove(&self, e: &Entry) -> Res<()> {
         let d = self.folder(e.folder.as_deref()).await?;
-        wait_any(d.remove_entry(&piece_name(&e.piece))).await?;
+        wait_any(d.remove_entry(&e.piece.outbox_name())).await?;
         if let Some(p) = &e.folder {
             // the last piece of a recording takes its folder with it
             if entries(&d).await?.is_empty() {

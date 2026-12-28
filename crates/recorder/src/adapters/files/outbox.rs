@@ -8,8 +8,6 @@ use std::path::PathBuf;
 
 use domain::{Kind, Piece};
 
-use crate::adapters::files::piece_name::{name, parse};
-
 /// Most bytes the outbox keeps; past it, the oldest go first.
 pub const CAP: u64 = 2 << 30;
 
@@ -35,16 +33,16 @@ impl Outbox {
     pub fn put(&self, p: &Piece, bytes: &[u8]) -> Result<(), String> {
         let tmp = self.dir.join(format!(".{}", p.hash));
         fs::write(&tmp, bytes).map_err(|e| format!("outbox: {e}"))?;
-        fs::rename(&tmp, self.dir.join(name(p))).map_err(|e| format!("outbox: {e}"))
+        fs::rename(&tmp, self.dir.join(p.outbox_name())).map_err(|e| format!("outbox: {e}"))
     }
 
     pub fn read(&self, p: &Piece) -> Result<Vec<u8>, String> {
-        fs::read(self.dir.join(name(p))).map_err(|e| e.to_string())
+        fs::read(self.dir.join(p.outbox_name())).map_err(|e| e.to_string())
     }
 
     /// Gone already is fine (sent, or never written).
     pub fn remove(&self, p: &Piece) {
-        let _ = fs::remove_file(self.dir.join(name(p)));
+        let _ = fs::remove_file(self.dir.join(p.outbox_name()));
     }
 
     /// The pieces in a folder, oldest first (a recording's record after its video).
@@ -56,7 +54,7 @@ impl Outbox {
             .filter_map(|e| {
                 let n = e.file_name().to_string_lossy().to_string();
                 let m = e.metadata().ok().filter(fs::Metadata::is_file)?;
-                parse(&self.home_id, &self.camera, &n, m.len())
+                Piece::from_outbox_name(&self.home_id, &self.camera, &n, m.len())
             })
             .collect();
         list.sort_by_key(|p| (p.t0, p.kind == Kind::Recording, p.seq));
@@ -65,13 +63,13 @@ impl Outbox {
 
     /// A sent video, kept for the home: moved out of the way of sending.
     pub fn keep(&self, p: &Piece) {
-        let _ = fs::rename(self.dir.join(name(p)), self.kept.join(name(p)));
+        let _ = fs::rename(self.dir.join(p.outbox_name()), self.kept.join(p.outbox_name()));
     }
 
     /// A kept video's bytes, by hash.
     pub fn kept(&self, hash: &str) -> Option<Vec<u8>> {
         let p = self.list(&self.kept).into_iter().find(|p| p.hash == hash)?;
-        fs::read(self.kept.join(name(&p))).ok()
+        fs::read(self.kept.join(p.outbox_name())).ok()
     }
 
     /// Delete kept videos, oldest first, past `gb`, older than `days` (0: no limit), or while the
@@ -85,7 +83,7 @@ impl Outbox {
             if !(old || total > u64::from(gb) << 30 || low_disk()) {
                 break;
             }
-            let _ = fs::remove_file(self.kept.join(name(&p)));
+            let _ = fs::remove_file(self.kept.join(p.outbox_name()));
             total -= p.size;
         }
     }
@@ -98,7 +96,7 @@ impl Outbox {
                 .into_iter()
                 .filter(|p| p.recording.as_deref() == Some(recording))
             {
-                let _ = fs::remove_file(dir.join(name(&p)));
+                let _ = fs::remove_file(dir.join(p.outbox_name()));
             }
         }
     }

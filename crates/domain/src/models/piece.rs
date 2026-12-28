@@ -71,6 +71,11 @@ impl Piece {
         )
     }
 
+    /// Are these its bytes: as many as it says, with its hash?
+    pub fn matches(&self, bytes: &[u8]) -> bool {
+        bytes.len() as u64 == self.size && hash(bytes) == self.hash
+    }
+
     /// `YYYY/MM/DD` of the start, UTC.
     pub fn day_path(&self) -> String {
         let (y, m, d, ..) = utc(self.t0);

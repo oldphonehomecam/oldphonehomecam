@@ -77,7 +77,7 @@ pub(crate) fn picture(
     for (i, t) in tiles.iter().enumerate() {
         args.extend(["-i".to_string(), t.file.clone()]);
         fs::write(work.join(format!("tile{i}.txt")), &t.label)?;
-        let (cw, ch, cx, cy) = t.crop;
+        let [cx, cy, cw, ch] = t.crop;
         let _ = write!(
             g,
             ";[{i}:v]crop=w=iw*{cw:.4}:h=ih*{ch:.4}:x=iw*{cx:.4}:y=ih*{cy:.4},scale={TW}:{TH}:force_original_aspect_ratio=increase,crop={TW}:{TH},setsar=1,\

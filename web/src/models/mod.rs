@@ -8,7 +8,6 @@ pub(crate) mod filming;
 pub(crate) mod join_stage;
 pub(crate) mod login_refusal;
 pub(crate) mod pair_code;
-pub(crate) mod piece_name;
 pub(crate) mod problem;
 pub(crate) mod res;
 pub(crate) mod sound;

@@ -14,8 +14,8 @@ use crate::adapters::ffmpeg::recaps::moments_video::video;
 use crate::adapters::ffmpeg::recaps::time_lapse::timelapse;
 use crate::models::recaps::day::Day;
 use crate::models::recaps::scenes::{Built, Tile};
-use crate::services::recaps::crop::crop;
 use crate::services::recaps::pick::spread;
+use domain::crop;
 
 /// Build one camera's recap of `day` in `work` (an empty folder). `None`: nothing to show.
 pub fn build(

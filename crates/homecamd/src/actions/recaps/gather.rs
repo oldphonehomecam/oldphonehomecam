@@ -10,8 +10,8 @@ use storage::Store;
 use crate::actions::recaps::footage::{bytes, moving, video_bytes};
 use crate::models::recaps::day::Day;
 use crate::models::recaps::scenes::{Moment, Tile};
-use crate::services::recaps::crop::crop;
 use crate::services::recaps::pick::{pick, spread};
+use domain::crop;
 
 pub(crate) const MAX_TILES: usize = 9;
 

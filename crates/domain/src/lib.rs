@@ -3,5 +3,6 @@
 pub mod models;
 
 pub use models::{
-    camera::*, hash::*, health::*, home::*, kind::*, piece::*, recap::*, recording::*, retention::*, time::*, wifi::*,
+    camera::*, crop::*, hash::*, health::*, home::*, kind::*, piece::*, recap::*, recording::*, retention::*, time::*,
+    wifi::*,
 };

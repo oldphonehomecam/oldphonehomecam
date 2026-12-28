@@ -41,7 +41,7 @@ impl Store {
         if !safe_id(&p.home_id) || !safe_id(&p.camera) || p.recording.as_deref().is_some_and(|x| !safe_id(x)) {
             return Err(Error::Corrupt(format!("unsafe id in piece {}", p.hash)));
         }
-        if bytes.len() as u64 != p.size || domain::hash(bytes) != p.hash {
+        if !p.matches(bytes) {
             return Err(Error::Corrupt(format!("piece {} does not match its bytes", p.hash)));
         }
         if self.has(&p.hash)? || self.past_video(p)? || self.older_recap(p)? {

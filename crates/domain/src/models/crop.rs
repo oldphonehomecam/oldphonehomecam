@@ -1,8 +1,8 @@
-//! The part of a picture a tile shows.
+//! The part of a picture a recap shows: what moved.
 
 /// The part of a picture showing what moved, at 16:9, as fractions of its width and height:
-/// (w, h, x, y). Room around the movement, and at least 45% of the width.
-pub(crate) fn crop(boxes: &[[f32; 4]], aspect: f64) -> (f64, f64, f64, f64) {
+/// [x, y, w, h]. Room around the movement, and at least 45% of the width.
+pub fn crop(boxes: &[[f32; 4]], aspect: f64) -> [f64; 4] {
     // in units of the picture's height: it is `aspect` wide and 1 high
     let (w_full, ratio) = (aspect, 16.0 / 9.0);
     let (cx, cy, mut cw) = if boxes.is_empty() {
@@ -28,5 +28,5 @@ pub(crate) fn crop(boxes: &[[f32; 4]], aspect: f64) -> (f64, f64, f64, f64) {
     }
     let left = (cx - cw / 2.0).clamp(0.0, w_full - cw);
     let top = (cy - ch / 2.0).clamp(0.0, 1.0 - ch);
-    (cw / w_full, ch, left / w_full, top)
+    [left / w_full, top, cw / w_full, ch]
 }

@@ -2,9 +2,8 @@
 
 use crate::adapters::outbox::folders::{entries, file_size, subdir};
 use crate::adapters::outbox::waiting::{CAP, Entry, Outbox};
-use crate::models::piece_name::parse_name;
 use crate::models::res::Res;
-use domain::Kind;
+use domain::{Kind, Piece};
 use wasm_bindgen::JsCast;
 use web_sys::FileSystemDirectoryHandle;
 
@@ -19,7 +18,7 @@ impl Outbox {
         for (n, h) in entries(&self.folder(None).await?).await? {
             let size = file_size(&h).await;
             total += size;
-            if let Some(piece) = parse_name(&self.home_id, &self.camera, &n, size) {
+            if let Some(piece) = Piece::from_outbox_name(&self.home_id, &self.camera, &n, size) {
                 stills.push((Entry { piece, folder: None }, size));
             }
         }
@@ -30,7 +29,7 @@ impl Outbox {
             for (n, fh) in entries(&d).await? {
                 let s = file_size(&fh).await;
                 size += s;
-                if let Some(piece) = parse_name(&self.home_id, &self.camera, &n, s) {
+                if let Some(piece) = Piece::from_outbox_name(&self.home_id, &self.camera, &n, s) {
                     list.push(Entry {
                         piece,
                         folder: Some(pname.clone()),

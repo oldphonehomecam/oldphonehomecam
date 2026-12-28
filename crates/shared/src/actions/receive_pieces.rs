@@ -83,6 +83,17 @@ impl Inbox {
         Ok(Some((piece, bytes)))
     }
 
+    /// [`Self::take_frame`], and the whole piece only if its bytes match what was offered: for a
+    /// receiver that sends it on before a store checks it.
+    pub fn take_checked_frame(&mut self, h: &Bin, payload: &[u8]) -> Result<Option<(Piece, Vec<u8>)>, String> {
+        match self.take_frame(h, payload)? {
+            Some((piece, bytes)) if !piece.matches(&bytes) => {
+                Err(format!("piece {} does not match its bytes", piece.hash))
+            }
+            f => Ok(f),
+        }
+    }
+
     /// A binary frame of an offered piece. Returns the hash once the piece is stored.
     pub fn frame(&mut self, store: &Mutex<Store>, h: &Bin, payload: &[u8]) -> Result<Option<String>, String> {
         let Some((piece, bytes)) = self.take_frame(h, payload)? else {

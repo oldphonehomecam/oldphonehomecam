@@ -10,7 +10,7 @@ pub struct Built {
 /// A tile: one picture cropped, scaled and labeled.
 pub(crate) struct Tile {
     pub(crate) file: String,
-    pub(crate) crop: (f64, f64, f64, f64),
+    pub(crate) crop: [f64; 4],
     pub(crate) label: String,
 }
 
