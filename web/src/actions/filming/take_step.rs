@@ -8,12 +8,10 @@ use crate::adapters::clock::sleep;
 use crate::adapters::link::Link;
 use crate::adapters::outbox::waiting::Entry;
 use crate::adapters::speaker::Speaker;
-use crate::locales::{fill, w};
 use crate::models::filming::{Conn, Why};
-use crate::models::sound::SpeakError;
 use leptos::prelude::*;
-use protocol::Msg;
-use recorder::upload::{Step, Upload};
+use protocol::{Msg, Reason};
+use recorder::{Step, Upload};
 use std::rc::Rc;
 
 impl Uploader {
@@ -26,10 +24,8 @@ impl Uploader {
                     let _ = link.send(&Msg::Proof { sig });
                 }
                 Err(e) => {
-                    status.conn.set(Conn::Refused(fill(
-                        w().camera.this_device_couldnt_prove_it,
-                        &[("e", &e)],
-                    )));
+                    leptos::logging::log!("camera: the key signs nothing: {e:?}");
+                    status.conn.set(Conn::Refused(Reason::CameraUnproven));
                     return false;
                 }
             },
@@ -64,16 +60,12 @@ impl Uploader {
                 self.me.borrow_mut().fail(Why::Removed);
                 return false;
             }
-            Step::Refused {
-                status: why,
-                approving,
-                wait_s,
-            } => {
-                self.approving = approving;
-                status.conn.set(if approving {
+            Step::Refused { reason, wait_s } => {
+                self.approving = reason == Reason::CameraWaits;
+                status.conn.set(if self.approving {
                     Conn::Waiting
                 } else {
-                    Conn::Refused(why.trim_start_matches("the home computer refused: ").to_string())
+                    Conn::Refused(reason)
                 });
                 sleep(wait_s as i32 * 1000).await;
                 return false;
@@ -89,8 +81,7 @@ impl Uploader {
 pub(crate) async fn speak(speaker: Rc<Speaker>, link: Rc<Link>, status: Status, id: u32, volume: u8, pcm: Vec<i16>) {
     let error = speaker.play(&pcm, volume).await.err();
     let plays = error.is_none();
-    status.needs_tap.try_set(matches!(error, Some(SpeakError::NeedsTap)));
-    let error = error.map(SpeakError::wire_text);
+    status.needs_tap.try_set(error == Some(Reason::NeedsTap));
     let _ = link.send(&Msg::Said(protocol::Said { id, error }));
     if plays {
         status.speaking.try_set(true);

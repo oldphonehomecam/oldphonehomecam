@@ -3,7 +3,6 @@ package app.homecam.actions
 
 import android.content.Context
 import app.homecam.R
-import app.homecam.locales.sentence
 import app.homecam.models.HomeLink
 import app.homecam.models.Notice
 import app.homecam.models.Tone
@@ -26,7 +25,11 @@ internal fun linkNotice(ctx: Context, link: HomeLink, name: String): Notice? = w
         ctx.getString(R.string.camera_home_away_help)
     )
 
-    is HomeLink.Refused -> Notice(Tone.Danger, ctx.getString(R.string.camera_home_refused), sentence(link.why))
+    is HomeLink.Refused -> Notice(
+        Tone.Danger,
+        ctx.getString(R.string.camera_home_refused),
+        reasonWords(ctx, link.reason)
+    )
 
     else -> null
 }

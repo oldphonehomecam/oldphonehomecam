@@ -4,7 +4,7 @@
 use crate::adapters::link::{In, Incoming, Link};
 use crate::adapters::storage;
 use crate::adapters::store::playable::playable;
-use crate::adapters::texts::texts;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use futures::channel::oneshot;
 use protocol::{Assembler, Bin, Msg, Query, Role};
@@ -61,8 +61,8 @@ impl Client {
         // the first message is the Welcome (or an error)
         match inc.recv().await {
             In::Text(m @ Msg::Welcome { .. }) => *c.welcome.borrow_mut() = Some(m),
-            In::Text(Msg::Error { message }) => return Err(message),
-            _ => return Err((texts().no_answer)().into()),
+            In::Text(Msg::Error { reason }) => return Err(Failure::Refused(reason)),
+            _ => return Err(Failure::Unreachable),
         }
         let me = c.clone();
         wasm_bindgen_futures::spawn_local(async move {

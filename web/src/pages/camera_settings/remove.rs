@@ -11,6 +11,7 @@ use crate::actions::settings::gone::Gone;
 use crate::actions::wording::setting_errors::why;
 use crate::components::switch::Switch;
 use crate::locales::{fill, w};
+use crate::models::failure::Failure;
 use crate::pages::camera_settings::layout::CameraForm;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -28,7 +29,7 @@ pub(crate) fn remove_row(f: CameraForm, gone: Callback<Gone>) -> impl IntoView {
     let CameraForm { ctx, q, .. } = f;
     let act = move || {
         let Some(c) = ctx.client.get_untracked() else {
-            return q.err.set(why("disconnected"));
+            return q.err.set(why(&Failure::Unreachable));
         };
         let (home_id, id, name) = (
             f.home.info.with_untracked(|s| s.id.clone()),

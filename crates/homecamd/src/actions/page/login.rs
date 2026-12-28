@@ -1,5 +1,6 @@
 //! The owner's login on the home's own page.
 
+use protocol::Reason;
 use std::time::Duration;
 
 use shared::clock::unix;
@@ -24,13 +25,13 @@ pub(crate) fn new_login(a: &ThisComputer) -> String {
 
 impl Conn {
     /// Check the owner password (slowly when wrong, and limited per address); the new login's
-    /// token when right, else why not, in the server's words.
-    pub(crate) async fn login(&mut self, password: &str) -> Result<String, String> {
+    /// token when right, else why not.
+    pub(crate) async fn login(&mut self, password: &str) -> Result<String, Reason> {
         let computer = &self.computer;
         let ip = self.caller.ip();
-        let wait = computer.limiter.wait_s(ip);
-        if wait > 0 {
-            return Err(format!("too many wrong tries: wait {wait} s"));
+        let seconds = computer.limiter.wait_s(ip);
+        if seconds > 0 {
+            return Err(Reason::Wait { seconds });
         }
         let ok = computer
             .get("owner")
@@ -38,7 +39,9 @@ impl Conn {
         computer.limiter.record(ip, ok);
         if !ok {
             tokio::time::sleep(Duration::from_millis(800)).await;
-            return Err(format!("wrong password: {} tries left", computer.limiter.left(ip)));
+            return Err(Reason::WrongPassword {
+                left: computer.limiter.left(ip),
+            });
         }
         self.owner = true;
         Ok(new_login(computer))

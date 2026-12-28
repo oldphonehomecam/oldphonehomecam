@@ -42,9 +42,7 @@ pub struct Watch {
     pub start_it_again: &'static str,
     pub that_camera_isnt_in_this: &'static str,
     pub the_camera_on_this_device: &'static str,
-    pub the_connection_was_lost: &'static str,
     pub the_home_computer_isnt_answering: &'static str,
-    pub the_home_is_offline: &'static str,
     pub the_videos_as_files_on: &'static str,
     pub this_account_cant_add_any: &'static str,
     pub this_account_keeps_nothing_in: &'static str,
@@ -55,6 +53,5 @@ pub struct Watch {
     pub your_cameras: &'static str,
     pub your_cameras_old_phone_home: &'static str,
     pub your_login_has_ended_log: &'static str,
-    pub your_owner_login_has_ended: &'static str,
     pub your_owner_login_has_ended_2: &'static str,
 }

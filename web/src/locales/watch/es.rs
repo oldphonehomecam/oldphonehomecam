@@ -38,9 +38,7 @@ pub const WORDS: Watch = Watch {
     start_it_again: "Iniciar de nuevo",
     that_camera_isnt_in_this: "Esa cámara ya no está en esta casa.",
     the_camera_on_this_device: "La cámara de este dispositivo está apagada.",
-    the_connection_was_lost: "se perdió la conexión",
     the_home_computer_isnt_answering: "La computadora de casa no responde. Intentando de nuevo…",
-    the_home_is_offline: "la casa está sin conexión",
     the_videos_as_files_on: "Los videos como archivos, en la computadora de casa",
     this_account_cant_add_any: "Esta cuenta no puede agregar cámaras ahora.",
     this_account_keeps_nothing_in: "Esta cuenta no guarda nada en la nube. En casa, abre la página de la computadora de casa: ver allí es gratis.",
@@ -51,6 +49,5 @@ pub const WORDS: Watch = Watch {
     your_cameras: "tus cámaras",
     your_cameras_old_phone_home: "Tus cámaras · Old Phone Home Cam",
     your_login_has_ended_log: "Tu sesión terminó. Inicia sesión de nuevo para seguir viendo.",
-    your_owner_login_has_ended: "tu sesión de dueño terminó; inicia sesión de nuevo",
     your_owner_login_has_ended_2: "Tu sesión de dueño terminó. Inicia sesión de nuevo para hacer cambios.",
 };

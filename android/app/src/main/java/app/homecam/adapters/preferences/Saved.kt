@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.homecam.config.DEFAULT_SERVER
+import app.homecam.models.Stop
 
 val Context.saved: SharedPreferences get() = getSharedPreferences("homecam", Context.MODE_PRIVATE)
 
@@ -40,5 +41,5 @@ fun SharedPreferences.saveCamera(computers: String, name: String, homeId: String
 /** The camera is on, in this [boot] of the phone: with no service running later, Android stopped it. */
 fun SharedPreferences.saveOn(boot: Int) = edit { putBoolean("on", true).putInt("boot", boot).remove("ended") }
 
-/** The camera is off, and why ("": a person stopped it). */
-fun SharedPreferences.saveOff(ended: String?) = edit { putBoolean("on", false).putString("ended", ended) }
+/** The camera is off, and why. */
+fun SharedPreferences.saveOff(why: Stop?) = edit { putBoolean("on", false).putString("ended", why?.toString()) }

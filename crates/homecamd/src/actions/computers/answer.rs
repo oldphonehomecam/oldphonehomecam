@@ -5,10 +5,10 @@ use std::sync::Arc;
 
 use axum::extract::ws::{Message as WsMsg, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
-use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use protocol::computer::{code, signed, ComputerMsg, VERSION};
-use shared::{camera_key, token, Error};
+use protocol::computer::{code, signed, ComputerMsg, NotIn, VERSION};
+use protocol::Reason;
+use shared::{camera_key, token, Error, Refusal};
 use tokio::sync::watch;
 
 use crate::actions::computers::records::records;
@@ -27,7 +27,7 @@ pub(crate) async fn answer(
 ) -> Response {
     if computer.computers.port.is_none() || !(caller.ip().is_loopback() || same_network(computer.lan_ip(), caller.ip()))
     {
-        return (StatusCode::FORBIDDEN, "the home's computers are on its network").into_response();
+        return Refusal(Reason::NotAtHome).into_response();
     }
     ws.on_upgrade(move |sock: WebSocket| async move {
         let w = wire(
@@ -62,15 +62,15 @@ pub(crate) async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAd
     else {
         return Err("no hello".into());
     };
-    let refuse = |w: &Wire, why: &str| {
-        w.say(&ComputerMsg::Refused { why: why.into() });
-        Err(why.to_string().into())
+    let refuse = |w: &Wire, why: NotIn| {
+        w.say(&ComputerMsg::Refused { why: why.clone() });
+        Err(why.into())
     };
     if version != VERSION {
-        return refuse(&w, "the two computers have different versions of homecam: update both");
+        return refuse(&w, NotIn::OtherVersion);
     }
     if home_id != computer.home_id {
-        return refuse(&w, "that is another home");
+        return refuse(&w, NotIn::OtherHome);
     }
     let nonce = token::token();
     w.say(&ComputerMsg::Challenge {
@@ -85,12 +85,12 @@ pub(crate) async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAd
     if domain::hash(theirs.as_bytes()) != commit
         || !camera_key::camera_proof_ok(&key, &signed("dialer", &commit, &nonce, &me.certificate), &sig)
     {
-        return refuse(&w, "its key did not check out");
+        return refuse(&w, NotIn::Unproven);
     }
     let id = camera_key::camera_id(&key);
     if !records(computer).contains_key(&id) {
         if !computer.in_charge() {
-            return refuse(&w, "this isn't the computer in charge: ask that one");
+            return refuse(&w, NotIn::AskTheOneInCharge);
         }
         let name: String = if name.trim().is_empty() {
             "Computer".into()
@@ -122,7 +122,7 @@ pub(crate) async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAd
         computer.health_changed.notify_one();
         match said {
             Some(true) => computer.let_in(&id, &key, &name, SocketAddr::new(ip, port))?,
-            Some(false) => return refuse(&w, "the owner didn't let it in"),
+            Some(false) => return refuse(&w, NotIn::OwnerSaidNo),
             None => return Ok(()),
         }
     }

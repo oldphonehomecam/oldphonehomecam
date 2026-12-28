@@ -7,6 +7,7 @@ use crate::adapters::object_url::blob_url;
 use crate::adapters::page::focus_soon;
 use crate::adapters::{clock, files};
 use crate::locales::{fill, w};
+use crate::models::failure::Failure;
 use crate::models::video_job::{Job, VideoJob};
 use crate::models::video_problem::VideoProblem;
 use crate::pages::camera_view::state::V;
@@ -19,7 +20,7 @@ use wasm_bindgen::JsValue;
 impl V {
     /// A recording as one video file, from 0:00; the row counts the pieces fetched.
     pub(crate) async fn video_bytes(self, p: &Recording) -> Result<Vec<u8>, VideoProblem> {
-        let c = self.client().ok_or("disconnected")?;
+        let c = self.client().ok_or(Failure::Unreachable)?;
         let pieces = self.pieces(&c, p).await?;
         let mut bytes = vec![];
         for (i, x) in pieces.iter().enumerate() {
@@ -59,11 +60,7 @@ impl V {
             }
         });
         spawn_local(async move {
-            match self
-                .video_bytes(&p)
-                .await
-                .and_then(|b| blob_url(&b, "video/mp4").ok_or(VideoProblem::MakeFile))
-            {
+            match self.video_bytes(&p).await.and_then(|b| Ok(blob_url(&b, "video/mp4")?)) {
                 Ok(url) => {
                     files::save(&url, &file);
                     self.done(
@@ -75,7 +72,7 @@ impl V {
                     clock::sleep(60_000).await;
                     let _ = web_sys::Url::revoke_object_url(&url);
                 }
-                Err(e) => self.failed(&p.id, w().video_file.save_failed, e),
+                Err(e) => self.failed(&p.id, w().video_file.save_failed, &e),
             }
         });
     }
@@ -92,7 +89,7 @@ impl V {
             let files = self.files.with_value(|f| f.get(&key).cloned().unwrap_or_default());
             spawn_local(async move {
                 match files::share(&files, &title).await {
-                    Err(e) if !e.contains("Abort") => self.failed(&key, w().video_file.share_failed, e.into()),
+                    Err(e) if e != Failure::Cancelled => self.failed(&key, w().video_file.share_failed, &e.into()),
                     _ => self.job(&key, |j| *j = Job::default()),
                 }
             });
@@ -143,7 +140,7 @@ impl V {
                         }
                     });
                 }
-                Err(e) => self.failed(&key, w().video_file.share_failed, e),
+                Err(e) => self.failed(&key, w().video_file.share_failed, &e),
             }
         });
     }

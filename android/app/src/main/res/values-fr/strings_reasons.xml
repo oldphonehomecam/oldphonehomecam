@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Why a home or its server refused this phone. -->
+<resources>
+    <string name="reason_other_version">Cette appli ou la maison n’est plus à jour. Mettez les deux à jour.</string>
+    <string name="reason_own_password_needed">Choisissez d’abord votre propre mot de passe sur la page web.</string>
+    <string name="reason_suspended">Ce compte est suspendu.</string>
+    <string name="reason_email_needed">Ce serveur a plusieurs comptes. Associez avec le code QR.</string>
+    <string name="reason_wrong_password">Ce mot de passe n’a pas marché.</string>
+    <string name="reason_wrong_code">Ce code n’a pas marché.</string>
+    <string name="reason_link_expired">Ce code a expiré ou a déjà servi. Créez-en un nouveau.</string>
+    <string name="reason_no_such_home">Cette maison n’existe plus.</string>
+    <string name="reason_plan_needed">Ce compte ne peut pas faire cela pour le moment.</string>
+    <string name="reason_home_offline">L’ordinateur de la maison est hors ligne.</string>
+    <string name="reason_not_at_home">Cela ne marche que sur le Wi-Fi de la maison.</string>
+    <string name="reason_camera_unproven">Ce téléphone n’a pas pu confirmer l’identité de la caméra.</string>
+    <string name="reason_failed">Un problème est survenu.</string>
+    <string name="reason_failed_because">Un problème est survenu (%1$s).</string>
+    <plurals name="reason_wait">
+        <item quantity="one">Trop d’essais incorrects. Attendez %1$d seconde.</item>
+        <item quantity="many">Trop d’essais incorrects. Attendez %1$d secondes.</item>
+        <item quantity="other">Trop d’essais incorrects. Attendez %1$d secondes.</item>
+    </plurals>
+</resources>

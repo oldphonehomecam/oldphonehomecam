@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 
 use domain::{Disk, Ms, Piece};
 
+pub use crate::models::not_in::NotIn;
+
 /// The version of these messages. Computers of different ones don't talk: update both.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 /// A setting, as it is since `at` (none: deleted). `key` is `k:` and its name in the store, or
 /// `c:<home_id>/<camera>` with the camera's name and settings.
@@ -68,7 +70,7 @@ pub enum ComputerMsg {
     Waiting,
     /// and why not
     Refused {
-        why: String,
+        why: NotIn,
     },
     /// in: from here on both say the same
     In,

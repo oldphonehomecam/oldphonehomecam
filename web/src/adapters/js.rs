@@ -1,6 +1,6 @@
 //! JavaScript values: their fields, calls and promises.
 
-use crate::adapters::texts::texts;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use js_sys::{Promise, Reflect};
 use wasm_bindgen::JsCast;
@@ -10,16 +10,22 @@ use wasm_bindgen_futures::JsFuture;
 /// A JS event callback kept alive by its owner.
 pub type Handler = Closure<dyn FnMut(JsValue)>;
 
-/// A readable message from a JS exception or value.
+/// What a JS exception means.
 #[allow(
     clippy::needless_pass_by_value,
-    reason = "used as map_err(msg), which passes the error by value"
+    reason = "used as map_err(failure), which passes the error by value"
 )]
-pub fn msg(e: JsValue) -> String {
-    if let Some(e) = e.dyn_ref::<js_sys::Error>() {
-        return String::from(e.message());
+pub fn failure(e: JsValue) -> Failure {
+    match get(&e, "name").as_string().as_deref() {
+        Some("AbortError") => Failure::Cancelled,
+        Some("QuotaExceededError") => Failure::NoRoom,
+        _ => Failure::Browser(
+            get(&e, "message")
+                .as_string()
+                .or_else(|| e.as_string())
+                .unwrap_or_else(|| format!("{e:?}")),
+        ),
     }
-    e.as_string().unwrap_or_else(|| format!("{e:?}"))
 }
 
 /// Await a promise (of any declared type) and cast its value.
@@ -27,11 +33,11 @@ pub async fn wait<T: JsCast>(p: impl JsCast) -> Res<T> {
     wait_any(p)
         .await?
         .dyn_into::<T>()
-        .map_err(|v| (texts().unexpected_value)(&format!("{v:?}")))
+        .map_err(|v| Failure::Browser(format!("unexpected value {v:?}")))
 }
 
 pub async fn wait_any(p: impl JsCast) -> Res<JsValue> {
-    JsFuture::from(p.unchecked_into::<Promise>()).await.map_err(msg)
+    JsFuture::from(p.unchecked_into::<Promise>()).await.map_err(failure)
 }
 
 pub fn get(o: &JsValue, key: &str) -> JsValue {

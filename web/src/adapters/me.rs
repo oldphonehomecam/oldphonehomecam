@@ -22,12 +22,9 @@ pub async fn me() -> Res<serde_json::Value> {
     let asked = ME.with_borrow_mut(|m| match m {
         Some((at, f)) if now - *at < ME_MS => f.clone(),
         _ => {
-            let f = async {
-                let t = http::fetch_text("/api/me", None).await?;
-                serde_json::from_str(&t).map_err(|e| e.to_string())
-            }
-            .boxed_local()
-            .shared();
+            let f = async { Ok(serde_json::from_str(&http::ask("GET", "/api/me", None).await?)?) }
+                .boxed_local()
+                .shared();
             *m = Some((now, f.clone()));
             f
         }

@@ -2,7 +2,7 @@
 
 use crate::adapters::js::{get, set};
 use crate::adapters::{js, page};
-use crate::models::refusal::Refusal;
+use crate::models::failure::Failure;
 use crate::services::base64url::{decode, encode};
 use js_sys::{ArrayBuffer, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
@@ -23,12 +23,12 @@ pub(crate) enum PasskeyError {
     /// the browser refused, or its answer couldn't be read (logged)
     Browser,
     /// the server refused (logged)
-    Server(Refusal),
+    Server(Failure),
 }
 
-impl From<Refusal> for PasskeyError {
-    fn from(r: Refusal) -> Self {
-        Self::Server(r)
+impl From<Failure> for PasskeyError {
+    fn from(failure: Failure) -> Self {
+        Self::Server(failure)
     }
 }
 
@@ -38,7 +38,7 @@ pub(crate) fn browser_error(e: JsValue) -> PasskeyError {
         Some("NotAllowedError" | "AbortError") => PasskeyError::Cancelled,
         Some("InvalidStateError") => PasskeyError::Exists,
         _ => {
-            leptos::logging::log!("passkey: {}", js::msg(e));
+            leptos::logging::log!("passkey: {:?}", js::failure(e));
             PasskeyError::Browser
         }
     }

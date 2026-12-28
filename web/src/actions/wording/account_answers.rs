@@ -1,7 +1,7 @@
 //! What the server's answers about the account mean, in words.
 
 use crate::locales::w;
-use crate::models::refusal::Refusal;
+use crate::models::failure::Failure;
 
 /// What a reply says of the other logins it ended (each login counts, not each device).
 pub(crate) fn logged_out(body: &str) -> &'static str {
@@ -15,9 +15,9 @@ pub(crate) fn logged_out(body: &str) -> &'static str {
     }
 }
 
-/// The sentence for a refusal: no answer, or `other`.
-pub(crate) fn refused(e: &Refusal, other: &'static str) -> &'static str {
-    if e.status == 0 {
+/// The sentence for a failure: no answer, or `other`.
+pub(crate) fn refused(failure: &Failure, other: &'static str) -> &'static str {
+    if *failure == Failure::Unreachable {
         w().login.cant_connect_right_now_check
     } else {
         other

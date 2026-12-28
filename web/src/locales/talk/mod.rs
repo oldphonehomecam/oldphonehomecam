@@ -7,10 +7,7 @@ pub mod fr;
 pub mod pt;
 
 pub struct Talk {
-    pub sound_its_browser_couldnt_play_it: &'static str,
-    pub sound_its_page_needs_a_tap: &'static str,
     pub talk_0: &'static str,
-    pub already_playing: &'static str,
     pub browsers_allow_the_microphone_only: &'static str,
     pub canceled: &'static str,
     pub couldnt_record_it_try_again: &'static str,
@@ -20,7 +17,6 @@ pub struct Talk {
     pub let_go_to_send: &'static str,
     pub loud: &'static str,
     pub mic_error: &'static str,
-    pub no_answer_came: &'static str,
     pub normal: &'static str,
     pub not_connected_try_again_when: &'static str,
     pub opening_the_microphone: &'static str,

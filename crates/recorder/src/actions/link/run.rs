@@ -7,6 +7,7 @@ use std::time::Duration;
 use crate::actions::link::connection::connection;
 use crate::actions::shared::Shared;
 use crate::models::endpoint::endpoint;
+use crate::models::link_state::LinkState;
 
 /// Runs until the camera stops.
 /// `sh.computer` may hold several addresses (space-separated, e.g. the home computer's addresses the server
@@ -24,14 +25,16 @@ pub(crate) fn run(sh: &Arc<Shared>) {
         let addrs: Vec<&str> = computer.split_whitespace().filter(|a| endpoint(a).is_ok()).collect();
         let wait = match addrs.get(i % addrs.len().max(1)) {
             None => {
-                sh.set_link("no address for the home computer");
+                sh.set_link(LinkState::Away {
+                    detail: "no address for the home computer".into(),
+                });
                 10
             }
             Some(addr) => match connection(sh, addr) {
                 Ok(w) => w,
                 Err(e) => {
                     i += 1;
-                    sh.set_link(&format!("not connected ({e}); recording into this device, retrying"));
+                    sh.set_link(LinkState::Away { detail: e });
                     10
                 }
             },
@@ -48,5 +51,5 @@ pub(crate) fn run(sh: &Arc<Shared>) {
             std::thread::sleep(Duration::from_millis(100));
         }
     }
-    sh.set_link("");
+    sh.set_link(LinkState::Connecting);
 }

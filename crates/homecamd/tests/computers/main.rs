@@ -2,6 +2,7 @@
 //! taking over, giving back, and being taken out (docs/ARCHITECTURE.md, Several home computers).
 
 mod computer;
+mod elsewhere;
 mod joining;
 mod leaving;
 mod page;

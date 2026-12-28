@@ -12,14 +12,6 @@ use crate::adapters::ffmpeg::encoder::encoder;
 use crate::adapters::speaker;
 use crate::config::camera::settings::Config;
 
-pub(crate) fn status(camera: &Camera) -> serde_json::Value {
-    serde_json::from_str(&camera.status()).unwrap_or_default()
-}
-
-pub(crate) fn encode_of(s: &serde_json::Value) -> Option<(u32, u32)> {
-    Some((s["encode"][0].as_u64()? as u32, s["encode"][1].as_u64()? as u32))
-}
-
 /// Record until `stop` is set: the recording open then ends where its chunks do.
 pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     std::fs::create_dir_all(&c.dir).map_err(|e| format!("{}: {e}", c.dir.display()))?;
@@ -60,21 +52,16 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
                 );
             }
         }
-        let s = status(&camera);
+        let s = camera.status();
         let line = format!(
             "{} · {} recordings · waiting to send: {}",
-            s["link"].as_str().unwrap_or(""),
-            s["recordings"],
-            s["outbox"][0]
+            s.link, s.recordings, s.outbox.0
         );
         if line != said {
             eprintln!("homecamd camera: {line}");
             said = line;
         }
-        recording.look(
-            encode_of(&s).unwrap_or((1080, 15)),
-            s["recording"].as_bool().unwrap_or(false),
-        );
+        recording.look(s.encode, s.recording);
         thread::sleep(Duration::from_millis(500));
     }
     recording.stop();

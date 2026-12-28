@@ -1,5 +1,8 @@
 //! How this device does as a camera, and why it can't be one.
 
+use crate::models::failure::Failure;
+use protocol::Reason;
+
 /// Where the camera stands with the home computer.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub enum Conn {
@@ -12,8 +15,8 @@ pub enum Conn {
     Away,
     /// the owner hasn't approved this camera yet
     Waiting,
-    /// the home computer said no: its words
-    Refused(String),
+    /// the home computer said no
+    Refused(Reason),
     /// in, sending to this home (its name)
     In(String),
 }
@@ -29,8 +32,8 @@ pub enum Why {
     Replaced,
     /// the owner removed this camera
     Removed,
-    /// the browser's video encoder failed: its words
-    Encoder(String),
+    /// the browser's video encoder failed
+    Encoder(Failure),
 }
 
 /// Why this device's camera can't be opened.
@@ -44,5 +47,5 @@ pub enum NoCamera {
     Busy,
     /// the page isn't on HTTPS, so browsers don't offer the camera
     Insecure,
-    Other(String),
+    Other(Failure),
 }

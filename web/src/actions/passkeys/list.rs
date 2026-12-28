@@ -9,8 +9,8 @@ use crate::actions::homes::ctx::Ctx;
 use crate::actions::passkeys::browser_answer::PasskeyError;
 use crate::actions::passkeys::ceremonies::add_passkey;
 use crate::actions::wording::account_answers::refused;
+use crate::adapters::http;
 use crate::adapters::page::focus_soon;
-use crate::adapters::server_request::request;
 use crate::locales::w;
 use crate::models::passkey::Passkey;
 use crate::services::account_answers::login_too_old;
@@ -18,7 +18,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 pub(crate) async fn load_passkeys() -> Result<Vec<Passkey>, &'static str> {
-    let body = request("GET", "/api/passkeys", None)
+    let body = http::ask("GET", "/api/passkeys", None)
         .await
         .map_err(|e| refused(&e, w().auth.passkey_list_failed))?;
     serde_json::from_str(&body).map_err(|e| {

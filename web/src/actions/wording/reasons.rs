@@ -1,7 +1,9 @@
 //! Why something didn't work, in the reader's language, and a plan's name.
 
+use crate::actions::wording::refusals::refusal;
 use crate::locales::{fill, w};
 use crate::models::account_info::AccountInfo;
+use crate::models::failure::Failure;
 
 impl AccountInfo {
     pub(crate) fn plan_title(&self) -> &'static str {
@@ -14,53 +16,35 @@ impl AccountInfo {
     }
 }
 
-/// A reply's error, as the end of "Couldn't approve: …".
-pub(crate) fn reason(e: &str) -> String {
-    reason_words(e, false)
-}
-
-pub(crate) fn reason_sentence(e: &str) -> String {
-    fill(w().errors.sentence, &[("error", &reason_words(e, true))])
-}
-
-pub(crate) fn reason_words(e: &str, sentence: bool) -> String {
-    // Older other computers send diagnostic text rather than structured error codes.
-    let l = e.to_lowercase();
-    if e == protocol::voice::BUSY {
-        w().talk.already_playing.into()
-    } else if e == crate::locales::en::WORDS.talk.sound_its_page_needs_a_tap {
-        w().talk.sound_its_page_needs_a_tap.into()
-    } else if e == crate::locales::en::WORDS.talk.sound_its_browser_couldnt_play_it {
-        w().talk.sound_its_browser_couldnt_play_it.into()
-    } else if l.contains("offline") && (l.contains("computer") || l.contains("home")) {
-        if sentence {
-            w().errors.home_offline
-        } else {
-            w().watch.the_home_is_offline
-        }
-        .into()
-    } else if l == "disconnected" {
-        if sentence {
-            w().errors.connection_lost
-        } else {
-            w().watch.the_connection_was_lost
-        }
-        .into()
-    } else if l.contains("owner password") || l.contains("owner login") || l.contains("log in") {
-        if sentence {
-            w().errors.owner_ended
-        } else {
-            w().watch.your_owner_login_has_ended
-        }
-        .into()
-    } else {
-        // Preserve the existing display of raw browser and other computer diagnostics.
-        let mut c = e.trim_end_matches('.').chars();
-        let Some(first) = c.next() else { return String::new() };
-        if sentence {
-            first.to_uppercase().chain(c).collect()
-        } else {
-            first.to_lowercase().chain(c).collect()
-        }
+/// Why, as the end of "Couldn't approve: …".
+pub(crate) fn reason(failure: &Failure) -> String {
+    let words = &w().errors;
+    match failure {
+        Failure::Refused(reason) => return refusal(reason, w()),
+        Failure::Http(status) => return fill(words.http, &[("status", status)]),
+        Failure::Browser(text) => return text.trim_end_matches('.').into(),
+        Failure::NoEncoder { width, height } => return fill(words.no_encoder, &[("w", width), ("h", height)]),
+        Failure::Unreadable(_) => w().reasons.other_version,
+        Failure::Unreachable => words.unreachable,
+        Failure::MissingPiece => words.missing_piece,
+        Failure::NoRoom => words.no_room,
+        Failure::NoFile => words.no_file,
+        Failure::NoVideo => words.no_video,
+        Failure::OtherTab => words.other_tab,
+        Failure::NoKeyDatabase => words.no_key_database,
+        Failure::CannotShare => words.cannot_share,
+        Failure::Cancelled => words.cancelled,
     }
+    .into()
+}
+
+/// The same, as a sentence of its own.
+pub(crate) fn reason_sentence(failure: &Failure) -> String {
+    sentence(&reason(failure))
+}
+
+pub(crate) fn sentence(words: &str) -> String {
+    let mut letters = words.chars();
+    let first = letters.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(letters).chain(['.']).collect()
 }

@@ -104,7 +104,7 @@ impl V {
             }
             Err(e) => {
                 self.stop_live(false);
-                self.note.set(Some(past_error(e.into(), name)));
+                self.note.set(Some(past_error(&e, name)));
                 false
             }
         }

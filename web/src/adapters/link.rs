@@ -3,7 +3,7 @@
 
 use crate::adapters::clock::sleep;
 use crate::adapters::js;
-use crate::adapters::js::msg;
+use crate::adapters::js::failure;
 use crate::models::res::Res;
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -64,7 +64,7 @@ pub(crate) fn handlers(tx: UnboundedSender<In>) -> (js::Handler, js::Handler) {
 
 impl Link {
     pub fn send(&self, m: &Msg) -> Res<()> {
-        self.ws.send_with_str(&m.to_json()).map_err(msg)
+        self.ws.send_with_str(&m.to_json()).map_err(failure)
     }
 
     /// Send a binary frame, waiting while more than 1 MB is queued.
@@ -77,7 +77,7 @@ impl Link {
 
     /// Send a binary frame unless the link is congested (live video: drop rather than queue).
     pub fn send_bin_now(&self, b: &[u8]) -> Res<()> {
-        self.ws.send_with_u8_array(b).map_err(msg)
+        self.ws.send_with_u8_array(b).map_err(failure)
     }
 
     /// Close the socket (what arrives then is `In::Closed`).

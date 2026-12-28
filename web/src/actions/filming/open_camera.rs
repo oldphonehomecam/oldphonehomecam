@@ -1,8 +1,8 @@
 //! Opens this device's camera.
 
-use crate::adapters::js::{msg, wait};
+use crate::adapters::js::{failure, wait};
 use crate::adapters::{js, page, storage};
-use crate::locales::w;
+use crate::models::failure::Failure;
 use crate::models::filming::NoCamera;
 use domain::CameraSettings;
 use wasm_bindgen::JsCast;
@@ -26,7 +26,7 @@ pub async fn open_camera(facing: &str) -> Result<web_sys::MediaStream, NoCamera>
     let md = page::window()
         .navigator()
         .media_devices()
-        .map_err(|e| NoCamera::Other(msg(e)))?;
+        .map_err(|e| NoCamera::Other(failure(e)))?;
     let c = web_sys::MediaStreamConstraints::new();
     let v = js_sys::Object::new();
     let ideal = |x: f64| {
@@ -46,16 +46,14 @@ pub async fn open_camera(facing: &str) -> Result<web_sys::MediaStream, NoCamera>
     c.set_audio(&JsValue::FALSE);
     let asked = md
         .get_user_media_with_constraints(&c)
-        .map_err(|e| NoCamera::Other(msg(e)))?;
+        .map_err(|e| NoCamera::Other(failure(e)))?;
     match wasm_bindgen_futures::JsFuture::from(asked).await {
-        Ok(s) => s
-            .dyn_into()
-            .map_err(|_| NoCamera::Other(w().camera.stopped_no_video.into())),
+        Ok(s) => s.dyn_into().map_err(|_| NoCamera::Other(Failure::NoVideo)),
         Err(e) => Err(match js::get(&e, "name").as_string().as_deref() {
             Some("NotAllowedError" | "SecurityError") => NoCamera::Blocked,
             Some("NotFoundError" | "OverconstrainedError") => NoCamera::Missing,
             Some("NotReadableError" | "AbortError") => NoCamera::Busy,
-            _ => NoCamera::Other(msg(e)),
+            _ => NoCamera::Other(failure(e)),
         }),
     }
 }

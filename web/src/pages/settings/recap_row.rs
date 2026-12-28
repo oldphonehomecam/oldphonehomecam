@@ -19,10 +19,10 @@ pub(crate) fn RecapRow(home: HomeCtx, several: bool) -> impl IntoView {
     let on = Memo::new(move |_| home.meta(ctx).is_some_and(|m| m.recap_email_on));
     let set = Callback::new(move |want: bool| {
         let url = home_url(home, "/recap-email");
-        let body = serde_json::json!({ "on": want }).to_string();
+        let body = serde_json::json!({ "on": want });
         op.run(
             w().settings.change_failed,
-            async move { http::fetch_method("PUT", &url, Some(&body)).await },
+            async move { http::ask("PUT", &url, Some(body)).await },
             move |_| {
                 let id = home.info.with_untracked(|s| s.id.clone());
                 ctx.home_meta.update(|m| {

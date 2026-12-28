@@ -1,8 +1,8 @@
 //! One camera page at a time in a browser.
 
-use crate::adapters::js::msg;
+use crate::adapters::js::failure;
 use crate::adapters::{js, page};
-use crate::locales::w;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -30,9 +30,9 @@ pub(crate) async fn camera_lock() -> Res<Option<js_sys::Function>> {
     let request: js_sys::Function = js::get(&locks, "request").unchecked_into();
     request
         .call3(&locks, &"homecam-camera".into(), &opts, &cb)
-        .map_err(msg)?;
+        .map_err(failure)?;
     rx.await
-        .map_err(|_| w().camera.the_browser_dropped_the_camera.to_string())
+        .map_err(|_| Failure::Browser("the camera lock was dropped".into()))
 }
 
 /// Lets go of the camera lock when dropped, if still holding it.

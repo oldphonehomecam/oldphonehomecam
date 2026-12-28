@@ -1,14 +1,15 @@
-//! Turns this device's camera on and off.
+//! Turns this device's camera on.
 
 use crate::actions::filming::left_camera::{LEFT, ON, set_runs, tab_storage};
 use crate::actions::filming::open_camera::open_camera;
-use crate::actions::filming::start_error::StartError;
 use crate::actions::filming::start_filming::start_filming;
 use crate::actions::filming::this_camera::ThisCamera;
+use crate::actions::wording::reasons::reason;
 use crate::adapters::page::focus_soon;
 use crate::adapters::storage;
 use crate::locales::{fill, w};
-use crate::models::camera_page::{OffNote, Preview};
+use crate::models::camera_page::Preview;
+use crate::models::failure::Failure;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -89,10 +90,10 @@ impl ThisCamera {
                         focus_soon("#camera-h1");
                     }
                     Err(e) => {
-                        self.start_err.set(Some(if matches!(e, StartError::OtherTab) {
+                        self.start_err.set(Some(if e == Failure::OtherTab {
                             w().camera_trouble.this_browser_already_runs_a.into()
                         } else {
-                            fill(w().camera_trouble.couldnt_start_the_camera_try, &[("e", &e.words())])
+                            fill(w().camera_trouble.couldnt_start_the_camera_try, &[("e", &reason(&e))])
                         }));
                         self.show();
                     }
@@ -101,22 +102,5 @@ impl ThisCamera {
             }
             self.starting.set(false);
         });
-    }
-
-    /// The camera is off: let go of it, say why, and show the preview again.
-    pub(crate) fn let_go(self, note: OffNote) {
-        self.running.set_value(None);
-        self.turned(false);
-        self.status.reset();
-        self.off_note.set(Some(note));
-        self.details.set(false);
-        self.show();
-        focus_soon("#camera-start");
-    }
-
-    pub(crate) fn stop(self) {
-        storage::local_set(ON, "");
-        self.let_go(OffNote::Stopped);
-        self.frame.say(w().camera_page.camera_off, false);
     }
 }

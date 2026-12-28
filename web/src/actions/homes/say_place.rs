@@ -30,11 +30,10 @@ pub(crate) fn say_place(
     let body = match to {
         Ok(id) => serde_json::json!({ "home": id }),
         Err(name) => serde_json::json!({ "new": name, "tz": clock::browser_tz() }),
-    }
-    .to_string();
+    };
     op.run(
         w().settings.save_failed,
-        async move { http::fetch_method("POST", &url, Some(&body)).await },
+        async move { http::ask("POST", &url, Some(body)).await },
         move |body| {
             let name = serde_json::from_str::<serde_json::Value>(&body)
                 .ok()

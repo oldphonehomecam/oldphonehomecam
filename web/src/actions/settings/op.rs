@@ -25,7 +25,7 @@ impl Op {
     pub(crate) fn run(
         self,
         failure: &'static str,
-        ask: impl Future<Output = Res<(u16, String)>> + 'static,
+        ask: impl Future<Output = Res<String>> + 'static,
         ok: impl FnOnce(String) + 'static,
     ) {
         if self.busy.get_untracked() {
@@ -40,8 +40,8 @@ impl Op {
                 return;
             }
             match r {
-                Ok((200..=299, body)) => ok(body),
-                Ok((_, why)) | Err(why) => self.err.set(fill(failure, &[("error", &reason(why.trim()))])),
+                Ok(body) => ok(body),
+                Err(e) => self.err.set(fill(failure, &[("error", &reason(&e))])),
             }
         });
     }

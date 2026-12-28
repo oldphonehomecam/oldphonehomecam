@@ -50,11 +50,11 @@ fn main() {
     loop {
         // the outbox count is refreshed when the link offers (every 2 s)
         std::thread::sleep(Duration::from_secs(3));
-        let s: serde_json::Value = serde_json::from_str(&camera.status()).unwrap();
+        let s = camera.status();
         if t.elapsed() > Duration::from_secs(90)
-            || (s["outbox"][0] == 0 && s["link"].as_str().unwrap_or("").starts_with("connected"))
+            || (s.outbox.0 == 0 && matches!(s.link, recorder::LinkState::Connected { .. }))
         {
-            println!("{s}");
+            println!("{s:?}");
             break;
         }
     }

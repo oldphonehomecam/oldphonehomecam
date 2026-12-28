@@ -21,7 +21,6 @@ pub const WORDS: Pair = Pair {
     leaving: "Fermeture…",
     make_your_first_camera: "Configurer votre première caméra",
     making_the_code: "Création du code…",
-    no_answer: "sans réponse",
     no_cameras: "Aucune caméra",
     no_cameras_here_yet: "Pas encore de caméra ici",
     no_cameras_yet: "Pas encore de caméra",

@@ -2,8 +2,10 @@
 
 use crate::actions::day::day_times::{end_of, vids};
 use crate::actions::day::day_videos::DayVideos;
+use crate::actions::wording::reasons::reason_sentence;
 use crate::adapters::{cache, clock};
-use crate::models::day_list::{Load, Vid};
+use crate::models::day_list::Load;
+use crate::models::failure::Failure;
 use domain::{Ms, Recording};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -57,7 +59,7 @@ impl DayVideos {
                 return;
             }
             let mut recordings: Vec<Recording> = self.known();
-            let (mut failed, mut why) = (vec![], String::new());
+            let (mut failed, mut why) = (vec![], None);
             for ((camera, from, all), r) in asks.into_iter().zip(got) {
                 match r {
                     Ok(new) => {
@@ -71,40 +73,26 @@ impl DayVideos {
                     }
                     Err(e) => {
                         failed.push(camera);
-                        why = e;
+                        why = Some(e);
                     }
                 }
             }
-            if why == "disconnected" {
+            if why == Some(Failure::Unreachable) {
                 if self.state.get_untracked() == Load::Loading {
                     self.state.set(Load::Lost);
                 }
                 return;
             }
-            let none = !failed.is_empty() && recordings.is_empty();
+            let none = why.filter(|_| recordings.is_empty());
             self.failed.set(failed);
-            if none && self.state.get_untracked() != Load::Ready {
-                self.state
-                    .set(Load::Failed(crate::actions::wording::reasons::reason_sentence(&why)));
+            if let Some(why) = none
+                && self.state.get_untracked() != Load::Ready
+            {
+                self.state.set(Load::Failed(reason_sentence(&why)));
                 return;
             }
             cache::put(&cache::videos_key(&home_id, day), &recordings);
             self.arrived(vids(recordings, day, end, &tz));
         });
-    }
-
-    /// Everything known of the day, shown or waiting.
-    pub(crate) fn known(self) -> Vec<Recording> {
-        let of = |v: &Vec<Vid>| v.iter().map(|v| v.p.clone()).collect();
-        self.waiting
-            .with_untracked(|w| w.as_ref().map(of))
-            .unwrap_or_else(|| self.all.with_untracked(of))
-    }
-
-    pub(crate) fn newest_known(self, camera: &str) -> Option<Ms> {
-        let of = |v: &Vec<Vid>| v.iter().find(|v| v.p.camera == camera).map(|v| v.p.start);
-        self.waiting
-            .with_untracked(|w| w.as_ref().map(of))
-            .unwrap_or_else(|| self.all.with_untracked(of))
     }
 }

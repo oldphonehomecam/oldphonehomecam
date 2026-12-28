@@ -25,7 +25,6 @@ pub struct Pair {
     pub leaving: &'static str,
     pub make_your_first_camera: &'static str,
     pub making_the_code: &'static str,
-    pub no_answer: &'static str,
     pub no_cameras: &'static str,
     pub no_cameras_here_yet: &'static str,
     pub no_cameras_yet: &'static str,

@@ -27,7 +27,6 @@ pub struct Recap {
     pub share_now: &'static str,
     pub share_title: &'static str,
     pub the_days_film: &'static str,
-    pub the_file_couldnt_be_made: &'static str,
     pub the_film_didnt_come_try: &'static str,
     pub time_span: &'static str,
     pub until: &'static str,

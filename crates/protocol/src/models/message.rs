@@ -1,6 +1,7 @@
 //! The messages between cameras, viewers, home computers and the cloud: JSON text frames.
 
 use crate::models::cameras::Cameras;
+use crate::models::reason::Reason;
 use crate::models::request::{Action, Query, WifiAct};
 use crate::models::role::Role;
 use crate::models::say::{Said, Say};
@@ -86,7 +87,7 @@ pub enum Msg {
         id: u32,
         ok: bool,
         #[serde(default)]
-        error: Option<String>,
+        error: Option<Reason>,
         #[serde(default)]
         data: serde_json::Value,
     },
@@ -99,8 +100,9 @@ pub enum Msg {
         id: u32,
         what: WifiAct,
     },
+    /// why the connection ends
     Error {
-        message: String,
+        reason: Reason,
     },
     /// server -> home computer: the owner's password verifier (PHC string), so owner actions on the LAN
     /// also work while the internet is down

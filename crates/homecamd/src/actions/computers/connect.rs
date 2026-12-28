@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use protocol::computer::{code, signed, ComputerMsg, VERSION};
+use protocol::computer::{code, signed, ComputerMsg, NotIn, VERSION};
 use shared::{camera_key, token, Error};
 use tokio_tungstenite::tungstenite::Message as TMsg;
 
@@ -26,13 +26,7 @@ pub(crate) async fn connect(computer: &Arc<ThisComputer>, at: SocketAddr, key: O
     );
     let (ws, _) = tokio::time::timeout(HELLO, ask)
         .await
-        .map_err(|_| "it doesn't answer")?
-        .map_err(|e| match e {
-            tokio_tungstenite::tungstenite::Error::Http(r) if r.status() == 404 => {
-                Error::from("its homecam is older than this one: update that computer first (./install.sh there)")
-            }
-            e => e.into(),
-        })?;
+        .map_err(|_| "it doesn't answer")??;
     let certificate = home.seen.lock().expect("seen lock").clone();
     let mut w = wire(
         ws,
@@ -66,7 +60,7 @@ pub(crate) async fn connect(computer: &Arc<ThisComputer>, at: SocketAddr, key: O
         return Err("another computer answers there".into());
     }
     if !camera_key::camera_proof_ok(&theirs, &signed("other", &commit, &nonce, &certificate), &sig) {
-        return Err("its key did not check out: something sits between the two computers".into());
+        return Err(NotIn::Unproven.into());
     }
     w.say(&ComputerMsg::Proof {
         sig: me.key.sign(&signed("dialer", &commit, &nonce, &certificate))?,

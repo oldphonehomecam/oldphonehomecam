@@ -8,6 +8,7 @@
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::wording::reasons::reason;
 use crate::locales::{fill, w};
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use crate::models::wifi_step::WifiStep;
 use domain::{WifiLogin, WifiLook, WifiTrouble};
@@ -17,7 +18,7 @@ use protocol::WifiAct;
 use serde::de::DeserializeOwned;
 
 pub(crate) async fn ask_wifi<T: DeserializeOwned>(ctx: Ctx, what: WifiAct) -> Res<T> {
-    let c = ctx.client.get_untracked().ok_or("disconnected")?;
+    let c = ctx.client.get_untracked().ok_or(Failure::Unreachable)?;
     c.wifi(what).await
 }
 

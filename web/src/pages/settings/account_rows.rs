@@ -77,7 +77,7 @@ pub(crate) fn OtherDevices() -> impl IntoView {
     let click = move |_| {
         op.run(
             w().settings.logout_others_failed,
-            http::fetch_method("POST", "/api/me/logout-others", None),
+            http::ask("POST", "/api/me/logout-others", None),
             move |body| done.set(logged_out(&body).to_string()),
         );
     };

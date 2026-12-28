@@ -6,13 +6,13 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use protocol::{Msg, Say};
+use protocol::{Msg, Reason, Say};
 use tokio::sync::oneshot;
 
 /// a camera on a slow link gets the message within this, or it didn't work
 pub(crate) const WAIT: Duration = Duration::from_secs(20);
 
-pub(crate) type Answer = Result<(), String>;
+pub(crate) type Answer = Result<(), Reason>;
 
 /// Cameras are named as the caller names them, one name each.
 #[derive(Default)]
@@ -46,12 +46,12 @@ impl Voices {
     }
 
     /// The message to send to the camera, and what to wait for ([`Self::answer`]) after that.
-    pub fn ask(&self, camera: &str, sound: String, volume: u8) -> Result<(Msg, Asked), String> {
+    pub fn ask(&self, camera: &str, sound: String, volume: u8) -> Result<(Msg, Asked), Reason> {
         if protocol::voice::decode(&sound).is_none() {
-            return Err("that isn't a voice message of at most 30 seconds".into());
+            return Err(Reason::BadSound);
         }
         if !self.can(camera) {
-            return Err("this camera can't play sound".into());
+            return Err(Reason::CantPlay);
         }
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         let (tx, answer) = oneshot::channel();
@@ -71,21 +71,18 @@ impl Voices {
     pub async fn answer(&self, asked: Asked) -> Answer {
         let r = tokio::time::timeout(WAIT, asked.answer).await;
         self.waiting.lock().expect("voices lock").remove(&asked.key);
-        r.ok()
-            .and_then(Result::ok)
-            .unwrap_or_else(|| Err("the camera didn't answer".into()))
+        r.ok().and_then(Result::ok).unwrap_or(Err(Reason::NoAnswer))
     }
 
     /// A camera's `Msg::Said`.
-    pub fn said(&self, camera: &str, id: u32, error: Option<String>) {
+    pub fn said(&self, camera: &str, id: u32, error: Option<Reason>) {
         let tx = self
             .waiting
             .lock()
             .expect("voices lock")
             .remove(&(camera.to_string(), id));
         if let Some(tx) = tx {
-            // a camera's words, shown to the owner
-            let _ = tx.send(error.map_or(Ok(()), |e| Err(e.chars().take(200).collect())));
+            let _ = tx.send(error.map_or(Ok(()), Err));
         }
     }
 }

@@ -37,7 +37,6 @@ pub const WORDS: Settings = Settings {
     the_connection_was_lost_try: "The connection was lost. Try again.",
     the_home_computer_is_offline: "The home computer is offline. Try again when it's back.",
     the_home_computer_is_offline_2: "The home computer is offline. You can change this when it's back.",
-    this_account_cant_do_that: "This account can't do that now.",
     this_account_is_paused_so: "This account is paused, so settings can't be changed.",
     this_wasnt_kept_try_again: "This wasn't kept. Try again.",
     this_wasnt_saved: "This wasn't saved. {what}.",

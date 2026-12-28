@@ -1,6 +1,7 @@
 //! The home's computers for its pages.
 
 use domain::{ComputerHealth, Disk, Ms};
+use protocol::computer::NotIn;
 use shared::clock::now_ms;
 use shared::disk_floor;
 
@@ -10,7 +11,7 @@ use crate::config::computer::settings::Join;
 
 impl ThisComputer {
     /// Joining: the code to compare, or why there is none; none once in, or for a home's own.
-    pub(crate) fn joining(&self) -> Option<Result<String, String>> {
+    pub(crate) fn joining(&self) -> Option<Result<String, NotIn>> {
         let me = &self.computers;
         (me.join != Join::Own && !records(self).contains_key(&me.key.id))
             .then(|| me.joining.lock().expect("joining lock").clone())

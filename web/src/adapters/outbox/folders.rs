@@ -1,6 +1,6 @@
 //! The folders of the Origin Private File System, and the room in it.
 
-use crate::adapters::js::{msg, wait, wait_any};
+use crate::adapters::js::{failure, wait, wait_any};
 use crate::adapters::page;
 use crate::models::res::Res;
 use js_sys::{AsyncIterator, Reflect};
@@ -19,11 +19,11 @@ pub(crate) async fn entries(d: &FileSystemDirectoryHandle) -> Res<Vec<(String, J
     let it: AsyncIterator = d.entries();
     let mut out = vec![];
     loop {
-        let r = wait_any(it.next().map_err(msg)?).await?;
+        let r = wait_any(it.next().map_err(failure)?).await?;
         if Reflect::get(&r, &"done".into()).map_or(true, |v| v.is_truthy()) {
             return Ok(out);
         }
-        let pair: js_sys::Array = Reflect::get(&r, &"value".into()).map_err(msg)?.unchecked_into();
+        let pair: js_sys::Array = Reflect::get(&r, &"value".into()).map_err(failure)?.unchecked_into();
         out.push((pair.get(0).as_string().unwrap_or_default(), pair.get(1)));
     }
 }

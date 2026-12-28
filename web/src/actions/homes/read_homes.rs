@@ -22,7 +22,7 @@ impl Ctx {
             if lan {
                 None
             } else {
-                http::fetch_text("/api/homes", None).await.ok()
+                http::ask("GET", "/api/homes", None).await.ok()
             }
         };
         let (list, metas) = futures::future::join(c.homes(), metas).await;

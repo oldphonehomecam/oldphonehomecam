@@ -70,7 +70,7 @@ impl V {
                     }
                 }
                 Err(e) => {
-                    self.failed(&p.id, w().video_file.delete_failed, e.into());
+                    self.failed(&p.id, w().video_file.delete_failed, &e.into());
                     focus_soon(".askbox .keep");
                 }
             }

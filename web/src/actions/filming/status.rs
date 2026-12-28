@@ -1,5 +1,6 @@
 //! What the camera page shows of the recording.
 
+use crate::models::failure::Failure;
 use crate::models::filming::{Conn, Why};
 use domain::{Between, CameraSettings, Power};
 use leptos::prelude::*;
@@ -9,7 +10,7 @@ use leptos::prelude::*;
 pub struct Status {
     pub conn: RwSignal<Conn>,
     /// the outbox can't be written: why
-    pub storage: RwSignal<Option<String>>,
+    pub storage: RwSignal<Option<Failure>>,
     /// pieces waiting, bytes
     pub outbox: RwSignal<(usize, u64)>,
     pub is_recording: RwSignal<bool>,

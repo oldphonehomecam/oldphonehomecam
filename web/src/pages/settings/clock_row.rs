@@ -15,10 +15,10 @@ pub(crate) fn ClockRow() -> impl IntoView {
     let op = Op::new();
     let on = Memo::new(move |_| ctx.account.with(|a| a.hour12));
     let set = Callback::new(move |want: bool| {
-        let body = serde_json::json!({ "hour12": want }).to_string();
+        let body = serde_json::json!({ "hour12": want });
         op.run(
             w().settings.change_failed,
-            async move { http::fetch_method("PUT", "/api/me/clock", Some(&body)).await },
+            async move { http::ask("PUT", "/api/me/clock", Some(body)).await },
             move |_| {
                 ctx.account.update(|a| a.hour12 = Some(want));
                 use_clock(want);

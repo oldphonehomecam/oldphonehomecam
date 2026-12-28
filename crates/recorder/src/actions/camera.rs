@@ -13,6 +13,7 @@ use crate::adapters::device::NativeOut;
 use crate::adapters::files::key::DeviceKey;
 use crate::adapters::files::outbox::Outbox;
 use crate::adapters::speaker::Heard;
+use crate::models::link_state::LinkState;
 use crate::services::recording::state::Rec;
 
 /// A native camera. The app feeds it: gray frames ([`Camera::gray`]), the encoder's H.264
@@ -54,7 +55,7 @@ impl Camera {
             outbox: outbox.clone(),
             open_file,
             live: None,
-            failed: String::new(),
+            failed: None,
         };
         let mut rec = Rec::new(home_id, &key.id, settings, out);
         rec.recover(saved);
@@ -67,7 +68,7 @@ impl Camera {
             dir: dir.into(),
             stop: AtomicBool::new(false),
             fresh: AtomicBool::new(true),
-            link: Mutex::new((String::new(), 0, 0)),
+            link: Mutex::new((LinkState::default(), 0, 0)),
             encrypted: AtomicBool::new(false),
             voice: Heard::new(talks),
         });

@@ -5,6 +5,7 @@ use crate::actions::frame::{Banner, Tone};
 use crate::adapters::clock;
 use crate::locales::w;
 use crate::models::account_info::AccountInfo;
+use crate::models::failure::Failure;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -67,7 +68,7 @@ impl Connection {
     }
 
     /// It didn't work: the banner says so. Whether the home computer serves this page.
-    pub(crate) fn say_failed(self, lan: Option<bool>, e: &str, lost: bool) -> bool {
+    pub(crate) fn say_failed(self, lan: Option<bool>, failure: &Failure, lost: bool) -> bool {
         self.ctx.starting.set(false);
         self.need_login.set(false);
         self.free_gate.set(false);
@@ -80,7 +81,7 @@ impl Connection {
             };
             Banner::new(Tone::Danger, w().watch.the_home_computer_isnt_answering, more)
         } else {
-            leptos::logging::log!("connect: {e}");
+            leptos::logging::log!("connect: {failure:?}");
             Banner::new(
                 Tone::Warn,
                 w().watch.cant_reach_the_server_right,

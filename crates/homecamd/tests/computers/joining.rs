@@ -3,6 +3,7 @@
 use protocol::{Action, ComputerAct};
 
 use crate::computer::Computer;
+use crate::elsewhere::it_sends_people_on;
 use crate::phone::Phone;
 use crate::socket::Ws;
 use crate::{soon, DAY};
@@ -88,21 +89,6 @@ pub async fn it_gets_a_copy(main: &Computer, spare: &Computer, phone: &Phone, ca
         spare.store().cameras("home").unwrap()[0].seen > 0
     })
     .await;
-    // a browser that opens the spare's page is sent to the one in charge
-    let (code, page) = spare.get("/watch?home_id=home").await;
-    assert_eq!(
-        (
-            code,
-            page.contains(&format!("location: http://127.0.0.1:{}/watch?home_id=home", main.http))
-        ),
-        (307, true),
-        "{page}"
-    );
-    assert_eq!(spare.get("/api/me").await.0, 421);
-    assert_eq!(
-        spare.get("/api/discover").await.0,
-        405,
-        "phones may ask it which home it is"
-    );
+    it_sends_people_on(main, spare).await;
     second
 }

@@ -11,9 +11,6 @@ pub const MAX_S: u32 = 30;
 /// how loud a camera plays it unless the owner chose otherwise, percent
 pub const VOLUME: u8 = 70;
 
-/// What a camera answers to a message that comes while another one plays.
-pub const BUSY: &str = "it's still playing the last message";
-
 const BIAS: i32 = 0x84;
 
 const fn squeeze(s: i16) -> u8 {

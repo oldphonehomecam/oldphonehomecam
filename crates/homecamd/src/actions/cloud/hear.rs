@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use protocol::{Action, Msg, Role};
+use protocol::{Action, Msg, Reason, Role};
 use storage::safe_id;
 
 use crate::actions::cloud::link::Link;
@@ -42,7 +42,11 @@ impl Link<'_> {
             Msg::Reply { id, ok, error, data } => {
                 let done = computer.asks.lock().expect("asks lock").remove(&id);
                 if let Some(done) = done {
-                    let _ = done.send(if ok { Ok(data) } else { Err(error.unwrap_or_default()) });
+                    let _ = done.send(if ok {
+                        Ok(data)
+                    } else {
+                        Err(error.unwrap_or(Reason::Unknown))
+                    });
                 }
             }
             Msg::Do { id, action } => {

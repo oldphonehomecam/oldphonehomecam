@@ -1,7 +1,7 @@
 //! Videos kept on their camera, fetched while someone watches.
 
 use bytes::Bytes;
-use protocol::Msg;
+use protocol::{Msg, Reason};
 use shared::send_pieces;
 
 use crate::actions::home::this_computer::{ThisComputer, Waiter};
@@ -10,19 +10,19 @@ use crate::adapters::http::connection::Out;
 
 impl ThisComputer {
     /// Someone wants a video held on its camera: ask the camera, and pass its frames to them.
-    pub(crate) async fn pull(&self, hash: &str, who: Waiter) -> Result<(), String> {
+    pub(crate) async fn pull(&self, hash: &str, who: Waiter) -> Result<(), Reason> {
         let piece = self
             .store
             .lock()
             .expect("store lock")
             .piece(hash)
-            .map_err(|e| e.to_string())?;
+            .map_err(Reason::failed)?;
         let Some(p) = piece.filter(|p| p.held) else {
-            return Err("not stored here".into());
+            return Err(Reason::VideoGone);
         };
         let tx = self.cameras.lock().expect("cameras lock").get(&p.camera).cloned();
         let Some(tx) = tx else {
-            return Err("this video is kept on the camera, which is offline".into());
+            return Err(Reason::VideoOnCamera);
         };
         self.pulls
             .lock()
@@ -37,7 +37,7 @@ impl ThisComputer {
             .to_json(),
         ))
         .await
-        .map_err(|_| "the camera just went offline".to_string())
+        .map_err(|_| Reason::VideoOnCamera)
     }
 
     /// A frame from a camera: true if it was a pulled video's (passed on, not stored).

@@ -1,12 +1,12 @@
 //! The words of the web app, by area. Every language gives the same ones: the compiler sees to it.
 
 use super::{
-    account::Account, auth::Auth, camera::Camera, camera_health::CameraHealth, camera_page::CameraPage,
+    account::Account, auth::Auth, camera_health::CameraHealth, camera_page::CameraPage,
     camera_settings::CameraSettings, camera_trouble::CameraTrouble, computers::Computers, dates::Dates, day::Day,
     errors::Errors, health::Health, login::Login, page::Page, pair::Pair, place::Place, playback::Playback,
-    recap::Recap, retention::Retention, saved::Saved, settings::Settings, settings_page::SettingsPage, setup::Setup,
-    shared::Shared, start::Start, talk::Talk, tiles::Tiles, video_file::VideoFile, view::View, watch::Watch,
-    wifi::Wifi,
+    reasons::Reasons, recap::Recap, retention::Retention, saved::Saved, settings::Settings,
+    settings_page::SettingsPage, setup::Setup, shared::Shared, start::Start, talk::Talk, tiles::Tiles,
+    video_file::VideoFile, view::View, watch::Watch, wifi::Wifi,
 };
 
 pub struct Words {
@@ -34,11 +34,11 @@ pub struct Words {
     pub place: Place,
     pub camera_trouble: CameraTrouble,
     pub camera_page: CameraPage,
-    pub camera: Camera,
     pub talk: Talk,
     pub login: Login,
     pub auth: Auth,
     pub dates: Dates,
     pub errors: Errors,
+    pub reasons: Reasons,
     pub shared: Shared,
 }

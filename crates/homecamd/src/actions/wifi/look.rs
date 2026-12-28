@@ -1,6 +1,7 @@
 //! Finds the videos of a camera the owner typed or found.
 
 use domain::{WifiLogin, WifiLook, WifiTrouble, WifiView};
+use protocol::Reason;
 
 use crate::adapters::onvif::streams::streams;
 use crate::adapters::wifi::at_home::at_home;
@@ -25,13 +26,23 @@ pub(crate) const USUAL: [(&str, Option<&str>); 7] = [
 ];
 
 /// What the owner typed, or one found: a host with maybe a port, or a video's whole address.
-pub(crate) async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, String> {
+pub(crate) async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, Reason> {
     let address = address.trim();
     let none = |t| {
         Ok(WifiLook {
             views: vec![],
             trouble: Some(t),
         })
+    };
+    let one = |view, small, (size, picture)| WifiLook {
+        views: vec![WifiView {
+            view,
+            small,
+            name: String::new(),
+            size,
+            picture,
+        }],
+        trouble: None,
     };
     if address.starts_with("rtsp://") {
         // often copied with its login inside
@@ -41,29 +52,17 @@ pub(crate) async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, S
         } else {
             login.clone()
         };
-        let (host, ..) = address::parts(&bare).ok_or("that isn't a camera's address")?;
+        let (host, ..) = address::parts(&bare).ok_or(Reason::NotACameraAddress)?;
         at_home(host).await?;
-        return Ok(match picture(&bare, &login).await {
-            Ok((size, picture)) => WifiLook {
-                views: vec![WifiView {
-                    view: bare,
-                    small: None,
-                    name: String::new(),
-                    size,
-                    picture,
-                }],
-                trouble: None,
-            },
-            Err(t) => WifiLook {
-                views: vec![],
-                trouble: Some(t),
-            },
-        });
+        return match picture(&bare, &login).await {
+            Ok(shown) => Ok(one(bare, None, shown)),
+            Err(t) => none(t),
+        };
     }
     let as_view = format!("rtsp://{address}");
-    let (host, port, path) = address::parts(&as_view).ok_or("that isn't a camera's address")?;
+    let (host, port, path) = address::parts(&as_view).ok_or(Reason::NotACameraAddress)?;
     if !path.is_empty() {
-        return Err("type only the camera's address, like 192.168.1.30, or its whole rtsp:// address".into());
+        return Err(Reason::NotACameraAddress);
     }
     at_home(host).await?;
     let port = address.contains(':').then_some(port);
@@ -101,22 +100,13 @@ pub(crate) async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, S
         let at = |path: &str| format!("rtsp://{host}:{}{path}", port.unwrap_or(554));
         let view = at(path);
         match picture(&view, login).await {
-            Ok((size, shown)) => {
+            Ok(shown) => {
                 // some have it turned off
                 let small = match small.map(at) {
                     Some(s) if picture(&s, login).await.is_ok() => Some(s),
                     _ => None,
                 };
-                return Ok(WifiLook {
-                    views: vec![WifiView {
-                        view,
-                        small,
-                        name: String::new(),
-                        size,
-                        picture: shown,
-                    }],
-                    trouble: None,
-                });
+                return Ok(one(view, small, shown));
             }
             Err(WifiTrouble::NoVideo) => last = WifiTrouble::NoVideo,
             Err(t) => return none(t),

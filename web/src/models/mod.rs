@@ -3,6 +3,7 @@
 pub(crate) mod account_info;
 pub(crate) mod camera_page;
 pub(crate) mod day_list;
+pub(crate) mod failure;
 pub(crate) mod filming;
 pub(crate) mod found;
 pub(crate) mod home_meta;
@@ -12,7 +13,6 @@ pub(crate) mod pair_code;
 pub(crate) mod passkey;
 pub(crate) mod piece_name;
 pub(crate) mod problem;
-pub(crate) mod refusal;
 pub(crate) mod res;
 pub(crate) mod sound;
 pub(crate) mod stage;

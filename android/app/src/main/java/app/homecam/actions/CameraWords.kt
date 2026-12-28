@@ -11,7 +11,7 @@ import org.json.JSONObject
 /** The status (JSON), read for people: the same states and words as the browser's camera page
  *  (docs/design/04-camera.md). */
 class CameraWords(ctx: Context, s: JSONObject, name: String) {
-    val link: HomeLink = HomeLink.of(s.optString("link"))
+    val link: HomeLink = HomeLink.of(s.optJSONObject("link"))
     val recording = s.optBoolean("recording")
     val live = s.optBoolean("live")
     private val videos = s.optInt("recordings")

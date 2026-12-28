@@ -1,5 +1,6 @@
 //! Sends a new home's name and password.
 
+use crate::actions::wording::reasons::reason;
 use crate::adapters::me::forget_me;
 use crate::adapters::page::focus_soon;
 use crate::adapters::{http, storage};
@@ -7,6 +8,7 @@ use crate::locales::{fill, w};
 use crate::pages::start::set_up::{NewHome, SetUpDone};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::MIN_PASSWORD;
 
 impl NewHome {
     pub(crate) fn new(home_id: String) -> Self {
@@ -32,7 +34,7 @@ impl NewHome {
     pub(crate) fn wrong(self, n: &str) -> Option<(&'static str, &'static str)> {
         if n.is_empty() {
             Some(("home-name", w().setup.give_your_home_a_name))
-        } else if self.password.with_untracked(|p| p.chars().count()) < 10 {
+        } else if self.password.with_untracked(|p| p.chars().count()) < MIN_PASSWORD {
             Some(("home-pw", w().setup.use_at_least_10_characters))
         } else if self.password.get_untracked() != self.again.get_untracked() {
             Some(("home-pw2", w().setup.the_two_passwords_differ))
@@ -59,11 +61,11 @@ impl NewHome {
         }
         error.set(None);
         busy.set(true);
-        let body = serde_json::json!({ "name": n, "password": self.password.get_untracked() }).to_string();
+        let body = serde_json::json!({ "name": n, "password": self.password.get_untracked() });
         spawn_local(async move {
-            let r = http::fetch_text("/api/setup", Some(&body)).await;
+            let r = http::ask("POST", "/api/setup", Some(body)).await;
             busy.set(false);
-            match r.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).map_err(|e| e.to_string())) {
+            match r.and_then(|t| Ok(serde_json::from_str::<serde_json::Value>(&t)?)) {
                 Ok(v) => {
                     storage::local_set(
                         &format!("hc_owner:{}", home_id.get_value()),
@@ -84,7 +86,7 @@ impl NewHome {
                 Err(e) => {
                     error.set(Some((
                         "home-go",
-                        fill(w().setup.that_didnt_work_try_again, &[("e", &e)]),
+                        fill(w().setup.that_didnt_work_try_again, &[("e", &reason(&e))]),
                     )));
                     focus_soon("#home-go");
                 }

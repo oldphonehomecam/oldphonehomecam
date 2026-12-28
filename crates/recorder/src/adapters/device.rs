@@ -9,6 +9,7 @@ use std::sync::Arc;
 use domain::{Ms, Piece, Recording};
 
 use crate::adapters::files::outbox::Outbox;
+use crate::models::link_state::Stopped;
 use crate::models::out::Out;
 
 /// Live frames waiting for the link, and how many bytes they are.
@@ -24,14 +25,14 @@ pub(crate) struct NativeOut {
     pub(crate) outbox: Arc<Outbox>,
     pub(crate) open_file: PathBuf,
     pub live: Option<LiveTx>,
-    /// why it stopped by itself, or a storage error
-    pub failed: String,
+    /// why it stopped by itself, or stops now
+    pub failed: Option<Stopped>,
 }
 
 impl Out for NativeOut {
     fn put(&mut self, p: &Piece, bytes: &[u8]) {
         if let Err(e) = self.outbox.put(p, bytes) {
-            self.failed = format!("storage: {e}");
+            self.failed = Some(Stopped::Storage { detail: e });
         }
     }
 

@@ -3,6 +3,7 @@
 pub(crate) mod fields;
 pub(crate) mod new_password;
 pub(crate) mod password_change;
+pub(crate) mod save_password;
 pub(crate) mod submit;
 pub(crate) mod submit_passkey;
 pub(crate) mod try_login;

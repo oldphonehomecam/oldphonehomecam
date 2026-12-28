@@ -1,18 +1,16 @@
 //! Saves a password the person chose: after a temporary one, or from the emailed link.
 
+use crate::actions::wording::login_errors::login_failure;
+use crate::adapters::http;
 use crate::adapters::page::focus_soon;
-use crate::adapters::server_request::request;
 use crate::locales::{fill, w};
-use crate::models::refusal::Refusal;
+use crate::models::failure::Failure;
+use crate::models::res::Res;
 use crate::services::account_answers::logged_in;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::{MAX_PASSWORD, MIN_PASSWORD, Reason};
 use serde_json::json;
-
-/// The server's limits on a password's length, in characters.
-pub(crate) const MIN_PASSWORD: usize = 10;
-
-pub(crate) const MAX_PASSWORD: usize = 256;
 
 /// What the new password replaces.
 #[derive(Clone)]
@@ -87,7 +85,7 @@ impl PasswordChoice {
             NewPassword::Reset(token) => ("/api/password/reset", json!({ "token": token, "password": password })),
         });
         spawn_local(async move {
-            let r = request("POST", url, Some(body)).await;
+            let r = http::ask("POST", url, Some(body)).await;
             // the page may have gone meanwhile
             if self.busy.try_set(false).is_some() {
                 return;
@@ -96,9 +94,8 @@ impl PasswordChoice {
         });
     }
 
-    pub(crate) fn answered(self, r: Result<String, Refusal>) {
+    pub(crate) fn answered(self, r: Res<String>) {
         let Self {
-            reset,
             expired,
             on_done,
             on_log_in,
@@ -113,14 +110,14 @@ impl PasswordChoice {
                     _ => on_done.run(()),
                 }
             }
-            Err(e) if e.bad_length() => {
+            Err(Failure::Refused(Reason::PasswordLength)) => {
                 self.fail("pw-choose", fill(w().auth.password_too_long, &[("max", &MAX_PASSWORD)]));
             }
-            Err(e) if reset && e.status == 400 => {
+            Err(Failure::Refused(Reason::LinkExpired)) => {
                 expired.set(true);
                 focus_soon("#pw-expired");
             }
-            Err(e) => self.fail("pw-save", e.line().into()),
+            Err(e) => self.fail("pw-save", login_failure(&e).into()),
         }
     }
 }

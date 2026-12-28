@@ -46,8 +46,8 @@ object Native {
      *  channel); null when nothing came for half a second. One plays at a time. */
     @JvmStatic external fun voice(h: Long): ShortArray?
 
-    /** It plays now, or ([error] not empty) why it can't. */
-    @JvmStatic external fun voiced(h: Long, error: String)
+    /** Whether it plays now; else it can't. */
+    @JvmStatic external fun voiced(h: Long, plays: Boolean)
 
     /** JSON: link, recording, live, recordings, video, outbox [n, bytes], encode [height, fps], power, failed. */
     @JvmStatic external fun status(h: Long): String

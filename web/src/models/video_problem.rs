@@ -1,42 +1,26 @@
 //! Why a video can't be shown, saved or shared.
 
+use crate::models::failure::Failure;
+use protocol::Reason;
+
 pub(crate) enum VideoProblem {
     Gone,
     HomeOffline,
     CameraOffline,
-    MissingPiece,
-    MakeFile,
     BufferFull,
-    Disconnected,
     MissingMediaSource,
     MissingSourceBuffer,
     UnsupportedCodec,
-    Other(String),
+    Other(Failure),
 }
 
-impl From<String> for VideoProblem {
-    fn from(detail: String) -> Self {
-        // Compatibility with server and browser diagnostics that have no structured code.
-        if detail.contains("no video") {
-            Self::Gone
-        } else if detail.contains("home computer is offline") {
-            Self::HomeOffline
-        } else if detail.contains("camera, which is offline") {
-            Self::CameraOffline
-        } else if detail.contains("did not arrive") {
-            Self::MissingPiece
-        } else if detail.contains("cannot make") {
-            Self::MakeFile
-        } else if detail == "disconnected" {
-            Self::Disconnected
-        } else {
-            Self::Other(detail)
+impl From<Failure> for VideoProblem {
+    fn from(failure: Failure) -> Self {
+        match failure {
+            Failure::Refused(Reason::VideoGone) => Self::Gone,
+            Failure::Refused(Reason::VideoAtHome | Reason::HomeOffline) => Self::HomeOffline,
+            Failure::Refused(Reason::VideoOnCamera | Reason::CameraOffline) => Self::CameraOffline,
+            other => Self::Other(other),
         }
-    }
-}
-
-impl From<&str> for VideoProblem {
-    fn from(detail: &str) -> Self {
-        detail.to_string().into()
     }
 }

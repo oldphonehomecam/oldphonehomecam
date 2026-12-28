@@ -1,3 +1,5 @@
-//! What most calls give back: the value, or why not, in words.
+//! What most calls give back: the value, or why not.
 
-pub type Res<T> = Result<T, String>;
+use crate::models::failure::Failure;
+
+pub type Res<T> = Result<T, Failure>;

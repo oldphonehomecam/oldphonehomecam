@@ -1,9 +1,9 @@
 //! Files for the person: saved, or handed to the share sheet.
 
 use crate::adapters::android::app_share;
-use crate::adapters::js::{call, get, msg, set, wait_any};
+use crate::adapters::js::{call, failure, get, set, wait_any};
 use crate::adapters::page::window;
-use crate::adapters::texts::texts;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use js_sys::Reflect;
 use wasm_bindgen::JsCast;
@@ -81,7 +81,7 @@ pub(crate) async fn base64(file: &JsValue) -> Res<[JsValue; 3]> {
         "f",
         "return new Promise(function(ok,no){var r=new FileReader();r.onload=function(){var s=String(r.result);ok(s.slice(s.indexOf(',')+1));};r.onerror=function(){no(r.error);};r.readAsDataURL(f);});",
     );
-    let bytes = wait_any(read.call1(&JsValue::NULL, file).map_err(msg)?).await?;
+    let bytes = wait_any(read.call1(&JsValue::NULL, file).map_err(failure)?).await?;
     Ok([get(file, "name"), get(file, "type"), bytes])
 }
 
@@ -108,12 +108,12 @@ pub async fn share(files: &[JsValue], title: &str) -> Res<()> {
         return f
             .apply(&bridge, &js_sys::Array::of4(&name, &mime, &bytes, &title.into()))
             .map(|_| ())
-            .map_err(msg);
+            .map_err(failure);
     }
     let nav = window().navigator();
     let f = get(&nav, "share")
         .dyn_into::<js_sys::Function>()
-        .map_err(|_| (texts().cannot_share)())?;
-    let p = f.call1(&nav, &share_data(files, title)).map_err(msg)?;
+        .map_err(|_| Failure::CannotShare)?;
+    let p = f.call1(&nav, &share_data(files, title)).map_err(failure)?;
     wait_any(p).await.map(|_| ())
 }

@@ -9,11 +9,12 @@ use crate::actions::homes::ctx::Ctx;
 use crate::adapters::clock;
 use crate::adapters::home_clock::DAY;
 use crate::adapters::store::client::Client;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use crate::models::tile_picture::Pic;
 use domain::{Camera, Ms, Piece};
 use leptos::prelude::*;
-use protocol::Query;
+use protocol::{Query, Reason};
 
 /// A camera's newest picture of the last day. The list has one a minute: first only where the
 /// newest should be, and the whole day when it isn't there.
@@ -45,11 +46,6 @@ pub(crate) async fn newest_still(c: &Client, home_id: String, camera: &Camera) -
     Ok(None)
 }
 
-pub(crate) fn is_quota_err(e: &str) -> bool {
-    let l = e.to_lowercase();
-    l.contains("limit reached") || l.contains("quota") || l.contains("egress") || l.contains("402")
-}
-
 /// A card's newest picture, a still or `moved` (its newest video's: hash, when); none when it didn't come.
 pub(crate) async fn newest_picture(
     ctx: Ctx,
@@ -72,14 +68,14 @@ pub(crate) async fn newest_picture(
                 ctx.pics.replace_latest(&camera.id, &hash, &u, at);
                 Some(Pic::Shown(u, at))
             }
-            Err(e) if is_quota_err(&e) => {
+            Err(Failure::Refused(Reason::LimitReached)) => {
                 ctx.quota_hit.try_set(true);
                 Some(Pic::Quota)
             }
             Err(_) => None,
         },
         Ok(None) => Some(Pic::Empty),
-        Err(e) if is_quota_err(&e) => {
+        Err(Failure::Refused(Reason::LimitReached)) => {
             ctx.quota_hit.try_set(true);
             Some(Pic::Quota)
         }

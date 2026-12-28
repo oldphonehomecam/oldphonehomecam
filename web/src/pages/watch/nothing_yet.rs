@@ -28,11 +28,10 @@ pub(crate) fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let op = Op::new();
     let add = move |_| {
-        let body =
-            serde_json::json!({ "name": w().watch.home, "tz": clock::browser_tz(), "mode": "cloud" }).to_string();
+        let body = serde_json::json!({ "name": w().watch.home, "tz": clock::browser_tz(), "mode": "cloud" });
         op.run(
             w().watch.create_home_failed,
-            async move { http::fetch_method("POST", "/api/homes", Some(&body)).await },
+            async move { http::ask("POST", "/api/homes", Some(body)).await },
             move |body| {
                 let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                 on_made.run((v["id"].as_str().unwrap_or_default().into(), w().watch.home.into()));

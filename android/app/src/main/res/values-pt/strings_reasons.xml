@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Why a home or its server refused this phone. -->
+<resources>
+    <string name="reason_other_version">Este app ou a casa está desatualizado. Atualize os dois.</string>
+    <string name="reason_own_password_needed">Escolha antes a sua própria senha na página web.</string>
+    <string name="reason_suspended">Esta conta está suspensa.</string>
+    <string name="reason_email_needed">Este servidor tem várias contas. Vincule com o código QR.</string>
+    <string name="reason_wrong_password">Essa senha não funcionou.</string>
+    <string name="reason_wrong_code">Esse código não funcionou.</string>
+    <string name="reason_link_expired">Este código expirou ou já foi usado. Gere outro.</string>
+    <string name="reason_no_such_home">Esta casa não existe mais.</string>
+    <string name="reason_plan_needed">Esta conta não pode fazer isso agora.</string>
+    <string name="reason_home_offline">O computador de casa está offline.</string>
+    <string name="reason_not_at_home">Isso só funciona no Wi-Fi de casa.</string>
+    <string name="reason_camera_unproven">Este celular não conseguiu confirmar que é esta câmera.</string>
+    <string name="reason_failed">Algo deu errado.</string>
+    <string name="reason_failed_because">Algo deu errado (%1$s).</string>
+    <plurals name="reason_wait">
+        <item quantity="one">Muitas tentativas erradas. Aguarde %1$d segundo.</item>
+        <item quantity="many">Muitas tentativas erradas. Aguarde %1$d segundos.</item>
+        <item quantity="other">Muitas tentativas erradas. Aguarde %1$d segundos.</item>
+    </plurals>
+</resources>

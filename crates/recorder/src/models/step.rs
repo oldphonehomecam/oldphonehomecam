@@ -1,6 +1,7 @@
 //! What the home computer asks of a camera.
 
 use domain::{CameraRetention, CameraSettings, Piece};
+use protocol::Reason;
 
 /// A piece waiting in a camera's outbox, as the camera's outbox names it.
 pub trait Pending: Clone {
@@ -49,10 +50,9 @@ pub enum Step<P> {
     Replaced,
     /// the owner removed this camera: stop (a person starting it again asks to join again)
     Removed,
-    /// the home computer refused the camera: show `status`, close, and try again after `wait_s`
+    /// the home computer refused the camera: say so, close, and try again after `wait_s`
     Refused {
-        status: String,
-        approving: bool,
+        reason: Reason,
         wait_s: u64,
     },
     Nothing,

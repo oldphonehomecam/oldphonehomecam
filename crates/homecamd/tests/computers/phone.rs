@@ -65,7 +65,7 @@ impl Phone {
             loop {
                 match ws.hear().await {
                     Msg::Want { .. } => break,
-                    Msg::Error { message } => panic!("{message}"),
+                    Msg::Error { reason } => panic!("{reason}"),
                     _ => {}
                 }
             }

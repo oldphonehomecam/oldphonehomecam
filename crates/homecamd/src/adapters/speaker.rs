@@ -1,5 +1,6 @@
 //! Plays what the owner says on this computer's speaker, through whichever player it has.
 
+use protocol::Reason;
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,7 +51,7 @@ impl Speaker {
             if let Some(v) = camera.voice() {
                 if let Err(e) = self.play(camera, &v) {
                     eprintln!("homecamd camera: {}: {e}", self.0);
-                    camera.voiced(Some("its speaker didn't work".into()));
+                    camera.voiced(Some(Reason::SpeakerFailed));
                 }
             }
         }

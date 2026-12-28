@@ -2,12 +2,13 @@
 
 use std::sync::atomic::Ordering;
 
-use protocol::Msg;
+use protocol::{Msg, Reason};
 
 use crate::actions::link::connection::{send, Connection};
 use crate::actions::link::pieces::{send_wanted, sent};
 use crate::actions::shared::Shared;
 use crate::adapters::files::known_home::Known;
+use crate::models::link_state::{LinkState, Stopped};
 use crate::models::step::Step;
 use crate::models::voice::Voice;
 
@@ -26,7 +27,7 @@ impl Connection<'_> {
             Step::Welcome {
                 home_name, settings, ..
             } => {
-                sh.set_link(&format!("connected to {home_name}"));
+                sh.set_link(LinkState::Connected { home: home_name });
                 sh.encrypted.store(self.encrypted, Ordering::Relaxed);
                 // the owner let it in: this computer is its home
                 if let Some(k) = self.news.take() {
@@ -52,10 +53,13 @@ impl Connection<'_> {
                 sh.outbox.forget(&recording);
                 sh.outbox_ready();
             }
-            Step::Replaced => return Ok(Some(end(sh, "stopped: this camera was started again somewhere else"))),
-            Step::Removed => return Ok(Some(end(sh, "stopped: the owner removed this camera"))),
-            Step::Refused { status, wait_s, .. } => {
-                sh.set_link(&status);
+            Step::Replaced => return Ok(Some(end(sh, Stopped::Replaced))),
+            Step::Removed => return Ok(Some(end(sh, Stopped::Removed))),
+            Step::Refused { reason, wait_s } => {
+                sh.set_link(match reason {
+                    Reason::CameraWaits => LinkState::Waiting,
+                    reason => LinkState::Refused { reason },
+                });
                 return Ok(Some(wait_s));
             }
             Step::Nothing => {}
@@ -65,8 +69,8 @@ impl Connection<'_> {
 }
 
 /// The camera stops by itself: why, for its screen.
-fn end(sh: &Shared, why: &str) -> u64 {
-    sh.rec().out.failed = why.into();
+fn end(sh: &Shared, why: Stopped) -> u64 {
+    sh.rec().out.failed = Some(why);
     sh.stop.store(true, Ordering::Relaxed);
     0
 }

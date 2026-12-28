@@ -2,8 +2,8 @@
 
 use crate::adapters::clock::sleep;
 use crate::adapters::js;
-use crate::models::sound::SpeakError;
 use futures::future::select;
+use protocol::Reason;
 use protocol::voice::RATE;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -30,20 +30,20 @@ impl Speaker {
     }
 
     /// Start playing it, or say why not.
-    pub async fn play(self: &Rc<Self>, pcm: &[i16], volume: u8) -> Result<(), SpeakError> {
+    pub async fn play(self: &Rc<Self>, pcm: &[i16], volume: u8) -> Result<(), Reason> {
         if self.until.get() > self.ctx.current_time() {
-            return Err(SpeakError::Busy);
+            return Err(Reason::StillPlaying);
         }
         if let Ok(p) = self.ctx.resume() {
             // it never settles on a page nobody touched
             select(Box::pin(js::wait_any(p)), Box::pin(sleep(1_000))).await;
         }
         if self.ctx.state() != AudioContextState::Running {
-            return Err(SpeakError::NeedsTap);
+            return Err(Reason::NeedsTap);
         }
         let secs = self.start(pcm, volume).map_err(|e| {
             web_sys::console::warn_1(&e);
-            SpeakError::Browser
+            Reason::SpeakerFailed
         })?;
         let until = self.ctx.current_time() + secs;
         self.until.set(until);

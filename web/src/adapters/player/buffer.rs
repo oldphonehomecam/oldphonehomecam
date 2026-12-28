@@ -2,8 +2,9 @@
 
 use crate::adapters::clock::sleep;
 use crate::adapters::js;
-use crate::adapters::js::msg;
-use crate::adapters::player::open::{AppendError, Player};
+use crate::adapters::js::failure;
+use crate::adapters::player::open::Player;
+use crate::models::res::Res;
 use wasm_bindgen::JsCast;
 
 /// when there's no room for more, this much stays behind the playhead, s
@@ -23,19 +24,10 @@ impl Player {
         }
     }
 
-    pub async fn append(&self, bytes: &[u8]) -> Result<(), AppendError> {
+    pub async fn append(&self, bytes: &[u8]) -> Res<()> {
         self.idle().await;
         let mut b = bytes.to_vec();
-        if let Err(e) = self.sb.append_buffer_with_u8_array(&mut b) {
-            let full = e
-                .dyn_ref::<web_sys::DomException>()
-                .is_some_and(|e| e.name() == "QuotaExceededError");
-            return Err(if full {
-                AppendError::Full
-            } else {
-                AppendError::Browser(msg(e))
-            });
-        }
+        self.sb.append_buffer_with_u8_array(&mut b).map_err(failure)?;
         self.idle().await;
         Ok(())
     }

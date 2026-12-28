@@ -14,7 +14,7 @@ use crate::models::filming::Conn;
 use futures::future::{Either, select};
 use leptos::prelude::*;
 use protocol::{Msg, Role};
-use recorder::upload::Upload;
+use recorder::Upload;
 use std::rc::Rc;
 use web_sys::HtmlVideoElement;
 
@@ -60,7 +60,7 @@ pub(crate) async fn uploader(
         let (link, mut inc) = match Link::camera(&u.home_id).await {
             Ok(l) => l,
             Err(e) => {
-                web_sys::console::warn_1(&format!("camera: can't reach the home: {e}").into());
+                web_sys::console::warn_1(&format!("camera: can't reach the home: {e:?}").into());
                 status.conn.set(Conn::Away);
                 sleep(10_000).await;
                 continue;

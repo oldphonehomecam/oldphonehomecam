@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
-use protocol::{Action, Msg, Query};
+use protocol::{Action, Msg, Query, Reason};
 use tokio_tungstenite::tungstenite::Message;
 
 /// Open, until one of the two hangs up.
@@ -29,15 +29,15 @@ impl Ws {
         }
     }
 
-    pub async fn reply(&mut self) -> Result<serde_json::Value, String> {
+    pub async fn reply(&mut self) -> Result<serde_json::Value, Reason> {
         loop {
             if let Msg::Reply { ok, error, data, .. } = self.hear().await {
-                return if ok { Ok(data) } else { Err(error.unwrap_or_default()) };
+                return if ok { Ok(data) } else { Err(error.expect("why not")) };
             }
         }
     }
 
-    pub async fn act(&mut self, action: Action) -> Result<serde_json::Value, String> {
+    pub async fn act(&mut self, action: Action) -> Result<serde_json::Value, Reason> {
         self.say(&Msg::Do { id: 1, action }).await;
         self.reply().await
     }

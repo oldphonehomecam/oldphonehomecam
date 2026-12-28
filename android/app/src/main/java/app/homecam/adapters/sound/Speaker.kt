@@ -10,12 +10,11 @@ import android.media.AudioTrack
 import android.os.SystemClock
 import android.util.Log
 import app.homecam.Native
-import app.homecam.R
 
 /** Plays what the owner says on the phone's own speaker, at the volume they chose: the phone's
  *  media volume goes there while it plays, and back after (an old phone in a corner is often
  *  turned all the way down). */
-class Speaker(private val handle: Long, private val audio: AudioManager, private val playbackError: String) {
+class Speaker(private val handle: Long, private val audio: AudioManager) {
     @Volatile private var on = true
 
     // whatever the phone's audio throws, the owner hears that it failed and the next one still plays
@@ -27,7 +26,7 @@ class Speaker(private val handle: Long, private val audio: AudioManager, private
                 play(v)
             } catch (e: RuntimeException) {
                 Log.w("homecam", "voice", e)
-                Native.voiced(handle, playbackError)
+                Native.voiced(handle, false)
             }
         }
     }, "homecam-voice").apply { start() }
@@ -60,7 +59,7 @@ class Speaker(private val handle: Long, private val audio: AudioManager, private
                 }
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, wanted, 0)
             track.play()
-            Native.voiced(handle, "")
+            Native.voiced(handle, true)
             val until = SystemClock.elapsedRealtime() + n * 1000L / RATE + 1000
             while (on && track.playbackHeadPosition < n && SystemClock.elapsedRealtime() < until) Thread.sleep(50)
         } finally {
@@ -88,6 +87,5 @@ class Speaker(private val handle: Long, private val audio: AudioManager, private
 /** The speaker of the camera that the core runs as [handle]. */
 fun startSpeaker(ctx: Context, handle: Long) = Speaker(
     handle,
-    ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager,
-    ctx.getString(R.string.camera_voice_play_failed)
+    ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 )

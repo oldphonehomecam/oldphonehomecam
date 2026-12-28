@@ -65,7 +65,6 @@
     <string name="camera_home_away_help">Sie nimmt hier weiter auf und sendet die Videos, sobald die Verbindung zurück ist.</string>
     <string name="camera_home_refused">Dein Zuhause hat diese Kamera abgelehnt.</string>
     <string name="camera_waiting_for_owner">Wartet darauf, dass der Besitzer %1$s freigibt.</string>
-    <string name="camera_voice_play_failed">das Handy konnte es nicht abspielen</string>
 
     <!-- Camera stopped -->
     <string name="camera_stopped_replaced">Diese Kamera wurde woanders neu gestartet. Starte sie unten erneut.</string>
@@ -77,5 +76,4 @@
     <string name="camera_stopped_storage">Dieses Handy konnte die Videos nicht speichern (%1$s). Starte sie unten erneut.</string>
     <string name="camera_stopped_encoder">Dieses Handy konnte das Video nicht verarbeiten. Starte sie unten erneut.</string>
     <string name="camera_stopped_start">Sie konnte nicht starten (%1$s). Starte sie unten erneut.</string>
-    <string name="camera_stopped_other">%1$s Starte sie unten erneut.</string>
 </resources>

@@ -15,8 +15,8 @@ pub(crate) enum LoginRefusal {
     PasskeyUnknown,
     /// a passkey that couldn't be used or checked
     PasskeyFailed,
-    /// the password or (`code`) the code; `left`: wrong tries before waits start, when known
-    Wrong { code: bool, left: Option<u32> },
+    /// the password or (`code`) the code; `left`: wrong tries before waits start
+    Wrong { code: bool, left: u32 },
     /// the password is right and two-step login is on
     CodeNeeded,
     /// wait this many seconds

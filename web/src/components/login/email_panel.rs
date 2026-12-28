@@ -1,11 +1,14 @@
 //! An email with a link, or with a new account's first password.
 
+use crate::actions::wording::login_errors::login_failure;
+use crate::adapters::http;
 use crate::adapters::page::focus_soon;
-use crate::adapters::server_request::request;
 use crate::locales::w;
+use crate::models::failure::Failure;
 use crate::services::login_refusals::email_of;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::Reason;
 
 /// What the email line asks for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,7 +46,7 @@ pub(crate) fn EmailPanel(kind: EmailPanelKind, email: String) -> impl IntoView {
         spawn_local(async move {
             let url = if signup { "/api/signup" } else { "/api/password/forgot" };
             let body = serde_json::json!({ "email": email, "lang": crate::locales::lang().code() });
-            let r = request("POST", url, Some(body)).await;
+            let r = http::ask("POST", url, Some(body)).await;
             if busy.try_set(false).is_some() {
                 return;
             }
@@ -52,8 +55,8 @@ pub(crate) fn EmailPanel(kind: EmailPanelKind, email: String) -> impl IntoView {
                     sent.set(true);
                     focus_soon("#recovery-sent");
                 }
-                Err(e) if e.status == 400 => fail(w().auth.email_invalid, true),
-                Err(e) => fail(e.line(), false),
+                Err(Failure::Refused(Reason::BadEmail)) => fail(w().auth.email_invalid, true),
+                Err(e) => fail(login_failure(&e), false),
             }
         });
     };

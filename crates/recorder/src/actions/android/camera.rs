@@ -90,5 +90,5 @@ pub extern "system" fn Java_app_homecam_Native_turned(_: JNIEnv<'_>, _: JClass<'
 pub extern "system" fn Java_app_homecam_Native_status(env: JNIEnv<'_>, _: JClass<'_>, h: jlong) -> jstring {
     // SAFETY: see camera
     let s = unsafe { camera(h) }.status();
-    out(&env, &s)
+    out(&env, &serde_json::to_string(&s).expect("a status serializes"))
 }

@@ -1,5 +1,6 @@
 //! A camera's address and login, kept or changed.
 
+use protocol::Reason;
 use std::path::Path;
 
 use shared::token;
@@ -11,7 +12,7 @@ use crate::models::rtsp::source::Source;
 impl Wifi {
     /// Keep one: `None` for a new camera. Its id, and the others that got its new login with it: the
     /// cameras of one recorder share theirs.
-    pub(crate) fn keep(&self, camera: Option<String>, source: Source) -> Result<(String, Vec<String>), String> {
+    pub(crate) fn keep(&self, camera: Option<String>, source: Source) -> Result<(String, Vec<String>), Reason> {
         let mut kept = self.kept.lock().expect("wifi lock");
         // the same video again is the same camera, with a new login
         let known = camera.or_else(|| {
@@ -20,11 +21,7 @@ impl Wifi {
                 .map(|(id, _)| id.clone())
         });
         if let Some(id) = known {
-            let old = kept
-                .get(&id)
-                .ok_or("the home doesn't have this Wi-Fi camera any more")?
-                .source
-                .clone();
+            let old = kept.get(&id).ok_or(Reason::NoSuchCamera)?.source.clone();
             let host = |view: &str| address::parts(view).map(|p| p.0.to_string());
             let mut others = vec![];
             for (other, k) in kept.iter_mut() {
@@ -50,18 +47,18 @@ impl Wifi {
                 } else {
                     continue;
                 };
-                write_private(&k.dir.join(FILE), &new).map_err(|e| e.to_string())?;
+                write_private(&k.dir.join(FILE), &new).map_err(Reason::failed)?;
                 (k.source, k.trouble) = (new, None);
             }
             return Ok((id, others));
         }
         if kept.len() >= MOST {
-            return Err(format!("this home has {MOST} Wi-Fi cameras already"));
+            return Err(Reason::TooManyCameras { most: MOST as u32 });
         }
         let dir = self.dir.join(&token::token()[..12]);
-        platform::private_dir(&dir).map_err(|e| e.to_string())?;
-        let id = recorder::camera_id(&dir)?;
-        write_private(&dir.join(FILE), &source).map_err(|e| e.to_string())?;
+        platform::private_dir(&dir).map_err(Reason::failed)?;
+        let id = recorder::camera_id(&dir).map_err(Reason::failed)?;
+        write_private(&dir.join(FILE), &source).map_err(Reason::failed)?;
         kept.insert(
             id.clone(),
             Kept {

@@ -1,6 +1,6 @@
 //! What a viewer asks: recordings, live video.
 
-use protocol::{Msg, Query};
+use protocol::{Msg, Query, Reason};
 use shared::{answer_query, send_pieces};
 
 use crate::actions::home::this_computer::Waiter;
@@ -22,7 +22,7 @@ impl Conn {
                         .pull(hash, Waiter::Viewer(self.tx.clone()))
                         .await
                         .map(|()| serde_json::Value::Null),
-                    Err(e) => Err(e),
+                    Err(e) => Err(Reason::failed(e)),
                 }
             }
             q => answer_query::query(&computer.store, q),

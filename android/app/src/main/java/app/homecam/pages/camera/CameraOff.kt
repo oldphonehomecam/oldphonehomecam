@@ -7,15 +7,17 @@ import android.widget.FrameLayout
 import androidx.core.view.isVisible
 import app.homecam.R
 import app.homecam.actions.CameraService
+import app.homecam.actions.stopped
 import app.homecam.adapters.power.mayBeStoppedForBattery
 import app.homecam.adapters.preferences.isPaired
 import app.homecam.components.Kind
 import app.homecam.components.button
 import app.homecam.components.notice
 import app.homecam.components.quiet
-import app.homecam.locales.stopped
 import app.homecam.models.Mode
 import app.homecam.models.Notice
+import app.homecam.models.Stop
+import app.homecam.models.Stop.Why
 import app.homecam.models.Tone
 import app.homecam.pages.Screen
 import app.homecam.pages.setup.Setup
@@ -76,21 +78,16 @@ class CameraOff(private val screen: Screen, private val setup: Setup) {
     private fun sayWhy() {
         val saved = screen.saved
         val ended =
-            CameraService.ended ?: saved.getString("ended", null)
-                ?: if (saved.getBoolean("on", false)) "killed" else null
+            CameraService.ended ?: Stop.of(saved.getString("ended", null))
+                ?: if (saved.getBoolean("on", false)) Stop(Why.Killed) else null
         if (why.tag == ended) return
         why.tag = ended
         why.removeAllViews()
-        val notice = when {
-            ended == null -> return
-
-            ended.isEmpty() -> Notice(
-                Tone.Info,
-                ctx.getString(R.string.camera_off_notice),
-                ctx.getString(R.string.camera_off_help)
-            )
-
-            else -> Notice(Tone.Danger, ctx.getString(R.string.camera_stopped_notice), stopped(ctx, ended))
+        ended ?: return
+        val notice = if (ended.why == Why.Person) {
+            Notice(Tone.Info, ctx.getString(R.string.camera_off_notice), stopped(ctx, ended))
+        } else {
+            Notice(Tone.Danger, ctx.getString(R.string.camera_stopped_notice), stopped(ctx, ended))
         }
         why.addView(ui.notice(notice))
     }

@@ -8,13 +8,15 @@
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
 use crate::adapters::cache;
+use crate::models::failure::Failure;
+use crate::models::res::Res;
 use domain::{CameraRecap, DayRecap};
 use leptos::prelude::*;
 use protocol::Query;
 
 /// Ask the server for a home's day; `None` when it has none (or isn't a server).
-pub(crate) async fn read_recap(ctx: Ctx, home_id: String, day: String) -> Result<Option<DayRecap>, String> {
-    let c = ctx.client_soon().await.ok_or("disconnected")?;
+pub(crate) async fn read_recap(ctx: Ctx, home_id: String, day: String) -> Res<Option<DayRecap>> {
+    let c = ctx.client_soon().await.ok_or(Failure::Unreachable)?;
     let key = cache::recap_key(&home_id, &day);
     let r = c.query::<Option<DayRecap>>(Query::DayRecap { home_id, day }).await?;
     if r.is_some() {

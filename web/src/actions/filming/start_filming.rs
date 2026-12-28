@@ -7,19 +7,18 @@ use crate::actions::filming::open_camera::saved_json;
 use crate::actions::filming::running::Running;
 use crate::actions::filming::sensors::Sensors;
 use crate::actions::filming::start_encoder::start_encoder;
-use crate::actions::filming::start_error::StartError;
 use crate::actions::filming::state::{Filming, Shared};
 use crate::actions::filming::status::Status;
 use crate::actions::filming::uploader::uploader;
 use crate::actions::filming::web_out::{OPEN_KEY, WebOut, writer};
 use crate::adapters::clock::{mono, sleep};
 use crate::adapters::device_key::device_key;
-use crate::adapters::js::{msg, wait_any};
+use crate::adapters::js::{failure, wait_any};
 use crate::adapters::outbox::waiting::Outbox;
 use crate::adapters::page;
 use crate::adapters::screen_on::{keep_screen_on, screen_on_again};
 use crate::adapters::speaker::Speaker;
-use crate::locales::w;
+use crate::models::failure::Failure;
 use crate::models::filming::Why;
 use crate::models::res::Res;
 use domain::{CameraSettings, Recording};
@@ -41,8 +40,8 @@ pub async fn start_filming(
     stream: web_sys::MediaStream,
     status: Status,
     fresh: bool,
-) -> Result<Running, StartError> {
-    let release = camera_lock().await?.ok_or(StartError::OtherTab)?;
+) -> Res<Running> {
+    let release = camera_lock().await?.ok_or(Failure::OtherTab)?;
     // let go of the lock if anything below fails
     let mut guard = Release(Some(release.clone()));
     let key = device_key().await?;
@@ -51,7 +50,7 @@ pub async fn start_filming(
     let camera = key.id.clone();
     let track = play_here(&video, &stream).await?;
     // keep recordings when the browser runs low on space, and the screen on
-    let _ = wait_any(page::window().navigator().storage().persist().map_err(msg)?).await;
+    let _ = wait_any(page::window().navigator().storage().persist().map_err(failure)?).await;
     let wake = Rc::new(RefCell::new(None));
     keep_screen_on(&wake);
 
@@ -105,10 +104,10 @@ pub(crate) async fn play_here(video: &HtmlVideoElement, stream: &web_sys::MediaS
         .get_video_tracks()
         .get(0)
         .dyn_into()
-        .map_err(|_| w().camera.stopped_no_video.to_string())?;
+        .map_err(|_| Failure::NoVideo)?;
     video.set_src_object(Some(stream));
     video.set_muted(true);
-    let _ = wait_any(video.play().map_err(msg)?).await;
+    let _ = wait_any(video.play().map_err(failure)?).await;
     for _ in 0..50 {
         if video.video_width() > 0 {
             break;

@@ -38,9 +38,7 @@ pub const WORDS: Watch = Watch {
     start_it_again: "Redémarrer",
     that_camera_isnt_in_this: "Cette caméra ne fait plus partie de cette maison.",
     the_camera_on_this_device: "La caméra de cet appareil est éteinte.",
-    the_connection_was_lost: "la connexion a été perdue",
     the_home_computer_isnt_answering: "L’ordinateur de la maison ne répond pas. Nouvel essai…",
-    the_home_is_offline: "la maison est hors ligne",
     the_videos_as_files_on: "Les fichiers vidéo sur l’ordinateur de la maison",
     this_account_cant_add_any: "Ce compte ne peut pas en ajouter pour le moment.",
     this_account_keeps_nothing_in: "Ce compte ne garde rien dans le cloud. Chez vous, ouvrez la page de l’ordinateur de la maison\u{a0}: y regarder est gratuit.",
@@ -51,6 +49,5 @@ pub const WORDS: Watch = Watch {
     your_cameras: "vos caméras",
     your_cameras_old_phone_home: "Vos caméras · Old Phone Home Cam",
     your_login_has_ended_log: "Votre session a expiré. Reconnectez-vous pour continuer à regarder.",
-    your_owner_login_has_ended: "votre session propriétaire a expiré\u{a0}; reconnectez-vous",
     your_owner_login_has_ended_2: "Votre session propriétaire a expiré. Reconnectez-vous pour faire des modifications.",
 };

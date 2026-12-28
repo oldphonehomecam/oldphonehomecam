@@ -19,6 +19,7 @@ pub(crate) mod nav;
 pub(crate) mod open_view;
 pub(crate) mod play_live;
 pub(crate) mod play_past;
+pub(crate) mod read_film;
 pub(crate) mod save_video;
 pub(crate) mod says;
 pub(crate) mod show_video;

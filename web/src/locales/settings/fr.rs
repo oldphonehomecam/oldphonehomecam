@@ -37,7 +37,6 @@ pub const WORDS: Settings = Settings {
     the_connection_was_lost_try: "La connexion a été perdue. Réessayez.",
     the_home_computer_is_offline: "L’ordinateur de la maison est hors ligne. Réessayez à son retour.",
     the_home_computer_is_offline_2: "L’ordinateur de la maison est hors ligne. Vous pourrez modifier ce réglage à son retour.",
-    this_account_cant_do_that: "Ce compte ne peut pas faire cela pour le moment.",
     this_account_is_paused_so: "Ce compte est en pause, les réglages ne peuvent donc pas être modifiés.",
     this_wasnt_kept_try_again: "Cela n’a pas été enregistré. Réessayez.",
     this_wasnt_saved: "Cela n’a pas été enregistré. {what}.",

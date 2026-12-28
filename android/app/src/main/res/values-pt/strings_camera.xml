@@ -65,7 +65,6 @@
     <string name="camera_home_away_help">Ela continua gravando aqui e envia os vídeos quando voltar.</string>
     <string name="camera_home_refused">Sua casa recusou esta câmera.</string>
     <string name="camera_waiting_for_owner">Aguardando o dono aprovar %1$s.</string>
-    <string name="camera_voice_play_failed">o celular não conseguiu reproduzir</string>
 
     <!-- Camera stopped -->
     <string name="camera_stopped_replaced">Esta câmera foi iniciada de novo em outro lugar. Inicie de novo abaixo.</string>
@@ -77,5 +76,4 @@
     <string name="camera_stopped_storage">Este celular não conseguiu salvar os vídeos (%1$s). Inicie de novo abaixo.</string>
     <string name="camera_stopped_encoder">Este celular não conseguiu codificar o vídeo. Inicie de novo abaixo.</string>
     <string name="camera_stopped_start">Não foi possível iniciar (%1$s). Inicie de novo abaixo.</string>
-    <string name="camera_stopped_other">%1$s Inicie de novo abaixo.</string>
 </resources>

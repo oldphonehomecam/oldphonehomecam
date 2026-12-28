@@ -1,5 +1,6 @@
 //! A message is answered by its own camera.
 
+use protocol::Reason;
 use protocol::{Msg, Say};
 
 use crate::actions::voices::Voices;
@@ -15,14 +16,14 @@ async fn only_its_own_camera_answers() {
         panic!()
     };
     assert_eq!(volume, 100);
-    v.said("b", id, Some("not mine".into()));
+    v.said("b", id, Some(Reason::CantPlay));
     v.said("a", id, None);
     assert_eq!(v.answer(asked).await, Ok(()));
     let (Msg::Say(Say { id, .. }), asked) = v.ask("a", sound, 70).unwrap() else {
         panic!()
     };
-    v.said("a", id, Some("no speaker".into()));
-    assert_eq!(v.answer(asked).await, Err("no speaker".into()));
+    v.said("a", id, Some(Reason::SpeakerFailed));
+    assert_eq!(v.answer(asked).await, Err(Reason::SpeakerFailed));
     v.joined("a", false);
     assert!(!v.can("a"));
 }

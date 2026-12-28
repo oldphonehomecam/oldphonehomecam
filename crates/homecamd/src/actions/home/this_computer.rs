@@ -29,7 +29,7 @@ pub(crate) struct ThisComputer {
     pub(crate) power: Mutex<HashMap<String, Power>>,
     pub(crate) link: Mutex<Option<mpsc::Sender<LinkOut>>>,
     /// questions asked of the server over the link, waiting for its reply: by id
-    pub(crate) asks: Mutex<HashMap<u32, tokio::sync::oneshot::Sender<Result<serde_json::Value, String>>>>,
+    pub(crate) asks: Mutex<HashMap<u32, tokio::sync::oneshot::Sender<Result<serde_json::Value, protocol::Reason>>>>,
     pub(crate) next_ask: std::sync::atomic::AtomicU32,
     /// videos held on a camera that someone is waiting for: their frames go straight through
     pub(crate) pulls: Mutex<HashMap<String, Vec<Waiter>>>,

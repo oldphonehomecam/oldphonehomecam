@@ -1,6 +1,7 @@
 //! The camera page while the camera is on.
 
 use crate::actions::filming::this_camera::ThisCamera;
+use crate::actions::wording::refusals::refusal;
 use crate::actions::wording::this_camera::{mb, power_words};
 use crate::components::icon;
 use crate::locales::{fill, w};
@@ -50,7 +51,7 @@ impl ThisCamera {
                             Conn::In(h) => fill(w().camera_page.sending_to, &[("h", &h)]),
                             Conn::Waiting => w().camera_page.waiting_to_be_added.into(),
                             Conn::Away => fill(w().camera_trouble.cant_reach_trying_again, &[("to", &to)]),
-                            Conn::Refused(e) => fill(w().camera_trouble.refused_by, &[("to", &to), ("e", &e)]),
+                            Conn::Refused(e) => fill(w().camera_trouble.refused_by, &[("to", &to), ("e", &refusal(&e, w()))]),
                             Conn::Looking | Conn::Off => w().camera_page.connecting.into(),
                         }
                     }}</dd>

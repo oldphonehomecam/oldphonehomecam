@@ -1,7 +1,7 @@
 //! The camera's outbox in the Origin Private File System: pieces wait here until the home computer acknowledges
 //! them, so nothing is lost while the home computer is unreachable.
 
-use crate::adapters::js::{msg, wait, wait_any};
+use crate::adapters::js::{failure, wait, wait_any};
 use crate::adapters::outbox::folders::{entries, subdir};
 use crate::adapters::{js, page};
 use crate::models::piece_name::piece_name;
@@ -30,7 +30,7 @@ pub struct Entry {
     pub folder: Option<String>,
 }
 
-impl recorder::upload::Pending for Entry {
+impl recorder::Pending for Entry {
     fn piece(&self) -> &Piece {
         &self.piece
     }
@@ -65,7 +65,7 @@ impl Outbox {
         o.set_create(true);
         let f: FileSystemFileHandle = wait(d.get_file_handle_with_options(&piece_name(p), &o)).await?;
         let w: FileSystemWritableFileStream = wait(f.create_writable()).await?;
-        wait_any(w.write_with_u8_array(bytes).map_err(msg)?).await?;
+        wait_any(w.write_with_u8_array(bytes).map_err(failure)?).await?;
         wait_any(w.close()).await?;
         Ok(())
     }

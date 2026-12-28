@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Why a home or its server refused this phone. -->
+<resources>
+    <string name="reason_other_version">This app or the home is out of date. Update both.</string>
+    <string name="reason_own_password_needed">Choose your own password on the web page first.</string>
+    <string name="reason_suspended">This account is suspended.</string>
+    <string name="reason_email_needed">This server has several accounts. Pair with the QR code instead.</string>
+    <string name="reason_wrong_password">That password didn\'t work.</string>
+    <string name="reason_wrong_code">That code didn\'t work.</string>
+    <string name="reason_link_expired">This code has expired or was used. Make a new one.</string>
+    <string name="reason_no_such_home">This home is gone.</string>
+    <string name="reason_plan_needed">This account can\'t do that now.</string>
+    <string name="reason_home_offline">The home computer is offline.</string>
+    <string name="reason_not_at_home">It works only on the home Wi-Fi.</string>
+    <string name="reason_camera_unproven">This phone couldn\'t prove it is this camera.</string>
+    <string name="reason_failed">Something went wrong.</string>
+    <string name="reason_failed_because">Something went wrong (%1$s).</string>
+    <plurals name="reason_wait">
+        <item quantity="one">Too many wrong tries. Wait %1$d second.</item>
+        <item quantity="other">Too many wrong tries. Wait %1$d seconds.</item>
+    </plurals>
+</resources>

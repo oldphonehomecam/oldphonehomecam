@@ -6,7 +6,7 @@ use crate::adapters::clock::mono;
 use crate::adapters::link::Link;
 use crate::adapters::outbox::waiting::{Entry, Outbox};
 use leptos::prelude::*;
-use recorder::upload::Upload;
+use recorder::Upload;
 
 /// Offer the home computer what waits in the outbox.
 pub(crate) async fn offer(outbox: &Outbox, link: &Link, up: &mut Upload<Entry>, status: Status) {

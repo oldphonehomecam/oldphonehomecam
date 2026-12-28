@@ -65,7 +65,6 @@
     <string name="camera_home_away_help">It keeps recording here and sends the videos when it\'s back.</string>
     <string name="camera_home_refused">Your home refused this camera.</string>
     <string name="camera_waiting_for_owner">Waiting for the owner to approve %1$s.</string>
-    <string name="camera_voice_play_failed">the phone couldn\'t play it</string>
 
     <!-- Camera stopped -->
     <string name="camera_stopped_replaced">This camera was started again somewhere else. Start it again below.</string>
@@ -77,5 +76,4 @@
     <string name="camera_stopped_storage">This phone couldn\'t save the videos (%1$s). Start it again below.</string>
     <string name="camera_stopped_encoder">This phone\'s video encoder didn\'t work. Start it again below.</string>
     <string name="camera_stopped_start">It couldn\'t start (%1$s). Start it again below.</string>
-    <string name="camera_stopped_other">%1$s Start it again below.</string>
 </resources>

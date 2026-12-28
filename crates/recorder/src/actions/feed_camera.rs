@@ -3,8 +3,11 @@
 use std::sync::atomic::Ordering;
 
 use domain::Power;
+use protocol::Reason;
 
 use crate::actions::camera::Camera;
+use crate::models::link_state::Stopped;
+use crate::models::status::Status;
 use crate::models::voice::Voice;
 
 impl Camera {
@@ -26,7 +29,7 @@ impl Camera {
     pub fn config(&self, config: &[u8], w: u32, h: u32) {
         let mut r = self.sh.rec();
         if !r.config(config, w, h) {
-            r.out.failed = "the video encoder gave no usable H.264 setup".into();
+            r.out.failed = Some(Stopped::Encoder);
         }
     }
 
@@ -60,32 +63,29 @@ impl Camera {
         };
     }
 
-    /// For the screen and the encoder, as JSON: link, recording, live, recordings, video, outbox
-    /// (pieces, bytes), encode (height, fps), power, failed (why it stopped by itself), orientation
-    /// (how the owner says it stands: up, left, right, down; null: the device's sensor).
-    pub fn status(&self) -> String {
-        let (link, n, bytes) = self
+    /// For the screen and the encoder.
+    pub fn status(&self) -> Status {
+        let (link, pieces, bytes) = self
             .sh
             .link
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();
         let r = self.sh.rec();
-        serde_json::json!({
-            "camera": r.camera,
-            "link": link,
-            "encrypted": self.sh.encrypted.load(Ordering::Relaxed),
-            "recording": r.is_recording(),
-            "live": r.live,
-            "recordings": r.recordings,
-            "video": r.video,
-            "outbox": [n, bytes],
-            "encode": [r.encode.0, r.encode.1],
-            "power": r.power,
-            "failed": r.out.failed,
-            "orientation": r.settings.orientation,
-        })
-        .to_string()
+        Status {
+            camera: r.camera.clone(),
+            link,
+            encrypted: self.sh.encrypted.load(Ordering::Relaxed),
+            recording: r.is_recording(),
+            live: r.live,
+            recordings: r.recordings,
+            video: r.video.clone(),
+            outbox: (pieces, bytes),
+            encode: r.encode,
+            power: r.power,
+            failed: r.out.failed.clone(),
+            orientation: r.settings.orientation,
+        }
     }
 
     /// The next thing the owner says, or nothing for up to half a second. Asking again also says
@@ -95,7 +95,7 @@ impl Camera {
     }
 
     /// The one [`Camera::voice`] gave plays now, or why it can't.
-    pub fn voiced(&self, error: Option<String>) {
+    pub fn voiced(&self, error: Option<Reason>) {
         self.sh.voice.answer(error);
     }
 }

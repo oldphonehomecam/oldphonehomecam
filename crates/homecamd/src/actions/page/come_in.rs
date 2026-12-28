@@ -1,6 +1,6 @@
 //! A browser comes in: a viewer at once, a camera once it proved its key and the owner approved it.
 
-use protocol::{Msg, Role};
+use protocol::{Msg, Reason, Role};
 use shared::{approvals, camera_key};
 use storage::safe_id;
 
@@ -11,12 +11,12 @@ impl Conn {
     /// A viewer is in; a camera must first prove it holds its key.
     pub(crate) async fn hello(&mut self, role: Role, codecs: &[String], c: Challenge) -> bool {
         if !safe_id(&c.id) {
-            return self.refuse("a device id (letters, digits, '-') is required").await;
+            return self.refuse(Reason::BadRequest).await;
         }
         if role == Role::Camera {
             // a camera is its key: prove it holds it
             if c.key.is_empty() || camera_key::camera_id(&c.key) != c.id {
-                return self.refuse("this camera page is out of date: reload it").await;
+                return self.refuse(Reason::OtherVersion).await;
             }
             self.say(Msg::Challenge { nonce: c.nonce.clone() }).await;
             self.challenge = Some(c);
@@ -43,7 +43,7 @@ impl Conn {
             return false;
         };
         if !camera_key::camera_proof_ok(&key, &nonce, sig) {
-            return self.refuse("the camera's key did not check out").await;
+            return self.refuse(Reason::CameraUnproven).await;
         }
         let computer = self.computer.clone();
         // the owner removed it: it stays out until a person starts it again (not a reconnect,
@@ -53,12 +53,12 @@ impl Conn {
                 "homecamd: camera {id} from {} was removed by the owner: refused",
                 self.caller
             );
-            return self.refuse("the owner removed this camera").await;
+            return self.refuse(Reason::CameraRemoved).await;
         }
         // from outside the home network (a home behind a proxy, `PUBLIC_URL`), only a camera the
         // owner approved already, here or by joining through the server: no waiting list
         if !self.lan && !approvals::approved(&computer.store.lock().expect("store lock"), &id) {
-            return self.refuse("cameras must be on the home network").await;
+            return self.refuse(Reason::NotAtHome).await;
         }
         let (name, settings, approved, new) = computer.camera_joins(&id, &label);
         if !approved {
@@ -70,7 +70,7 @@ impl Conn {
             if new {
                 computer.announce_cameras().await;
             }
-            return self.refuse("waiting for the owner to approve this camera").await;
+            return self.refuse(Reason::CameraWaits).await;
         }
         computer.voices.joined(&id, talks);
         // a reconnect, or another tab

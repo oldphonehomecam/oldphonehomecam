@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 
 use domain::CameraRetention;
-use protocol::{Msg, Say};
+use protocol::{Msg, Reason, Say};
 
 use crate::models::step::{Pending, Step};
 
@@ -123,16 +123,12 @@ impl<P: Pending> Upload<P> {
                 Step::Forget(recording)
             }
             Msg::Replaced => Step::Replaced,
-            Msg::Error { message } if message.contains("removed this camera") => Step::Removed,
-            Msg::Error { message } if message.contains("approve") => Step::Refused {
-                status: "waiting for the owner to approve this camera (on the watch page)".into(),
-                approving: true,
-                wait_s: 5,
-            },
-            Msg::Error { message } => Step::Refused {
-                status: format!("the home computer refused: {message}"),
-                approving: false,
-                wait_s: 20,
+            Msg::Error {
+                reason: Reason::CameraRemoved,
+            } => Step::Removed,
+            Msg::Error { reason } => Step::Refused {
+                wait_s: if reason == Reason::CameraWaits { 5 } else { 20 },
+                reason,
             },
             _ => Step::Nothing,
         }

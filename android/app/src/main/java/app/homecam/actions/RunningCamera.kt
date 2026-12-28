@@ -11,6 +11,8 @@ import app.homecam.adapters.notifications.CameraNotification
 import app.homecam.adapters.power.KeepAwake
 import app.homecam.adapters.power.tellPower
 import app.homecam.adapters.sound.startSpeaker
+import app.homecam.models.HomeLink
+import app.homecam.models.Stop
 import org.json.JSONObject
 
 /** The core runs already, as [handle]; when it fails, [failed] gets its reason. Main thread only. */
@@ -19,7 +21,7 @@ internal class RunningCamera(
     private var handle: Long,
     private val sign: CameraNotification,
     private val search: LookForHome,
-    private val failed: (why: String) -> Unit
+    private val failed: (why: Stop) -> Unit
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val camera = RecordingCamera(service, main) { handle }
@@ -42,12 +44,12 @@ internal class RunningCamera(
     private fun tick() {
         if (handle == 0L) return
         val s = JSONObject(Native.status(handle))
-        if (s.optString("failed").isNotEmpty()) return failed(s.optString("failed"))
+        s.optJSONObject("failed")?.let { return failed(Stop.of(it)) }
         // another app holds the camera: say so (a pipeline being rebuilt closes it for a moment)
         closedTicks = if (camera.open) 0 else closedTicks + 1
         if (closedTicks >= 3) s.put("blind", true)
         status = s.toString()
-        search.tick(handle, away = s.optString("link").startsWith("not connected"))
+        search.tick(handle, away = HomeLink.of(s.optJSONObject("link")) == HomeLink.Away)
         if (ticks % 10 == 0) tellPower(service, handle)
         camera.turn(fixed = if (s.isNull("orientation")) "" else s.optString("orientation"))
         camera.encodeAt(s.getJSONArray("encode").let { Pair(it.getInt(0), it.getInt(1)) })

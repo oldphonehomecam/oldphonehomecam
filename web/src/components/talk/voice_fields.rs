@@ -2,6 +2,7 @@
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::talk::play_on::play_on;
+use crate::actions::wording::reasons::reason;
 use crate::locales::{fill, w};
 use crate::services::voice_samples::chime;
 use leptos::prelude::*;
@@ -36,7 +37,7 @@ pub(crate) fn VoiceFields(
             .await;
             busy.try_set(false);
             let text = r.map_or_else(
-                |e| fill(w().talk.it_wasnt_played, &[("e", &e)]),
+                |e| fill(w().talk.it_wasnt_played, &[("e", &reason(&e))]),
                 |()| w().talk.played_did_you_hear_three.into(),
             );
             ctx.frame.say(text.clone(), false);

@@ -2,30 +2,13 @@
 //! what the browser has, as on iPhones).
 
 use crate::adapters::clock::sleep;
-use crate::adapters::js::msg;
+use crate::adapters::js::failure;
 use crate::adapters::{js, page};
+use crate::models::video_problem::VideoProblem;
 use js_sys::Reflect;
 use std::cell::Cell;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{HtmlVideoElement, SourceBuffer};
-
-pub enum OpenError {
-    MissingMediaSource,
-    MissingSourceBuffer,
-    UnsupportedCodec,
-    Other(String),
-}
-
-impl From<String> for OpenError {
-    fn from(detail: String) -> Self {
-        Self::Other(detail)
-    }
-}
-
-pub enum AppendError {
-    Full,
-    Browser(String),
-}
 
 pub struct Player {
     pub(crate) video: HtmlVideoElement,
@@ -53,15 +36,15 @@ pub fn mime_of(init: &[u8]) -> Option<String> {
 }
 
 impl Player {
-    pub async fn open(video: &HtmlVideoElement, mime: &str) -> Result<Self, OpenError> {
+    pub async fn open(video: &HtmlVideoElement, mime: &str) -> Result<Self, VideoProblem> {
         let window = page::window();
         let (ctor, managed) = match js::get(&window, "ManagedMediaSource") {
             c if !c.is_undefined() => (c, true),
             _ => (js::get(&window, "MediaSource"), false),
         };
-        let ctor: js_sys::Function = ctor.dyn_into().map_err(|_| OpenError::MissingMediaSource)?;
-        let ms = Reflect::construct(&ctor, &js_sys::Array::new()).map_err(msg)?;
-        let url = web_sys::Url::create_object_url_with_source(ms.unchecked_ref()).map_err(msg)?;
+        let ctor: js_sys::Function = ctor.dyn_into().map_err(|_| VideoProblem::MissingMediaSource)?;
+        let ms = Reflect::construct(&ctor, &js_sys::Array::new()).map_err(failure)?;
+        let url = web_sys::Url::create_object_url_with_source(ms.unchecked_ref()).map_err(failure)?;
         if managed {
             // required for ManagedMediaSource
             js::set(video, "disableRemotePlayback", true);
@@ -75,10 +58,10 @@ impl Player {
         }
         let add: js_sys::Function = js::get(&ms, "addSourceBuffer")
             .dyn_into()
-            .map_err(|_| OpenError::MissingSourceBuffer)?;
+            .map_err(|_| VideoProblem::MissingSourceBuffer)?;
         let sb: SourceBuffer = add
             .call1(&ms, &mime.into())
-            .map_err(|_| OpenError::UnsupportedCodec)?
+            .map_err(|_| VideoProblem::UnsupportedCodec)?
             .unchecked_into();
         Ok(Self {
             video: video.clone(),

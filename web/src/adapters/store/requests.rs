@@ -11,14 +11,14 @@ impl Client {
     pub async fn homes(&self) -> Res<Vec<HomeInfo>> {
         let early = self.early.borrow_mut().take();
         match early {
-            Some(rx) => serde_json::from_value(Self::answer(rx).await?).map_err(|e| e.to_string()),
+            Some(rx) => Ok(serde_json::from_value(Self::answer(rx).await?)?),
             None => self.query(Query::Homes).await,
         }
     }
 
     pub async fn query<T: DeserializeOwned>(&self, q: Query) -> Res<T> {
         let v = self.request(|id| Msg::Query { id, query: q }).await?;
-        serde_json::from_value(v).map_err(|e| e.to_string())
+        Ok(serde_json::from_value(v)?)
     }
 
     pub async fn act(&self, action: Action) -> Res<()> {
@@ -32,7 +32,9 @@ impl Client {
 
     /// About Wi-Fi cameras, at home.
     pub async fn wifi<T: DeserializeOwned>(&self, what: protocol::WifiAct) -> Res<T> {
-        serde_json::from_value(self.request(|id| Msg::Wifi { id, what }).await?).map_err(|e| e.to_string())
+        Ok(serde_json::from_value(
+            self.request(|id| Msg::Wifi { id, what }).await?,
+        )?)
     }
 
     /// The home this connection's home computer serves (empty through the server).

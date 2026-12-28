@@ -10,6 +10,7 @@ use crate::actions::wording::lengths::recap_file;
 use crate::adapters::{clock, files};
 use crate::components::icon;
 use crate::locales::{fill, w};
+use crate::models::failure::Failure;
 use crate::models::stage::{Mode, Sum};
 use crate::pages::camera_view::lines::job_line;
 use crate::pages::camera_view::save_video::can_share_videos;
@@ -67,7 +68,7 @@ pub(crate) fn film_actions(v: V, s: Sum) -> impl IntoView {
                         w().video_file.the_film_is_in_your.into(),
                     );
                 }
-                Err(e) => v.failed("summary", w().video_file.save_failed, e),
+                Err(e) => v.failed("summary", w().video_file.save_failed, &e),
             }
         });
     };
@@ -81,7 +82,7 @@ pub(crate) fn film_actions(v: V, s: Sum) -> impl IntoView {
             ],
         );
         v.share("summary".into(), title, async move || {
-            let c = v.client().ok_or("disconnected")?;
+            let c = v.client().ok_or(Failure::Unreachable)?;
             Ok(match (s.video, s.pic) {
                 (Some(h), _) => files::file(&v.summary_bytes(&h, s.day).await?, &vid_name, "video/mp4"),
                 (None, Some(h)) => files::file(&c.fetch(&h).await?, &pic_name, "image/jpeg"),

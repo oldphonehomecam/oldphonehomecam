@@ -79,7 +79,7 @@ impl ComputerCode {
         let url = home_url(self.home, "/token");
         op.run(
             w().settings.make_code_failed,
-            async move { http::fetch_method("POST", &url, None).await },
+            async move { http::ask("POST", &url, None).await },
             move |body| {
                 let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
                 let origin = page::window().location().origin().unwrap_or_default();

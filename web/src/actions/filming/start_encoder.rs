@@ -2,8 +2,8 @@
 
 use crate::actions::filming::state::{Enc, Shared};
 use crate::adapters::codecs::{best, target_size};
-use crate::adapters::js::msg;
-use crate::locales::fill;
+use crate::adapters::js::failure;
+use crate::models::failure::Failure;
 use crate::models::filming::Why;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -27,10 +27,9 @@ pub(crate) fn start_encoder(me: &Shared) {
             cfg = best("vp09", w, h, fps).await;
         }
         let Some(cfg) = cfg else {
-            return me.borrow_mut().fail(Why::Encoder(fill(
-                crate::locales::w().camera.resolution_error,
-                &[("w", &w), ("h", &h)],
-            )));
+            return me
+                .borrow_mut()
+                .fail(Why::Encoder(Failure::NoEncoder { width: w, height: h }));
         };
         let codec = cfg.get_codec();
         let m = me.clone();
@@ -38,14 +37,15 @@ pub(crate) fn start_encoder(me: &Shared) {
             m.borrow_mut().chunk(chunk.unchecked_into(), meta);
         });
         let m = me.clone();
-        let on_err = Closure::<dyn FnMut(JsValue)>::new(move |e: JsValue| m.borrow_mut().fail(Why::Encoder(msg(e))));
+        let on_err =
+            Closure::<dyn FnMut(JsValue)>::new(move |e: JsValue| m.borrow_mut().fail(Why::Encoder(failure(e))));
         let init = web_sys::VideoEncoderInit::new(on_err.as_ref().unchecked_ref(), on_out.as_ref().unchecked_ref());
         let enc = match VideoEncoder::new(&init) {
             Ok(e) => e,
-            Err(e) => return me.borrow_mut().fail(Why::Encoder(msg(e))),
+            Err(e) => return me.borrow_mut().fail(Why::Encoder(failure(e))),
         };
         if let Err(e) = enc.configure(&cfg) {
-            return me.borrow_mut().fail(Why::Encoder(format!("{w}×{h}: {}", msg(e))));
+            return me.borrow_mut().fail(Why::Encoder(failure(e)));
         }
         let mut st = me.borrow_mut();
         if st.stopped {

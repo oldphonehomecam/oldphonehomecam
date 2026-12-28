@@ -23,7 +23,6 @@ pub const WORDS: Recap = Recap {
     share_now: "Compartir ahora",
     share_title: "{home} · {label}",
     the_days_film: "La película del día",
-    the_file_couldnt_be_made: "no se pudo crear el archivo",
     the_film_didnt_come_try: "⚠ No llegó la película: {value}. Intenta de nuevo.",
     time_span: "{start}–{end}",
     until: "hasta {time}",

@@ -11,6 +11,7 @@ mod config;
 mod models;
 
 pub use actions::{answer_query, disk_floor, live, receive_pieces, repeat, retention, send_pieces, voices};
+pub use adapters::refusal::Refusal;
 pub use adapters::store::{approvals, deletes, home_time, recap_marks};
 pub use adapters::{acme, clock, login_limit, password, tls, token, web_app};
 pub use config::command_line;

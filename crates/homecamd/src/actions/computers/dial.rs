@@ -4,6 +4,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use protocol::computer::NotIn;
+
 use crate::actions::computers::connect::connect;
 use crate::actions::computers::records::records;
 use crate::actions::home::this_computer::ThisComputer;
@@ -39,8 +41,7 @@ pub(crate) fn dial(computer: &Arc<ThisComputer>, mdns: Option<&crate::adapters::
             .chain(mdns.and_then(crate::adapters::mdns::computers::Computers::home))
             .collect();
         if at.is_empty() {
-            *me.joining.lock().expect("joining lock") =
-                Err("can't find the home on this network yet: is its computer on?".into());
+            *me.joining.lock().expect("joining lock") = Err(NotIn::NoHomeFound);
         } else {
             to.push((String::new(), None, at));
         }
@@ -56,8 +57,11 @@ pub(crate) fn dial(computer: &Arc<ThisComputer>, mdns: Option<&crate::adapters::
                 match connect(&computer, a, key.as_deref()).await {
                     Ok(()) => break,
                     Err(e) => {
+                        let e = e
+                            .downcast()
+                            .map_or_else(|e| NotIn::Failed { detail: e.to_string() }, |e| *e);
                         if key.is_none() {
-                            *computer.computers.joining.lock().expect("joining lock") = Err(e.to_string());
+                            *computer.computers.joining.lock().expect("joining lock") = Err(e.clone());
                         }
                         // once a try is noise while the other is off
                         if computer

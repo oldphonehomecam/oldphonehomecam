@@ -1,6 +1,7 @@
 //! The camera's picture.
 
 use crate::actions::filming::this_camera::ThisCamera;
+use crate::actions::wording::reasons::reason;
 use crate::locales::{fill, w};
 use crate::models::camera_page::Preview;
 use crate::models::filming::NoCamera;
@@ -34,7 +35,7 @@ impl ThisCamera {
                 ),
                 Preview::No(NoCamera::Other(e)) => (
                     w().camera_trouble.cant_use_the_camera,
-                    fill(w().camera_trouble.preview_error, &[("error", &e)]),
+                    fill(w().camera_trouble.preview_error, &[("error", &reason(&e))]),
                 ),
                 Preview::No(NoCamera::Insecure) => (
                     w().camera_trouble.this_address_cant_use_the,

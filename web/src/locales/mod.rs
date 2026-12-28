@@ -4,7 +4,6 @@
 
 pub mod account;
 pub mod auth;
-pub mod camera;
 pub mod camera_health;
 pub mod camera_page;
 pub mod camera_settings;
@@ -32,6 +31,7 @@ pub mod place;
 pub mod playback;
 pub mod preference;
 pub mod pt;
+pub mod reasons;
 pub mod recap;
 pub mod retention;
 pub mod saved;

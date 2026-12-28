@@ -5,6 +5,7 @@ use crate::actions::homes::home_ctx::HomeCtx;
 use crate::actions::saving::change::{Change, Store};
 use crate::adapters::android;
 use crate::locales::w;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use crate::services::retention::{days_of, places_on};
 use domain::Retention;
@@ -69,7 +70,7 @@ impl Store for HomeStore {
     }
 
     async fn send(&self, retention: Retention) -> Res<()> {
-        let c = self.ctx.client.get_untracked().ok_or("disconnected")?;
+        let c = self.ctx.client.get_untracked().ok_or(Failure::Unreachable)?;
         c.act(Action::SetRetention {
             home_id: self.home.info.with_untracked(|s| s.id.clone()),
             retention,

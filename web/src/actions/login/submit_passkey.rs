@@ -5,7 +5,6 @@ use crate::actions::passkeys::browser_answer::PasskeyError;
 use crate::actions::passkeys::ceremonies::passkey_login;
 use crate::adapters::page::focus_soon;
 use crate::models::login_refusal::LoginRefusal;
-use crate::services::login_refusals::cloud_refusal;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -31,7 +30,7 @@ impl LoginFields {
                 }
                 Err(PasskeyError::Cancelled) => focus_soon("#passkey-go"),
                 Err(PasskeyError::Exists | PasskeyError::Browser) => self.fail(LoginRefusal::PasskeyFailed),
-                Err(PasskeyError::Server(e)) => match cloud_refusal(&e, true) {
+                Err(PasskeyError::Server(e)) => match LoginRefusal::from(&e) {
                     LoginRefusal::Wait(s) => self.start_wait(s),
                     other => self.fail(other),
                 },

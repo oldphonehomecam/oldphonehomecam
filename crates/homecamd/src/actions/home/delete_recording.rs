@@ -1,6 +1,6 @@
 //! A recording the owner deleted, dropped here and passed on.
 
-use protocol::Msg;
+use protocol::{Msg, Reason};
 use shared::{deletes, home_time, recap_marks};
 
 use crate::actions::home::this_computer::ThisComputer;
@@ -10,7 +10,7 @@ use crate::adapters::http::connection::Out;
 impl ThisComputer {
     /// The owner deleted a recording (here, or on the server: `to_cloud` false): drop it, and pass
     /// the delete on to the server and to the camera, once.
-    pub(crate) async fn forget(&self, camera: &str, recording: &str, to_cloud: bool) -> Result<(), String> {
+    pub(crate) async fn forget(&self, camera: &str, recording: &str, to_cloud: bool) -> Result<(), Reason> {
         let fresh = {
             let tz = home_time::zone(&self.home_tz());
             let mut st = self.store.lock().expect("store lock");
@@ -22,7 +22,7 @@ impl ThisComputer {
                     }
                 }
             }
-            deletes::drop_deleted(&mut st, &self.home_id, camera, recording).map_err(|e| e.to_string())?
+            deletes::drop_deleted(&mut st, &self.home_id, camera, recording).map_err(Reason::failed)?
         };
         if fresh {
             let m = Msg::Forget {

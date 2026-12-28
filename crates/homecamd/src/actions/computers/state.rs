@@ -8,6 +8,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use domain::Ms;
+use protocol::computer::NotIn;
 use recorder::DeviceKey;
 use shared::Error;
 use tokio::sync::{mpsc, watch};
@@ -54,7 +55,7 @@ pub(crate) struct Computers {
     pub(crate) live: Mutex<HashMap<String, Live>>,
     pub(crate) pending: Mutex<HashMap<String, Pending>>,
     /// joining: the code to show, or why not
-    pub(crate) joining: Mutex<Result<String, String>>,
+    pub(crate) joining: Mutex<Result<String, NotIn>>,
     /// others' addresses as they say them on the network now
     pub(crate) seen: Mutex<HashMap<String, SocketAddr>>,
     pub(crate) dialing: Mutex<HashSet<String>>,
@@ -97,7 +98,7 @@ impl Computers {
             own_link,
             live: Mutex::default(),
             pending: Mutex::default(),
-            joining: Mutex::new(Err("looking for the home".into())),
+            joining: Mutex::new(Err(NotIn::Looking)),
             seen: Mutex::default(),
             dialing: Mutex::default(),
             connections: AtomicU64::new(1),

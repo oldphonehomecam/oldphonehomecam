@@ -3,8 +3,7 @@
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use protocol::voice::BUSY;
-use protocol::{Msg, Said};
+use protocol::{Msg, Reason, Said};
 
 use crate::models::voice::Voice;
 
@@ -44,7 +43,7 @@ impl Heard {
         if s.playing || s.waiting.is_some() {
             s.answers.push(Msg::Said(Said {
                 id,
-                error: Some(BUSY.into()),
+                error: Some(Reason::StillPlaying),
             }));
         } else {
             s.waiting = Some((id, voice));
@@ -71,7 +70,7 @@ impl Heard {
     }
 
     /// The player's word on the one it got.
-    pub fn answer(&self, error: Option<String>) {
+    pub fn answer(&self, error: Option<Reason>) {
         let mut s = self.state();
         if let Some(id) = s.given.take() {
             s.answers.push(Msg::Said(Said { id, error }));

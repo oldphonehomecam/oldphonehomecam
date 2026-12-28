@@ -8,6 +8,7 @@ use crate::locales::w;
 use crate::models::camera_page::{Does, OffNote};
 use crate::models::filming::Conn;
 use leptos::prelude::*;
+use protocol::Reason;
 
 impl ThisCamera {
     /// What the camera does, to be read from across the room.
@@ -26,7 +27,7 @@ impl ThisCamera {
                 .into_any(),
             ),
             // it comes back on by itself
-            (_, Conn::Refused(e)) if e.contains("out of date") => {
+            (_, Conn::Refused(Reason::OtherVersion)) => {
                 Some(view! { <button on:click=|_| { let _ = page::window().location().reload(); }>{w().camera_trouble.load_it_again}</button> }.into_any())
             }
             _ => None,

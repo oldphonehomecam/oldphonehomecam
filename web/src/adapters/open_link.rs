@@ -1,12 +1,12 @@
 //! Opens a link: a camera's, or a viewer's.
 
 use crate::adapters::clock::sleep;
-use crate::adapters::js::msg;
+use crate::adapters::js::failure;
 use crate::adapters::link::{Incoming, Link, handlers};
 use crate::adapters::me::served_by_computer;
 use crate::adapters::other_computers::{learn_others, others};
 use crate::adapters::page;
-use crate::adapters::texts::texts;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use futures::channel::mpsc::unbounded;
 use wasm_bindgen::JsCast;
@@ -51,7 +51,7 @@ impl Link {
     }
 
     pub(crate) async fn ws(url: &str) -> Res<(Self, Incoming)> {
-        let ws = WebSocket::new(url).map_err(msg)?;
+        let ws = WebSocket::new(url).map_err(failure)?;
         ws.set_binary_type(BinaryType::Arraybuffer);
         let (tx, rx) = unbounded();
         let (on_msg, on_close) = handlers(tx);
@@ -72,6 +72,6 @@ impl Link {
                 _ => break,
             }
         }
-        Err((texts().connection_refused)().into())
+        Err(Failure::Unreachable)
     }
 }

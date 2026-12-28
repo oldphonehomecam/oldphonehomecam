@@ -7,6 +7,7 @@ use crate::actions::saving::change::Store;
 use crate::actions::settings::camera_set::CameraSet;
 use crate::adapters::android;
 use crate::adapters::store::client::Client;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use domain::{Camera, CameraSettings};
 use leptos::prelude::*;
@@ -54,7 +55,7 @@ impl Store for CameraStore {
     }
 
     async fn send(&self, (name, settings): (String, CameraSettings)) -> Res<()> {
-        let c = self.ctx.client.get_untracked().ok_or("disconnected")?;
+        let c = self.ctx.client.get_untracked().ok_or(Failure::Unreachable)?;
         c.act(Action::SetCamera {
             camera: camera_ref(&c, &self.home_id, &self.id),
             name,

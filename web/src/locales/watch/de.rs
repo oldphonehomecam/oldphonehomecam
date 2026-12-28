@@ -38,9 +38,7 @@ pub const WORDS: Watch = Watch {
     start_it_again: "Neu starten",
     that_camera_isnt_in_this: "Diese Kamera gehört nicht mehr zu diesem Zuhause.",
     the_camera_on_this_device: "Die Kamera auf diesem Gerät ist aus.",
-    the_connection_was_lost: "die Verbindung wurde unterbrochen",
     the_home_computer_isnt_answering: "Der Computer zu Hause antwortet nicht. Neuer Versuch…",
-    the_home_is_offline: "das Zuhause ist offline",
     the_videos_as_files_on: "Die Videos als Dateien auf dem Computer zu Hause",
     this_account_cant_add_any: "Dieses Konto kann gerade keine Kameras hinzufügen.",
     this_account_keeps_nothing_in: "Dieses Konto speichert nichts in der Cloud. Öffne zu Hause die Seite des Computers zu Hause: Dort ist das Ansehen kostenlos.",
@@ -51,6 +49,5 @@ pub const WORDS: Watch = Watch {
     your_cameras: "Deine Kameras",
     your_cameras_old_phone_home: "Deine Kameras · Old Phone Home Cam",
     your_login_has_ended_log: "Deine Anmeldung ist abgelaufen. Melde dich neu an, um weiterzusehen.",
-    your_owner_login_has_ended: "deine Besitzeranmeldung ist abgelaufen; melde dich neu an",
     your_owner_login_has_ended_2: "Deine Besitzeranmeldung ist abgelaufen. Melde dich neu an, um Änderungen vorzunehmen.",
 };

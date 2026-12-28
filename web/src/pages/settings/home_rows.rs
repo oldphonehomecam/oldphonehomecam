@@ -106,7 +106,7 @@ pub(crate) fn DeleteRow(home: HomeCtx) -> impl IntoView {
         let url = home_url(home, "");
         op.run(
             w().settings.delete_failed,
-            async move { http::fetch_method("DELETE", &url, None).await },
+            async move { http::ask("DELETE", &url, None).await },
             move |_| {
                 ctx.frame.say(w().settings_page.home_deleted, false);
                 ctx.refresh();

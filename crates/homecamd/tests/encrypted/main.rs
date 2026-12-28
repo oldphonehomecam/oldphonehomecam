@@ -12,8 +12,8 @@ use recorder::Camera;
 use storage::Store;
 
 fn status(c: &Camera) -> (String, bool) {
-    let v: serde_json::Value = serde_json::from_str(&c.status()).unwrap();
-    (v["link"].as_str().unwrap().to_string(), v["encrypted"] == true)
+    let s = c.status();
+    (s.link.to_string(), s.encrypted)
 }
 
 /// The camera's words once `ok`, within half a minute (it waits 10 s between tries).

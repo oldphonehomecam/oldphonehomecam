@@ -38,9 +38,7 @@ pub const WORDS: Watch = Watch {
     start_it_again: "Start it again",
     that_camera_isnt_in_this: "That camera isn't in this home any more.",
     the_camera_on_this_device: "The camera on this device is off.",
-    the_connection_was_lost: "the connection was lost",
     the_home_computer_isnt_answering: "The home computer isn't answering. Trying again…",
-    the_home_is_offline: "the home is offline",
     the_videos_as_files_on: "The videos as files, on the home computer",
     this_account_cant_add_any: "This account can't add any now.",
     this_account_keeps_nothing_in: "This account keeps nothing in the cloud. At home, open the home computer's page: watching there is free.",
@@ -51,6 +49,5 @@ pub const WORDS: Watch = Watch {
     your_cameras: "your cameras",
     your_cameras_old_phone_home: "Your cameras · Old Phone Home Cam",
     your_login_has_ended_log: "Your login has ended. Log in again to keep watching.",
-    your_owner_login_has_ended: "your owner login has ended; log in again",
     your_owner_login_has_ended_2: "Your owner login has ended. Log in again to make changes.",
 };

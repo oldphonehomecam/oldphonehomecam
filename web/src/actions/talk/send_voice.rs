@@ -6,7 +6,6 @@ use crate::actions::wording::reasons::reason;
 use crate::adapters::clock::sleep;
 use crate::adapters::microphone::Mic;
 use crate::locales::{fill, w};
-use crate::models::res::Res;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use protocol::voice::RATE;
@@ -50,7 +49,7 @@ impl Talking {
     }
 
     /// What was said is on its way, and starts to play; how long it is, seconds.
-    pub(crate) async fn sent(self, mic: Mic) -> Res<f64> {
+    pub(crate) async fn sent(self, mic: Mic) -> Result<f64, String> {
         let pcm = mic
             .finish()
             .await
@@ -70,7 +69,7 @@ impl Talking {
         };
         play_on(&c, home_id, id, &pcm, None)
             .await
-            .map_err(|e| fill(w().talk.it_wasnt_played, &[("e", &e)]))?;
+            .map_err(|e| fill(w().talk.it_wasnt_played, &[("e", &reason(&e))]))?;
         Ok(secs)
     }
 }

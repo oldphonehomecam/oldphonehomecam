@@ -7,14 +7,15 @@
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::wording::account_answers::refused;
+use crate::adapters::http;
 use crate::adapters::page::focus_soon;
-use crate::adapters::server_request::request;
 use crate::locales::w;
+use crate::models::failure::Failure;
 use crate::models::passkey::Passkey;
-use crate::models::refusal::Refusal;
 use crate::services::account_answers::login_too_old;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use protocol::Reason;
 
 /// Take a passkey off the account.
 pub(crate) fn remove_passkey(
@@ -31,7 +32,7 @@ pub(crate) fn remove_passkey(
     busy.set(true);
     err.set(String::new());
     spawn_local(async move {
-        let r = request(
+        let r = http::ask(
             "DELETE",
             &format!("/api/passkeys/{}", js_sys::encode_uri_component(&id)),
             None,
@@ -42,7 +43,7 @@ pub(crate) fn remove_passkey(
         }
         match r {
             // already gone counts as removed
-            Ok(_) | Err(Refusal { status: 404, .. }) => {
+            Ok(_) | Err(Failure::Refused(Reason::PasskeyUnknown)) => {
                 asked.set(None);
                 list.update(|l| l.retain(|k| k.id != id));
                 ctx.frame.say(w().auth.passkey_removed, false);
@@ -50,7 +51,7 @@ pub(crate) fn remove_passkey(
             }
             Err(e) => {
                 err.set(
-                    if e.status == 409 {
+                    if e == Failure::Refused(Reason::OnlyWayIn) {
                         w().auth.passkey_only_way
                     } else if login_too_old(&e) {
                         w().auth.passkey_log_in_again_to_remove

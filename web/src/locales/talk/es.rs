@@ -3,10 +3,7 @@
 use super::Talk;
 
 pub const WORDS: Talk = Talk {
-    sound_its_browser_couldnt_play_it: "su navegador no pudo reproducirlo",
-    sound_its_page_needs_a_tap: "primero hay que tocar su página (los navegadores solo reproducen sonido después de hacerlo)",
     talk_0: "{value} · 0:{value2}",
-    already_playing: "todavía está reproduciendo el último mensaje",
     browsers_allow_the_microphone_only: "Los navegadores solo permiten el micrófono en una dirección https. Abre esta página ahí para hablar.",
     canceled: "Cancelado.",
     couldnt_record_it_try_again: "⚠ No se pudo grabar: {value}. Intenta de nuevo.",
@@ -16,7 +13,6 @@ pub const WORDS: Talk = Talk {
     let_go_to_send: "Soltar para enviar",
     loud: "Alto",
     mic_error: "⚠ {why}",
-    no_answer_came: "no hubo respuesta",
     normal: "Normal",
     not_connected_try_again_when: "⚠ Sin conexión. Intenta de nuevo cuando vuelva la conexión.",
     opening_the_microphone: "Abriendo el micrófono…",

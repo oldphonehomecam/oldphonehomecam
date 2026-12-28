@@ -1,6 +1,6 @@
 //! What the owner asks: a login, an action, a Wi-Fi camera.
 
-use protocol::{Action, Msg, WifiAct};
+use protocol::{Action, Msg, Reason, WifiAct};
 use shared::clock::unix;
 use shared::token;
 
@@ -28,10 +28,10 @@ impl Conn {
                 if ok {
                     Ok(())
                 } else {
-                    Err("the owner login ended: log in again".to_string())
+                    Err(Reason::LoginNeeded)
                 }
             }
-            _ if !self.owner => Err("the owner password is needed for this".to_string()),
+            _ if !self.owner => Err(Reason::LoginNeeded),
             // answered once the camera plays it: the rest goes on meanwhile
             a @ Action::Say { .. } => {
                 let (computer, tx) = (self.computer.clone(), self.tx.clone());
@@ -52,14 +52,14 @@ impl Conn {
     /// a while: the rest goes on meanwhile.
     pub(crate) async fn wifi(&self, id: u32, what: WifiAct) {
         let refused = if !self.owner {
-            Some("the owner password is needed for this")
+            Some(Reason::LoginNeeded)
         } else if !self.lan {
-            Some("Wi-Fi cameras are added at home, on the home's Wi-Fi")
+            Some(Reason::NotAtHome)
         } else {
             None
         };
         if let Some(why) = refused {
-            return self.say(Msg::reply(id, Err(why.into()))).await;
+            return self.say(Msg::reply(id, Err(why))).await;
         }
         let (computer, tx) = (self.computer.clone(), self.tx.clone());
         tokio::spawn(async move {

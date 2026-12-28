@@ -4,8 +4,8 @@ use crate::actions::saving::change::{Change, Store};
 use crate::actions::saving::kept::lost;
 use crate::actions::saving::progress::How;
 use crate::actions::saving::saver::Saver;
-use crate::actions::wording::setting_errors::cut_off;
 use crate::locales::w;
+use crate::models::failure::Failure;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -68,7 +68,7 @@ impl<S: Store> Saver<S> {
         }
         spawn_local(async move {
             if let Err(e) = store.send(v).await {
-                lost(&store, &waits, cut_off(&e));
+                lost(&store, &waits, e == Failure::Unreachable);
             }
         });
     }

@@ -26,7 +26,7 @@ pub fn others() -> Vec<String> {
 
 /// Ask this home computer about the others, for when it's off.
 pub(crate) async fn learn_others() {
-    let Ok(t) = http::fetch_text("/api/computers", None).await else {
+    let Ok(t) = http::ask("GET", "/api/computers", None).await else {
         return;
     };
     let v: serde_json::Value = serde_json::from_str(&t).unwrap_or_default();

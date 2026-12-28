@@ -1,19 +1,19 @@
 //! What the owner's actions do.
 
-use protocol::{Action, Msg};
+use protocol::{Action, Msg, Reason};
 use shared::approvals::{approved_key, removed_key};
 
 use crate::actions::home::this_computer::ThisComputer;
 use crate::adapters::http::connection::Out;
 
 impl ThisComputer {
-    /// Apply an owner action; returns an error message on failure.
-    pub(crate) async fn act(&self, action: Action) -> Result<(), String> {
+    /// Apply an owner action; why not, on failure.
+    pub(crate) async fn act(&self, action: Action) -> Result<(), Reason> {
         let r = match action {
             Action::Login { .. } | Action::Resume { .. } => Ok(()),
             Action::SetRetention { retention, .. } => {
                 if !retention.places.somewhere(self.has_cloud()) {
-                    return Err("tick at least one place to keep the video".into());
+                    return Err(Reason::NoPlace);
                 }
                 let r = self.store.lock().expect("store lock").set(
                     "retention",
@@ -24,7 +24,7 @@ impl ThisComputer {
             }
             Action::SetCamera { camera, name, settings } => {
                 if settings.places.is_some_and(|p| !p.somewhere(self.has_cloud())) {
-                    return Err("tick at least one place to keep this camera's video".into());
+                    return Err(Reason::NoPlace);
                 }
                 let r = self
                     .store
@@ -66,7 +66,7 @@ impl ThisComputer {
                     let _ = tx
                         .send(Out::Text(
                             Msg::Error {
-                                message: "the owner removed this camera".into(),
+                                reason: Reason::CameraRemoved,
                             }
                             .to_json(),
                         ))
@@ -91,6 +91,6 @@ impl ThisComputer {
             }
         };
         self.announce_cameras().await;
-        r.map_err(|e| e.to_string())
+        r.map_err(Reason::failed)
     }
 }

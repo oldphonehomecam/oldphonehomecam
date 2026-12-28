@@ -3,7 +3,8 @@
 use crate::actions::filming::start_encoder::start_encoder;
 use crate::actions::filming::state::{Filming, Shared};
 use crate::adapters::js;
-use crate::adapters::js::{msg, wait, wait_any};
+use crate::adapters::js::{failure, wait, wait_any};
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -53,14 +54,14 @@ pub(crate) fn capture(
     let w = vw.min(max_w);
     let h = (f64::from(vh) * f64::from(w) / f64::from(vw)).round() as u32;
     let drawn = (|| -> Res<OffscreenCanvas> {
-        let c = OffscreenCanvas::new(w, h).map_err(msg)?;
+        let c = OffscreenCanvas::new(w, h).map_err(failure)?;
         let ctx: OffscreenCanvasRenderingContext2d = c
             .get_context("2d")
-            .map_err(msg)?
-            .ok_or_else(|| crate::locales::w().camera.no_2d_context)?
+            .map_err(failure)?
+            .ok_or_else(|| Failure::Browser("no 2D context".into()))?
             .unchecked_into();
         ctx.draw_image_with_video_frame_and_dw_and_dh(frame, 0.0, 0.0, f64::from(w), f64::from(h))
-            .map_err(msg)?;
+            .map_err(failure)?;
         Ok(c)
     })();
     let me = me.clone();
@@ -70,12 +71,12 @@ pub(crate) fn capture(
             let o = web_sys::ImageEncodeOptions::new();
             o.set_type("image/jpeg");
             o.set_quality(q);
-            let blob: web_sys::Blob = wait(c.convert_to_blob_with_options(&o).map_err(msg)?).await?;
-            Ok::<_, String>(js::bytes(&wait_any(blob.array_buffer()).await?))
+            let blob: web_sys::Blob = wait(c.convert_to_blob_with_options(&o).map_err(failure)?).await?;
+            Ok::<_, Failure>(js::bytes(&wait_any(blob.array_buffer()).await?))
         };
         match r.await {
             Ok(b) => then(&mut me.borrow_mut(), b),
-            Err(e) => web_sys::console::warn_1(&format!("picture: {e}").into()),
+            Err(e) => web_sys::console::warn_1(&format!("picture: {e:?}").into()),
         }
     });
 }

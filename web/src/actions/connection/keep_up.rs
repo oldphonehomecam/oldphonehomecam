@@ -48,8 +48,8 @@ impl Connection {
                     clock::sleep(backoff).await;
                     backoff = (backoff * 2).min(10_000);
                 }
-                Err(ConnectErr::Other { lan, msg: e }) => {
-                    let lan = self.say_failed(lan, &e, lost);
+                Err(ConnectErr::Other { lan, failure }) => {
+                    let lan = self.say_failed(lan, &failure, lost);
                     clock::sleep(backoff).await;
                     if lan && lost {
                         try_others().await;

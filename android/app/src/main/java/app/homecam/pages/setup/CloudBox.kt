@@ -5,7 +5,9 @@ import android.view.View
 import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 import app.homecam.R
+import app.homecam.actions.reasonWords
 import app.homecam.adapters.http.DisplayError
+import app.homecam.adapters.http.Refused
 import app.homecam.adapters.preferences.saved
 import app.homecam.components.Kind
 import app.homecam.components.button
@@ -14,7 +16,6 @@ import app.homecam.components.field
 import app.homecam.components.showError
 import app.homecam.components.text
 import app.homecam.config.DEFAULT_SERVER
-import app.homecam.locales.sentence
 import app.homecam.pages.Screen
 
 /** What each button does is given: [scan] a code, [cancelScan], [signIn] with what is typed. */
@@ -79,7 +80,8 @@ class CloudBox(private val screen: Screen, scan: () -> Unit, cancelScan: () -> U
     fun showError(error: Throwable, @StringRes fallback: Int) {
         val message = when (error) {
             is DisplayError -> ctx.getString(error.text, *error.args)
-            else -> error.message?.let(::sentence) ?: ctx.getString(fallback)
+            is Refused -> reasonWords(ctx, error.reason)
+            else -> ctx.getString(fallback)
         }
         showError(ctx.getString(R.string.setup_error_warning, message))
     }

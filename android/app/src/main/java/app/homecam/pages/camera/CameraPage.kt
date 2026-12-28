@@ -8,6 +8,7 @@ import app.homecam.actions.CameraService
 import app.homecam.actions.CameraWords
 import app.homecam.adapters.preferences.text
 import app.homecam.models.HomeLink
+import app.homecam.models.Stop
 import app.homecam.pages.BEGIN
 import app.homecam.pages.SCAN
 import app.homecam.pages.Screen
@@ -59,7 +60,7 @@ class CameraPage(private val screen: Screen) {
     }
 
     private fun stopCamera() {
-        CameraService.ended = ""
+        CameraService.ended = Stop(Stop.Why.Person)
         ctx.stopService(Intent(ctx, CameraService::class.java))
         screen.refresh()
         setup.ready.focusStart()

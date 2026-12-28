@@ -3,10 +3,13 @@
 use crate::actions::checks::camera_problems::offline_words;
 use crate::actions::homes::computer_offline::computer_offline;
 use crate::actions::homes::plan::plan_ended;
+use crate::actions::wording::reasons::sentence;
 use crate::actions::wording::times::since;
+use crate::actions::wording::video_reasons::video_reason;
 use crate::adapters::page::visible;
 use crate::adapters::{android, js, page};
 use crate::locales::{fill, w};
+use crate::models::failure::Failure;
 use crate::models::stage::{Note, note};
 use crate::models::video_problem::VideoProblem;
 use crate::pages::camera_view::state::V;
@@ -103,7 +106,7 @@ impl V {
 }
 
 /// A video's problem, on the picture.
-pub(crate) fn past_error(error: VideoProblem, name: &str) -> Note {
+pub(crate) fn past_error(error: &VideoProblem, name: &str) -> Note {
     let unsupported = || {
         note(
             w().view.this_browser_cant_play_this,
@@ -127,19 +130,16 @@ pub(crate) fn past_error(error: VideoProblem, name: &str) -> Note {
             fill(w().view.is_offline_it_plays_when, &[("name", &name)]),
             false,
         ),
-        VideoProblem::MissingPiece => note(
+        VideoProblem::Other(Failure::MissingPiece) => note(
             w().view.part_of_this_video_didnt,
             w().view.the_connection_may_be_slow,
             true,
         ),
-        VideoProblem::Disconnected => lost_connection(w().view.the_video_plays_when_the),
+        VideoProblem::Other(Failure::Unreachable) => lost_connection(w().view.the_video_plays_when_the),
         VideoProblem::MissingMediaSource => missing(),
-        VideoProblem::MissingSourceBuffer => failed(w().errors.player_context_error.into()),
         VideoProblem::UnsupportedCodec => unsupported(),
-        VideoProblem::MakeFile => failed(w().video_file.make_file_sentence.into()),
-        VideoProblem::BufferFull => failed(w().view.buffer_full.into()),
-        VideoProblem::Other(detail) if detail.contains("Media Source") => missing(),
-        VideoProblem::Other(detail) if detail.contains("cannot play") || detail.contains("codec") => unsupported(),
-        VideoProblem::Other(detail) => failed(crate::actions::wording::reasons::reason_sentence(&detail)),
+        VideoProblem::MissingSourceBuffer | VideoProblem::BufferFull | VideoProblem::Other(_) => {
+            failed(sentence(&video_reason(error, name)))
+        }
     }
 }

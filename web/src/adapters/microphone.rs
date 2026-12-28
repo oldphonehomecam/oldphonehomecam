@@ -1,7 +1,7 @@
 //! The microphone: records the owner's voice (`protocol::voice`); nothing of it is kept.
 
 use crate::adapters::clock::sleep;
-use crate::adapters::js::{msg, wait};
+use crate::adapters::js::{failure, wait};
 use crate::adapters::voice_samples::samples;
 use crate::adapters::{js, page};
 use crate::models::res::Res;
@@ -90,18 +90,18 @@ impl Mic {
 
     /// Stop recording: what was said, as loud as it can be without distortion.
     pub async fn finish(mut self) -> Res<Vec<i16>> {
-        self.recorder.stop().map_err(msg)?;
+        self.recorder.stop().map_err(failure)?;
         if let Some(s) = self.stopped.take() {
             select(s, Box::pin(sleep(3_000))).await;
         }
         hang_up(&self.stream);
-        let blob = web_sys::Blob::new_with_blob_sequence(&self.parts).map_err(msg)?;
+        let blob = web_sys::Blob::new_with_blob_sequence(&self.parts).map_err(failure)?;
         let bytes = wait::<js_sys::ArrayBuffer>(blob.array_buffer()).await?;
         // decoding in a context of this rate also brings the sound to it
         let ctx = OfflineAudioContext::new_with_number_of_channels_and_length_and_sample_rate(1, 1, RATE as f32)
-            .map_err(msg)?;
-        let sound = wait::<AudioBuffer>(ctx.decode_audio_data(&bytes).map_err(msg)?).await?;
-        Ok(samples(&sound.get_channel_data(0).map_err(msg)?))
+            .map_err(failure)?;
+        let sound = wait::<AudioBuffer>(ctx.decode_audio_data(&bytes).map_err(failure)?).await?;
+        Ok(samples(&sound.get_channel_data(0).map_err(failure)?))
     }
 }
 

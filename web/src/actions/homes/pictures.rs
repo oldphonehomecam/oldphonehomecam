@@ -57,7 +57,7 @@ impl Pics {
 
     async fn download(self, c: &Client, hash: &str) -> Res<String> {
         let b = c.fetch(hash).await?;
-        let u = blob_url(&b, "image/jpeg").ok_or_else(|| "cannot make image".to_string())?;
+        let u = blob_url(&b, "image/jpeg")?;
         self.by_hash.update_value(|m| {
             m.insert(hash.into(), u.clone());
         });

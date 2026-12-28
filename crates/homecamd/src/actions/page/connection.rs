@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use protocol::{Msg, Role, Said};
+use protocol::{Msg, Reason, Role, Said};
 use shared::receive_pieces::Inbox;
 use shared::token;
 use tokio::sync::mpsc;
@@ -47,15 +47,15 @@ impl Conn {
     }
 
     /// Tell the browser why, and end the connection (returns false, for `text`).
-    pub(crate) async fn refuse(&self, why: &str) -> bool {
-        self.say(Msg::Error { message: why.into() }).await;
+    pub(crate) async fn refuse(&self, reason: Reason) -> bool {
+        self.say(Msg::Error { reason }).await;
         false
     }
 
     /// A message from the browser; false ends the connection.
     pub(crate) async fn text(&mut self, t: &str) -> bool {
         if self.role.is_none() && protocol::other_version(t) {
-            return self.refuse(protocol::OTHER_VERSION).await;
+            return self.refuse(Reason::OtherVersion).await;
         }
         let Ok(msg) = Msg::from_json(t) else { return true };
         let can_watch = self.lan || self.owner;

@@ -67,7 +67,7 @@ impl Connection {
             // a new connection, without the owner's
             self.restart();
         } else {
-            http::fetch_text("/api/logout", Some("{}")).await?;
+            http::ask("POST", "/api/logout", Some(serde_json::json!({}))).await?;
             self.signed_out(Some(w().watch.you_logged_out));
         }
         ctx.frame.say(w().watch.logged_out, false);

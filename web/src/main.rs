@@ -30,7 +30,6 @@ use leptos_router::path;
 
 fn main() {
     start_language();
-    adapters::texts::set_texts(actions::wording::browser_texts::TEXTS);
     console_error_panic_hook::set_once();
     listen();
     // the placeholder the page came with

@@ -5,9 +5,10 @@ import android.app.AlertDialog
 import app.homecam.R
 import app.homecam.actions.joinHome
 import app.homecam.actions.signIn
-import app.homecam.adapters.http.CodeNeeded
+import app.homecam.adapters.http.Refused
 import app.homecam.config.DEFAULT_SERVER
 import app.homecam.models.Home
+import app.homecam.models.Reason
 import app.homecam.models.SignedIn
 import app.homecam.pages.Screen
 import app.homecam.services.cloudEndpoint
@@ -62,7 +63,7 @@ class SignIn(
 
     private fun failed(err: Throwable) {
         cloud.signInWaits(null)
-        if (err is CodeNeeded) {
+        if (err is Refused && err.reason.code == Reason.CODE_NEEDED) {
             cloud.needCode = true
             screen.refresh()
             cloud.code.requestFocus()

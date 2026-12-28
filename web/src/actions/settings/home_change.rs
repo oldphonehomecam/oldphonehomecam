@@ -27,13 +27,10 @@ pub(crate) fn home_row_title(home: HomeCtx, several: bool, title: &str, title_wi
 
 /// Change a home's name or time zone, at once.
 pub(crate) fn patch_home(ctx: Ctx, home: HomeCtx, op: Op, name: &str, tz: &str, done: &'static str) {
-    let (url, body) = (
-        home_url(home, ""),
-        serde_json::json!({ "name": name, "tz": tz }).to_string(),
-    );
+    let (url, body) = (home_url(home, ""), serde_json::json!({ "name": name, "tz": tz }));
     op.run(
         w().settings.save_failed,
-        async move { http::fetch_method("PATCH", &url, Some(&body)).await },
+        async move { http::ask("PATCH", &url, Some(body)).await },
         move |_| {
             ctx.frame.say(done, false);
             spawn_local(async move {

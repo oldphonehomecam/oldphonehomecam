@@ -3,9 +3,9 @@
 
 use crate::actions::passkeys::browser_answer::{PasskeyError, browser_error, bytes_at, credential, text_of};
 use crate::actions::passkeys::device_name::device_name;
+use crate::adapters::http;
 use crate::adapters::js::{get, set};
 use crate::adapters::page;
-use crate::adapters::server_request::request;
 use js_sys::Array;
 use serde_json::json;
 use wasm_bindgen::{JsCast, JsValue};
@@ -16,7 +16,7 @@ use web_sys::{
 
 /// The server's options for the browser, binary fields decoded.
 pub(crate) async fn options(url: &str) -> Result<JsValue, PasskeyError> {
-    let body = request("POST", url, Some(json!({}))).await?;
+    let body = http::ask("POST", url, Some(json!({}))).await?;
     let public_key = js_sys::JSON::parse(&body).map_err(browser_error)?;
     bytes_at(&public_key, "challenge")?;
     Ok(public_key)
@@ -36,7 +36,7 @@ pub(crate) async fn passkey_login() -> Result<String, PasskeyError> {
         "signature": text_of(&answer.signature()),
         "userHandle": answer.user_handle().as_ref().map_or_default(text_of),
     });
-    Ok(request("POST", "/api/login/passkey", Some(body)).await?)
+    Ok(http::ask("POST", "/api/login/passkey", Some(body)).await?)
 }
 
 /// Make a passkey for the account on this device, and give it to the server.
@@ -58,6 +58,6 @@ pub(crate) async fn add_passkey() -> Result<(), PasskeyError> {
         "attestationObject": text_of(&answer.attestation_object()),
         "name": device_name(&page::window().navigator().user_agent().unwrap_or_default()),
     });
-    request("POST", "/api/passkeys", Some(body)).await?;
+    http::ask("POST", "/api/passkeys", Some(body)).await?;
     Ok(())
 }

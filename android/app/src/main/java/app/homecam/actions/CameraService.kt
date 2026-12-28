@@ -13,6 +13,8 @@ import app.homecam.adapters.preferences.saveOff
 import app.homecam.adapters.preferences.saveOn
 import app.homecam.adapters.preferences.saved
 import app.homecam.adapters.preferences.text
+import app.homecam.models.Stop
+import app.homecam.models.Stop.Why
 
 /**
  * The camera, recording in the background: a foreground service, so it keeps going with the
@@ -25,9 +27,8 @@ class CameraService : LifecycleService() {
         /** The running service, for the screen. */
         @Volatile var running: CameraService? = null
 
-        /** How the last run ended: null while on (or never ran), "" stopped by a person, else
-         *  why it stopped by itself (the core's words). */
-        @Volatile var ended: String? = null
+        /** How the last run ended: null while on (or never ran). */
+        @Volatile var ended: Stop? = null
 
         const val STOP = "app.homecam.STOP"
     }
@@ -40,7 +41,7 @@ class CameraService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        if (intent?.action == STOP) return end("")
+        if (intent?.action == STOP) return end(Stop(Why.Person))
         if (camera != null) return START_STICKY
         ended = null
         val computers = saved.text("computer")
@@ -51,12 +52,12 @@ class CameraService : LifecycleService() {
         } catch (_: RuntimeException) {
             // Android restarting it in the background (or the camera no longer allowed): a camera
             // starts only from the screen
-            return end("camera_permission_lost")
+            return end(Stop(Why.NoPermission))
         }
         val handle = try {
             Native.start(cameraFolder, computers, homeId, sign.name)
         } catch (e: IllegalStateException) {
-            return end("start_failed: ${e.message}")
+            return end(Stop(Why.NotStarted, e.message.orEmpty()))
         }
         running = this
         val started = RunningCamera(this, handle, sign, LookForHome(this, homeId, computers)) { end(it) }
@@ -70,7 +71,7 @@ class CameraService : LifecycleService() {
     }
 
     /** It stops, for this reason. */
-    private fun end(why: String): Int {
+    private fun end(why: Stop): Int {
         ended = why
         stopSelf()
         return START_NOT_STICKY
@@ -83,7 +84,7 @@ class CameraService : LifecycleService() {
 
     override fun onDestroy() {
         running = null
-        if (ended == null) ended = ""
+        if (ended == null) ended = Stop(Why.Person)
         saved.saveOff(ended)
         camera?.stop()
         super.onDestroy()

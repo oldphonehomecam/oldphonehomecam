@@ -1,6 +1,6 @@
 //! What opens the home: given to the spares, and forgotten by one that is taken out.
 
-use protocol::computer::Secrets;
+use protocol::computer::{NotIn, Secrets};
 
 use crate::actions::home::this_computer::ThisComputer;
 
@@ -32,7 +32,7 @@ impl ThisComputer {
         for f in FILES.iter().chain(&[SERVER_FILE]) {
             let _ = std::fs::remove_file(self.computers.dir.join(f));
         }
-        *self.computers.joining.lock().expect("joining lock") = Err(REMOVED.into());
+        *self.computers.joining.lock().expect("joining lock") = Err(NotIn::Removed);
     }
 
     pub(crate) fn secrets(&self) -> Secrets {
@@ -73,5 +73,3 @@ impl ThisComputer {
         Ok(())
     }
 }
-
-pub(crate) const REMOVED: &str = "the owner took this computer out of the home";

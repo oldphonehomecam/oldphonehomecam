@@ -2,6 +2,7 @@
 
 use crate::adapters::player::open::{Player, mime_of};
 use crate::adapters::store::client::Client;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
 use crate::models::stage::Mode;
 use crate::models::video_problem::VideoProblem;
@@ -17,7 +18,7 @@ use std::rc::Rc;
 impl V {
     /// A recording's pieces, in order.
     pub(crate) async fn pieces(self, c: &Client, p: &Recording) -> Res<Vec<Piece>> {
-        let home_id = self.home_id.try_get_value().ok_or("disconnected")?;
+        let home_id = self.home_id.try_get_value().ok_or(Failure::Unreachable)?;
         let mut v: Vec<Piece> = c
             .query(Query::RecordingPieces {
                 home_id,
@@ -49,7 +50,7 @@ impl V {
             if self.epoch.try_get_value() == Some(mine)
                 && let Err(e) = r
             {
-                let n = past_error(e, &name);
+                let n = past_error(&e, &name);
                 self.ctx.frame.say(n.title.clone(), true);
                 self.note.try_set(Some(n));
             }
@@ -59,7 +60,7 @@ impl V {
     /// person goes in it, until something else is on the stage.
     pub(crate) async fn load_past(self, p: &Recording, mine: u32, from: f64) -> Result<(), VideoProblem> {
         let (Some(c), Some(v)) = (self.ctx.client_soon().await, self.video.try_get_untracked().flatten()) else {
-            return Err(VideoProblem::Disconnected);
+            return Err(Failure::Unreachable.into());
         };
         let pieces = self.pieces(&c, p).await?;
         let (init, chunks) = pieces.split_first().ok_or(VideoProblem::Gone)?;

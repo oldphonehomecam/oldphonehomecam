@@ -9,6 +9,8 @@ import app.homecam.adapters.power.bootCount
 import app.homecam.adapters.preferences.saveOff
 import app.homecam.adapters.preferences.saved
 import app.homecam.adapters.preferences.text
+import app.homecam.models.Stop
+import app.homecam.models.Stop.Why
 
 /**
  * homecam was updated, or the phone restarted, while the camera was on. Android doesn't let a
@@ -22,10 +24,10 @@ class Restarted : BroadcastReceiver() {
         if (!saved.getBoolean("on", false) || CameraService.running != null) return
         val update = intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         if (!update && saved.getInt("boot", -1) == bootCount(ctx)) {
-            saved.saveOff(ended = "")
+            saved.saveOff(Stop(Why.Person))
             return
         }
-        saved.saveOff(ended = if (update) "update" else "restart")
+        saved.saveOff(Stop(if (update) Why.Updated else Why.Restarted))
         notifyStopped(ctx, saved.text("name"), update)
     }
 }

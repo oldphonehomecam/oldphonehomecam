@@ -22,14 +22,14 @@ pub(crate) fn DataRows(conn: Connection, deleted: RwSignal<Option<String>>) -> i
     let download = move |_| {
         export.run(
             w().settings.download_failed,
-            http::fetch_method("GET", "/api/me/export", None),
+            http::ask("GET", "/api/me/export", None),
             |body| files::download_json("oldphonehomecam-account-export.json", &body),
         );
     };
     let act = Callback::new(move |()| {
         erase.run(
             w().settings.delete_account_failed,
-            http::fetch_method("DELETE", "/api/me", None),
+            http::ask("DELETE", "/api/me", None),
             move |body| {
                 let bill = serde_json::from_str::<serde_json::Value>(&body)
                     .ok()

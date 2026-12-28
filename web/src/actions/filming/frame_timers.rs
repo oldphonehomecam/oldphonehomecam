@@ -4,9 +4,9 @@ use crate::actions::filming::frames::on_frame;
 use crate::actions::filming::state::Shared;
 use crate::adapters::clock::mono;
 use crate::adapters::interval::Interval;
-use crate::adapters::js::msg;
+use crate::adapters::js::failure;
 use crate::adapters::{js, page};
-use crate::locales::w;
+use crate::models::failure::Failure;
 use crate::models::filming::Why;
 use crate::models::res::Res;
 use wasm_bindgen::JsCast;
@@ -14,13 +14,13 @@ use web_sys::{HtmlVideoElement, OffscreenCanvas, OffscreenCanvasRenderingContext
 
 /// Where the detector's small frames are drawn.
 pub(crate) fn detector_canvas() -> Res<OffscreenCanvasRenderingContext2d> {
-    let canvas = OffscreenCanvas::new(detect::W as u32, detect::H as u32).map_err(msg)?;
+    let canvas = OffscreenCanvas::new(detect::W as u32, detect::H as u32).map_err(failure)?;
     let opts = js_sys::Object::new();
     js::set(&opts, "willReadFrequently", true);
     Ok(canvas
         .get_context_with_context_options("2d", &opts)
-        .map_err(msg)?
-        .ok_or_else(|| w().camera.no_2d_context.to_string())?
+        .map_err(failure)?
+        .ok_or_else(|| Failure::Browser("no 2D context".into()))?
         .unchecked_into())
 }
 

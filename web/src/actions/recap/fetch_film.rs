@@ -2,9 +2,12 @@
 
 use crate::actions::playback::about_video::with_day;
 use crate::actions::recap::film_file::{FilmFile, FilmStep};
+use crate::actions::wording::reasons::reason;
 use crate::adapters::files;
 use crate::adapters::object_url::blob_url;
 use crate::locales::{fill, w};
+use crate::models::failure::Failure;
+use crate::models::res::Res;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsValue;
@@ -63,21 +66,18 @@ impl FilmFile {
                     self.done(then);
                 }
                 Err(e) => line.set(Some((
-                    fill(
-                        w().recap.the_film_didnt_come_try,
-                        &[("value", &crate::actions::wording::reasons::reason(&e))],
-                    ),
+                    fill(w().recap.the_film_didnt_come_try, &[("value", &reason(&e))]),
                     true,
                 ))),
             }
         });
     }
 
-    pub(crate) async fn fetch(self) -> Result<(String, Option<JsValue>), String> {
-        let c = self.ctx.client_soon().await.ok_or("disconnected")?;
+    pub(crate) async fn fetch(self) -> Res<(String, Option<JsValue>)> {
+        let c = self.ctx.client_soon().await.ok_or(Failure::Unreachable)?;
         let bytes = c.fetch(&self.hash.get_value()).await?;
         let bytes = self.about.with_value(|(r, home, tz)| with_day(bytes, r, home, tz));
-        let u = blob_url(&bytes, "video/mp4").ok_or_else(|| w().recap.the_file_couldnt_be_made)?;
+        let u = blob_url(&bytes, "video/mp4")?;
         Ok((u, files::file(&bytes, &self.name.get_value(), "video/mp4")))
     }
 
@@ -88,7 +88,7 @@ impl FilmFile {
         };
         spawn_local(async move {
             match files::share(&[f], &title.get_value()).await {
-                Err(e) if !e.contains("Abort") => {
+                Err(e) if e != Failure::Cancelled => {
                     line.try_set(Some((w().recap.it_couldnt_be_shared_save.to_string(), true)))
                 }
                 _ => line.try_set(None),

@@ -6,7 +6,9 @@ use crate::adapters::other_computers::others;
 use crate::adapters::store::client::Client;
 use crate::adapters::{cache, http, page};
 use crate::models::account_info::AccountInfo;
+use crate::models::failure::Failure;
 use crate::services::account_answers::must_change;
+use protocol::Reason;
 use std::rc::Rc;
 
 /// This page at another of the home's computers.
@@ -42,7 +44,7 @@ pub(crate) struct Connected {
 pub(crate) enum ConnectErr {
     NeedLogin,
     FreePlan(AccountInfo),
-    Other { lan: Option<bool>, msg: String },
+    Other { lan: Option<bool>, failure: Failure },
 }
 
 /// Connect to whoever serves this page. `/api/me` says first whether this browser may watch: a
@@ -59,15 +61,11 @@ pub(crate) async fn connect(known: bool) -> Result<Connected, ConnectErr> {
     } else {
         (me().await, None)
     };
-    let me = me.map_err(|msg| {
-        // another computer of the home is in charge: its page says where
-        if let Some(there) = serde_json::from_str::<serde_json::Value>(&msg)
-            .ok()
-            .and_then(|v| v["moved"].as_str().map(String::from))
-        {
-            go_to(&there);
+    let me = me.map_err(|failure| {
+        if let Failure::Refused(Reason::NotInCharge { page: Some(there) }) = &failure {
+            go_to(there);
         }
-        ConnectErr::Other { lan: None, msg }
+        ConnectErr::Other { lan: None, failure }
     })?;
     let lan = me["lan"].as_bool().unwrap_or(false);
     let authed = me["owner"].as_bool().unwrap_or(false) || me["authenticated"].as_bool().unwrap_or(false);
@@ -94,7 +92,10 @@ pub(crate) async fn connect(known: bool) -> Result<Connected, ConnectErr> {
         Some(c) => c,
         None => open().await,
     };
-    let client = client.map_err(|msg| ConnectErr::Other { lan: Some(lan), msg })?;
+    let client = client.map_err(|failure| ConnectErr::Other {
+        lan: Some(lan),
+        failure,
+    })?;
     Ok(Connected {
         client,
         lan,

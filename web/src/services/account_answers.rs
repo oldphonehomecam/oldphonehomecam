@@ -1,6 +1,7 @@
 //! What the server's answers and links about an account mean.
 
-use crate::models::refusal::Refusal;
+use crate::models::failure::Failure;
+use protocol::Reason;
 use serde_json::Value;
 
 /// This cloud login was made with the temporary password: nothing else works until the person
@@ -27,6 +28,6 @@ pub(crate) fn link_token(hash: &str) -> Option<String> {
 }
 
 /// Adding or removing a passkey takes a login of the last 10 minutes: this one is older.
-pub(crate) fn login_too_old(e: &Refusal) -> bool {
-    e.status == 401 && e.body.trim() == "log in again first"
+pub(crate) fn login_too_old(failure: &Failure) -> bool {
+    *failure == Failure::Refused(Reason::FreshLoginNeeded)
 }

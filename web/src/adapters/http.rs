@@ -1,21 +1,13 @@
 //! Asks whoever serves this page.
 
 use crate::adapters::clock::sleep;
-use crate::adapters::js::{msg, set, wait, wait_any};
+use crate::adapters::js::{failure, set, wait, wait_any};
 use crate::adapters::me::forget_me;
 use crate::adapters::page::window;
-use crate::adapters::texts::texts;
+use crate::models::failure::Failure;
 use crate::models::res::Res;
+use serde_json::Value;
 use wasm_bindgen::prelude::*;
-
-/// `fetch` returning the body as text; errors on HTTP failures.
-pub async fn fetch_text(url: &str, post_json: Option<&str>) -> Res<String> {
-    let (status, text) = fetch_status(url, post_json).await?;
-    if !(200..300).contains(&status) {
-        return Err(if text.is_empty() { (texts().http)(status) } else { text });
-    }
-    Ok(text)
-}
 
 /// Does `url` answer within 3 s? (Any answer counts: a name that doesn't resolve, or a
 /// certificate the browser refuses, doesn't.)
@@ -31,25 +23,37 @@ pub async fn reachable(url: &str) -> bool {
     }
 }
 
-/// `fetch` with an explicit HTTP method and optional JSON body; errors only when no answer came.
-pub async fn fetch_method(method: &str, url: &str, json_body: Option<&str>) -> Res<(u16, String)> {
+/// Ask, with a JSON body if there's one; the answer's text. What goes wrong is logged.
+pub async fn ask(method: &str, url: &str, body: Option<Value>) -> Res<String> {
+    let answer = sent(method, url, body).await;
+    if let Err(e) = &answer {
+        leptos::logging::log!("{method} {url}: {e:?}");
+    }
+    answer
+}
+
+async fn sent(method: &str, url: &str, body: Option<Value>) -> Res<String> {
     let init = web_sys::RequestInit::new();
     init.set_method(method);
-    if let Some(body) = json_body {
-        init.set_body(&JsValue::from_str(body));
-        let h = web_sys::Headers::new().map_err(msg)?;
-        h.set("content-type", "application/json").map_err(msg)?;
+    if let Some(body) = body {
+        init.set_body(&JsValue::from_str(&body.to_string()));
+        let h = web_sys::Headers::new().map_err(failure)?;
+        h.set("content-type", "application/json").map_err(failure)?;
         init.set_headers(&h);
     }
-    let r: web_sys::Response = wait(window().fetch_with_str_and_init(url, &init)).await?;
+    let r: web_sys::Response = wait(window().fetch_with_str_and_init(url, &init))
+        .await
+        .map_err(|_| Failure::Unreachable)?;
     if method != "GET" {
         forget_me();
     }
-    let text = wait_any(r.text().map_err(msg)?).await?.as_string().unwrap_or_default();
-    Ok((r.status(), text))
-}
-
-/// `fetch` returning the status and the body as text; errors only when no answer came.
-pub async fn fetch_status(url: &str, post_json: Option<&str>) -> Res<(u16, String)> {
-    fetch_method(if post_json.is_some() { "POST" } else { "GET" }, url, post_json).await
+    let text = wait_any(r.text().map_err(failure)?)
+        .await
+        .map_err(|_| Failure::Unreachable)?
+        .as_string()
+        .unwrap_or_default();
+    if r.ok() {
+        return Ok(text);
+    }
+    Err(serde_json::from_str(&text).map_or_else(|_| Failure::Http(r.status()), Failure::Refused))
 }

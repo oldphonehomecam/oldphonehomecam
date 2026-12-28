@@ -4,9 +4,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::extract::{ConnectInfo, State};
-use axum::http::{header, HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Response};
-use shared::password;
+use axum::http::{header, HeaderMap};
+use protocol::{password_fits, Reason};
+use shared::{password, Refusal};
 
 use crate::actions::home::this_computer::ThisComputer;
 use crate::actions::page::login::new_login;
@@ -38,20 +38,21 @@ pub(crate) async fn setup(
     ConnectInfo(caller): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     axum::Json(s): axum::Json<Setup>,
-) -> Response {
-    let no = |code: StatusCode, why: &str| (code, why.to_string()).into_response();
+) -> Result<axum::Json<serde_json::Value>, Refusal> {
     if !may_set_up(&a, caller, &headers) {
-        return no(StatusCode::FORBIDDEN, "this is done once, on the home computer itself");
+        return Err(Reason::SetUpAtComputer.into());
     }
     let name = s.name.trim();
     if name.is_empty() || name.chars().count() > 60 {
-        return no(StatusCode::BAD_REQUEST, "give the home a name of 1 to 60 characters");
+        return Err(Reason::NameLength { most: 60 }.into());
     }
-    if s.password.chars().count() < 10 {
-        return no(StatusCode::BAD_REQUEST, "use at least 10 characters for the password");
+    if !password_fits(&s.password) {
+        return Err(Reason::PasswordLength.into());
     }
     a.set_owner(&password::hash_password(&s.password));
     let _ = a.store.lock().expect("store lock").set("home_name", name);
     a.renamed.notify_one();
-    axum::Json(serde_json::json!({ "login": new_login(&a), "urls": a.lan_urls() })).into_response()
+    Ok(axum::Json(
+        serde_json::json!({ "login": new_login(&a), "urls": a.lan_urls() }),
+    ))
 }

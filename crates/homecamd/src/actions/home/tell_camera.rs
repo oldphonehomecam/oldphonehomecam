@@ -1,7 +1,7 @@
 //! What the home computer tells its cameras: what to keep, what the owner says.
 
 use domain::CameraRetention;
-use protocol::Msg;
+use protocol::{Msg, Reason};
 use tokio::sync::mpsc;
 
 use crate::actions::home::this_computer::ThisComputer;
@@ -29,14 +29,14 @@ impl ThisComputer {
     }
 
     /// Play what the owner says on a camera: done once it starts to play.
-    pub(crate) async fn say(&self, camera: &str, sound: String, volume: Option<u8>) -> Result<(), String> {
+    pub(crate) async fn say(&self, camera: &str, sound: String, volume: Option<u8>) -> Result<(), Reason> {
         let tx = self
             .cameras
             .lock()
             .expect("cameras lock")
             .get(camera)
             .cloned()
-            .ok_or("the camera is offline")?;
+            .ok_or(Reason::CameraOffline)?;
         let own = self
             .store
             .lock()

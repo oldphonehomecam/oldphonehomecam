@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use domain::Kind;
 use domain::{CameraRetention, Piece};
-use protocol::Msg;
+use protocol::{Msg, Reason};
 
 use crate::models::step::Step;
 use crate::services::upload::Upload;
@@ -131,36 +131,12 @@ fn wanted_lost_forgotten_and_quiet() {
 #[test]
 fn refusals() {
     let mut u = Upload::<Piece>::new(0.0);
-    let Step::Refused { approving, wait_s, .. } = u.on_message(
-        Msg::Error {
-            message: "waiting for the owner to approve this camera".into(),
-        },
-        0.0,
-    ) else {
-        panic!()
+    let mut wait = |reason: Reason| match u.on_message(Msg::Error { reason: reason.clone() }, 0.0) {
+        Step::Refused { reason: said, wait_s } if said == reason => Some(wait_s),
+        Step::Removed => None,
+        _ => panic!("refused"),
     };
-    assert!(approving && wait_s == 5);
-    let Step::Refused {
-        approving,
-        wait_s,
-        status,
-    } = u.on_message(
-        Msg::Error {
-            message: "cameras must be on the home network".into(),
-        },
-        0.0,
-    )
-    else {
-        panic!()
-    };
-    assert!(!approving && wait_s == 20 && status.contains("home network"));
-    assert!(matches!(
-        u.on_message(
-            Msg::Error {
-                message: "the owner removed this camera".into()
-            },
-            0.0
-        ),
-        Step::Removed
-    ));
+    assert_eq!(wait(Reason::CameraWaits), Some(5), "the owner may be at it");
+    assert_eq!(wait(Reason::NotAtHome), Some(20));
+    assert_eq!(wait(Reason::CameraRemoved), None, "it stops");
 }

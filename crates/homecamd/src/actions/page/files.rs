@@ -9,6 +9,8 @@ use std::sync::Arc;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{header, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
+use protocol::Reason;
+use shared::Refusal;
 use tower::ServiceExt;
 
 use crate::actions::home::this_computer::ThisComputer;
@@ -23,7 +25,7 @@ pub(crate) async fn files(
     req: Request,
 ) -> Response {
     if !(caller.ip().is_loopback() || same_network(computer.lan_ip(), caller.ip())) {
-        return (StatusCode::FORBIDDEN, "The video files open only on the home network.").into_response();
+        return Refusal(Reason::NotAtHome).into_response();
     }
     let path = req.uri().path().to_string();
     let Some(rel) = path.strip_prefix("/files") else {
@@ -58,7 +60,7 @@ pub(crate) async fn files(
                 html,
             )
                 .into_response(),
-            Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+            Err(e) => Refusal::from(e).into_response(),
         };
     }
     // its error type is Infallible

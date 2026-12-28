@@ -41,7 +41,6 @@ pub struct Settings {
     pub the_connection_was_lost_try: &'static str,
     pub the_home_computer_is_offline: &'static str,
     pub the_home_computer_is_offline_2: &'static str,
-    pub this_account_cant_do_that: &'static str,
     pub this_account_is_paused_so: &'static str,
     pub this_wasnt_kept_try_again: &'static str,
     pub this_wasnt_saved: &'static str,

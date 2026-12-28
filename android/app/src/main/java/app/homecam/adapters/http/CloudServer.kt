@@ -40,14 +40,10 @@ object CloudServer {
         val c = open("$server/api/login", "POST", device)
         send(c, JSONObject().put("password", password).put("code", code).toString())
         val (status, body, cookies) = read(c)
-        if (status != 200) throw loginError(status, body)
+        if (status != 200) throw responseError(status, body)
         val login = cookieNamed(cookies, "hc_session") ?: throw DisplayError(R.string.setup_server_login_failed)
         return Login(login, cookieNamed(cookies, "hc_device"))
     }
-
-    // The current server signals this login challenge in the response body.
-    private fun loginError(status: Int, body: String): IllegalStateException =
-        if (body.trim().equals("code needed", ignoreCase = true)) CodeNeeded() else responseError(status, body)
 
     /** The owner's homes; null when the login is no longer valid. */
     fun homes(server: String, cookie: String): List<Home>? {

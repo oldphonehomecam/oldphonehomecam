@@ -7,8 +7,16 @@ use axum::http::{header, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 
+use protocol::Reason;
+use shared::Refusal;
+
 use crate::actions::home::this_computer::ThisComputer;
 use crate::adapters::http::waiting_page::WAIT;
+
+/// Not a page that a person opens.
+fn asked_by_a_program(path: &str) -> bool {
+    path.starts_with("/api/") || path.starts_with("/ws/")
+}
 
 /// While another computer is in charge of the home, this one's pages are there: browsers are sent
 /// on, and cameras are turned away, so that they try the next address they know.
@@ -31,35 +39,22 @@ pub(crate) async fn elsewhere(State(computer): State<Arc<ThisComputer>>, r: Requ
     let https = computer.serves.1.is_some_and(|a| Some(a.port()) == port);
     let Some(there) = computer.boss_url(https) else {
         // the one in charge just went, and this one takes over; or this one just started
-        let text = if path.starts_with("/api/") || path.starts_with("/ws/") {
-            "no computer of the home is in charge yet"
-        } else {
-            WAIT
-        };
+        if asked_by_a_program(path) {
+            return Refusal(Reason::NotInCharge { page: None }).into_response();
+        }
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             [
                 (header::CONTENT_TYPE, "text/html; charset=utf-8"),
                 (header::REFRESH, "3"),
             ],
-            text,
+            WAIT,
         )
             .into_response();
     };
-    if path == "/api/me" {
+    if asked_by_a_program(path) {
         // a page that is open already goes there by itself
-        return (
-            StatusCode::MISDIRECTED_REQUEST,
-            axum::Json(serde_json::json!({ "moved": there })),
-        )
-            .into_response();
-    }
-    if path.starts_with("/api/") || path.starts_with("/ws/") {
-        return (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "another computer of the home is in charge",
-        )
-            .into_response();
+        return Refusal(Reason::NotInCharge { page: Some(there) }).into_response();
     }
     let rest = r.uri().path_and_query().map_or("/", |p| p.as_str());
     Redirect::temporary(&format!("{there}{rest}")).into_response()
