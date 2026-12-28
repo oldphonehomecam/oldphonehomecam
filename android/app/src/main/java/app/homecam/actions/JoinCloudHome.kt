@@ -28,7 +28,8 @@ fun signIn(typed: String, password: String, code: String): SignedIn {
 }
 
 /** This phone becomes a camera of the chosen home. */
-fun joinHome(ctx: Context, server: String, cookie: String, home: Home) = CloudServer.join(server, cookie, home.id, ctx.cameraId())
+fun joinHome(ctx: Context, server: String, cookie: String, home: Home) =
+    CloudServer.join(server, cookie, home.id, ctx.cameraId())
 
 /** This phone becomes a camera of the home whose code it scanned. */
 fun pairWithCode(ctx: Context, qr: PairQr): PairResult {

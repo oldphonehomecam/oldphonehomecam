@@ -49,7 +49,14 @@ impl Store {
         let tmp_path = final_path.with_extension(format!("part.{}.{seq}", std::process::id()));
         fs::write(&tmp_path, bytes)?;
         let record = record(p, bytes);
-        Ok(PreparedPiece { piece: p.clone(), rel, final_path, tmp_path, record, committed: false })
+        Ok(PreparedPiece {
+            piece: p.clone(),
+            rel,
+            final_path,
+            tmp_path,
+            record,
+            committed: false,
+        })
     }
 
     /// Commit a piece prepared by [`Self::prepare_put`] into the store. Returns `false` if it was

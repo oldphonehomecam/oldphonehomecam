@@ -23,7 +23,10 @@ fn floor_deletes_video_before_pictures_and_owner_delete_is_local() {
         let mut st = s.db.prepare("SELECT kind FROM pieces ORDER BY t0").unwrap();
         st.query_map([], |r| r.get(0)).unwrap().map(|x| x.unwrap()).collect()
     };
-    assert!(kinds.iter().filter(|k| *k == "picture" || *k == "recording").count() == 6, "{kinds:?}");
+    assert!(
+        kinds.iter().filter(|k| *k == "picture" || *k == "recording").count() == 6,
+        "{kinds:?}"
+    );
     assert_eq!(s.recordings("home", "kitchen", 0, Ms::MAX).unwrap().len(), 2);
     s.delete_recording("home", "kitchen", &Recording::id_for(b)).unwrap();
     assert_eq!(s.recordings("home", "kitchen", 0, Ms::MAX).unwrap().len(), 1);
@@ -32,5 +35,6 @@ fn floor_deletes_video_before_pictures_and_owner_delete_is_local() {
 
 fn s_count(root: &Path) -> u64 {
     let c = Connection::open(root.join("index.sqlite")).unwrap();
-    c.query_row("SELECT count(*) FROM pieces", [], |r| r.get::<_, i64>(0)).unwrap() as u64
+    c.query_row("SELECT count(*) FROM pieces", [], |r| r.get::<_, i64>(0))
+        .unwrap() as u64
 }

@@ -48,20 +48,46 @@ pub(crate) fn CameraSettingsPage(
     gone: Callback<Gone>,
 ) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let id = camera.with_untracked(|c| c.as_ref().map(|c| c.id.clone())).unwrap_or_default();
-    let store = CameraStore { ctx, home, home_id: home.info.with_untracked(|s| s.id.clone()), id: id.clone() };
+    let id = camera
+        .with_untracked(|c| c.as_ref().map(|c| c.id.clone()))
+        .unwrap_or_default();
+    let store = CameraStore {
+        ctx,
+        home,
+        home_id: home.info.with_untracked(|s| s.id.clone()),
+        id: id.clone(),
+    };
     let why = {
         let id = id.clone();
         Memo::new(move |_| camera_off(ctx, home, &id))
     };
-    let f = CameraForm { ctx, home, id: StoredValue::new(id), camera, name, s: Saver::new(store), q: Question::new(), why: why.into(), off: Signal::derive(move || why.with(Option::is_some)) };
+    let f = CameraForm {
+        ctx,
+        home,
+        id: StoredValue::new(id),
+        camera,
+        name,
+        s: Saver::new(store),
+        q: Question::new(),
+        why: why.into(),
+        off: Signal::derive(move || why.with(Option::is_some)),
+    };
     focus_soon("#cs-title");
     page::window().scroll_to_with_x_and_y(0.0, 0.0);
     let label = Signal::derive(move || back_to.map_or_else(|| name.get(), Into::into));
     let title = Signal::derive(move || fill(w().settings.settings, &[("name", &name.get())]));
-    let under = Signal::derive(move || if ctx.homes.with(|v| v.len() > 1) { home.info.with(|s| s.name.clone()) } else { String::new() });
+    let under = Signal::derive(move || {
+        if ctx.homes.with(|v| v.len() > 1) {
+            home.info.with(|s| s.name.clone())
+        } else {
+            String::new()
+        }
+    });
     let own_places = move || !f.id.with_value(|id| is_cloud_camera(ctx, home, id));
-    let talks = move || !android::in_app() && (camera.with(|c| c.as_ref().is_some_and(|c| c.talks)) || f.s.stored.with(|v| v.1.voice.is_some()));
+    let talks = move || {
+        !android::in_app()
+            && (camera.with(|c| c.as_ref().is_some_and(|c| c.talks)) || f.s.stored.with(|v| v.1.voice.is_some()))
+    };
     view! {
         <section class="set-page camera-settings">
             <Header back=(label, back) title=title id="cs-title" under=under />

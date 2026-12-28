@@ -13,7 +13,13 @@ use leptos::prelude::*;
 impl V {
     /// The video on the stage.
     pub(crate) fn video_on(self) -> Option<Recording> {
-        self.mode.with(|m| if let Mode::Still(p) | Mode::Past(p) = m { Some(p.clone()) } else { None })
+        self.mode.with(|m| {
+            if let Mode::Still(p) | Mode::Past(p) = m {
+                Some(p.clone())
+            } else {
+                None
+            }
+        })
     }
 
     /// The camera whose videos the list shows: none, all of them.

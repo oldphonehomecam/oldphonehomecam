@@ -1,6 +1,9 @@
 //! Where a camera's videos are kept: as the home's, or in places of its own.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::settings::camera_set::{CameraSet, WHERE};
 use crate::actions::wording::places::{places_question, places_words};
@@ -20,7 +23,12 @@ pub(crate) fn own_place(f: CameraForm) -> impl IntoView {
     let homes = move || home.info.with(|s| s.retention.places);
     let own = s.get(|v| v.1.places);
     let words = move |p: StoragePlaces, heading| places_words(p, has_cloud(), heading);
-    let line = Signal::derive(move || own.get().map_or_else(|| fill(w().retention.as_the_home, &[("value", &words(homes(), false))]), |p| words(p, true)));
+    let line = Signal::derive(move || {
+        own.get().map_or_else(
+            || fill(w().retention.as_the_home, &[("value", &words(homes(), false))]),
+            |p| words(p, true),
+        )
+    });
     // from what it has now to that; asking first where video goes
     let go = move |to: Option<StoragePlaces>, from: String| {
         let (was, next) = untrack(|| (own.get().unwrap_or_else(homes), to.unwrap_or_else(homes)));
@@ -37,8 +45,19 @@ pub(crate) fn own_place(f: CameraForm) -> impl IntoView {
     let place = move |i: usize, title: &'static str| {
         let on = Signal::derive(move || own.get().is_some_and(|p| [p.camera, p.home, p.cloud][i]));
         // the last one stays: videos have to be kept somewhere
-        let last = Memo::new(move |_| on.get() && own.get().is_some_and(|p| u8::from(p.camera) + u8::from(p.home) + u8::from(p.cloud && has_cloud()) == 1));
-        let line = Signal::derive(move || if last.get() { w().retention.videos_have_to_be_kept.to_string() } else { String::new() });
+        let last = Memo::new(move |_| {
+            on.get()
+                && own
+                    .get()
+                    .is_some_and(|p| u8::from(p.camera) + u8::from(p.home) + u8::from(p.cloud && has_cloud()) == 1)
+        });
+        let line = Signal::derive(move || {
+            if last.get() {
+                w().retention.videos_have_to_be_kept.to_string()
+            } else {
+                String::new()
+            }
+        });
         let id = format!("cs-place-{i}");
         let sel = StoredValue::new(format!("#{id}"));
         let set = Callback::new(move |to: bool| {

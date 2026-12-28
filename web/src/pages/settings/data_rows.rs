@@ -1,6 +1,9 @@
 //! A copy of the person's data, and the account's end.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::settings::op::Op;
@@ -17,18 +20,35 @@ pub(crate) fn DataRows(conn: Connection, deleted: RwSignal<Option<String>>) -> i
     let (export, erase) = (Op::new(), Op::new());
     let open = RwSignal::new(false);
     let download = move |_| {
-        export.run(w().settings.download_failed, http::fetch_method("GET", "/api/me/export", None), |body| files::download_json("oldphonehomecam-account-export.json", &body));
+        export.run(
+            w().settings.download_failed,
+            http::fetch_method("GET", "/api/me/export", None),
+            |body| files::download_json("oldphonehomecam-account-export.json", &body),
+        );
     };
     let act = Callback::new(move |()| {
-        erase.run(w().settings.delete_account_failed, http::fetch_method("DELETE", "/api/me", None), move |body| {
-            let bill = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["billing_notice"].as_str().map(String::from));
-            deleted.set(Some(bill.unwrap_or_else(|| w().account.your_homes_videos_and_account.into())));
-            conn.signed_out(None);
-        });
+        erase.run(
+            w().settings.delete_account_failed,
+            http::fetch_method("DELETE", "/api/me", None),
+            move |body| {
+                let bill = serde_json::from_str::<serde_json::Value>(&body)
+                    .ok()
+                    .and_then(|v| v["billing_notice"].as_str().map(String::from));
+                deleted.set(Some(
+                    bill.unwrap_or_else(|| w().account.your_homes_videos_and_account.into()),
+                ));
+                conn.signed_out(None);
+            },
+        );
     });
     let question = Signal::derive(move || {
         let paid = ctx.account.with(|a| matches!(a.plan.as_str(), "basic" | "plus"));
-        if paid && !android::in_app() { w().account.erase_with_plan } else { w().account.erase }.to_string()
+        if paid && !android::in_app() {
+            w().account.erase_with_plan
+        } else {
+            w().account.erase
+        }
+        .to_string()
     });
     view! {
         <li>

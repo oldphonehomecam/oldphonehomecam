@@ -10,7 +10,10 @@ pub fn cli_main(args: &[String]) {
         die(TRAY_USAGE);
     }
     let port = home_port();
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime");
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("tokio runtime");
     if let Err(e) = rt.block_on(run(camera_name(), port)) {
         die(&format!("no tray on this desktop: {e}"));
     }

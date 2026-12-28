@@ -15,6 +15,9 @@ fn nothing_steps_outside_the_home_folder() {
     std::os::unix::fs::symlink(dir.join("name.json"), dir.join("home/k-1/link")).unwrap();
     let base = dir.join("home");
     assert!(inside(&base, &["k-1".into()]).is_some());
-    assert!(inside(&base, &["k-1".into(), "link".into()]).is_none(), "a link out of the folder");
+    assert!(
+        inside(&base, &["k-1".into(), "link".into()]).is_none(),
+        "a link out of the folder"
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }

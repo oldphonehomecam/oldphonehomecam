@@ -13,7 +13,9 @@ impl Store {
 
     /// All keys starting with `prefix`, with their values, in key order.
     pub fn get_prefix(&self, prefix: &str) -> Result<Vec<(String, String)>> {
-        let mut st = self.db.prepare("SELECT key, value FROM kv WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key")?;
+        let mut st = self
+            .db
+            .prepare("SELECT key, value FROM kv WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key")?;
         let rows = st.query_map([prefix], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -24,7 +26,10 @@ impl Store {
     }
 
     pub fn set(&mut self, key: &str, value: &str) -> Result<()> {
-        self.db.execute("INSERT INTO kv (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value", params![key, value])?;
+        self.db.execute(
+            "INSERT INTO kv (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
         Ok(())
     }
 }

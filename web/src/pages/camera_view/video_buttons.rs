@@ -1,6 +1,9 @@
 //! Save, Share and Delete under a video.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::ask_day::is_recording;
 use crate::actions::wording::days::day_label;
@@ -29,7 +32,11 @@ pub(crate) fn actions(v: V, p: Recording) -> impl IntoView {
     let busy = Signal::derive(move || job.with(|j| j.busy.is_some()));
     let time = hm(p.start, &v.tz());
     let label = |template| fill(template, &[("time", &time)]);
-    let (sl, shl, dl) = (label(w().video_file.save_video), label(w().video_file.share_video), label(w().video_file.delete_video));
+    let (sl, shl, dl) = (
+        label(w().video_file.save_video),
+        label(w().video_file.share_video),
+        label(w().video_file.delete_video),
+    );
     let error = Signal::derive(move || job.with(|j| if j.tone == "err" { j.line.clone() } else { String::new() }));
     move || {
         let (p, sl, shl, dl) = (p.clone(), sl.clone(), shl.clone(), dl.clone());

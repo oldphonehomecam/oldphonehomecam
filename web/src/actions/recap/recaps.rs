@@ -44,7 +44,10 @@ pub(crate) fn day_address() -> Option<DayAsked> {
 }
 
 pub(crate) fn day_url(home_id: &str, day: &str, only: Option<&str>) -> String {
-    format!("#recap={day}&home={home_id}{}", only.map_or_default(|c| format!("&only={c}")))
+    format!(
+        "#recap={day}&home={home_id}{}",
+        only.map_or_default(|c| format!("&only={c}"))
+    )
 }
 
 impl Recaps {

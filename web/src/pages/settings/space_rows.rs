@@ -7,8 +7,16 @@ use leptos::prelude::*;
 
 /// How much of a limit is used: words, and a bar.
 pub(crate) fn meter(label: &'static str, used: u64, limit: u64) -> impl IntoView {
-    let p = if limit == 0 { 0.0 } else { (used as f64 / limit as f64 * 100.0).clamp(0.0, 100.0) };
-    let words = if limit == 0 { fill(w().account.used, &[("size", &gb(used))]) } else { fill(w().account.of, &[("size", &gb(used)), ("size2", &gb(limit))]) };
+    let p = if limit == 0 {
+        0.0
+    } else {
+        (used as f64 / limit as f64 * 100.0).clamp(0.0, 100.0)
+    };
+    let words = if limit == 0 {
+        fill(w().account.used, &[("size", &gb(used))])
+    } else {
+        fill(w().account.of, &[("size", &gb(used)), ("size2", &gb(limit))])
+    };
     let full = p >= 90.0;
     view! {
         <li>

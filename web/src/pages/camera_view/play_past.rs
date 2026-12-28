@@ -18,7 +18,13 @@ impl V {
     /// A recording's pieces, in order.
     pub(crate) async fn pieces(self, c: &Client, p: &Recording) -> Res<Vec<Piece>> {
         let home_id = self.home_id.try_get_value().ok_or("disconnected")?;
-        let mut v: Vec<Piece> = c.query(Query::RecordingPieces { home_id, camera: p.camera.clone(), recording: p.id.clone() }).await?;
+        let mut v: Vec<Piece> = c
+            .query(Query::RecordingPieces {
+                home_id,
+                camera: p.camera.clone(),
+                recording: p.id.clone(),
+            })
+            .await?;
         v.sort_by_key(|x| x.seq);
         Ok(v)
     }
@@ -29,7 +35,11 @@ impl V {
             return;
         }
         // tried again (the connection came back): from where it was
-        let from = if again && self.frame.get_untracked() { self.video.get_untracked().map_or(0.0, |v| v.current_time()) } else { 0.0 };
+        let from = if again && self.frame.get_untracked() {
+            self.video.get_untracked().map_or(0.0, |v| v.current_time())
+        } else {
+            0.0
+        };
         self.stop_live(false);
         let mine = self.reset(Mode::Past(p.clone()));
         let name = self.name.get_untracked();
@@ -48,7 +58,9 @@ impl V {
     /// Play a recording from `from`: its first piece, then those around where it plays, wherever the
     /// person goes in it, until something else is on the stage.
     pub(crate) async fn load_past(self, p: &Recording, mine: u32, from: f64) -> Result<(), VideoProblem> {
-        let (Some(c), Some(v)) = (self.ctx.client_soon().await, self.video.try_get_untracked().flatten()) else { return Err(VideoProblem::Disconnected) };
+        let (Some(c), Some(v)) = (self.ctx.client_soon().await, self.video.try_get_untracked().flatten()) else {
+            return Err(VideoProblem::Disconnected);
+        };
         let pieces = self.pieces(&c, p).await?;
         let (init, chunks) = pieces.split_first().ok_or(VideoProblem::Gone)?;
         let init = {
@@ -56,7 +68,9 @@ impl V {
             self.keep_piece(mine, &init.hash, &b);
             b
         };
-        let mime = mime_of(&init).or_else(|| p.codec.as_ref().map(|c| format!("video/mp4; codecs=\"{c}\""))).ok_or(VideoProblem::UnsupportedCodec)?;
+        let mime = mime_of(&init)
+            .or_else(|| p.codec.as_ref().map(|c| format!("video/mp4; codecs=\"{c}\"")))
+            .ok_or(VideoProblem::UnsupportedCodec)?;
         let first = c.fetch(&chunks.first().ok_or(VideoProblem::Gone)?.hash).await?;
         if self.epoch.try_get_value() != Some(mine) {
             return Ok(());

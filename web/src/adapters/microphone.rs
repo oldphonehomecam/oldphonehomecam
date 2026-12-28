@@ -12,7 +12,9 @@ use protocol::voice::RATE;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{AudioBuffer, BlobEvent, MediaRecorder, MediaStream, MediaStreamConstraints, MediaStreamTrack, OfflineAudioContext};
+use web_sys::{
+    AudioBuffer, BlobEvent, MediaRecorder, MediaStream, MediaStreamConstraints, MediaStreamTrack, OfflineAudioContext,
+};
 
 /// The microphone, recording from [`Mic::open`] on; dropping it lets go of it.
 pub struct Mic {
@@ -37,7 +39,10 @@ impl Mic {
         js::set(&audio, "noiseSuppression", true);
         js::set(&audio, "autoGainControl", true);
         c.set_audio(&audio);
-        let asked = nav.media_devices().and_then(|m| m.get_user_media_with_constraints(&c)).map_err(|_| NoMic::Failed)?;
+        let asked = nav
+            .media_devices()
+            .and_then(|m| m.get_user_media_with_constraints(&c))
+            .map_err(|_| NoMic::Failed)?;
         let stream: MediaStream = match JsFuture::from(asked).await {
             Ok(s) => s.unchecked_into(),
             Err(e) => {
@@ -73,7 +78,14 @@ impl Mic {
         recorder.set_ondataavailable(Some(on_part.as_ref().unchecked_ref()));
         recorder.set_onstop(Some(on_stop.as_ref().unchecked_ref()));
         recorder.start()?;
-        Ok(Self { stream, recorder, parts, stopped: Some(stopped), _on_part: on_part, _on_stop: on_stop })
+        Ok(Self {
+            stream,
+            recorder,
+            parts,
+            stopped: Some(stopped),
+            _on_part: on_part,
+            _on_stop: on_stop,
+        })
     }
 
     /// Stop recording: what was said, as loud as it can be without distortion.
@@ -86,7 +98,8 @@ impl Mic {
         let blob = web_sys::Blob::new_with_blob_sequence(&self.parts).map_err(msg)?;
         let bytes = wait::<js_sys::ArrayBuffer>(blob.array_buffer()).await?;
         // decoding in a context of this rate also brings the sound to it
-        let ctx = OfflineAudioContext::new_with_number_of_channels_and_length_and_sample_rate(1, 1, RATE as f32).map_err(msg)?;
+        let ctx = OfflineAudioContext::new_with_number_of_channels_and_length_and_sample_rate(1, 1, RATE as f32)
+            .map_err(msg)?;
         let sound = wait::<AudioBuffer>(ctx.decode_audio_data(&bytes).map_err(msg)?).await?;
         Ok(samples(&sound.get_channel_data(0).map_err(msg)?))
     }

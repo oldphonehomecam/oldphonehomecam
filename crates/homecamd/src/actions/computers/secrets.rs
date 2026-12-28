@@ -5,7 +5,13 @@ use protocol::computer::Secrets;
 use crate::actions::home::this_computer::ThisComputer;
 
 /// The files a computer in charge gives the others, under the store.
-pub(crate) const FILES: [&str; 5] = ["name.json", "name-cert/cert.pem", "name-cert/key.pem", "name-cert/issued", "name-cert/account.json"];
+pub(crate) const FILES: [&str; 5] = [
+    "name.json",
+    "name-cert/cert.pem",
+    "name-cert/key.pem",
+    "name-cert/issued",
+    "name-cert/account.json",
+];
 
 pub(crate) const SERVER_FILE: &str = "cloud-link.json";
 
@@ -30,8 +36,15 @@ impl ThisComputer {
     }
 
     pub(crate) fn secrets(&self) -> Secrets {
-        let read = |f: &str| std::fs::read_to_string(self.computers.dir.join(f)).ok().map(|t| (f.to_string(), t));
-        Secrets { cloud: self.cloud.lock().expect("cloud lock").clone(), files: FILES.iter().filter_map(|f| read(f)).collect() }
+        let read = |f: &str| {
+            std::fs::read_to_string(self.computers.dir.join(f))
+                .ok()
+                .map(|t| (f.to_string(), t))
+        };
+        Secrets {
+            cloud: self.cloud.lock().expect("cloud lock").clone(),
+            files: FILES.iter().filter_map(|f| read(f)).collect(),
+        }
     }
 
     pub(crate) fn keep_secrets(&self, s: &Secrets) -> std::io::Result<()> {

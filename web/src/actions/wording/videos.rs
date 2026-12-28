@@ -28,8 +28,17 @@ pub(crate) fn seen_words(p: &Recording, in_sentence: bool) -> String {
 
 pub(crate) fn videos(n: usize, in_sentence: bool) -> String {
     if n == 0 {
-        return if in_sentence { w().day.videos_zero_inline } else { w().day.videos_zero }.into();
+        return if in_sentence {
+            w().day.videos_zero_inline
+        } else {
+            w().day.videos_zero
+        }
+        .into();
     }
-    let template = if crate::locales::lang().one(n as i64) { w().day.videos_one } else { w().day.videos_other };
+    let template = if crate::locales::lang().one(n as i64) {
+        w().day.videos_one
+    } else {
+        w().day.videos_other
+    };
     fill(template, &[("n", &n)])
 }

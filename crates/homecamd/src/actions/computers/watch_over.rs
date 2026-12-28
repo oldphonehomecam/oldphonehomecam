@@ -26,7 +26,12 @@ pub(crate) async fn run(computer: Arc<ThisComputer>) {
         tick.tick().await;
         // a home's only computer has nobody to look for
         if mdns.is_none() && (me.join != Join::Own || !records(&computer).is_empty()) {
-            mdns = crate::adapters::mdns::computers::Computers::start(&computer.home_id, &me.key.id, computer.lan_ip(), computer.serves.1);
+            mdns = crate::adapters::mdns::computers::Computers::start(
+                &computer.home_id,
+                &me.key.id,
+                computer.lan_ip(),
+                computer.serves.1,
+            );
         }
         if let Some(m) = &mdns {
             m.heard(|id, at| {

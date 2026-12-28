@@ -26,7 +26,15 @@ fn why_not(f: &Frame<'_>, key_at: Option<i64>) -> Option<&'static str> {
 }
 
 /// The camera's own video, until it ends. `clock`: the recording's, µs.
-pub(crate) fn read_own(from: &mut impl Read, camera: &Camera, seen: &Seen, unfit: &Mutex<Option<&'static str>>, latest: &Mutex<Latest>, (w, h): (u32, u32), clock: impl Fn() -> i64) {
+pub(crate) fn read_own(
+    from: &mut impl Read,
+    camera: &Camera,
+    seen: &Seen,
+    unfit: &Mutex<Option<&'static str>>,
+    latest: &Mutex<Latest>,
+    (w, h): (u32, u32),
+    clock: impl Fn() -> i64,
+) {
     let (mut reader, mut ours, mut buf) = (Reader::default(), Clock::default(), vec![0u8; 1 << 16]);
     let (mut headed, mut key_at) = (None::<Vec<u8>>, None::<i64>);
     while let Ok(k @ 1..) = from.read(&mut buf) {
@@ -63,7 +71,14 @@ pub(crate) fn read_own(from: &mut impl Read, camera: &Camera, seen: &Seen, unfit
 }
 
 /// The small pictures movement is looked for in, until they end.
-pub(crate) fn read_small(mut from: impl Read, camera: &Camera, seen: &Seen, latest: &Mutex<Latest>, ffmpeg: &str, now: impl Fn() -> i64) {
+pub(crate) fn read_small(
+    mut from: impl Read,
+    camera: &Camera,
+    seen: &Seen,
+    latest: &Mutex<Latest>,
+    ffmpeg: &str,
+    now: impl Fn() -> i64,
+) {
     let mut gray = vec![0u8; detect::W * detect::H];
     while from.read_exact(&mut gray).is_ok() {
         seen.picture();

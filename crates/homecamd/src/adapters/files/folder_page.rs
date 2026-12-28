@@ -59,8 +59,17 @@ pub(crate) fn listing(dir: &Path, parts: &[String], names: &[(String, String)]) 
             (true, false) => named(name).map_or_else(|| name.clone(), |n| format!("{n} ({name})")),
             _ => name.clone(),
         };
-        let (href, n) = if *file { (name.clone(), size(*len)) } else { (format!("{name}/"), String::new()) };
-        let _ = write!(h, "<tr><td><a href=\"{}\">{}</a></td><td class=n>{n}</td></tr>", esc(&href), esc(&label));
+        let (href, n) = if *file {
+            (name.clone(), size(*len))
+        } else {
+            (format!("{name}/"), String::new())
+        };
+        let _ = write!(
+            h,
+            "<tr><td><a href=\"{}\">{}</a></td><td class=n>{n}</td></tr>",
+            esc(&href),
+            esc(&label)
+        );
     }
     h.push_str("</table></html>");
     Ok(h)

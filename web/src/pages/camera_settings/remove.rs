@@ -1,6 +1,9 @@
 //! Putting a camera away, or removing it.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::settings::camera_set::{CameraSet, REMOVE};
 use crate::actions::settings::camera_store::camera_ref;
@@ -24,12 +27,23 @@ pub(crate) fn put_away(f: CameraForm) -> impl IntoView {
 pub(crate) fn remove_row(f: CameraForm, gone: Callback<Gone>) -> impl IntoView {
     let CameraForm { ctx, q, .. } = f;
     let act = move || {
-        let Some(c) = ctx.client.get_untracked() else { return q.err.set(why("disconnected")) };
-        let (home_id, id, name) = (f.home.info.with_untracked(|s| s.id.clone()), f.id.get_value(), f.name.get_untracked());
+        let Some(c) = ctx.client.get_untracked() else {
+            return q.err.set(why("disconnected"));
+        };
+        let (home_id, id, name) = (
+            f.home.info.with_untracked(|s| s.id.clone()),
+            f.id.get_value(),
+            f.name.get_untracked(),
+        );
         q.busy.set(true);
         q.err.set(String::new());
         spawn_local(async move {
-            match c.act(Action::RemoveCamera { camera: camera_ref(&c, &home_id, &id) }).await {
+            match c
+                .act(Action::RemoveCamera {
+                    camera: camera_ref(&c, &home_id, &id),
+                })
+                .await
+            {
                 Ok(()) => q.close_then(move || gone.run(Gone::Removed(name.clone()))),
                 Err(e) => {
                     q.busy.try_set(false);
@@ -39,9 +53,19 @@ pub(crate) fn remove_row(f: CameraForm, gone: Callback<Gone>) -> impl IntoView {
         });
     };
     let ask = move |_| {
-        let template = if f.s.stored.with_untracked(|v| v.1.retired) { w().camera_settings.remove_camera } else { w().camera_settings.remove_camera_keep };
+        let template = if f.s.stored.with_untracked(|v| v.1.retired) {
+            w().camera_settings.remove_camera
+        } else {
+            w().camera_settings.remove_camera_keep
+        };
         let text = fill(template, &[("name", &f.name.get_untracked())]);
-        q.ask(REMOVE, text, (w().camera_settings.remove, w().camera_settings.removing), "#cs-remove".into(), act);
+        q.ask(
+            REMOVE,
+            text,
+            (w().camera_settings.remove, w().camera_settings.removing),
+            "#cs-remove".into(),
+            act,
+        );
     };
     view! {
         <Show when=move || !q.is_at(REMOVE)>

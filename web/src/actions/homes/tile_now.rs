@@ -1,6 +1,9 @@
 //! A camera as its tile shows it.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::homes::computer_offline::computer_offline;
@@ -35,7 +38,13 @@ impl TileNow {
         let camera = {
             let id = id.to_string();
             Memo::new(move |prev: Option<&Camera>| {
-                home.info.with(|s| s.cameras.iter().find(|c| c.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| Camera { id: id.clone(), ..Camera::default() })
+                home.info
+                    .with(|s| s.cameras.iter().find(|c| c.id == id).cloned())
+                    .or_else(|| prev.cloned())
+                    .unwrap_or_else(|| Camera {
+                        id: id.clone(),
+                        ..Camera::default()
+                    })
             })
         };
         // back from another page: the one it had
@@ -43,28 +52,64 @@ impl TileNow {
         let pic = RwSignal::new(had.map_or(Pic::Loading, |(u, at)| Pic::Shown(u, at)));
         let joining = Memo::new(move |_| camera.with(|c| !c.online && ctx.joined.with(|j| j.contains(&c.id))));
         let off = Memo::new(move |_| {
-            ctx.connected.get() && ctx.fresh.get() && !joining.get() && camera.with(|c| !c.online && !c.settings.retired) || computer_offline(ctx, home).is_some() && camera.with(|c| !c.online)
+            ctx.connected.get()
+                && ctx.fresh.get()
+                && !joining.get()
+                && camera.with(|c| !c.online && !c.settings.retired)
+                || computer_offline(ctx, home).is_some() && camera.with(|c| !c.online)
         });
         let records = {
             let id = id.to_string();
-            Memo::new(move |_| ctx.connected.get() && camera.with(|c| c.online) && today.all.with(|v| v.iter().find(|v| v.p.camera == id).is_some_and(|v| v.p.open)))
+            Memo::new(move |_| {
+                ctx.connected.get()
+                    && camera.with(|c| c.online)
+                    && today
+                        .all
+                        .with(|v| v.iter().find(|v| v.p.camera == id).is_some_and(|v| v.p.open))
+            })
         };
         let age = Memo::new(move |_| {
             let now = ctx.now.get();
-            pic.with(|p| if let Pic::Shown(_, t0) = p { (now - t0 > 600_000).then(|| ctx.ago(*t0, &home.tz())) } else { None })
+            pic.with(|p| {
+                if let Pic::Shown(_, t0) = p {
+                    (now - t0 > 600_000).then(|| ctx.ago(*t0, &home.tz()))
+                } else {
+                    None
+                }
+            })
         });
-        let t = Self { ctx, home, today, camera, pic, fetching: StoredValue::new(false), joining, off, records, age };
+        let t = Self {
+            ctx,
+            home,
+            today,
+            camera,
+            pic,
+            fetching: StoredValue::new(false),
+            joining,
+            off,
+            records,
+            age,
+        };
         t.follow();
         t
     }
 
     pub(crate) fn label(self) -> String {
-        let Self { camera, joining, off, records, .. } = self;
+        let Self {
+            camera,
+            joining,
+            off,
+            records,
+            ..
+        } = self;
         let name = camera.with(|c| c.name.clone());
         let template = if off.get() {
             let seen = camera.with(|c| c.seen);
             if seen > 0 {
-                return fill(w().tiles.live_offline, &[("name", &name), ("time", &since(seen, &self.home.tz()))]);
+                return fill(
+                    w().tiles.live_offline,
+                    &[("name", &name), ("time", &since(seen, &self.home.tz()))],
+                );
             }
             w().tiles.live_never
         } else if joining.get() {

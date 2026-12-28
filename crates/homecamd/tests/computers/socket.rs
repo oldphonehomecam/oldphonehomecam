@@ -16,7 +16,12 @@ impl Ws {
 
     pub async fn hear(&mut self) -> Msg {
         loop {
-            match tokio::time::timeout(Duration::from_secs(5), self.0.next()).await.expect("an answer").expect("open").expect("no error") {
+            match tokio::time::timeout(Duration::from_secs(5), self.0.next())
+                .await
+                .expect("an answer")
+                .expect("open")
+                .expect("no error")
+            {
                 Message::Text(t) => return Msg::from_json(&t).unwrap(),
                 Message::Close(_) => panic!("it hung up"),
                 _ => {}

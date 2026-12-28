@@ -1,6 +1,9 @@
 //! What a home's parts ask of it: in the cloud only, offline, changed from here or not.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -25,7 +28,10 @@ impl HomeCtx {
         if let Some(m) = self.meta(ctx) {
             return m.is_cloud_only();
         }
-        self.health.with(|h| h.as_ref().is_some_and(|h| h.computer_online && h.computer_started == 0 && h.lan.is_empty()))
+        self.health.with(|h| {
+            h.as_ref()
+                .is_some_and(|h| h.computer_online && h.computer_started == 0 && h.lan.is_empty())
+        })
     }
 
     /// Count of online direct cloud cameras when a linked/hybrid home computer is offline.
@@ -33,7 +39,13 @@ impl HomeCtx {
         if ctx.lan.get() || self.is_cloud_only(ctx) {
             return 0;
         }
-        self.meta(ctx).map_or(0, |m| if m.is_hybrid_partial_offline() { m.direct_cameras_online } else { 0 })
+        self.meta(ctx).map_or(0, |m| {
+            if m.is_hybrid_partial_offline() {
+                m.direct_cameras_online
+            } else {
+                0
+            }
+        })
     }
 
     /// A home made on the web with a home computer: from outside, our server answers for that computer

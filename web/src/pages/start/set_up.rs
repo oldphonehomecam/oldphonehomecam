@@ -1,4 +1,5 @@
-//! The first time, in a browser on the home computer itself: the home's name and its owner password. The home computer says when that's so (`/api/me`, `setup`).
+//! The first time, in a browser on the home computer itself: the home's name and its owner password. The home
+//! computer says when that's so (`/api/me`, `setup`).
 
 use crate::components::icon;
 use crate::locales::{fill, w};
@@ -36,7 +37,14 @@ pub(crate) struct NewHome {
 }
 
 impl NewHome {
-    pub(crate) fn field(self, id: &'static str, label: &'static str, hint: &'static str, value: RwSignal<String>, complete: &'static str) -> impl IntoView {
+    pub(crate) fn field(
+        self,
+        id: &'static str,
+        label: &'static str,
+        hint: &'static str,
+        value: RwSignal<String>,
+        complete: &'static str,
+    ) -> impl IntoView {
         let Self { shown, error, .. } = self;
         let secret = complete == "new-password";
         view! {
@@ -52,7 +60,15 @@ impl NewHome {
     }
 
     pub(crate) fn form(self) -> impl IntoView {
-        let Self { name, password, again, shown, busy, error, .. } = self;
+        let Self {
+            name,
+            password,
+            again,
+            shown,
+            busy,
+            error,
+            ..
+        } = self;
         let submit = move |e: leptos::ev::SubmitEvent| {
             e.prevent_default();
             self.submit();

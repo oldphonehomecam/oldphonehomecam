@@ -11,7 +11,8 @@ val Context.saved: SharedPreferences get() = getSharedPreferences("homecam", Con
 /** The text kept as [key], empty when there is none. */
 fun SharedPreferences.text(key: String): String = getString(key, "") ?: ""
 
-fun SharedPreferences.isPaired(): Boolean = !getString("home_id", "").isNullOrEmpty() && !getString("computer", "").isNullOrEmpty()
+fun SharedPreferences.isPaired(): Boolean =
+    !getString("home_id", "").isNullOrEmpty() && !getString("computer", "").isNullOrEmpty()
 
 fun SharedPreferences.serverOrigin(): String =
     getString("server", DEFAULT_SERVER)?.trim()?.ifBlank { DEFAULT_SERVER }?.trimEnd('/') ?: DEFAULT_SERVER

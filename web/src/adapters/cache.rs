@@ -19,7 +19,10 @@ pub(crate) fn storage() -> Option<web_sys::Storage> {
 }
 
 pub(crate) fn keys(s: &web_sys::Storage, pre: &str) -> Vec<String> {
-    (0..s.length().unwrap_or(0)).filter_map(|i| s.key(i).ok().flatten()).filter(|k| k.starts_with(pre)).collect()
+    (0..s.length().unwrap_or(0))
+        .filter_map(|i| s.key(i).ok().flatten())
+        .filter(|k| k.starts_with(pre))
+        .collect()
 }
 
 /// When an entry was kept, and what it says (`<ms> <json>`).
@@ -36,7 +39,9 @@ pub fn get<T: DeserializeOwned>(key: &str) -> Option<(Ms, T)> {
 }
 
 pub fn put<T: Serialize>(key: &str, v: &T) {
-    let (Some(s), Ok(json)) = (storage(), serde_json::to_string(v)) else { return };
+    let (Some(s), Ok(json)) = (storage(), serde_json::to_string(v)) else {
+        return;
+    };
     let (key, v) = (format!("{PRE}{key}"), format!("{} {json}", clock::now_ms()));
     if s.set_item(&key, &v).is_err() {
         // full: the days go, the newest is kept if it fits now
@@ -44,7 +49,19 @@ pub fn put<T: Serialize>(key: &str, v: &T) {
         let _ = s.set_item(&key, &v);
     }
     if key.starts_with(DAY) {
-        let mut days: Vec<(Ms, String)> = keys(&s, DAY).into_iter().map(|k| (s.get_item(&k).ok().flatten().and_then(|v| parts(&v).map(|p| p.0)).unwrap_or(0), k)).collect();
+        let mut days: Vec<(Ms, String)> = keys(&s, DAY)
+            .into_iter()
+            .map(|k| {
+                (
+                    s.get_item(&k)
+                        .ok()
+                        .flatten()
+                        .and_then(|v| parts(&v).map(|p| p.0))
+                        .unwrap_or(0),
+                    k,
+                )
+            })
+            .collect();
         if days.len() > DAYS {
             days.sort();
             let old: Vec<String> = days.drain(..days.len() - DAYS).map(|d| d.1).collect();
@@ -63,7 +80,13 @@ pub(crate) fn remove(s: &web_sys::Storage, keys: &[String]) {
 pub fn prune() {
     let Some(s) = storage() else { return };
     let now = clock::now_ms();
-    let old = |k: &String| s.get_item(k).ok().flatten().and_then(|v| parts(&v).map(|p| p.0)).is_none_or(|at| now - at >= KEEP);
+    let old = |k: &String| {
+        s.get_item(k)
+            .ok()
+            .flatten()
+            .and_then(|v| parts(&v).map(|p| p.0))
+            .is_none_or(|at| now - at >= KEEP)
+    };
     remove(&s, &keys(&s, PRE).into_iter().filter(old).collect::<Vec<_>>());
 }
 

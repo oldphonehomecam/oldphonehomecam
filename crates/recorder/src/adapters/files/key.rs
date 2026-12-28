@@ -26,24 +26,34 @@ impl DeviceKey {
         let kept = match std::fs::read(file) {
             // a damaged one (a phone that lost power as it was made) is no key: a new one, which
             // the owner approves again, or this device could never be a camera any more
-            Ok(b) => read(&b).inspect_err(|_| eprintln!("recorder: the key in {} is damaged: making a new one", file.display())).ok(),
+            Ok(b) => read(&b)
+                .inspect_err(|_| eprintln!("recorder: the key in {} is damaged: making a new one", file.display()))
+                .ok(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(format!("cannot read the key: {e}")),
         };
         let pair = if let Some(p) = kept {
             p
         } else {
-            let doc = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng).map_err(|_| "cannot make a key")?;
+            let doc = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &rng)
+                .map_err(|_| "cannot make a key")?;
             write_safely(file, doc.as_ref()).map_err(|e| format!("cannot keep the key: {e}"))?;
             read(doc.as_ref()).map_err(|_| "cannot make a key")?
         };
         let raw = pair.public_key().as_ref();
-        Ok(Self { id: format!("k-{}", &domain::hash(raw)[..24]), public: hex(raw), pair })
+        Ok(Self {
+            id: format!("k-{}", &domain::hash(raw)[..24]),
+            public: hex(raw),
+            pair,
+        })
     }
 
     /// The proof for the home computer's challenge: `homecam-camera:` + nonce, signed (r||s, hex).
     pub fn sign(&self, nonce: &str) -> Result<String, String> {
-        let sig = self.pair.sign(&SystemRandom::new(), format!("homecam-camera:{nonce}").as_bytes()).map_err(|_| "cannot sign")?;
+        let sig = self
+            .pair
+            .sign(&SystemRandom::new(), format!("homecam-camera:{nonce}").as_bytes())
+            .map_err(|_| "cannot sign")?;
         Ok(hex(sig.as_ref()))
     }
 }

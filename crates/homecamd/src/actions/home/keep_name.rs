@@ -28,12 +28,21 @@ pub struct Ca {
 
 /// Get the home's name (once), then keep its certificate. Retries every hour while the names
 /// server can't be reached. Runs forever.
-pub(crate) async fn keep_name(computer: Arc<ThisComputer>, server: String, server_ca: Option<PathBuf>, ca: Ca, dir: PathBuf, by_name: Arc<ByName>) {
+pub(crate) async fn keep_name(
+    computer: Arc<ThisComputer>,
+    server: String,
+    server_ca: Option<PathBuf>,
+    ca: Ca,
+    dir: PathBuf,
+    by_name: Arc<ByName>,
+) {
     let name = loop {
         match name(&server, &dir, server_ca.as_deref()).await {
             Ok(n) => break n,
             Err(e) => {
-                eprintln!("homecamd: no home name yet ({e}); browsers warn once on the HTTPS page; trying again in an hour");
+                eprintln!(
+                    "homecamd: no home name yet ({e}); browsers warn once on the HTTPS page; trying again in an hour"
+                );
                 tokio::time::sleep(Duration::from_secs(3600)).await;
             }
         }
@@ -42,14 +51,24 @@ pub(crate) async fn keep_name(computer: Arc<ThisComputer>, server: String, serve
     *by_name.suffix.write().expect("name lock") = Some(format!(".{domain}"));
     *computer.named.lock().expect("name lock") = Some((domain.clone(), by_name.named.clone()));
     eprintln!("homecamd: this home's name is *.{domain}");
-    let acme = Acme { domains: vec![format!("*.{domain}")], email: None, directory: ca.directory, root: ca.root, dir: dir.join("name-cert"), dns: Some(set_txt(server, name, server_ca)) };
+    let acme = Acme {
+        domains: vec![format!("*.{domain}")],
+        email: None,
+        directory: ca.directory,
+        root: ca.root,
+        dir: dir.join("name-cert"),
+        dns: Some(set_txt(server, name, server_ca)),
+    };
     acme.run(by_name.named.clone()).await;
 }
 
 /// The home's name: kept in `dir/name.json`, else a new one from the names server.
 pub(crate) async fn name(server: &str, dir: &Path, ca: Option<&Path>) -> Result<Name, Error> {
     let f = dir.join("name.json");
-    if let Ok(n) = std::fs::read(&f).map_err(Error::from).and_then(|b| serde_json::from_slice::<Name>(&b).map_err(Error::from)) {
+    if let Ok(n) = std::fs::read(&f)
+        .map_err(Error::from)
+        .and_then(|b| serde_json::from_slice::<Name>(&b).map_err(Error::from))
+    {
         return Ok(n);
     }
     let n: Name = serde_json::from_str(&post(server, "/api/names", "{}", ca).await?)?;

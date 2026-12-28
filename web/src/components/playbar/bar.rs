@@ -1,4 +1,6 @@
-//! The controls over a recording: play and pause, 10 seconds back and on, and a line to go anywhere in it. The browser's own wait until all of a video is here before they show its length; these know it from the start, and what isn't here yet is fetched when it's asked for.
+//! The controls over a recording: play and pause, 10 seconds back and on, and a line to go anywhere in it. The
+//! browser's own wait until all of a video is here before they show its length; these know it from the start,
+//! and what isn't here yet is fetched when it's asked for.
 
 use crate::adapters::player::buffer::ranges;
 use crate::adapters::{clock, video_element};
@@ -23,7 +25,17 @@ pub(crate) struct PlayState {
 
 pub(crate) fn state_of(v: &web_sys::HtmlVideoElement, len: Option<f64>) -> PlayState {
     let d = v.duration();
-    PlayState { at: v.current_time(), paused: v.paused(), waits: !v.paused() && v.ready_state() < 3, len: if d.is_finite() && d > 0.0 { d } else { len.unwrap_or(0.0) }, here: ranges(&v.buffered()) }
+    PlayState {
+        at: v.current_time(),
+        paused: v.paused(),
+        waits: !v.paused() && v.ready_state() < 3,
+        len: if d.is_finite() && d > 0.0 {
+            d
+        } else {
+            len.unwrap_or(0.0)
+        },
+        here: ranges(&v.buffered()),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -45,10 +57,14 @@ pub(crate) struct Bar {
 
 impl Bar {
     pub(crate) fn read(self) {
-        let Some(v) = self.video.try_get_untracked().flatten() else { return };
+        let Some(v) = self.video.try_get_untracked().flatten() else {
+            return;
+        };
         let s = state_of(&v, self.len.get_untracked());
         let rests = s.paused || s.waits;
-        let over = self.held.with_untracked(Option::is_none) && !rests && clock::now_ms() - self.touched.get_value() > SHOWN_MS;
+        let over = self.held.with_untracked(Option::is_none)
+            && !rests
+            && clock::now_ms() - self.touched.get_value() > SHOWN_MS;
         if self.now.with_untracked(|n| *n != s) {
             self.now.set(s);
         }

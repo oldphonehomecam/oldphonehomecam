@@ -1,6 +1,9 @@
 //! What the camera view follows of the page: its title, the tab, the keyboard, leaving.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::adapters::page::visible;
 use crate::adapters::{page, video_element};
@@ -19,7 +22,11 @@ pub(crate) fn doc() -> web_sys::Document {
 /// What the view follows of the page: its title, the tab hidden and shown, the keyboard, leaving.
 pub(crate) fn follow_page(v: V, nav: Nav) {
     Effect::new(move |_| {
-        let t = if nav.settings.get() { fill(w().page.title_camera_settings, &[("name", &v.name.get())]) } else { fill(w().page.title_home, &[("name", &v.name.get())]) };
+        let t = if nav.settings.get() {
+            fill(w().page.title_camera_settings, &[("name", &v.name.get())])
+        } else {
+            fill(w().page.title_home, &[("name", &v.name.get())])
+        };
         doc().set_title(&t);
     });
     // the page hidden (phone locked, another tab): live stops, and comes back with it
@@ -50,13 +57,22 @@ pub(crate) fn follow_page(v: V, nav: Nav) {
 
 /// The keyboard: arrows, space, F and Escape, unless a control under the focus has its own use for them.
 pub(crate) fn on_key(v: V, nav: Nav, e: &leptos::ev::KeyboardEvent) {
-    if e.default_prevented() || e.ctrl_key() || e.alt_key() || e.meta_key() || nav.settings.get_untracked() || v.confirm.is_open_now() {
+    if e.default_prevented()
+        || e.ctrl_key()
+        || e.alt_key()
+        || e.meta_key()
+        || nav.settings.get_untracked()
+        || v.confirm.is_open_now()
+    {
         return;
     }
     // a control with a use of its own for the key keeps it
     let on = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok());
     let own = |sel: &str| on.as_ref().is_some_and(|e| e.closest(sel).ok().flatten().is_some());
-    if own("input, select, textarea, dialog, [role=slider], .vc") || (e.key() == " " && own("button, a")) || (!e.shift_key() && e.key().starts_with("Arrow") && own(".days")) {
+    if own("input, select, textarea, dialog, [role=slider], .vc")
+        || (e.key() == " " && own("button, a"))
+        || (!e.shift_key() && e.key().starts_with("Arrow") && own(".days"))
+    {
         return;
     }
     // as Back; in full screen the browser keeps Escape for leaving it

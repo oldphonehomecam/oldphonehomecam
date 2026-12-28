@@ -12,7 +12,13 @@ pub(crate) fn crop(boxes: &[[f32; 4]], aspect: f64) -> (f64, f64, f64, f64) {
         let y0 = f64::from(boxes.iter().map(|b| b[1]).fold(1.0, f32::min));
         let x1 = f64::from(boxes.iter().map(|b| b[2]).fold(0.0, f32::max));
         let y1 = f64::from(boxes.iter().map(|b| b[3]).fold(0.0, f32::max));
-        (f64::midpoint(x0, x1) * w_full, f64::midpoint(y0, y1), ((x1 - x0) * w_full * 1.6).max((y1 - y0) * 1.6 * ratio).max(w_full * 0.45))
+        (
+            f64::midpoint(x0, x1) * w_full,
+            f64::midpoint(y0, y1),
+            ((x1 - x0) * w_full * 1.6)
+                .max((y1 - y0) * 1.6 * ratio)
+                .max(w_full * 0.45),
+        )
     };
     cw = cw.min(w_full);
     let mut ch = cw / ratio;

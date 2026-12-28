@@ -31,7 +31,14 @@ pub(crate) struct Run {
 }
 
 impl Run {
-    pub(crate) fn start(c: &Config, enc: &Encoder, camera: &Arc<Camera>, seen: &Arc<Seen>, encode: (u32, u32), t0_us: i64) -> Result<Self, String> {
+    pub(crate) fn start(
+        c: &Config,
+        enc: &Encoder,
+        camera: &Arc<Camera>,
+        seen: &Arc<Seen>,
+        encode: (u32, u32),
+        t0_us: i64,
+    ) -> Result<Self, String> {
         let (max_h, fps) = (encode.0, encode.1.clamp(1, 30));
         let (w, h) = out_size(c.size, max_h);
         let pipe = Arc::new(Pipe::new(&c.dir).map_err(|e| format!("no way for the pictures: {e}"))?);
@@ -39,7 +46,11 @@ impl Run {
         let filter = format!("[0:v]split=2[v][p];[v]fps={fps},scale={w}:{h},{}[vo];[p]fps=2,scale={}:{}:flags=fast_bilinear,format=gray[po]", enc.upload, detect::W, detect::H);
         let (mut feeder, stdin, input) = match &c.input {
             Input::Ffmpeg(args) => (None, Stdio::null(), args.clone()),
-            Input::Wifi(_) => (None, Stdio::piped(), address::args(true).into_iter().map(String::from).collect()),
+            Input::Wifi(_) => (
+                None,
+                Stdio::piped(),
+                address::args(true).into_iter().map(String::from).collect(),
+            ),
             Input::PiCamera => {
                 let mut f = Command::new("rpicam-vid")
                     .args(pi_camera(c.size, fps))
@@ -55,20 +66,42 @@ impl Run {
         // few threads: ffmpeg takes one per core and keeps pictures for each, 500 MB on a big computer
         // where ~130 do the same work
         let child = Command::new(&c.ffmpeg)
-            .args(["-hide_banner", "-loglevel", "warning", "-nostdin", "-filter_threads", "1", "-filter_complex_threads", "1"])
+            .args([
+                "-hide_banner",
+                "-loglevel",
+                "warning",
+                "-nostdin",
+                "-filter_threads",
+                "1",
+                "-filter_complex_threads",
+                "1",
+            ])
             .args(&enc.hw)
             .args(["-threads", "1"])
             .args(&input)
             .args(["-filter_complex", &filter])
             .args(["-map", "[vo]"])
             .args(&enc.args)
-            .args(["-b:v", &rate, "-maxrate", &rate, "-g", &(fps * 2).to_string(), "-bf", "0"])
+            .args([
+                "-b:v",
+                &rate,
+                "-maxrate",
+                &rate,
+                "-g",
+                &(fps * 2).to_string(),
+                "-bf",
+                "0",
+            ])
             .args(["-bsf:v", "h264_metadata=aud=insert", "-f", "h264", "pipe:1"])
             .args(["-map", "[po]", "-threads", "1", "-f", "rawvideo", "-y"])
             .arg(pipe.name())
             .stdin(stdin)
             .stdout(Stdio::piped())
-            .stderr(if matches!(c.input, Input::Wifi(_)) { Stdio::piped() } else { Stdio::inherit() })
+            .stderr(if matches!(c.input, Input::Wifi(_)) {
+                Stdio::piped()
+            } else {
+                Stdio::inherit()
+            })
             .spawn();
         let mut child = match child {
             Ok(child) => child,
@@ -81,17 +114,32 @@ impl Run {
         if let Input::Wifi(source) = &c.input {
             let list = address::list(&source.view, &source.login)?;
             // closed once written: ffmpeg then knows it's the whole list
-            child.stdin.take().ok_or("no ffmpeg input")?.write_all(list.as_bytes()).map_err(|e| format!("ffmpeg: {e}"))?;
+            child
+                .stdin
+                .take()
+                .ok_or("no ffmpeg input")?
+                .write_all(list.as_bytes())
+                .map_err(|e| format!("ffmpeg: {e}"))?;
             let said = child.stderr.take().ok_or("no ffmpeg messages")?;
             readers.push(listen(said, &source.login, seen));
         }
         let latest = Arc::new(Mutex::new(Latest::default()));
         let mut video = child.stdout.take().ok_or("no ffmpeg output")?;
         let (v, keep) = (camera.clone(), latest.clone());
-        readers.push(thread::spawn(move || read_video(&mut video, &v, &keep, (w, h), fps, t0_us)));
+        readers.push(thread::spawn(move || {
+            read_video(&mut video, &v, &keep, (w, h), fps, t0_us);
+        }));
         let (p, sees, from, ffmpeg) = (camera.clone(), seen.clone(), pipe.clone(), c.ffmpeg.clone());
-        readers.push(thread::spawn(move || read_gray(&from, &p, &sees, &latest, &ffmpeg, t0_us)));
-        Ok(Self { child, feeder, readers, encode, pipe })
+        readers.push(thread::spawn(move || {
+            read_gray(&from, &p, &sees, &latest, &ffmpeg, t0_us);
+        }));
+        Ok(Self {
+            child,
+            feeder,
+            readers,
+            encode,
+            pipe,
+        })
     }
 
     pub(crate) fn stop(mut self) {

@@ -26,11 +26,16 @@ impl Uploader {
                     let _ = link.send(&Msg::Proof { sig });
                 }
                 Err(e) => {
-                    status.conn.set(Conn::Refused(fill(w().camera.this_device_couldnt_prove_it, &[("e", &e)])));
+                    status.conn.set(Conn::Refused(fill(
+                        w().camera.this_device_couldnt_prove_it,
+                        &[("e", &e)],
+                    )));
                     return false;
                 }
             },
-            Step::Welcome { home_name, settings, .. } => {
+            Step::Welcome {
+                home_name, settings, ..
+            } => {
                 self.approving = false;
                 status.conn.set(Conn::In(home_name));
                 welcome(&self.me, link, settings);
@@ -59,9 +64,17 @@ impl Uploader {
                 self.me.borrow_mut().fail(Why::Removed);
                 return false;
             }
-            Step::Refused { status: why, approving, wait_s } => {
+            Step::Refused {
+                status: why,
+                approving,
+                wait_s,
+            } => {
                 self.approving = approving;
-                status.conn.set(if approving { Conn::Waiting } else { Conn::Refused(why.trim_start_matches("the home computer refused: ").to_string()) });
+                status.conn.set(if approving {
+                    Conn::Waiting
+                } else {
+                    Conn::Refused(why.trim_start_matches("the home computer refused: ").to_string())
+                });
                 sleep(wait_s as i32 * 1000).await;
                 return false;
             }

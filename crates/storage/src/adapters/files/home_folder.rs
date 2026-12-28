@@ -15,22 +15,34 @@ pub fn claim_folder(root: &Path, home_id: &str) -> Result<()> {
     let f = root.join(HOME_FILE);
     match fs::read(&f) {
         Ok(b) => {
-            let v: serde_json::Value = serde_json::from_slice(&b).map_err(|e| Error::Corrupt(format!("{}: {e}", f.display())))?;
+            let v: serde_json::Value =
+                serde_json::from_slice(&b).map_err(|e| Error::Corrupt(format!("{}: {e}", f.display())))?;
             match v["id"].as_str() {
                 Some(id) if id == home_id => Ok(()),
-                id => Err(Error::Corrupt(format!("{} belongs to home {:?}, not {home_id:?}", root.display(), id.unwrap_or("?")))),
+                id => Err(Error::Corrupt(format!(
+                    "{} belongs to home {:?}, not {home_id:?}",
+                    root.display(),
+                    id.unwrap_or("?")
+                ))),
             }
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             fs::create_dir_all(root)?;
-            Ok(fs::write(f, serde_json::json!({ "id": home_id, "name": home_id }).to_string())?)
+            Ok(fs::write(
+                f,
+                serde_json::json!({ "id": home_id, "name": home_id }).to_string(),
+            )?)
         }
         Err(e) => Err(e.into()),
     }
 }
 
 pub(crate) fn read_dirs(p: &Path) -> io::Result<Vec<String>> {
-    let mut v: Vec<String> = fs::read_dir(p)?.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let mut v: Vec<String> = fs::read_dir(p)?
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     v.sort();
     Ok(v)
 }

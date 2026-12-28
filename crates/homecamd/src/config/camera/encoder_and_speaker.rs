@@ -2,7 +2,10 @@
 
 /// x264's preset (`ENCODER_PRESET`), one that keeps up with a camera.
 pub(crate) fn encoder_preset() -> String {
-    std::env::var("ENCODER_PRESET").ok().filter(|p| matches!(p.as_str(), "ultrafast" | "superfast" | "veryfast" | "faster" | "fast")).unwrap_or_else(|| "superfast".into())
+    std::env::var("ENCODER_PRESET")
+        .ok()
+        .filter(|p| matches!(p.as_str(), "ultrafast" | "superfast" | "veryfast" | "faster" | "fast"))
+        .unwrap_or_else(|| "superfast".into())
 }
 
 /// `ENCODER=software`: x264, whatever this computer has.

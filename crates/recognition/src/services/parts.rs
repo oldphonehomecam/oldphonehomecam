@@ -17,8 +17,12 @@ const NEAR: f32 = 60.0;
 /// (fractions of it) near each other together, the largest first.
 pub fn parts(boxes: &[Area], w: f32, h: f32) -> Vec<Area> {
     let mut groups: Vec<Area> = boxes.iter().map(|b| [b[0] * w, b[1] * h, b[2] * w, b[3] * h]).collect();
-    let near = |a: &Area, b: &Area| a[0] - NEAR < b[2] && b[0] - NEAR < a[2] && a[1] - NEAR < b[3] && b[1] - NEAR < a[3];
-    while let Some((i, k)) = (0..groups.len()).flat_map(|i| (i + 1..groups.len()).map(move |k| (i, k))).find(|&(i, k)| near(&groups[i], &groups[k])) {
+    let near =
+        |a: &Area, b: &Area| a[0] - NEAR < b[2] && b[0] - NEAR < a[2] && a[1] - NEAR < b[3] && b[1] - NEAR < a[3];
+    while let Some((i, k)) = (0..groups.len())
+        .flat_map(|i| (i + 1..groups.len()).map(move |k| (i, k)))
+        .find(|&(i, k)| near(&groups[i], &groups[k]))
+    {
         let b = groups.swap_remove(k);
         let a = &mut groups[i];
         *a = [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
@@ -43,7 +47,10 @@ pub fn parts(boxes: &[Area], w: f32, h: f32) -> Vec<Area> {
 pub(crate) fn moved(found: &Area, boxes: &[Area]) -> bool {
     let size = |b: &Area| ((b[2] - b[0]) * (b[3] - b[1])).max(1e-6);
     boxes.iter().any(|m| {
-        let (w, h) = (found[2].min(m[2]) - found[0].max(m[0]), found[3].min(m[3]) - found[1].max(m[1]));
+        let (w, h) = (
+            found[2].min(m[2]) - found[0].max(m[0]),
+            found[3].min(m[3]) - found[1].max(m[1]),
+        );
         w > 0.0 && h > 0.0 && w * h > 0.15 * size(m).min(size(found))
     })
 }

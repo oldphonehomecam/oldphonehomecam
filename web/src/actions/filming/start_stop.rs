@@ -20,7 +20,11 @@ impl ThisCamera {
     /// turned off here: turn it on again, once, so it doesn't stay off unnoticed, and the videos it
     /// held go out.
     pub(crate) fn resume(self) {
-        if self.resumed.get_value() || self.on.get_untracked() || self.starting.get_untracked() || storage::local_get(ON).as_deref() != Some("1") {
+        if self.resumed.get_value()
+            || self.on.get_untracked()
+            || self.starting.get_untracked()
+            || storage::local_get(ON).as_deref() != Some("1")
+        {
             return;
         }
         self.resumed.set_value(true);
@@ -41,14 +45,20 @@ impl ThisCamera {
 
     /// "Start camera": check the name, then start. `by_person`: pressed, not turned back on.
     pub(crate) fn start(self, by_person: bool) {
-        let (Some(home_id), Some(video)) = (self.home.get_untracked(), self.video.get_untracked()) else { return };
+        let (Some(home_id), Some(video)) = (self.home.get_untracked(), self.video.get_untracked()) else {
+            return;
+        };
         if self.starting.get_untracked() {
             return;
         }
         let n = self.name.get_untracked().trim().to_string();
         self.start_err.set(None);
         if n.is_empty() || n.chars().count() > MAX_NAME {
-            self.name_err.set(Some(if n.is_empty() { w().camera_page.give_this_camera_a_name } else { w().camera_page.use_at_most_60_characters }));
+            self.name_err.set(Some(if n.is_empty() {
+                w().camera_page.give_this_camera_a_name
+            } else {
+                w().camera_page.use_at_most_60_characters
+            }));
             focus_soon("#camera-name");
             return;
         }

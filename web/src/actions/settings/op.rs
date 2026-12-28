@@ -15,11 +15,19 @@ pub(crate) struct Op {
 
 impl Op {
     pub(crate) fn new() -> Self {
-        Self { busy: RwSignal::new(false), err: RwSignal::new(String::new()) }
+        Self {
+            busy: RwSignal::new(false),
+            err: RwSignal::new(String::new()),
+        }
     }
 
     /// Ask, then `ok` with the answer; else say "Couldn't <what>: <why>".
-    pub(crate) fn run(self, failure: &'static str, ask: impl Future<Output = Res<(u16, String)>> + 'static, ok: impl FnOnce(String) + 'static) {
+    pub(crate) fn run(
+        self,
+        failure: &'static str,
+        ask: impl Future<Output = Res<(u16, String)>> + 'static,
+        ok: impl FnOnce(String) + 'static,
+    ) {
         if self.busy.get_untracked() {
             return;
         }

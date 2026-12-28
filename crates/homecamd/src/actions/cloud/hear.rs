@@ -12,9 +12,16 @@ impl Link<'_> {
     pub(crate) async fn on_message(&mut self, msg: Msg) {
         let computer = self.computer;
         match msg {
-            Msg::Hello { role: Role::Viewer, camera: Some(device), codecs, .. } if safe_id(&device) => computer.saw_viewer(&device, &codecs),
+            Msg::Hello {
+                role: Role::Viewer,
+                camera: Some(device),
+                codecs,
+                ..
+            } if safe_id(&device) => computer.saw_viewer(&device, &codecs),
             Msg::Owner { verifier } => computer.set_owner(&verifier),
-            Msg::Welcome { home_name, tz, hour12, .. } => computer.set_home(&home_name, &tz, hour12),
+            Msg::Welcome {
+                home_name, tz, hour12, ..
+            } => computer.set_home(&home_name, &tz, hour12),
             Msg::Want { hashes } => self.send_pieces(hashes).await,
             Msg::Forget { camera, recording } if safe_id(&camera) => {
                 if let Err(e) = computer.forget(&camera, &recording, false).await {
@@ -44,7 +51,11 @@ impl Link<'_> {
                 let (computer, tx) = (computer.clone(), self.tx.clone());
                 let run = async move {
                     let r = computer.act(action).await;
-                    let _ = tx.send(LinkOut::Text(Msg::reply(id, r.map(|()| serde_json::Value::Null)).to_json())).await;
+                    let _ = tx
+                        .send(LinkOut::Text(
+                            Msg::reply(id, r.map(|()| serde_json::Value::Null)).to_json(),
+                        ))
+                        .await;
                 };
                 if waits {
                     tokio::spawn(run);

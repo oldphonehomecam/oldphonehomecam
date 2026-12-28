@@ -34,9 +34,13 @@ internal fun read(c: HttpURLConnection): Resp = try {
     c.disconnect()
 }
 
-/** `name=value` of the cookie [name] among [cookies]: `__Host-` prefixed on HTTPS (a name only the server's own address can set). */
-fun cookieNamed(cookies: List<String>, name: String): String? =
-    cookies.map { it.trim() }.firstOrNull { it.startsWith("__Host-$name=") || it.startsWith("$name=") }?.substringBefore(';')
+/**
+ * `name=value` of the cookie [name] among [cookies]: `__Host-` prefixed on HTTPS (a name only the server's own
+ * address can set).
+ */
+fun cookieNamed(cookies: List<String>, name: String): String? = cookies.map {
+    it.trim()
+}.firstOrNull { it.startsWith("__Host-$name=") || it.startsWith("$name=") }?.substringBefore(';')
 
 /** The server's address as typed, or an error: HTTPS only (plain HTTP for the emulator's host). */
 fun serverAddress(typed: String): String {

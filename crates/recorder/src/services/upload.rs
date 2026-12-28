@@ -25,7 +25,13 @@ pub struct Upload<P> {
 
 impl<P: Pending> Upload<P> {
     pub fn new(now: f64) -> Self {
-        Self { inflight: HashMap::new(), last_offer: None, last_progress: now, welcomed: false, retention: None }
+        Self {
+            inflight: HashMap::new(),
+            last_offer: None,
+            last_progress: now,
+            welcomed: false,
+            retention: None,
+        }
     }
 
     pub const fn welcomed(&self) -> bool {
@@ -65,13 +71,27 @@ impl<P: Pending> Upload<P> {
     pub fn on_message(&mut self, m: Msg, now: f64) -> Step<P> {
         match m {
             Msg::Challenge { nonce } => Step::Prove(nonce),
-            Msg::Welcome { home_name, settings, codecs, .. } => {
+            Msg::Welcome {
+                home_name,
+                settings,
+                codecs,
+                ..
+            } => {
                 self.welcomed = true;
-                Step::Welcome { home_name, settings, codecs }
+                Step::Welcome {
+                    home_name,
+                    settings,
+                    codecs,
+                }
             }
             Msg::Want { hashes } => {
                 self.last_progress = now;
-                Step::Send(hashes.into_iter().map(|h| (h.clone(), self.inflight.get(&h).cloned())).collect())
+                Step::Send(
+                    hashes
+                        .into_iter()
+                        .map(|h| (h.clone(), self.inflight.get(&h).cloned()))
+                        .collect(),
+                )
             }
             Msg::Ack { hashes } => {
                 self.last_progress = now;
@@ -83,7 +103,10 @@ impl<P: Pending> Upload<P> {
                         (p, keep)
                     })
                     .collect();
-                Step::Done { pieces, prune: self.retention }
+                Step::Done {
+                    pieces,
+                    prune: self.retention,
+                }
             }
             Msg::CameraRetention { retention } => {
                 self.retention = retention;
@@ -91,15 +114,26 @@ impl<P: Pending> Upload<P> {
             }
             Msg::Home { certificates } => Step::Home(certificates),
             Msg::Watch { on, .. } => Step::Live(on),
-            Msg::Say(Say { id, sound, volume }) => protocol::voice::decode(&sound).map_or(Step::Nothing, |pcm| Step::Say { id, volume, pcm }),
+            Msg::Say(Say { id, sound, volume }) => {
+                protocol::voice::decode(&sound).map_or(Step::Nothing, |pcm| Step::Say { id, volume, pcm })
+            }
             Msg::Forget { recording, .. } => {
-                self.inflight.retain(|_, p| p.piece().recording.as_deref() != Some(recording.as_str()));
+                self.inflight
+                    .retain(|_, p| p.piece().recording.as_deref() != Some(recording.as_str()));
                 Step::Forget(recording)
             }
             Msg::Replaced => Step::Replaced,
             Msg::Error { message } if message.contains("removed this camera") => Step::Removed,
-            Msg::Error { message } if message.contains("approve") => Step::Refused { status: "waiting for the owner to approve this camera (on the watch page)".into(), approving: true, wait_s: 5 },
-            Msg::Error { message } => Step::Refused { status: format!("the home computer refused: {message}"), approving: false, wait_s: 20 },
+            Msg::Error { message } if message.contains("approve") => Step::Refused {
+                status: "waiting for the owner to approve this camera (on the watch page)".into(),
+                approving: true,
+                wait_s: 5,
+            },
+            Msg::Error { message } => Step::Refused {
+                status: format!("the home computer refused: {message}"),
+                approving: false,
+                wait_s: 20,
+            },
             _ => Step::Nothing,
         }
     }

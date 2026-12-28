@@ -35,7 +35,11 @@ class CameraOff(private val screen: Screen, private val setup: Setup) {
         addView(otherMode, ui.narrow(top = 4))
     }
     private val battery = ui.notice(
-        Notice(Tone.Info, ctx.getString(R.string.camera_battery_optimization), ctx.getString(R.string.camera_battery_optimization_help)),
+        Notice(
+            Tone.Info,
+            ctx.getString(R.string.camera_battery_optimization),
+            ctx.getString(R.string.camera_battery_optimization_help)
+        ),
         ui.button(ctx.getString(R.string.camera_open_battery_settings)) {
             ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
@@ -71,13 +75,21 @@ class CameraOff(private val screen: Screen, private val setup: Setup) {
 
     private fun sayWhy() {
         val saved = screen.saved
-        val ended = CameraService.ended ?: saved.getString("ended", null) ?: if (saved.getBoolean("on", false)) "killed" else null
+        val ended =
+            CameraService.ended ?: saved.getString("ended", null)
+                ?: if (saved.getBoolean("on", false)) "killed" else null
         if (why.tag == ended) return
         why.tag = ended
         why.removeAllViews()
         val notice = when {
             ended == null -> return
-            ended.isEmpty() -> Notice(Tone.Info, ctx.getString(R.string.camera_off_notice), ctx.getString(R.string.camera_off_help))
+
+            ended.isEmpty() -> Notice(
+                Tone.Info,
+                ctx.getString(R.string.camera_off_notice),
+                ctx.getString(R.string.camera_off_help)
+            )
+
             else -> Notice(Tone.Danger, ctx.getString(R.string.camera_stopped_notice), stopped(ctx, ended))
         }
         why.addView(ui.notice(notice))

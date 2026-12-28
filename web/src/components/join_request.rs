@@ -1,6 +1,9 @@
 //! The cameras that ask to join.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -14,7 +17,15 @@ use leptos::prelude::*;
 #[component]
 pub(crate) fn JoinRequests(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let waiting = Memo::new(move |_| home.info.with(|s| s.cameras.iter().filter(|c| c.pending).map(|c| c.id.clone()).collect::<Vec<_>>()));
+    let waiting = Memo::new(move |_| {
+        home.info.with(|s| {
+            s.cameras
+                .iter()
+                .filter(|c| c.pending)
+                .map(|c| c.id.clone())
+                .collect::<Vec<_>>()
+        })
+    });
     let first = Memo::new(move |_| waiting.with(|w| w.first().cloned()));
     let more = Memo::new(move |_| waiting.with(Vec::len).saturating_sub(1));
     move || {
@@ -37,7 +48,14 @@ pub(crate) fn JoinRequest(home: HomeCtx, id: String, more: Memo<usize>) -> impl 
 
 /// What the owner can answer.
 pub(crate) fn join_actions(j: Joining) -> AnyView {
-    let Joining { stage, busy, err, ask, name, .. } = j;
+    let Joining {
+        stage,
+        busy,
+        err,
+        ask,
+        name,
+        ..
+    } = j;
     match (j.blocked(), stage.get()) {
         (Some(why), _) => view! { <p class="hint">{why}</p> }.into_any(),
         (None, JoinStage::Refusing) => view! {

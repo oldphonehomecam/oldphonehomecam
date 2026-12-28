@@ -16,17 +16,27 @@ use crate::config::computer::settings::Config;
 pub(crate) type Naming = (String, Ca, Arc<ByName>);
 
 /// Serve it from now on. `own`: this computer's own certificate, for HTTPS.
-pub(crate) async fn serve_page(cfg: &Config, computer: &Arc<ThisComputer>, own: Option<Arc<Certs>>) -> Result<Option<Naming>, Error> {
+pub(crate) async fn serve_page(
+    cfg: &Config,
+    computer: &Arc<ThisComputer>,
+    own: Option<Arc<Certs>>,
+) -> Result<Option<Naming>, Error> {
     let app = routes::app(computer.clone(), cfg.web.clone());
     if let Some(addr) = cfg.http {
         let listener = tokio::net::TcpListener::bind(addr).await?;
         eprintln!("homecamd: web app for the LAN on http://{addr} (watching only)");
         let app = app.clone();
-        tokio::spawn(async move { axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await });
+        tokio::spawn(
+            async move { axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await },
+        );
     }
     let mut naming = None;
     if let (Some(addr), Some(own)) = (cfg.https, own) {
-        let by_name = Arc::new(ByName { own, named: Arc::default(), suffix: std::sync::RwLock::default() });
+        let by_name = Arc::new(ByName {
+            own,
+            named: Arc::default(),
+            suffix: std::sync::RwLock::default(),
+        });
         let listener = tokio::net::TcpListener::bind(addr).await?;
         match &cfg.names {
             Some(server) => {
@@ -36,7 +46,11 @@ pub(crate) async fn serve_page(cfg: &Config, computer: &Arc<ThisComputer>, own: 
             }
             None => eprintln!("homecamd: web app for the LAN on https://{addr} (self-signed: browsers warn once; NAMES_SERVER gives a real certificate)"),
         }
-        tokio::spawn(shared::tls::serve_tls(listener, shared::tls::server_config(by_name), app));
+        tokio::spawn(shared::tls::serve_tls(
+            listener,
+            shared::tls::server_config(by_name),
+            app,
+        ));
     }
     Ok(naming)
 }

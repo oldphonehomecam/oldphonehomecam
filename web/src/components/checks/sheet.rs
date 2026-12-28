@@ -31,14 +31,25 @@ pub(crate) fn ChecksSheet(n: Checks, open_camera: Callback<String>) -> impl Into
     });
     // on the page beside it: the dialog itself, not something in it
     let beside = move |e: leptos::ev::MouseEvent| {
-        if e.target().and_then(|t| t.dyn_into::<web_sys::HtmlDialogElement>().ok()).is_some() {
+        if e.target()
+            .and_then(|t| t.dyn_into::<web_sys::HtmlDialogElement>().ok())
+            .is_some()
+        {
             n.sheet.close();
         }
     };
     let title_id = StoredValue::new(format!("checks-{}", home.info.with_untracked(|s| s.id.clone())));
     let state = Memo::new(move |_| how_current(ctx, n));
     // a camera that waits: the owner is asked on the page; here anyone reads what it waits for
-    let waiting = move || home.info.with(|s| s.cameras.iter().filter(|c| c.pending).map(|c| c.name.clone()).collect::<Vec<_>>());
+    let waiting = move || {
+        home.info.with(|s| {
+            s.cameras
+                .iter()
+                .filter(|c| c.pending)
+                .map(|c| c.name.clone())
+                .collect::<Vec<_>>()
+        })
+    };
     view! {
         <dialog class="side" node_ref=dialog aria-labelledby=title_id.get_value() on:click=beside on:cancel=move |e: web_sys::Event| { e.prevent_default(); n.sheet.close(); }>
             <Show when=move || n.sheet.is_open()>

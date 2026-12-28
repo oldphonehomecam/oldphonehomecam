@@ -1,6 +1,9 @@
 //! The home computer isn't there, seen from outside.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -14,5 +17,10 @@ pub(crate) fn computer_offline(ctx: Ctx, home: HomeCtx) -> Option<(i64, usize)> 
     }
     // a home made on the web says so only in the list of homes
     let gone = home.meta(ctx).is_some_and(|m| m.has_computer && !m.computer_connected);
-    (gone || home.offline()).then(|| (home.health.with(|h| h.as_ref().map_or(0, |h| h.at)), home.meta(ctx).map_or(0, |m| m.direct_cameras_online)))
+    (gone || home.offline()).then(|| {
+        (
+            home.health.with(|h| h.as_ref().map_or(0, |h| h.at)),
+            home.meta(ctx).map_or(0, |m| m.direct_cameras_online),
+        )
+    })
 }

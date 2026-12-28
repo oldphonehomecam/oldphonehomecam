@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the web app into web/dist (what the server serves as WEB_DIR), or into the new folder
 # given as $1.
-# Needs rustup (it installs the version in rust-toolchain.toml), wasm-bindgen-cli 0.2.130 and wasm-opt (binaryen); brotli and gzip for the precompressed copies.
+# Needs rustup (it installs the version in rust-toolchain.toml), wasm-bindgen-cli 0.2.130 and wasm-opt
+# (binaryen); brotli and gzip for the precompressed copies.
 set -euo pipefail
 OUT="${1:+$(realpath -m "$1")}"
 cd "$(dirname "$0")"

@@ -15,7 +15,11 @@ pub(crate) struct Seen {
 
 impl Seen {
     pub(crate) fn new() -> Arc<Self> {
-        Arc::new(Self { started: Instant::now(), last: Mutex::default(), why: Mutex::default() })
+        Arc::new(Self {
+            started: Instant::now(),
+            last: Mutex::default(),
+            why: Mutex::default(),
+        })
     }
 
     pub(crate) fn video(&self) {
@@ -39,8 +43,19 @@ impl Seen {
     /// Why a camera gives nothing: `None` while it does, or while it's too early to say. `before`: what
     /// it was until now, unless ffmpeg knows better.
     pub(crate) fn trouble(&self, dead: bool, before: Option<WifiTrouble>) -> Option<WifiTrouble> {
-        let late = self.last.lock().expect("seen lock").iter().any(|l| l.unwrap_or(self.started).elapsed() > QUIET);
-        (dead || late).then(|| self.why.lock().expect("why lock").or(before).unwrap_or(WifiTrouble::NoVideo))
+        let late = self
+            .last
+            .lock()
+            .expect("seen lock")
+            .iter()
+            .any(|l| l.unwrap_or(self.started).elapsed() > QUIET);
+        (dead || late).then(|| {
+            self.why
+                .lock()
+                .expect("why lock")
+                .or(before)
+                .unwrap_or(WifiTrouble::NoVideo)
+        })
     }
 }
 

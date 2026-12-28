@@ -1,6 +1,9 @@
 //! A home's cameras as they are now, and those put away.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::homes::ctx::Ctx;
@@ -27,16 +30,28 @@ impl CamerasNow {
         // each in its place, by name: people find a camera by where it is
         let order = Memo::new(move |_| {
             info.with(|s| {
-                let mut v: Vec<_> = s.cameras.iter().filter(|c| !c.pending).map(|c| (c.name.to_lowercase(), c.id.clone(), c.settings.retired)).collect();
+                let mut v: Vec<_> = s
+                    .cameras
+                    .iter()
+                    .filter(|c| !c.pending)
+                    .map(|c| (c.name.to_lowercase(), c.id.clone(), c.settings.retired))
+                    .collect();
                 v.sort();
                 v
             })
         });
-        let used = Memo::new(move |_| order.with(|v| v.iter().filter(|c| !c.2).map(|c| c.1.clone()).collect::<Vec<_>>()));
-        let away = Memo::new(move |_| order.with(|v| v.iter().filter(|c| c.2).map(|c| c.1.clone()).collect::<Vec<_>>()));
+        let used =
+            Memo::new(move |_| order.with(|v| v.iter().filter(|c| !c.2).map(|c| c.1.clone()).collect::<Vec<_>>()));
+        let away =
+            Memo::new(move |_| order.with(|v| v.iter().filter(|c| c.2).map(|c| c.1.clone()).collect::<Vec<_>>()));
         let show_away = RwSignal::new(false);
         let any = Memo::new(move |_| order.with(|v| !v.is_empty()));
-        Self { used, away, show_away, any }
+        Self {
+            used,
+            away,
+            show_away,
+            any,
+        }
     }
 }
 
@@ -55,8 +70,19 @@ pub(crate) struct NowPart {
 
 /// The home's cameras as they are now, "Add a camera", those put away, and the day's recap.
 pub(crate) fn now_part(p: NowPart) -> impl IntoView {
-    let NowPart { ctx, home, today, several, cameras, open_camera, on_add_camera, add_btn_id } = p;
-    let CamerasNow { used, away, show_away, .. } = cameras;
+    let NowPart {
+        ctx,
+        home,
+        today,
+        several,
+        cameras,
+        open_camera,
+        on_add_camera,
+        add_btn_id,
+    } = p;
+    let CamerasNow {
+        used, away, show_away, ..
+    } = cameras;
     let add = move || {
         let (sid, sname) = home.info.with_untracked(|s| (s.id.clone(), s.name.clone()));
         on_add_camera.run((sid, sname, format!("#{}", add_btn_id.get_value())));
@@ -89,7 +115,21 @@ pub(crate) fn now_part(p: NowPart) -> impl IntoView {
 /// "2 cameras put away ▾"
 pub(crate) fn put_away_words(n: usize, shown: bool) -> String {
     let one = crate::locales::lang().one(n as i64);
-    let count = fill(if one { w().watch.camera_one } else { w().watch.camera_other }, &[("n", &n)]);
-    let template = if one { w().watch.put_away_one } else { w().watch.put_away_other };
-    fill(template, &[("count", &count), ("arrow", &(if shown { "▴" } else { "▾" }))])
+    let count = fill(
+        if one {
+            w().watch.camera_one
+        } else {
+            w().watch.camera_other
+        },
+        &[("n", &n)],
+    );
+    let template = if one {
+        w().watch.put_away_one
+    } else {
+        w().watch.put_away_other
+    };
+    fill(
+        template,
+        &[("count", &count), ("arrow", &(if shown { "▴" } else { "▾" }))],
+    )
 }

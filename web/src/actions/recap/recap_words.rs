@@ -6,7 +6,14 @@ use crate::locales::{fill, w};
 use domain::{CameraRecap, DayRecap, Ms};
 
 pub(crate) fn film_seconds(n: u32, one: &str, other: &str) -> String {
-    fill(if crate::locales::lang().one(i64::from(n)) { one } else { other }, &[("n", &n)])
+    fill(
+        if crate::locales::lang().one(i64::from(n)) {
+            one
+        } else {
+            other
+        },
+        &[("n", &n)],
+    )
 }
 
 /// "02:10–05:40", "since 22:00", "all day".
@@ -21,7 +28,10 @@ pub(crate) fn span_words(g: [Ms; 2], r: &DayRecap, tz: &str) -> String {
 
 /// No footage from the camera all day.
 pub(crate) fn off_all_day(c: &CameraRecap, r: &DayRecap) -> bool {
-    c.videos == 0 && c.gaps.iter().any(|g| g[0] <= r.start + 60_000 && g[1] >= r.end - 60_000)
+    c.videos == 0
+        && c.gaps
+            .iter()
+            .any(|g| g[0] <= r.start + 60_000 && g[1] >= r.end - 60_000)
 }
 
 /// How long a camera was off that day, ms.

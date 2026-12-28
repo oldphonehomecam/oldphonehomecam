@@ -17,8 +17,17 @@ impl V {
     pub(crate) fn delete(self, p: Recording) {
         let Some(c) = self.client() else { return };
         let time = hm(p.start, &self.tz());
-        self.job(&p.id, |j| *j = Job { busy: Some(VideoJob::Delete), ..Job::default() });
-        let a = Action::DeleteRecording { home_id: self.home_id(), camera: p.camera.clone(), recording: p.id.clone() };
+        self.job(&p.id, |j| {
+            *j = Job {
+                busy: Some(VideoJob::Delete),
+                ..Job::default()
+            }
+        });
+        let a = Action::DeleteRecording {
+            home_id: self.home_id(),
+            camera: p.camera.clone(),
+            recording: p.id.clone(),
+        };
         spawn_local(async move {
             let r = c.act(a).await;
             if !self.alive() {
@@ -31,10 +40,15 @@ impl V {
                     });
                     // the next one takes its place on the stage, still: the older, else the newer
                     let camera = untrack(|| self.listed());
-                    let next = self.d.beside(&p, camera.as_deref(), false).or_else(|| self.d.beside(&p, camera.as_deref(), true));
+                    let next = self
+                        .d
+                        .beside(&p, camera.as_deref(), false)
+                        .or_else(|| self.d.beside(&p, camera.as_deref(), true));
                     self.confirm.close();
                     self.d.gone(&p.camera, &p.id);
-                    self.ctx.frame.say(fill(w().video_file.deleted_the_video, &[("time", &time)]), false);
+                    self.ctx
+                        .frame
+                        .say(fill(w().video_file.deleted_the_video, &[("time", &time)]), false);
                     // the question's step is gone from the history first: else the address written next lands on it
                     for _ in 0..50 {
                         if !self.confirm.is_open_now() {

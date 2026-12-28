@@ -1,6 +1,9 @@
 //! Adds what a Wi-Fi camera sees, by the names the owner gave.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::adding::ask_wifi::ask_wifi;
 use crate::actions::homes::ctx::Ctx;
@@ -29,8 +32,18 @@ pub(crate) struct NamedViews {
 
 impl NamedViews {
     pub(crate) fn new(ctx: Ctx, views: Vec<WifiView>, login: WifiLogin, go: Callback<WifiStep>) -> Self {
-        let rows: Vec<_> = views.into_iter().map(|v| (RwSignal::new(true), RwSignal::new(v.name.clone()), StoredValue::new(v))).collect();
-        Self { ctx, rows: StoredValue::new(rows), busy: RwSignal::new(false), error: RwSignal::new(String::new()), login: StoredValue::new(login), go }
+        let rows: Vec<_> = views
+            .into_iter()
+            .map(|v| (RwSignal::new(true), RwSignal::new(v.name.clone()), StoredValue::new(v)))
+            .collect();
+        Self {
+            ctx,
+            rows: StoredValue::new(rows),
+            busy: RwSignal::new(false),
+            error: RwSignal::new(String::new()),
+            login: StoredValue::new(login),
+            go,
+        }
     }
 
     pub(crate) fn picked(self) -> usize {
@@ -38,12 +51,24 @@ impl NamedViews {
     }
 
     pub(crate) fn add(self) {
-        let Self { ctx, rows, busy, error, go, .. } = self;
+        let Self {
+            ctx,
+            rows,
+            busy,
+            error,
+            go,
+            ..
+        } = self;
         if busy.get_untracked() {
             return;
         }
-        let chosen: Vec<_> =
-            rows.with_value(|r| r.iter().enumerate().filter(|(_, (on, ..))| on.get_untracked()).map(|(i, (_, name, v))| (i, name.with_untracked(|n| n.trim().to_string()), v.get_value())).collect());
+        let chosen: Vec<_> = rows.with_value(|r| {
+            r.iter()
+                .enumerate()
+                .filter(|(_, (on, ..))| on.get_untracked())
+                .map(|(i, (_, name, v))| (i, name.with_untracked(|n| n.trim().to_string()), v.get_value()))
+                .collect()
+        });
         if let Some((i, ..)) = chosen.iter().find(|c| c.1.is_empty()) {
             error.set(w().wifi.give_the_camera_a_name.into());
             return focus_soon(format!("#wifi-name-{i}"));
@@ -54,7 +79,19 @@ impl NamedViews {
         spawn_local(async move {
             let (mut first, mut names) = (None, vec![]);
             for (i, name, v) in chosen {
-                match ask_wifi::<String>(ctx, WifiAct::Add { view: v.view, small: v.small, size: v.size, login: login.clone(), name: name.clone(), camera: None }).await {
+                match ask_wifi::<String>(
+                    ctx,
+                    WifiAct::Add {
+                        view: v.view,
+                        small: v.small,
+                        size: v.size,
+                        login: login.clone(),
+                        name: name.clone(),
+                        camera: None,
+                    },
+                )
+                .await
+                {
                     Ok(id) => {
                         first.get_or_insert(id);
                         names.push(name);

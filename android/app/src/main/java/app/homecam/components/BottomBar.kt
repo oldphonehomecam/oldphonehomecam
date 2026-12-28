@@ -50,7 +50,11 @@ class BottomBar(private val ui: Ui, private val choose: (Tab) -> Unit) {
     fun show(tab: Tab, recording: Boolean, withAccount: Boolean) {
         camera.text = if (recording) ctx.getString(R.string.tab_camera_active) else ctx.getString(R.string.tab_camera)
         account.isVisible = withAccount
-        for ((b, active) in listOf(watch to (tab == Tab.Watch), camera to (tab == Tab.Camera), account to (tab == Tab.Account))) {
+        for ((b, active) in listOf(
+            watch to (tab == Tab.Watch),
+            camera to (tab == Tab.Camera),
+            account to (tab == Tab.Account)
+        )) {
             b.isSelected = active
             b.setTextColor(if (active) ui.accent else ui.muted)
             b.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)

@@ -20,15 +20,26 @@ pub(crate) fn RecapRow(home: HomeCtx, several: bool) -> impl IntoView {
     let set = Callback::new(move |want: bool| {
         let url = home_url(home, "/recap-email");
         let body = serde_json::json!({ "on": want }).to_string();
-        op.run(w().settings.change_failed, async move { http::fetch_method("PUT", &url, Some(&body)).await }, move |_| {
-            let id = home.info.with_untracked(|s| s.id.clone());
-            ctx.home_meta.update(|m| {
-                if let Some(m) = m.get_mut(&id) {
-                    m.recap_email_on = want;
-                }
-            });
-            ctx.frame.say(if want { w().settings_page.daily_recap_by_email_on } else { w().settings_page.daily_recap_by_email_off }, false);
-        });
+        op.run(
+            w().settings.change_failed,
+            async move { http::fetch_method("PUT", &url, Some(&body)).await },
+            move |_| {
+                let id = home.info.with_untracked(|s| s.id.clone());
+                ctx.home_meta.update(|m| {
+                    if let Some(m) = m.get_mut(&id) {
+                        m.recap_email_on = want;
+                    }
+                });
+                ctx.frame.say(
+                    if want {
+                        w().settings_page.daily_recap_by_email_on
+                    } else {
+                        w().settings_page.daily_recap_by_email_off
+                    },
+                    false,
+                );
+            },
+        );
     });
     let id = home.info.with_untracked(|s| format!("recap-{}", s.id));
     move || {

@@ -59,7 +59,9 @@ pub(crate) fn text_of(buffer: &ArrayBuffer) -> String {
 }
 
 pub(crate) async fn credential(promise: Result<js_sys::Promise, JsValue>) -> Result<PublicKeyCredential, PasskeyError> {
-    let found = JsFuture::from(promise.map_err(browser_error)?).await.map_err(browser_error)?;
+    let found = JsFuture::from(promise.map_err(browser_error)?)
+        .await
+        .map_err(browser_error)?;
     if found.is_null() || found.is_undefined() {
         return Err(PasskeyError::Cancelled);
     }

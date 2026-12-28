@@ -21,7 +21,16 @@ impl ThisComputer {
             c.recognises = recognises;
         }
         drop(st);
-        HomeInfo { id: self.home_id.clone(), name: self.home_name(), tz: self.home_tz(), cameras, codecs: self.codecs(), retention: self.retention(), cloud: self.has_cloud(), hour12: self.hour12() }
+        HomeInfo {
+            id: self.home_id.clone(),
+            name: self.home_name(),
+            tz: self.home_tz(),
+            cameras,
+            codecs: self.codecs(),
+            retention: self.retention(),
+            cloud: self.has_cloud(),
+            hour12: self.hour12(),
+        }
     }
 
     /// How the home is doing (the health page).
@@ -52,7 +61,11 @@ impl ThisComputer {
             disk: shared::disk_floor::disk(&st, &self.home_id),
             cloud_disk: None,
             cloud_linked: self.has_cloud().then(|| self.link.lock().expect("link lock").is_some()),
-            unsent: if self.has_cloud() { st.unforwarded_count().unwrap_or(0) } else { 0 },
+            unsent: if self.has_cloud() {
+                st.unforwarded_count().unwrap_or(0)
+            } else {
+                0
+            },
             cameras,
             lan: self.lan_urls(),
             computers,

@@ -18,14 +18,29 @@ pub async fn serve(method: Method, uri: Uri, headers: HeaderMap) -> Response {
     }
     let path = uri.path();
     let asset = if path == "/" { &ASSETS[0] } else { find(path) };
-    if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|tag| tag == asset.etag) {
-        return Response::builder().status(StatusCode::NOT_MODIFIED).header(header::ETAG, asset.etag).header(header::CACHE_CONTROL, "no-cache").body(Body::empty()).expect("304 response");
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|tag| tag == asset.etag)
+    {
+        return Response::builder()
+            .status(StatusCode::NOT_MODIFIED)
+            .header(header::ETAG, asset.etag)
+            .header(header::CACHE_CONTROL, "no-cache")
+            .body(Body::empty())
+            .expect("304 response");
     }
     let head = method == Method::HEAD;
     if !asset.br {
-        let mut r = Response::builder().status(StatusCode::OK).header(header::CONTENT_TYPE, asset.mime).header(header::ETAG, asset.etag).header(header::CACHE_CONTROL, "no-cache");
+        let mut r = Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, asset.mime)
+            .header(header::ETAG, asset.etag)
+            .header(header::CACHE_CONTROL, "no-cache");
         r = r.header(header::CONTENT_LENGTH, asset.bytes.len());
-        return r.body(if head { Body::empty() } else { Body::from(asset.bytes) }).expect("asset response");
+        return r
+            .body(if head { Body::empty() } else { Body::from(asset.bytes) })
+            .expect("asset response");
     }
     if accepts_br(&headers) {
         return Response::builder()

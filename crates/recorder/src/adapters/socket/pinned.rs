@@ -18,7 +18,10 @@ pub const STRANGER: &str = "another computer answers at the home's address";
 
 impl Pinned {
     pub fn new(known: Vec<String>) -> Arc<Self> {
-        Arc::new(Self { known, seen: Mutex::default() })
+        Arc::new(Self {
+            known,
+            seen: Mutex::default(),
+        })
     }
 
     pub fn config(self: &Arc<Self>) -> Arc<rustls::ClientConfig> {
@@ -39,7 +42,14 @@ pub fn provider() -> Arc<rustls::crypto::CryptoProvider> {
 }
 
 impl ServerCertVerifier for Pinned {
-    fn verify_server_cert(&self, cert: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
+    fn verify_server_cert(
+        &self,
+        cert: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
         let hash = domain::hash(cert);
         let ours = self.known.is_empty() || self.known.contains(&hash);
         *self.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = hash;
@@ -51,11 +61,21 @@ impl ServerCertVerifier for Pinned {
     }
 
     // that it holds the certificate's key
-    fn verify_tls12_signature(&self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls12_signature(
+        &self,
+        m: &[u8],
+        c: &CertificateDer<'_>,
+        d: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
         rustls::crypto::verify_tls12_signature(m, c, d, &provider().signature_verification_algorithms)
     }
 
-    fn verify_tls13_signature(&self, m: &[u8], c: &CertificateDer<'_>, d: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
+    fn verify_tls13_signature(
+        &self,
+        m: &[u8],
+        c: &CertificateDer<'_>,
+        d: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
         rustls::crypto::verify_tls13_signature(m, c, d, &provider().signature_verification_algorithms)
     }
 

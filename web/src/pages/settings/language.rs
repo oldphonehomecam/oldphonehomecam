@@ -16,7 +16,12 @@ pub(crate) fn LanguageRow() -> impl IntoView {
     let saved = locales::saved();
     let error = RwSignal::new(false);
     let label = |choice: Option<Lang>| choice.map_or_else(|| w().settings_page.language_automatic, Lang::name);
-    let list = move || std::iter::once(None).chain(Lang::ALL.map(Some)).map(|choice| (choice, label(choice).to_string(), "")).collect();
+    let list = move || {
+        std::iter::once(None)
+            .chain(Lang::ALL.map(Some))
+            .map(|choice| (choice, label(choice).to_string(), ""))
+            .collect()
+    };
     let choose = move |choice| error.set(!choose(choice));
     view! {
         <li>

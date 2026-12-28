@@ -61,7 +61,11 @@ pub(crate) fn NoOwner(here: bool, keys: Callback<leptos::ev::KeyboardEvent>, on_
 }
 
 #[component]
-pub(crate) fn OwnerForm(keys: Callback<leptos::ev::KeyboardEvent>, on_done: Callback<()>, on_cancel: Callback<()>) -> impl IntoView {
+pub(crate) fn OwnerForm(
+    keys: Callback<leptos::ev::KeyboardEvent>,
+    on_done: Callback<()>,
+    on_cancel: Callback<()>,
+) -> impl IntoView {
     let f = LoginFields::new(Some(expect_context::<Ctx>()));
     view! {
         <form class="panel login" on:submit=move |e| { e.prevent_default(); f.submit(on_done, None); } on:keydown=move |e| keys.run(e) novalidate>

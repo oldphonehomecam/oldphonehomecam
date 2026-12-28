@@ -46,7 +46,16 @@ impl ThisComputer {
     pub(crate) async fn tell_camera(&self, camera: &str, on: bool) {
         let tx = self.cameras.lock().expect("cameras lock").get(camera).cloned();
         if let Some(tx) = tx {
-            let _ = tx.send(Out::Text(Msg::Watch { home_id: self.home_id.clone(), camera: camera.into(), on }.to_json())).await;
+            let _ = tx
+                .send(Out::Text(
+                    Msg::Watch {
+                        home_id: self.home_id.clone(),
+                        camera: camera.into(),
+                        on,
+                    }
+                    .to_json(),
+                ))
+                .await;
         }
     }
 }

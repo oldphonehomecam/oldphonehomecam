@@ -38,7 +38,8 @@ const answers = () =>
     ),
   );
 const videos = (page) => page.$$eval("button.vid", (all) => all.length);
-const playsPast = (page, seconds) => page.$$eval("video", (all, seconds) => all.some((v) => v.currentTime > seconds && v.videoWidth > 0), seconds);
+const playsPast = (page, seconds) =>
+  page.$$eval("video", (all, seconds) => all.some((v) => v.currentTime > seconds && v.videoWidth > 0), seconds);
 
 const chrome = await browser();
 try {

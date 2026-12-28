@@ -8,7 +8,11 @@ impl Talk<'_> {
         let (mut computers, mut cameras) = (false, false);
         for c in changes {
             // a video the owner deleted there goes here too, and from the server
-            let deleted = c.key.strip_prefix(&format!("k:deleted:{}/", computer.home_id)).and_then(|r| r.split_once('/')).filter(|_| c.value.is_some());
+            let deleted = c
+                .key
+                .strip_prefix(&format!("k:deleted:{}/", computer.home_id))
+                .and_then(|r| r.split_once('/'))
+                .filter(|_| c.value.is_some());
             let r = if let Some((camera, recording)) = deleted {
                 let new = computer.store.lock().expect("store lock").is_newer(&c).unwrap_or(false);
                 if new {
@@ -20,10 +24,15 @@ impl Talk<'_> {
                     Ok(())
                 }
             } else {
-                computer.store.lock().expect("store lock").apply(&computer.home_id, &c).map(|new| {
-                    computers |= new && c.key.starts_with("k:computer:");
-                    cameras |= new && c.key.starts_with("c:");
-                })
+                computer
+                    .store
+                    .lock()
+                    .expect("store lock")
+                    .apply(&computer.home_id, &c)
+                    .map(|new| {
+                        computers |= new && c.key.starts_with("k:computer:");
+                        cameras |= new && c.key.starts_with("c:");
+                    })
             };
             if let Err(e) = r {
                 eprintln!("homecamd: a setting from another computer ({}): {e}", c.key);

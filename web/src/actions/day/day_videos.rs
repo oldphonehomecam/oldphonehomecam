@@ -1,6 +1,9 @@
 //! A home's videos of a day, all its cameras', kept current.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_times::{end_of, vids};
 use crate::actions::homes::ctx::Ctx;

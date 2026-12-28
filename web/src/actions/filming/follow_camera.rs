@@ -23,7 +23,13 @@ impl ThisCamera {
                 close_camera(&s);
             }
         });
-        Effect::new(move |_| set_title(if self.on.get() { w().page.title_camera_on } else { w().page.title_camera }));
+        Effect::new(move |_| {
+            set_title(if self.on.get() {
+                w().page.title_camera_on
+            } else {
+                w().page.title_camera
+            });
+        });
         self.say_why_off();
     }
 
@@ -44,7 +50,10 @@ impl ThisCamera {
     /// It was on, or just got its login: on by itself, once the camera and the home are there.
     pub(crate) fn on_by_itself(self, down: RwSignal<bool>) {
         Effect::new(move |_| {
-            if self.preview.get() != Preview::Showing || self.home.get().is_none() || !(self.searched.get() || down.get()) {
+            if self.preview.get() != Preview::Showing
+                || self.home.get().is_none()
+                || !(self.searched.get() || down.get())
+            {
                 return;
             }
             if self.joining.get() {
@@ -66,12 +75,20 @@ impl ThisCamera {
                 if matches!(why, Why::Removed | Why::Replaced) {
                     storage::local_set(ON, "");
                 }
-                self.let_go(if why == Why::Removed && !self.lan.get_untracked() { OffNote::NotIn { was: true } } else { OffNote::Failed(why) });
+                self.let_go(if why == Why::Removed && !self.lan.get_untracked() {
+                    OffNote::NotIn { was: true }
+                } else {
+                    OffNote::Failed(why)
+                });
             }
         });
         // the cloud doesn't know this camera: nobody would ever see its videos, so it doesn't go on filming
         Effect::new(move |_| {
-            if self.status.conn.get() == Conn::Waiting && !self.lan.get_untracked() && self.on.get_untracked() && !self.asked.get_value() {
+            if self.status.conn.get() == Conn::Waiting
+                && !self.lan.get_untracked()
+                && self.on.get_untracked()
+                && !self.asked.get_value()
+            {
                 storage::local_set(ON, "");
                 self.let_go(OffNote::NotIn { was: false });
             }

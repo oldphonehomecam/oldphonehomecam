@@ -63,16 +63,25 @@ impl Store for HomeStore {
 
     fn read(&self) -> Option<Retention> {
         let id = self.home.info.with_untracked(|s| s.id.clone());
-        self.ctx.homes.with(|v| v.iter().find(|s| s.id == id).map(|s| s.retention))
+        self.ctx
+            .homes
+            .with(|v| v.iter().find(|s| s.id == id).map(|s| s.retention))
     }
 
     async fn send(&self, retention: Retention) -> Res<()> {
         let c = self.ctx.client.get_untracked().ok_or("disconnected")?;
-        c.act(Action::SetRetention { home_id: self.home.info.with_untracked(|s| s.id.clone()), retention }).await
+        c.act(Action::SetRetention {
+            home_id: self.home.info.with_untracked(|s| s.id.clone()),
+            retention,
+        })
+        .await
     }
 
     fn whose(&self) -> (String, String) {
-        (self.home.info.with_untracked(|s| s.name.clone()), android::settings_url().to_string())
+        (
+            self.home.info.with_untracked(|s| s.name.clone()),
+            android::settings_url().to_string(),
+        )
     }
 
     fn at_home(&self) -> bool {

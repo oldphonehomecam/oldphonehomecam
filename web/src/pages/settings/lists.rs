@@ -1,6 +1,9 @@
 //! What is under the cameras in Settings: times and emails, the account, and what is rarely needed.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -33,18 +36,41 @@ impl SettingsLists {
         let cloud = Memo::new(move |_| !ctx.lan.get());
         let several = Memo::new(move |_| homes.with(|v| v.len() > 1));
         let no_homes = Memo::new(move |_| homes.with(Vec::is_empty));
-        Self { conn, homes, deleted, cloud, several, no_homes }
+        Self {
+            conn,
+            homes,
+            deleted,
+            cloud,
+            several,
+            no_homes,
+        }
     }
 
     /// A row of each home.
-    pub(crate) fn each(self, f: fn(HomeCtx, bool) -> AnyView) -> impl Fn() -> Vec<AnyView> + Copy + Send + Sync + 'static {
+    pub(crate) fn each(
+        self,
+        f: fn(HomeCtx, bool) -> AnyView,
+    ) -> impl Fn() -> Vec<AnyView> + Copy + Send + Sync + 'static {
         let Self { homes, several, .. } = self;
         let ctx = self.conn.ctx;
-        move || homes.get().into_iter().map(|id| f(HomeCtx::follow(ctx, id), several.get_untracked())).collect_view()
+        move || {
+            homes
+                .get()
+                .into_iter()
+                .map(|id| f(HomeCtx::follow(ctx, id), several.get_untracked()))
+                .collect_view()
+        }
     }
 
     pub(crate) fn view(self) -> impl IntoView {
-        let Self { conn, homes, deleted, cloud, several, no_homes } = self;
+        let Self {
+            conn,
+            homes,
+            deleted,
+            cloud,
+            several,
+            no_homes,
+        } = self;
         view! {
             <Show when=move || no_homes.get()>
                 <section class="set-part"><h2>{w().shared.cameras}</h2><p class="hint">{rich(w().settings_page.empty_cameras, |key| (key == "add").then(|| view! { <a href="/watch">{w().settings_page.add_the_first_one}</a> }.into_any()))}</p></section>
@@ -77,7 +103,12 @@ impl SettingsLists {
 
 /// What is rarely needed, folded: each home's name, computer and deletion, the data, the account's end.
 #[component]
-pub(crate) fn Rarely(homes: Memo<Vec<String>>, several: Memo<bool>, conn: Connection, deleted: RwSignal<Option<String>>) -> impl IntoView {
+pub(crate) fn Rarely(
+    homes: Memo<Vec<String>>,
+    several: Memo<bool>,
+    conn: Connection,
+    deleted: RwSignal<Option<String>>,
+) -> impl IntoView {
     let ctx = conn.ctx;
     let open = RwSignal::new(false);
     view! {

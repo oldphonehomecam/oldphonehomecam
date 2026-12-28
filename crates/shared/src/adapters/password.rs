@@ -8,7 +8,10 @@ use crate::adapters::token::random;
 
 /// The PHC string for a password (Argon2id, default parameters).
 pub fn hash_password(password: &str) -> String {
-    Argon2::default().hash_password_with_salt(password.as_bytes(), &random::<16>()).expect("argon2 hashes").to_string()
+    Argon2::default()
+        .hash_password_with_salt(password.as_bytes(), &random::<16>())
+        .expect("argon2 hashes")
+        .to_string()
 }
 
 pub fn verify_password(phc: &str, password: &str) -> bool {

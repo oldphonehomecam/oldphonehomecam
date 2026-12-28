@@ -31,30 +31,62 @@ pub(crate) struct Gathered {
 }
 
 /// Read the day into `work`. `hour12`: how this home writes its times.
-pub(crate) fn gather(st: &Store, home_id: &str, camera: &str, day: &Day, hour12: bool, work: &Path) -> Result<Gathered, Error> {
+pub(crate) fn gather(
+    st: &Store,
+    home_id: &str,
+    camera: &str,
+    day: &Day,
+    hour12: bool,
+    work: &Path,
+) -> Result<Gathered, Error> {
     let moving = moving(st, home_id, camera, day)?;
     let chosen = pick(&moving, MAX_TILES);
     let mut tiles = vec![];
     for (i, p) in chosen.iter().enumerate() {
         let file = format!("pic{i}.jpg");
         fs::write(work.join(&file), bytes(st, p.picture.as_deref().unwrap_or_default())?)?;
-        let aspect = if p.width > 0 && p.height > 0 { f64::from(p.width) / f64::from(p.height) } else { 16.0 / 9.0 };
+        let aspect = if p.width > 0 && p.height > 0 {
+            f64::from(p.width) / f64::from(p.height)
+        } else {
+            16.0 / 9.0
+        };
         let secs = ((p.end - p.start) / 1000).max(1);
-        tiles.push(Tile { file, crop: crop(&p.boxes, aspect), label: format!("{}  ·  {secs} s", day.hhmm(p.start, hour12)) });
+        tiles.push(Tile {
+            file,
+            crop: crop(&p.boxes, aspect),
+            label: format!("{}  ·  {secs} s", day.hhmm(p.start, hour12)),
+        });
     }
     let moments = moments(st, home_id, camera, day, hour12, chosen, work)?;
-    let stills = if moving.is_empty() { st.pieces(home_id, camera, Kind::Still, day.start, day.end)? } else { vec![] };
+    let stills = if moving.is_empty() {
+        st.pieces(home_id, camera, Kind::Still, day.start, day.end)?
+    } else {
+        vec![]
+    };
     let mut still_files = vec![];
     for (i, s) in spread(&stills, MAX_STILLS).iter().enumerate() {
         let file = format!("still{i:04}.jpg");
         fs::write(work.join(&file), bytes(st, &s.hash)?)?;
         still_files.push((file, s.t0));
     }
-    Ok(Gathered { moving, tiles, moments, stills: still_files })
+    Ok(Gathered {
+        moving,
+        tiles,
+        moments,
+        stills: still_files,
+    })
 }
 
 /// The best of the chosen recordings, in the day's order, as videos.
-fn moments(st: &Store, home_id: &str, camera: &str, day: &Day, hour12: bool, chosen: Vec<Recording>, work: &Path) -> Result<Vec<Moment>, Error> {
+fn moments(
+    st: &Store,
+    home_id: &str,
+    camera: &str,
+    day: &Day,
+    hour12: bool,
+    chosen: Vec<Recording>,
+    work: &Path,
+) -> Result<Vec<Moment>, Error> {
     let mut best = chosen;
     best.sort_by(|a, b| b.worth().total_cmp(&a.worth()));
     best.truncate(MAX_VIDEOS);
@@ -64,16 +96,28 @@ fn moments(st: &Store, home_id: &str, camera: &str, day: &Day, hour12: bool, cho
         let pieces: Vec<Piece> = st.recording_video(home_id, camera, &p.id)?;
         let Some(mp4) = video_bytes(st, &pieces)? else { continue };
         let chunks: Vec<&Piece> = pieces.iter().filter(|x| x.kind == Kind::Chunk).collect();
-        let (Some(first), Some(last), Ok(split)) = (chunks.first(), chunks.last(), media::split(&mp4)) else { continue };
+        let (Some(first), Some(last), Ok(split)) = (chunks.first(), chunks.last(), media::split(&mp4)) else {
+            continue;
+        };
         let frames: u64 = split.fragments.iter().map(|f| u64::from(f.samples)).sum();
         let secs = (last.t1 - first.t0) as f64 / 1000.0;
         if frames == 0 || secs <= 0.0 {
             continue;
         }
-        let peak_at = p.picture.as_deref().and_then(|h| st.piece(h).ok().flatten()).map_or(p.start, |x| x.t0);
+        let peak_at = p
+            .picture
+            .as_deref()
+            .and_then(|h| st.piece(h).ok().flatten())
+            .map_or(p.start, |x| x.t0);
         let file = format!("moment{}.mp4", moments.len());
         fs::write(work.join(&file), &mp4)?;
-        moments.push(Moment { file, frames, secs, peak_s: (peak_at - first.t0) as f64 / 1000.0, label: day.hhmm(p.start, hour12) });
+        moments.push(Moment {
+            file,
+            frames,
+            secs,
+            peak_s: (peak_at - first.t0) as f64 / 1000.0,
+            label: day.hhmm(p.start, hour12),
+        });
     }
     Ok(moments)
 }

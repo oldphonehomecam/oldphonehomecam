@@ -13,7 +13,11 @@ pub(crate) fn record(p: &Piece, bytes: &[u8]) -> Option<(Recording, String)> {
     if rec.home_id == p.home_id && rec.camera == p.camera {
         return Some((rec, String::from_utf8_lossy(bytes).into_owned()));
     }
-    let rec = Recording { home_id: p.home_id.clone(), camera: p.camera.clone(), ..rec };
+    let rec = Recording {
+        home_id: p.home_id.clone(),
+        camera: p.camera.clone(),
+        ..rec
+    };
     let json = serde_json::to_string(&rec).ok()?;
     Some((rec, json))
 }

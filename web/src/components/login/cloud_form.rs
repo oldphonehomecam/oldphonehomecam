@@ -1,6 +1,9 @@
 //! The account's login, from outside.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::login::fields::LoginFields;
 use crate::actions::passkeys::browser_answer::can_use_passkeys;
@@ -54,7 +57,12 @@ pub(crate) fn CloudForm(on_done: Callback<()>, temporary: Callback<String>, page
 }
 
 /// "Forgot the password?" and "No account?" each open the email line under them, one at a time.
-pub(crate) fn email_opener(f: LoginFields, panel: RwSignal<Option<EmailPanelKind>>, kind: EmailPanelKind, label: &'static str) -> impl IntoView {
+pub(crate) fn email_opener(
+    f: LoginFields,
+    panel: RwSignal<Option<EmailPanelKind>>,
+    kind: EmailPanelKind,
+    label: &'static str,
+) -> impl IntoView {
     view! {
         <button type="button" class="quiet" aria-expanded=move || (panel.get() == Some(kind)).to_string()
             on:click=move |_| panel.update(|p| *p = if *p == Some(kind) { None } else { Some(kind) })>{label}</button>

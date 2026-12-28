@@ -29,7 +29,10 @@ pub fn rebase(frag: &[u8], add: u64) -> Vec<u8> {
             let v = u64::from_be_bytes(out[o + 4..o + 12].try_into().expect("tfdt v1 has 8 bytes")).wrapping_add(add);
             out[o + 4..o + 12].copy_from_slice(&v.to_be_bytes());
         } else {
-            let v = u64::from(u32::from_be_bytes(out[o + 4..o + 8].try_into().expect("tfdt v0 has 4 bytes"))).wrapping_add(add) as u32;
+            let v = u64::from(u32::from_be_bytes(
+                out[o + 4..o + 8].try_into().expect("tfdt v0 has 4 bytes"),
+            ))
+            .wrapping_add(add) as u32;
             out[o + 4..o + 8].copy_from_slice(&v.to_be_bytes());
         }
     }
@@ -45,7 +48,11 @@ fn first_tfdt(frag: &[u8]) -> Option<u64> {
         for (_, _, traf) in boxes(body).filter(|b| &b.0 == b"traf") {
             for (k, _, t) in boxes(traf) {
                 if &k == b"tfdt" && t.len() >= 8 {
-                    return Some(if t[0] == 1 { u64::from_be_bytes(t.get(4..12)?.try_into().ok()?) } else { u64::from(u32::from_be_bytes(t[4..8].try_into().ok()?)) });
+                    return Some(if t[0] == 1 {
+                        u64::from_be_bytes(t.get(4..12)?.try_into().ok()?)
+                    } else {
+                        u64::from(u32::from_be_bytes(t[4..8].try_into().ok()?))
+                    });
                 }
             }
         }

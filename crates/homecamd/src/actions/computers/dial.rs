@@ -20,16 +20,27 @@ pub(crate) fn dial(computer: &Arc<ThisComputer>, mdns: Option<&crate::adapters::
     if let Some(own) = known.get(&me.key.id) {
         let live = me.live.lock().expect("live lock");
         let seen = me.seen.lock().expect("seen lock");
-        for (id, c) in known.iter().filter(|(id, c)| (c.joined, id.as_str()) < (own.joined, me.key.id.as_str())) {
+        for (id, c) in known
+            .iter()
+            .filter(|(id, c)| (c.joined, id.as_str()) < (own.joined, me.key.id.as_str()))
+        {
             if live.get(id).is_none_or(|l| l.say.is_none()) {
-                to.push((id.clone(), Some(c.key.clone()), seen.get(id).copied().into_iter().chain(c.at.parse().ok()).collect()));
+                to.push((
+                    id.clone(),
+                    Some(c.key.clone()),
+                    seen.get(id).copied().into_iter().chain(c.at.parse().ok()).collect(),
+                ));
             }
         }
     } else if me.join != Join::Own {
         let typed = if let Join::At(a) = me.join { Some(a) } else { None };
-        let at: Vec<SocketAddr> = typed.into_iter().chain(mdns.and_then(crate::adapters::mdns::computers::Computers::home)).collect();
+        let at: Vec<SocketAddr> = typed
+            .into_iter()
+            .chain(mdns.and_then(crate::adapters::mdns::computers::Computers::home))
+            .collect();
         if at.is_empty() {
-            *me.joining.lock().expect("joining lock") = Err("can't find the home on this network yet: is its computer on?".into());
+            *me.joining.lock().expect("joining lock") =
+                Err("can't find the home on this network yet: is its computer on?".into());
         } else {
             to.push((String::new(), None, at));
         }
@@ -49,7 +60,14 @@ pub(crate) fn dial(computer: &Arc<ThisComputer>, mdns: Option<&crate::adapters::
                             *computer.computers.joining.lock().expect("joining lock") = Err(e.to_string());
                         }
                         // once a try is noise while the other is off
-                        if computer.computers.live.lock().expect("live lock").get(&id).is_none_or(|l| l.heard.elapsed() < Duration::from_secs(60)) {
+                        if computer
+                            .computers
+                            .live
+                            .lock()
+                            .expect("live lock")
+                            .get(&id)
+                            .is_none_or(|l| l.heard.elapsed() < Duration::from_secs(60))
+                        {
                             eprintln!("homecamd: the home's computer at {a}: {e}");
                         }
                     }

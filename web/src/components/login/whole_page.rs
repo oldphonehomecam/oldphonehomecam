@@ -1,4 +1,6 @@
-//! The owner's log in: the page that stands in for `/watch` from outside when this browser has no login, and the same on the camera page. It checks the password the same way as the home's panel and says the same things when it doesn't work.
+//! The owner's log in: the page that stands in for `/watch` from outside when this browser has no login, and
+//! the same on the camera page. It checks the password the same way as the home's panel and says the same
+//! things when it doesn't work.
 
 use crate::actions::frame::Frame;
 use crate::actions::login::new_password::NewPassword;
@@ -38,12 +40,14 @@ pub(crate) fn LoginForm(on_done: Callback<()>, #[prop(optional, into)] line: Opt
         temporary.set(Some(password));
         frame.say(w().auth.choose_password, false);
     });
-    move || match temporary.get() {
+    move || {
+        match temporary.get() {
         Some(current) => view! { <ChoosePassword kind=NewPassword::Temporary(current) page=page on_done=on_done /> }.into_any(),
         None => view! {
             {line.map(|l| view! { <h1 id="page-title" tabindex="-1">{w().shared.log_in}</h1><p id="login-line">{l}</p> })}
             <CloudForm on_done=on_done temporary=got_temporary page=page />
         }
         .into_any(),
+    }
     }
 }

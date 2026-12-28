@@ -16,15 +16,32 @@ pub(crate) fn ClockRow() -> impl IntoView {
     let on = Memo::new(move |_| ctx.account.with(|a| a.hour12));
     let set = Callback::new(move |want: bool| {
         let body = serde_json::json!({ "hour12": want }).to_string();
-        op.run(w().settings.change_failed, async move { http::fetch_method("PUT", "/api/me/clock", Some(&body)).await }, move |_| {
-            ctx.account.update(|a| a.hour12 = Some(want));
-            use_clock(want);
-            ctx.frame.say(if want { w().account.account_12_hour_clock_on } else { w().account.account_12_hour_clock_off }, false);
-            // what is kept for the next visit says so too
-            ctx.refresh();
-        });
+        op.run(
+            w().settings.change_failed,
+            async move { http::fetch_method("PUT", "/api/me/clock", Some(&body)).await },
+            move |_| {
+                ctx.account.update(|a| a.hour12 = Some(want));
+                use_clock(want);
+                ctx.frame.say(
+                    if want {
+                        w().account.account_12_hour_clock_on
+                    } else {
+                        w().account.account_12_hour_clock_off
+                    },
+                    false,
+                );
+                // what is kept for the next visit says so too
+                ctx.refresh();
+            },
+        );
     });
-    let line = Signal::derive(move || if on.get() == Some(true) { w().account.times_show_as_2_05.to_string() } else { w().account.times_show_as_14_05.to_string() });
+    let line = Signal::derive(move || {
+        if on.get() == Some(true) {
+            w().account.times_show_as_2_05.to_string()
+        } else {
+            w().account.times_show_as_14_05.to_string()
+        }
+    });
     view! {
         <Show when=move || on.with(Option::is_some)>
             <li>

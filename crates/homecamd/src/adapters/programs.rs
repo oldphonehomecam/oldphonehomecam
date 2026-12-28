@@ -7,7 +7,9 @@ use std::sync::OnceLock;
 use shared::command_line::{die, opt_env};
 
 fn next_to_this_one(name: &str) -> Option<PathBuf> {
-    let p = std::env::current_exe().ok()?.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    let p = std::env::current_exe()
+        .ok()?
+        .with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     p.exists().then_some(p)
 }
 

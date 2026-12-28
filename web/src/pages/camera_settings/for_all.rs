@@ -1,6 +1,9 @@
 //! "Use for all 5 cameras": the same choice for the home's other cameras, and back again.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::saving::change::{Change, Store};
 use crate::actions::saving::kept::still_missing;
@@ -35,7 +38,11 @@ pub(crate) struct ForAll {
 
 impl ForAll {
     pub(crate) fn new(f: CameraForm) -> Self {
-        Self { f, how: RwSignal::new(All::Idle), before: StoredValue::new(vec![]) }
+        Self {
+            f,
+            how: RwSignal::new(All::Idle),
+            before: StoredValue::new(vec![]),
+        }
     }
 
     /// The home's cameras in use that can have `c`, this one too: (id, name, has it already).
@@ -53,7 +60,12 @@ impl ForAll {
 
     pub(crate) fn store(self, id: &str) -> CameraStore {
         let CameraForm { ctx, home, .. } = self.f;
-        CameraStore { ctx, home, home_id: home.info.with_untracked(|s| s.id.clone()), id: id.to_string() }
+        CameraStore {
+            ctx,
+            home,
+            home_id: home.info.with_untracked(|s| s.id.clone()),
+            id: id.to_string(),
+        }
     }
 
     /// Each its own change; who didn't get it. All at once: they are different cameras.
@@ -68,12 +80,20 @@ impl ForAll {
             };
             (!done || still_missing(&s, &[c]).await.is_none_or(|m| !m.is_empty())).then_some(name)
         };
-        join_all(stores.into_iter().map(one)).await.into_iter().flatten().collect()
+        join_all(stores.into_iter().map(one))
+            .await
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     pub(crate) fn give(self, c: &CameraSet) {
         let cameras = untrack(|| self.cameras(c));
-        let others: Vec<_> = cameras.iter().filter(|x| !x.2).map(|x| (self.store(&x.0), c.clone())).collect();
+        let others: Vec<_> = cameras
+            .iter()
+            .filter(|x| !x.2)
+            .map(|x| (self.store(&x.0), c.clone()))
+            .collect();
         // tried again: what they had at first stays
         self.before.update_value(|b| {
             for (s, c) in &others {
@@ -85,7 +105,14 @@ impl ForAll {
         self.how.set(All::Doing);
         spawn_local(async move {
             let missing = Self::send(others).await;
-            self.f.ctx.frame.say(if missing.is_empty() { w().settings.saved_for_all } else { w().settings.not_saved_for_all }, !missing.is_empty());
+            self.f.ctx.frame.say(
+                if missing.is_empty() {
+                    w().settings.saved_for_all
+                } else {
+                    w().settings.not_saved_for_all
+                },
+                !missing.is_empty(),
+            );
             self.how.try_set(All::Done(cameras.len() - missing.len(), missing));
         });
     }
@@ -99,7 +126,11 @@ impl ForAll {
         self.how.set(All::Doing);
         spawn_local(async move {
             let missing = Self::send(back).await;
-            self.how.try_set(if missing.is_empty() { All::Undone } else { All::Done(0, missing) });
+            self.how.try_set(if missing.is_empty() {
+                All::Undone
+            } else {
+                All::Done(0, missing)
+            });
         });
     }
 }

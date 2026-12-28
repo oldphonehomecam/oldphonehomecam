@@ -9,7 +9,15 @@ pub fn settings(text: &str) -> BTreeMap<String, String> {
         .map(str::trim)
         .filter(|l| !l.starts_with('#'))
         .filter_map(|l| l.split_once('='))
-        .map(|(k, v)| (k.trim().to_string(), v.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(v).to_string()))
+        .map(|(k, v)| {
+            (
+                k.trim().to_string(),
+                v.strip_prefix('"')
+                    .and_then(|v| v.strip_suffix('"'))
+                    .unwrap_or(v)
+                    .to_string(),
+            )
+        })
         .collect()
 }
 
@@ -34,5 +42,6 @@ pub fn new_settings(store: &Path) -> String {
 
 /// Where the home's settings and logs are on Windows: the same folder for every user of the computer.
 pub fn folder() -> PathBuf {
-    PathBuf::from(std::env::var_os("ProgramData").unwrap_or_else(|| r"C:\ProgramData".into())).join("Old Phone Home Cam")
+    PathBuf::from(std::env::var_os("ProgramData").unwrap_or_else(|| r"C:\ProgramData".into()))
+        .join("Old Phone Home Cam")
 }

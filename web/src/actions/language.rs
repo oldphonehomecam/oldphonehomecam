@@ -19,7 +19,14 @@ pub(crate) fn start_language() {
         if let Some(tags) = android_system_language().filter(|t| !t.trim().is_empty()) {
             return preferred_language(None, tags.split(','));
         }
-        preferred_language(None, window().navigator().languages().iter().filter_map(|tag| tag.as_string()))
+        preferred_language(
+            None,
+            window()
+                .navigator()
+                .languages()
+                .iter()
+                .filter_map(|tag| tag.as_string()),
+        )
     });
     set_language(saved, current);
     if let Some(root) = window().document().and_then(|doc| doc.document_element()) {

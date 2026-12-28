@@ -10,7 +10,12 @@ fn main() {
     }
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
     let web_dir = env::var_os("HOMECAM_WEB_DIR").map_or_else(|| manifest.join("../../web/dist"), PathBuf::from);
-    let web_dir = fs::canonicalize(&web_dir).unwrap_or_else(|e| panic!("embed-web: cannot find web dist dir {}: {e} (run web/build.sh first)", web_dir.display()));
+    let web_dir = fs::canonicalize(&web_dir).unwrap_or_else(|e| {
+        panic!(
+            "embed-web: cannot find web dist dir {}: {e} (run web/build.sh first)",
+            web_dir.display()
+        )
+    });
 
     // (url path, file relative to web_dir, content-type, brotli-compressed)
     let assets: &[(&str, &str, &str, bool)] = &[
@@ -18,7 +23,12 @@ fn main() {
         ("/style.css", "style.css.br", "text/css; charset=utf-8", true),
         ("/app.js", "app.js.br", "application/javascript; charset=utf-8", true),
         ("/app_bg.wasm", "app_bg.wasm.br", "application/wasm", true),
-        ("/manifest.webmanifest", "manifest.webmanifest.br", "application/manifest+json", true),
+        (
+            "/manifest.webmanifest",
+            "manifest.webmanifest.br",
+            "application/manifest+json",
+            true,
+        ),
         ("/icons/icon.svg", "icons/icon.svg.br", "image/svg+xml", true),
         ("/icons/icon-180.png", "icons/icon-180.png", "image/png", false),
         ("/icons/icon-192.png", "icons/icon-192.png", "image/png", false),

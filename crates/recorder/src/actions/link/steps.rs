@@ -17,13 +17,21 @@ impl Connection<'_> {
         let sh = self.sh;
         let step = self.up.on_message(m, self.t0.elapsed().as_secs_f64());
         match step {
-            Step::Prove(nonce) => send(&mut self.ws, &Msg::Proof { sig: sh.key.sign(&nonce)? })?,
-            Step::Welcome { home_name, settings, .. } => {
+            Step::Prove(nonce) => send(
+                &mut self.ws,
+                &Msg::Proof {
+                    sig: sh.key.sign(&nonce)?,
+                },
+            )?,
+            Step::Welcome {
+                home_name, settings, ..
+            } => {
                 sh.set_link(&format!("connected to {home_name}"));
                 sh.encrypted.store(self.encrypted, Ordering::Relaxed);
                 // the owner let it in: this computer is its home
                 if let Some(k) = self.news.take() {
-                    k.save(&sh.dir, &self.home_id).map_err(|e| format!("can't remember the home: {e}"))?;
+                    k.save(&sh.dir, &self.home_id)
+                        .map_err(|e| format!("can't remember the home: {e}"))?;
                 }
                 if let Some(s) = settings {
                     sh.rec().settings = s;

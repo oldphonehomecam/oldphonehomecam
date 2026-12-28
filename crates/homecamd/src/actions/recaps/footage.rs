@@ -9,8 +9,14 @@ use crate::models::recaps::day::Day;
 
 impl Basis {
     pub(crate) fn of(store: &Store, home_id: &str, camera: &str, day: &Day) -> Result<Self, Error> {
-        let recordings = moving(store, home_id, camera, day)?.iter().map(|p| format!("{}:{}", p.id, p.rev)).collect();
-        Ok(Self { recordings, stills: store.pieces(home_id, camera, Kind::Still, day.start, day.end)?.len() })
+        let recordings = moving(store, home_id, camera, day)?
+            .iter()
+            .map(|p| format!("{}:{}", p.id, p.rev))
+            .collect();
+        Ok(Self {
+            recordings,
+            stills: store.pieces(home_id, camera, Kind::Still, day.start, day.end)?.len(),
+        })
     }
 }
 
@@ -18,7 +24,12 @@ impl Basis {
 /// floor, video first).
 pub(crate) fn moving(store: &Store, home_id: &str, camera: &str, day: &Day) -> Result<Vec<Recording>, Error> {
     let mut v = store.recordings(home_id, camera, day.start, day.end)?;
-    v.retain(|p| p.start >= day.start && !p.open && p.is_movement() && p.picture.as_deref().is_some_and(|h| store.has(h).unwrap_or(false)));
+    v.retain(|p| {
+        p.start >= day.start
+            && !p.open
+            && p.is_movement()
+            && p.picture.as_deref().is_some_and(|h| store.has(h).unwrap_or(false))
+    });
     Ok(v)
 }
 
@@ -35,5 +46,7 @@ pub(crate) fn video_bytes(store: &Store, pieces: &[Piece]) -> Result<Option<Vec<
 }
 
 pub(crate) fn bytes(store: &Store, hash: &str) -> Result<Vec<u8>, Error> {
-    store.read(hash)?.ok_or_else(|| format!("piece {hash} is missing").into())
+    store
+        .read(hash)?
+        .ok_or_else(|| format!("piece {hash} is missing").into())
 }

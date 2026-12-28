@@ -39,7 +39,17 @@ impl Acme {
         }
         let contact = self.email.as_ref().map(|e| format!("mailto:{e}"));
         let contacts: Vec<&str> = contact.iter().map(String::as_str).collect();
-        let (account, c) = builder()?.create(&NewAccount { contact: &contacts, terms_of_service_agreed: true, only_return_existing: false }, self.directory.clone(), None).await?;
+        let (account, c) = builder()?
+            .create(
+                &NewAccount {
+                    contact: &contacts,
+                    terms_of_service_agreed: true,
+                    only_return_existing: false,
+                },
+                self.directory.clone(),
+                None,
+            )
+            .await?;
         std::fs::create_dir_all(&self.dir)?;
         platform::write_private(&creds, &serde_json::to_vec(&c)?)?;
         Ok(account)

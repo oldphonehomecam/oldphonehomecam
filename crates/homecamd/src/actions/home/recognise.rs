@@ -9,7 +9,12 @@ use crate::actions::home::this_computer::ThisComputer;
 use crate::adapters::programs::recognition;
 
 pub(crate) fn wanted(computer: &ThisComputer) -> bool {
-    let cameras = computer.store.lock().expect("store lock").cameras(&computer.home_id).unwrap_or_default();
+    let cameras = computer
+        .store
+        .lock()
+        .expect("store lock")
+        .cameras(&computer.home_id)
+        .unwrap_or_default();
     cameras.iter().any(|c| c.settings.recognise)
 }
 
@@ -38,11 +43,19 @@ pub(crate) async fn keep_looking(computer: &ThisComputer, index: Option<&Path>) 
                 let root = computer.store_root.clone();
                 let mut cmd = tokio::process::Command::new(&see);
                 // it needs the store, and none of the home computer's secrets
-                cmd.env_remove("COMPUTER_TOKEN").env("STORE_DIR", root).env("HOME_ID", &computer.home_id).env("END_WITH_PARENT", "1").stdin(std::process::Stdio::piped()).kill_on_drop(true);
+                cmd.env_remove("COMPUTER_TOKEN")
+                    .env("STORE_DIR", root)
+                    .env("HOME_ID", &computer.home_id)
+                    .env("END_WITH_PARENT", "1")
+                    .stdin(std::process::Stdio::piped())
+                    .kill_on_drop(true);
                 if let Some(index) = index {
                     cmd.env("INDEX_FILE", index);
                 }
-                looker = cmd.spawn().inspect_err(|e| eprintln!("homecamd: homecamd-recognition: {e}")).ok();
+                looker = cmd
+                    .spawn()
+                    .inspect_err(|e| eprintln!("homecamd: homecamd-recognition: {e}"))
+                    .ok();
                 // a minute until the next restart attempt if it crashes
                 rest_until = Some(now + Duration::from_secs(60));
             }

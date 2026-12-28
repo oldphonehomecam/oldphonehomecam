@@ -18,7 +18,9 @@ pub fn hide(line: &str, login: &WifiLogin) -> String {
         from = i;
     }
     if login.password.len() >= 4 {
-        line = line.replace(&percent(&login.password), "…").replace(&login.password, "…");
+        line = line
+            .replace(&percent(&login.password), "…")
+            .replace(&login.password, "…");
     }
     line
 }
@@ -28,7 +30,14 @@ pub fn trouble(line: &str) -> Option<WifiTrouble> {
     let has = |words: &[&str]| words.iter().any(|w| line.contains(w));
     if has(&["401 Unauthorized", "403 Forbidden"]) {
         Some(WifiTrouble::Login)
-    } else if has(&["Connection refused", "timed out", "No route to host", "unreachable", "Name or service not known", "Failed to resolve"]) {
+    } else if has(&[
+        "Connection refused",
+        "timed out",
+        "No route to host",
+        "unreachable",
+        "Name or service not known",
+        "Failed to resolve",
+    ]) {
         Some(WifiTrouble::Away)
     } else if has(&["404 Not Found", "454 ", "400 Bad Request", "Invalid data found"]) {
         Some(WifiTrouble::NoVideo)

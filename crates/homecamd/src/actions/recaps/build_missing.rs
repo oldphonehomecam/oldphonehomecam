@@ -21,16 +21,25 @@ pub fn run_once(store: &Mutex<Store>, home_id: &str, tz: &TimeZone, now: Timesta
     let today = now.to_zoned(tz.clone()).date();
     let cameras: Vec<_> = {
         let st = store.lock().expect("store lock");
-        st.cameras(home_id)?.into_iter().filter(|c| approvals::approved(&st, &c.id)).collect()
+        st.cameras(home_id)?
+            .into_iter()
+            .filter(|c| approvals::approved(&st, &c.id))
+            .collect()
     };
     let work_root = store.lock().expect("store lock").root().join("recap-work");
     for camera in &cameras {
         let keep_from = now.as_millisecond() - KEEP_VIDEO_DAYS * 86_400_000;
-        store.lock().expect("store lock").delete_recaps(home_id, &camera.id, Kind::RecapVideo, 0, keep_from)?;
+        store
+            .lock()
+            .expect("store lock")
+            .delete_recaps(home_id, &camera.id, Kind::RecapVideo, 0, keep_from)?;
         // every finished day since the camera's first footage, newest first
         let first = {
             let st = store.lock().expect("store lock");
-            [Kind::Recording, Kind::Still].iter().filter_map(|k| st.span(home_id, Some(&camera.id), *k).ok()?.0).min()
+            [Kind::Recording, Kind::Still]
+                .iter()
+                .filter_map(|k| st.span(home_id, Some(&camera.id), *k).ok()?.0)
+                .min()
         };
         let Some(first) = first else { continue };
         let first = Timestamp::from_millisecond(first)?.to_zoned(tz.clone()).date();
@@ -53,7 +62,14 @@ pub fn run_once(store: &Mutex<Store>, home_id: &str, tz: &TimeZone, now: Timesta
             match built {
                 Ok(Some(b)) => {
                     keep(&mut st, home_id, &camera.id, &day, &b.picture, b.video.as_deref(), now)?;
-                    eprintln!("homecamd: recap of {} for {}: {}, picture {} KB, video {} KB", camera.name, day.date, b.summary, b.picture.len() / 1024, b.video.as_ref().map_or(0, |v| v.len() / 1024));
+                    eprintln!(
+                        "homecamd: recap of {} for {}: {}, picture {} KB, video {} KB",
+                        camera.name,
+                        day.date,
+                        b.summary,
+                        b.picture.len() / 1024,
+                        b.video.as_ref().map_or(0, |v| v.len() / 1024)
+                    );
                 }
                 Ok(None) => {
                     for kind in [Kind::Recap, Kind::RecapVideo] {

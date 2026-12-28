@@ -25,6 +25,10 @@ impl Store {
     }
 
     pub fn unforwarded_count(&self) -> Result<u64> {
-        Ok(self.db.query_row("SELECT count(*) FROM pieces WHERE forwarded = 0", [], |r| r.get::<_, i64>(0))? as u64)
+        Ok(self
+            .db
+            .query_row("SELECT count(*) FROM pieces WHERE forwarded = 0", [], |r| {
+                r.get::<_, i64>(0)
+            })? as u64)
     }
 }

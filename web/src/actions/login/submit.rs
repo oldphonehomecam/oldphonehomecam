@@ -28,7 +28,13 @@ impl LoginFields {
         self.shown.set(false);
         self.busy.set(true);
         spawn_local(async move {
-            let r = try_login(self.at_home, &self.email.get_untracked(), &password, if step2 { code } else { String::new() }).await;
+            let r = try_login(
+                self.at_home,
+                &self.email.get_untracked(),
+                &password,
+                if step2 { code } else { String::new() },
+            )
+            .await;
             // the form may have gone meanwhile (the page left)
             if self.busy.try_set(false).is_some() {
                 return;

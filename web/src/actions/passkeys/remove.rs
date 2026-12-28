@@ -1,6 +1,9 @@
 //! Takes a passkey off the account.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::wording::account_answers::refused;
@@ -14,14 +17,26 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 /// Take a passkey off the account.
-pub(crate) fn remove_passkey(ctx: Ctx, list: RwSignal<Vec<Passkey>>, asked: RwSignal<Option<String>>, id: String, busy: RwSignal<bool>, err: RwSignal<String>) {
+pub(crate) fn remove_passkey(
+    ctx: Ctx,
+    list: RwSignal<Vec<Passkey>>,
+    asked: RwSignal<Option<String>>,
+    id: String,
+    busy: RwSignal<bool>,
+    err: RwSignal<String>,
+) {
     if busy.get_untracked() {
         return;
     }
     busy.set(true);
     err.set(String::new());
     spawn_local(async move {
-        let r = request("DELETE", &format!("/api/passkeys/{}", js_sys::encode_uri_component(&id)), None).await;
+        let r = request(
+            "DELETE",
+            &format!("/api/passkeys/{}", js_sys::encode_uri_component(&id)),
+            None,
+        )
+        .await;
         if busy.try_set(false).is_some() {
             return;
         }

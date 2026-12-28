@@ -6,12 +6,22 @@ use crate::*;
 #[test]
 fn parts_hold_what_moved_with_room_around() {
     // two boxes of one cat, and a speck far away
-    let boxes = [[0.40, 0.40, 0.45, 0.50], [0.46, 0.42, 0.52, 0.55], [0.90, 0.05, 0.92, 0.08]];
+    let boxes = [
+        [0.40, 0.40, 0.45, 0.50],
+        [0.46, 0.42, 0.52, 0.55],
+        [0.90, 0.05, 0.92, 0.08],
+    ];
     let p = parts(&boxes, 1280.0, 720.0);
     assert_eq!(p.len(), 2);
     for (part, b) in [(p[0], boxes[0]), (p[0], boxes[1]), (p[1], boxes[2])] {
-        assert!(part[0] <= b[0] * 1280.0 && part[1] <= b[1] * 720.0 && part[2] >= b[2] * 1280.0 && part[3] >= b[3] * 720.0, "{part:?} {b:?}");
-        assert!((part[2] - part[0] - 256.0).abs() < 0.1 && (part[3] - part[1] - 256.0).abs() < 0.1, "{part:?}");
+        assert!(
+            part[0] <= b[0] * 1280.0 && part[1] <= b[1] * 720.0 && part[2] >= b[2] * 1280.0 && part[3] >= b[3] * 720.0,
+            "{part:?} {b:?}"
+        );
+        assert!(
+            (part[2] - part[0] - 256.0).abs() < 0.1 && (part[3] - part[1] - 256.0).abs() < 0.1,
+            "{part:?}"
+        );
     }
     assert_eq!(parts(&[], 1280.0, 720.0), Vec::<Area>::new());
 }
@@ -19,9 +29,17 @@ fn parts_hold_what_moved_with_room_around() {
 #[test]
 fn parts_stay_in_the_picture() {
     for (w, h) in [(1280.0, 720.0), (360.0, 640.0), (200.0, 100.0)] {
-        for b in [[0.0, 0.0, 1.0, 1.0], [0.0, 0.0, 0.01, 0.01], [0.98, 0.97, 1.0, 1.0], [0.0, 0.4, 1.0, 0.5]] {
+        for b in [
+            [0.0, 0.0, 1.0, 1.0],
+            [0.0, 0.0, 0.01, 0.01],
+            [0.98, 0.97, 1.0, 1.0],
+            [0.0, 0.4, 1.0, 0.5],
+        ] {
             let p = parts(&[b], w, h)[0];
-            assert!(p[0] >= 0.0 && p[1] >= 0.0 && p[2] <= w + 0.01 && p[3] <= h + 0.01 && p[2] > p[0] && p[3] > p[1], "{p:?} of {w}x{h}");
+            assert!(
+                p[0] >= 0.0 && p[1] >= 0.0 && p[2] <= w + 0.01 && p[3] <= h + 0.01 && p[2] > p[0] && p[3] > p[1],
+                "{p:?} of {w}x{h}"
+            );
         }
     }
 }

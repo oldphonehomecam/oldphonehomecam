@@ -24,11 +24,17 @@ impl Store {
                             for e in fs::read_dir(&dir)?.flatten() {
                                 let name = e.file_name().to_string_lossy().into_owned();
                                 let size = e.metadata().map_or(0, |m| m.len());
-                                let Some(p) = Piece::parse_file_name(&home_id, &camera, &day, &name, size) else { continue };
+                                let Some(p) = Piece::parse_file_name(&home_id, &camera, &day, &name, size) else {
+                                    continue;
+                                };
                                 if self.has(&p.hash)? {
                                     continue;
                                 }
-                                let bytes = if p.kind == Kind::Recording { fs::read(e.path())? } else { vec![] };
+                                let bytes = if p.kind == Kind::Recording {
+                                    fs::read(e.path())?
+                                } else {
+                                    vec![]
+                                };
                                 let rel = PathBuf::from(&home_id).join(&camera).join(&day).join(&name);
                                 self.index(&p, &rel.to_string_lossy(), &bytes)?;
                                 n += 1;

@@ -30,7 +30,8 @@ fun tellPower(ctx: Context, handle: Long) {
 }
 
 private fun isHot(ctx: Context, b: Intent?): Boolean = if (Build.VERSION.SDK_INT >= 29) {
-    (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+    (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus >=
+        PowerManager.THERMAL_STATUS_SEVERE
 } else {
     // before Android 10 a phone doesn't say it's hot: its battery does, in tenths of a degree
     (b?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) >= HOT_BATTERY

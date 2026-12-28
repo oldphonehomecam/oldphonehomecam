@@ -1,6 +1,9 @@
 //! A day at a glance: how many videos each hour has.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::wording::times::hour_short;
@@ -62,7 +65,11 @@ impl HourBar {
     pub(crate) fn new(d: DayVideos, camera: Signal<Option<String>>, off_hours: Signal<Vec<usize>>) -> Self {
         let counts = Memo::new(move |_| {
             let mut c = [0usize; 24];
-            d.all.with(|v| v.iter().filter(|v| camera.with(|c| c.as_ref().is_none_or(|c| *c == v.p.camera))).for_each(|v| c[v.hour] += 1));
+            d.all.with(|v| {
+                v.iter()
+                    .filter(|v| camera.with(|c| c.as_ref().is_none_or(|c| *c == v.p.camera)))
+                    .for_each(|v| c[v.hour] += 1);
+            });
             c
         });
         let now = Memo::new(move |_| {
@@ -71,9 +78,21 @@ impl HourBar {
         });
         let off = Memo::new(move |_| {
             let id = camera.get()?;
-            let seen = d.home.info.with(|s| s.cameras.iter().find(|c| c.id == id).filter(|c| !c.online).map(|c| c.seen))?;
+            let seen = d.home.info.with(|s| {
+                s.cameras
+                    .iter()
+                    .find(|c| c.id == id)
+                    .filter(|c| !c.online)
+                    .map(|c| c.seen)
+            })?;
             let (day, tz) = (d.day.get(), d.tz());
-            (d.is_today() && d.ctx.connected.get() && seen > 0).then(|| if seen < day { 0 } else { clock(seen, &tz)[3] as usize + 1 })
+            (d.is_today() && d.ctx.connected.get() && seen > 0).then(|| {
+                if seen < day {
+                    0
+                } else {
+                    clock(seen, &tz)[3] as usize + 1
+                }
+            })
         });
         let held = RwSignal::new(None::<usize>);
         let at = RwSignal::new(None::<usize>);
@@ -83,6 +102,16 @@ impl HourBar {
             at.set(None);
         });
         let last = Memo::new(move |_| counts.with(|c| (0..24).rev().find(|h| c[*h] > 0)));
-        Self { d, camera, off_hours, counts, now, off, held, at, last }
+        Self {
+            d,
+            camera,
+            off_hours,
+            counts,
+            now,
+            off,
+            held,
+            at,
+            last,
+        }
     }
 }

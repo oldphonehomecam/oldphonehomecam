@@ -24,7 +24,10 @@ fn until(c: &Camera, what: &str, ok: impl Fn(&str) -> bool) -> (String, bool) {
         if ok(&s.0) {
             return s;
         }
-        assert!(t.elapsed() < Duration::from_secs(30), "not in time: {what}; it says {s:?}");
+        assert!(
+            t.elapsed() < Duration::from_secs(30),
+            "not in time: {what}; it says {s:?}"
+        );
         std::thread::sleep(Duration::from_millis(50));
     }
 }
@@ -43,7 +46,10 @@ fn a_camera_sends_encrypted_and_to_its_own_home_only() {
 
     let camera = Camera::start(&camera_dir, &format!("http://{ip}:{http}"), "home", "Porch", false).unwrap();
     let on = |s: &str| s.starts_with("connected to");
-    assert!(until(&camera, "it connects", on).1, "over TLS, though it was given a plain address");
+    assert!(
+        until(&camera, "it connects", on).1,
+        "over TLS, though it was given a plain address"
+    );
     home.stop();
 
     // something else at that address, which would let any camera in: it gets nothing
@@ -54,7 +60,9 @@ fn a_camera_sends_encrypted_and_to_its_own_home_only() {
     other.stop();
     // nor without encryption
     other.start(http, None);
-    until(&camera, "it doesn't go without encryption", |s| s.contains(&https.to_string()) && !s.contains("another computer"));
+    until(&camera, "it doesn't go without encryption", |s| {
+        s.contains(&https.to_string()) && !s.contains("another computer")
+    });
     std::thread::sleep(Duration::from_secs(11));
     assert!(!on(&status(&camera).0));
     let seen = Store::open(&other.dir).unwrap().cameras("home").unwrap();
@@ -80,6 +88,9 @@ fn a_home_without_a_secure_page_still_works() {
     home.start(http, None);
     std::thread::sleep(Duration::from_millis(500));
     let camera = Camera::start(&camera_dir, &format!("http://{ip}:{http}"), "home", "Porch", false).unwrap();
-    assert!(!until(&camera, "it connects", |s| s.starts_with("connected to")).1, "and it says it isn't encrypted");
+    assert!(
+        !until(&camera, "it connects", |s| s.starts_with("connected to")).1,
+        "and it says it isn't encrypted"
+    );
     camera.stop();
 }

@@ -24,11 +24,25 @@ pub(crate) struct Stream {
 
 /// The videos of the camera at `host`: one per picture it takes, the best up to 1080 lines. `None`
 /// when nothing there speaks ONVIF.
-pub(crate) async fn streams(host: &str, port: Option<u16>, login: &WifiLogin) -> Option<Result<Vec<Stream>, WifiTrouble>> {
+pub(crate) async fn streams(
+    host: &str,
+    port: Option<u16>,
+    login: &WifiLogin,
+) -> Option<Result<Vec<Stream>, WifiTrouble>> {
     let one = port.map(|p| [p]);
     for &port in one.as_ref().map_or(&PORTS[..], |p| &p[..]) {
         // the time is told to everyone; a camera whose clock is wrong refuses a login made with ours
-        let Some(when) = ask(host, port, SERVICE, None, r#"<GetSystemDateAndTime xmlns="http://www.onvif.org/ver10/device/wsdl"/>"#).await else { continue };
+        let Some(when) = ask(
+            host,
+            port,
+            SERVICE,
+            None,
+            r#"<GetSystemDateAndTime xmlns="http://www.onvif.org/ver10/device/wsdl"/>"#,
+        )
+        .await
+        else {
+            continue;
+        };
         let ahead = clock(&when).map_or(0, |t| t - jiff::Timestamp::now().as_second());
         return Some(videos(host, port, &Login { login, ahead }).await);
     }
@@ -37,15 +51,25 @@ pub(crate) async fn streams(host: &str, port: Option<u16>, login: &WifiLogin) ->
 
 pub(crate) async fn videos(host: &str, port: u16, login: &Login<'_>) -> Result<Vec<Stream>, WifiTrouble> {
     let get = |path: String, body: String| async move {
-        let r = ask(host, port, &path, Some(login), &body).await.ok_or(WifiTrouble::Away)?;
+        let r = ask(host, port, &path, Some(login), &body)
+            .await
+            .ok_or(WifiTrouble::Away)?;
         if refused(&r) {
             return Err(WifiTrouble::Login);
         }
         Ok(r)
     };
     let caps = get(SERVICE.into(), r#"<GetCapabilities xmlns="http://www.onvif.org/ver10/device/wsdl"><Category>Media</Category></GetCapabilities>"#.into()).await?;
-    let media = inner(&caps, "Media").into_iter().find_map(|m| text(m, "XAddr")).and_then(|u| Some(url(&u)?.2.to_string())).unwrap_or_else(|| "/onvif/Media".into());
-    let profiles = get(media.clone(), r#"<GetProfiles xmlns="http://www.onvif.org/ver10/media/wsdl"/>"#.into()).await?;
+    let media = inner(&caps, "Media")
+        .into_iter()
+        .find_map(|m| text(m, "XAddr"))
+        .and_then(|u| Some(url(&u)?.2.to_string()))
+        .unwrap_or_else(|| "/onvif/Media".into());
+    let profiles = get(
+        media.clone(),
+        r#"<GetProfiles xmlns="http://www.onvif.org/ver10/media/wsdl"/>"#.into(),
+    )
+    .await?;
     let video = async |token: &str| -> Result<Option<String>, WifiTrouble> {
         let body = format!(
             r#"<GetStreamUri xmlns="http://www.onvif.org/ver10/media/wsdl"><StreamSetup><Stream xmlns="http://www.onvif.org/ver10/schema">RTP-Unicast</Stream><Transport xmlns="http://www.onvif.org/ver10/schema"><Protocol>RTSP</Protocol></Transport></StreamSetup><ProfileToken>{}</ProfileToken></GetStreamUri>"#,
@@ -53,7 +77,9 @@ pub(crate) async fn videos(host: &str, port: u16, login: &Login<'_>) -> Result<V
         );
         let uri = text(&get(media.clone(), body).await?, "Uri");
         // the address it was reached at, not the one it believes it has; and no login in it
-        Ok(uri.and_then(|u| stream_at(&u)).map(|(port, path)| format!("rtsp://{host}:{port}{path}")))
+        Ok(uri
+            .and_then(|u| stream_at(&u))
+            .map(|(port, path)| format!("rtsp://{host}:{port}{path}")))
     };
     let mut out: Vec<Stream> = vec![];
     for (large, small) in best(&profiles) {
@@ -65,7 +91,11 @@ pub(crate) async fn videos(host: &str, port: u16, login: &Login<'_>) -> Result<V
             Some(token) => video(&token).await.ok().flatten().filter(|s| *s != view),
             None => None,
         };
-        out.push(Stream { view, small, name: String::new() });
+        out.push(Stream {
+            view,
+            small,
+            name: String::new(),
+        });
     }
     if out.len() > 1 {
         for (i, s) in out.iter_mut().enumerate() {

@@ -16,7 +16,9 @@ const EPOCH_1904: i64 = 2_082_844_800;
 /// stay as they are. A fragmented one also gets its length, which its header lacks.
 pub fn describe(mp4: &[u8], about: &About) -> Result<Vec<u8>, String> {
     // a plain MP4 has no fragments to split
-    let length_us = split(mp4).ok().and_then(|s| Some(s.fragments.last().map(|l| l.start + l.duration)? - s.fragments.first()?.start));
+    let length_us = split(mp4)
+        .ok()
+        .and_then(|s| Some(s.fragments.last().map(|l| l.start + l.duration)? - s.fragments.first()?.start));
     let mut out = Vec::with_capacity(mp4.len() + 2048);
     let mut found = false;
     for (kind, whole, body) in boxes(mp4) {
@@ -30,8 +32,18 @@ pub fn describe(mp4: &[u8], about: &About) -> Result<Vec<u8>, String> {
         let mut new = moov(body, about, length_us.map(|us| ticks(us, timescale)));
         // what comes after it moves by as much as it grew
         let grew = new.len() as i64 - whole.len() as i64;
-        let head = Head { at: (about.at / 1000 + EPOCH_1904).max(0) as u64, length_us, timescale };
-        patch(&mut new, &head, &|at| if at >= end as u64 { at.wrapping_add_signed(grew) } else { at });
+        let head = Head {
+            at: (about.at / 1000 + EPOCH_1904).max(0) as u64,
+            length_us,
+            timescale,
+        };
+        patch(&mut new, &head, &|at| {
+            if at >= end as u64 {
+                at.wrapping_add_signed(grew)
+            } else {
+                at
+            }
+        });
         out.extend(new);
     }
     if found {
@@ -67,7 +79,13 @@ pub(super) fn moov(body: &[u8], about: &About, length: Option<u64>) -> Vec<u8> {
                 w.bytes(whole);
             }
             // `meta` has a version first
-            tags(w, about, child(udta, *b"meta").and_then(|m| child(m.get(4..)?, *b"ilst")).unwrap_or_default());
+            tags(
+                w,
+                about,
+                child(udta, *b"meta")
+                    .and_then(|m| child(m.get(4..)?, *b"ilst"))
+                    .unwrap_or_default(),
+            );
         });
         apple_date(w, &about.local);
     });

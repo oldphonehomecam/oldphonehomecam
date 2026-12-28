@@ -30,9 +30,18 @@ pub(crate) async fn entries(d: &FileSystemDirectoryHandle) -> Res<Vec<(String, J
 
 /// (bytes used, bytes granted) by the browser for this home; (0, MAX) if it won't say.
 pub(crate) async fn storage_estimate() -> (u64, u64) {
-    let Ok(promise) = page::window().navigator().storage().estimate() else { return (0, u64::MAX) };
-    let Ok(e) = wait_any(promise).await else { return (0, u64::MAX) };
-    let field = |k: &str| Reflect::get(&e, &k.into()).ok().and_then(|v| v.as_f64()).map(|v| v as u64);
+    let Ok(promise) = page::window().navigator().storage().estimate() else {
+        return (0, u64::MAX);
+    };
+    let Ok(e) = wait_any(promise).await else {
+        return (0, u64::MAX);
+    };
+    let field = |k: &str| {
+        Reflect::get(&e, &k.into())
+            .ok()
+            .and_then(|v| v.as_f64())
+            .map(|v| v as u64)
+    };
     (field("usage").unwrap_or(0), field("quota").unwrap_or(u64::MAX))
 }
 

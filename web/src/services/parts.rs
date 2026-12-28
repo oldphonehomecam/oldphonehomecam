@@ -26,7 +26,13 @@ impl Parts {
     pub(crate) fn new(chunks: &[Piece]) -> Self {
         let zero = chunks.first().map_or(0, |c| c.t0);
         let secs = |t: Ms| (t - zero) as f64 / 1000.0;
-        Self { at: chunks.iter().map(|c| (secs(c.t0), secs(c.t1))).collect(), got: (0..chunks.len()).map(|i| if i == 0 { Got::Sent } else { Got::No }).collect(), ahead: AHEAD }
+        Self {
+            at: chunks.iter().map(|c| (secs(c.t0), secs(c.t1))).collect(),
+            got: (0..chunks.len())
+                .map(|i| if i == 0 { Got::Sent } else { Got::No })
+                .collect(),
+            ahead: AHEAD,
+        }
     }
 
     pub(crate) fn secs(&self) -> f64 {
@@ -44,10 +50,14 @@ impl Parts {
             };
         }
         let here = self.at.iter().position(|a| now < a.1).unwrap_or(self.at.len() - 1);
-        let i = (here..self.at.len()).take_while(|&i| i == here || self.at[i].0 < now + self.ahead).find(|&i| self.got[i] == Got::No);
+        let i = (here..self.at.len())
+            .take_while(|&i| i == here || self.at[i].0 < now + self.ahead)
+            .find(|&i| self.got[i] == Got::No);
         // the pieces' times are the camera's clock, only close to the video's: when the piece
         // that should play now came and doesn't, it's in the one before
-        let before = here.checked_sub(1).filter(|&b| self.got[here] != Got::No && !has(now) && self.got[b] == Got::No);
+        let before = here
+            .checked_sub(1)
+            .filter(|&b| self.got[here] != Got::No && !has(now) && self.got[b] == Got::No);
         let i = before.or(i)?;
         self.got[i] = Got::Sent;
         Some(i)
@@ -55,7 +65,11 @@ impl Parts {
 
     /// Where the first piece past `ahead` starts: what stays is whole pieces.
     pub(crate) fn room_end(&self, now: f64) -> f64 {
-        self.at.iter().map(|a| a.0).find(|&from| from >= now + self.ahead).unwrap_or(f64::INFINITY)
+        self.at
+            .iter()
+            .map(|a| a.0)
+            .find(|&from| from >= now + self.ahead)
+            .unwrap_or(f64::INFINITY)
     }
 
     /// Its last piece can play.

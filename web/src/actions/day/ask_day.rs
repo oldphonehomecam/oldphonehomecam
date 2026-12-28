@@ -1,6 +1,9 @@
 //! What the pages ask of a day: its cameras, its videos, the one beside another.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::adapters::clock;
@@ -16,13 +19,22 @@ impl DayVideos {
 
     /// The home's cameras, by name.
     pub(crate) fn cameras(self) -> Vec<(String, String)> {
-        let mut v: Vec<(String, String)> = self.home.info.with(|s| s.cameras.iter().filter(|c| !c.pending).map(|c| (c.id.clone(), c.name.clone())).collect());
+        let mut v: Vec<(String, String)> = self.home.info.with(|s| {
+            s.cameras
+                .iter()
+                .filter(|c| !c.pending)
+                .map(|c| (c.id.clone(), c.name.clone()))
+                .collect()
+        });
         v.sort_by_key(|(_, name)| name.to_lowercase());
         v
     }
 
     pub(crate) fn name_of(self, camera: &str) -> String {
-        self.home.info.with(|s| s.cameras.iter().find(|c| c.id == camera).map(|c| c.name.clone())).unwrap_or_default()
+        self.home
+            .info
+            .with(|s| s.cameras.iter().find(|c| c.id == camera).map(|c| c.name.clone()))
+            .unwrap_or_default()
     }
 
     pub(crate) fn name_now(self, camera: &str) -> String {
@@ -37,8 +49,13 @@ impl DayVideos {
     /// The lists as read now don't have this video any more.
     pub(crate) fn fresh_without(self, p: &Recording) -> bool {
         self.read_now()
-            && !self.all.with_untracked(|v| v.iter().any(|v| v.p.id == p.id && v.p.camera == p.camera))
-            && !self.waiting.with_untracked(|w| w.as_ref().is_some_and(|w| w.iter().any(|v| v.p.id == p.id && v.p.camera == p.camera)))
+            && !self
+                .all
+                .with_untracked(|v| v.iter().any(|v| v.p.id == p.id && v.p.camera == p.camera))
+            && !self.waiting.with_untracked(|w| {
+                w.as_ref()
+                    .is_some_and(|w| w.iter().any(|v| v.p.id == p.id && v.p.camera == p.camera))
+            })
     }
 
     /// The home's midnight now.
@@ -56,7 +73,12 @@ impl DayVideos {
 
     /// The day's videos from `camera`, or all.
     pub(crate) fn of(self, camera: Option<&str>) -> Vec<Vid> {
-        self.all.with(|v| v.iter().filter(|v| camera.is_none_or(|c| c == v.p.camera)).cloned().collect())
+        self.all.with(|v| {
+            v.iter()
+                .filter(|v| camera.is_none_or(|c| c == v.p.camera))
+                .cloned()
+                .collect()
+        })
     }
 
     /// The video beside `p`: the later one or the earlier one, from `camera` or any.
@@ -67,7 +89,16 @@ impl DayVideos {
             let i = v.iter().position(here);
             // one that isn't of this list (another day's): the nearest in time
             let i = i.unwrap_or_else(|| v.iter().position(|v| v.p.start < p.start).unwrap_or(v.len()));
-            if later { v[..i].iter().rev().find(of).cloned() } else { v.get(i..).unwrap_or_default().iter().filter(|v| !here(v)).find(of).cloned() }
+            if later {
+                v[..i].iter().rev().find(of).cloned()
+            } else {
+                v.get(i..)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter(|v| !here(v))
+                    .find(of)
+                    .cloned()
+            }
         })
     }
 }
@@ -75,5 +106,10 @@ impl DayVideos {
 /// How a video that has no end yet is: it still records, or it was cut short (the camera went away
 /// before closing it: it makes one at a time).
 pub(crate) fn is_recording(d: DayVideos, p: &Recording) -> bool {
-    p.open && d.home.info.with(|s| s.cameras.iter().any(|c| c.id == p.camera && c.online)) && d.all.with(|v| v.iter().find(|v| v.p.camera == p.camera).is_none_or(|v| v.p.id == p.id))
+    p.open
+        && d.home
+            .info
+            .with(|s| s.cameras.iter().any(|c| c.id == p.camera && c.online))
+        && d.all
+            .with(|v| v.iter().find(|v| v.p.camera == p.camera).is_none_or(|v| v.p.id == p.id))
 }

@@ -1,4 +1,5 @@
-//! The camera's outbox in the Origin Private File System: pieces wait here until the home computer acknowledges them, so nothing is lost while the home computer is unreachable.
+//! The camera's outbox in the Origin Private File System: pieces wait here until the home computer acknowledges
+//! them, so nothing is lost while the home computer is unreachable.
 
 use crate::adapters::js::{msg, wait, wait_any};
 use crate::adapters::outbox::folders::{entries, subdir};
@@ -6,7 +7,10 @@ use crate::adapters::{js, page};
 use crate::models::piece_name::piece_name;
 use crate::models::res::Res;
 use domain::Piece;
-use web_sys::{FileSystemDirectoryHandle, FileSystemFileHandle, FileSystemGetFileOptions, FileSystemRemoveOptions, FileSystemWritableFileStream};
+use web_sys::{
+    FileSystemDirectoryHandle, FileSystemFileHandle, FileSystemGetFileOptions, FileSystemRemoveOptions,
+    FileSystemWritableFileStream,
+};
 
 /// Most bytes the outbox keeps; past it, the oldest stills go first, then the oldest recordings.
 pub const CAP: u64 = 2 << 30;
@@ -40,7 +44,11 @@ impl Outbox {
         for part in [home_id, camera] {
             dir = subdir(&dir, part).await?;
         }
-        Ok(Self { dir, home_id: home_id.into(), camera: camera.into() })
+        Ok(Self {
+            dir,
+            home_id: home_id.into(),
+            camera: camera.into(),
+        })
     }
 
     pub(crate) async fn folder(&self, folder: Option<&str>) -> Res<FileSystemDirectoryHandle> {

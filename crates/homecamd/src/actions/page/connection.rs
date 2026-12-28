@@ -60,14 +60,37 @@ impl Conn {
         let Ok(msg) = Msg::from_json(t) else { return true };
         let can_watch = self.lan || self.owner;
         match (msg, self.role) {
-            (Msg::Hello { role, camera, name, codecs, key, fresh, talks, .. }, None) if self.challenge.is_none() => {
-                let camera = Challenge { nonce: token::token(), id: camera.unwrap_or_default(), label: name.unwrap_or_default(), key: key.unwrap_or_default(), asks_again: fresh, talks };
+            (
+                Msg::Hello {
+                    role,
+                    camera,
+                    name,
+                    codecs,
+                    key,
+                    fresh,
+                    talks,
+                    ..
+                },
+                None,
+            ) if self.challenge.is_none() => {
+                let camera = Challenge {
+                    nonce: token::token(),
+                    id: camera.unwrap_or_default(),
+                    label: name.unwrap_or_default(),
+                    key: key.unwrap_or_default(),
+                    asks_again: fresh,
+                    talks,
+                };
                 return self.hello(role, &codecs, camera).await;
             }
             (Msg::Proof { sig }, None) => return self.proof(&sig).await,
             (Msg::Have { pieces }, Some(Role::Camera)) => self.have(pieces).await,
             (Msg::Power(p), Some(Role::Camera)) => {
-                self.computer.power.lock().expect("power lock").insert(self.device.clone(), p);
+                self.computer
+                    .power
+                    .lock()
+                    .expect("power lock")
+                    .insert(self.device.clone(), p);
             }
             (Msg::Said(Said { id, error }), Some(Role::Camera)) => self.computer.voices.said(&self.device, id, error),
             (Msg::Query { id, query }, Some(Role::Viewer)) if can_watch => self.query(id, &query).await,

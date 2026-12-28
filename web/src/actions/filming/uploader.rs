@@ -23,12 +23,35 @@ use web_sys::HtmlVideoElement;
 /// camera stops.
 /// `fresh`: a person started it (not turned back on after a reload): it may ask again to join a
 /// home whose owner removed it.
-pub(crate) async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, speaker: Option<Rc<Speaker>>, mut fresh: bool) {
+pub(crate) async fn uploader(
+    me: Shared,
+    outbox: Outbox,
+    name: String,
+    key: DeviceKey,
+    speaker: Option<Rc<Speaker>>,
+    mut fresh: bool,
+) {
     let (home_id, camera, status, video) = {
         let st = me.borrow();
-        (st.rec.home_id.clone(), st.rec.camera.clone(), st.status, st.video.clone())
+        (
+            st.rec.home_id.clone(),
+            st.rec.camera.clone(),
+            st.status,
+            st.video.clone(),
+        )
     };
-    let mut u = Uploader { me, outbox, name, key, speaker, home_id, camera, status, video, approving: false };
+    let mut u = Uploader {
+        me,
+        outbox,
+        name,
+        key,
+        speaker,
+        home_id,
+        camera,
+        status,
+        video,
+        approving: false,
+    };
     while !u.stopped() {
         count(&u.outbox, status).await;
         if !u.approving && status.conn.get_untracked() != Conn::Away {

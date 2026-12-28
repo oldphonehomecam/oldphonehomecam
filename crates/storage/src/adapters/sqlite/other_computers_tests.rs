@@ -30,11 +30,29 @@ fn a_new_computer_gets_everything_newest_first_and_then_what_comes() {
     s.track().unwrap();
     s.add_computer("k-b").unwrap();
     s.mark_forwarded(std::slice::from_ref(&new)).unwrap();
-    let next = |s: &Store| s.for_computer("k-b", 10).unwrap().into_iter().map(|(p, f)| (p.hash, f)).collect::<Vec<_>>();
-    assert_eq!(next(&s), [(pic.clone(), false), (first.clone(), false), (new.clone(), true), (old.clone(), false)]);
+    let next = |s: &Store| {
+        s.for_computer("k-b", 10)
+            .unwrap()
+            .into_iter()
+            .map(|(p, f)| (p.hash, f))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        next(&s),
+        [
+            (pic.clone(), false),
+            (first.clone(), false),
+            (new.clone(), true),
+            (old.clone(), false)
+        ]
+    );
     s.computer_has("k-b", &[pic, first]).unwrap();
     let live = put(&mut s, Kind::Chunk, 9900, b"live");
-    assert_eq!(next(&s).iter().map(|x| &x.0).collect::<Vec<_>>(), [&live, &new, &old], "what comes now goes before the old");
+    assert_eq!(
+        next(&s).iter().map(|x| &x.0).collect::<Vec<_>>(),
+        [&live, &new, &old],
+        "what comes now goes before the old"
+    );
     s.delete_video("home", "camera", 5000, false, false).unwrap();
     assert_eq!(s.computer_lacks("k-b").unwrap(), 2, "one deleted here isn't sent");
     s.remove_computer("k-b").unwrap();

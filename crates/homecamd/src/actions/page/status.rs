@@ -29,7 +29,11 @@ pub(crate) fn status(a: &ThisComputer) -> serde_json::Value {
 
 /// Who asks: `setup` says that this browser is on the home computer itself, and the home has no owner
 /// yet, so it may make one.
-pub(crate) async fn me(State(a): State<Arc<ThisComputer>>, ConnectInfo(caller): ConnectInfo<SocketAddr>, headers: HeaderMap) -> axum::Json<serde_json::Value> {
+pub(crate) async fn me(
+    State(a): State<Arc<ThisComputer>>,
+    ConnectInfo(caller): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> axum::Json<serde_json::Value> {
     let setup = may_set_up(&a, caller, &headers);
     axum::Json(serde_json::json!({ "owner": false, "lan": true, "no_owner": a.get("owner").is_none(), "setup": setup }))
 }

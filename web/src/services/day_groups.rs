@@ -22,7 +22,11 @@ pub(crate) fn picks(hour: &[(usize, &Vid)], must: usize, most: usize) -> Vec<Vid
         return hour.iter().map(|(_, v)| (*v).clone()).collect();
     }
     let mut best: Vec<&(usize, &Vid)> = hour.iter().collect();
-    best.sort_by(|a, b| (b.1.p.open, b.1.p.worth()).partial_cmp(&(a.1.p.open, a.1.p.worth())).unwrap_or(std::cmp::Ordering::Equal));
+    best.sort_by(|a, b| {
+        (b.1.p.open, b.1.p.worth())
+            .partial_cmp(&(a.1.p.open, a.1.p.worth()))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let mut taken: Vec<usize> = hour.iter().filter(|(i, _)| *i < must).map(|(i, _)| *i).collect();
     for once in [true, false] {
         for (i, v) in &best {
@@ -35,14 +39,25 @@ pub(crate) fn picks(hour: &[(usize, &Vid)], must: usize, most: usize) -> Vec<Vid
             }
         }
     }
-    hour.iter().filter(|(i, _)| taken.contains(i)).map(|(_, v)| (*v).clone()).collect()
+    hour.iter()
+        .filter(|(i, _)| taken.contains(i))
+        .map(|(_, v)| (*v).clone())
+        .collect()
 }
 
 /// The list as it shows: by hour, `picks` of each, the hours in `whole` whole. `newest`: this many of
 /// the first are always there.
 pub(crate) fn groups(v: &[Vid], whole: &HashMap<usize, usize>, newest: usize) -> Vec<Group> {
     if v.len() <= FEW {
-        return if v.is_empty() { vec![] } else { vec![Group { hour: None, shown: v.to_vec(), more: 0 }] };
+        return if v.is_empty() {
+            vec![]
+        } else {
+            vec![Group {
+                hour: None,
+                shown: v.to_vec(),
+                more: 0,
+            }]
+        };
     }
     let mut out: Vec<Group> = vec![];
     let all: Vec<(usize, &Vid)> = v.iter().enumerate().collect();
@@ -52,7 +67,11 @@ pub(crate) fn groups(v: &[Vid], whole: &HashMap<usize, usize>, newest: usize) ->
             Some(&n) => hour.iter().take(n).map(|(_, v)| (*v).clone()).collect(),
             None => picks(hour, newest, PICKS),
         };
-        out.push(Group { hour: Some(h), more: hour.len() - shown.len(), shown });
+        out.push(Group {
+            hour: Some(h),
+            more: hour.len() - shown.len(),
+            shown,
+        });
     }
     out
 }

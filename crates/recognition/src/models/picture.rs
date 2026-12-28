@@ -20,7 +20,11 @@ impl Picture {
             jpeg_decoder::PixelFormat::L8 => px.iter().flat_map(|&v| [v, v, v]).collect(),
             f => return Err(format!("a JPEG of {f:?}")),
         };
-        Ok(Self { width: info.width.into(), height: info.height.into(), rgb })
+        Ok(Self {
+            width: info.width.into(),
+            height: info.height.into(),
+            rgb,
+        })
     }
 
     /// `part` of it fitted into a `side`×`side` square, grey around, as planes of 0 to 1; and
@@ -28,7 +32,10 @@ impl Picture {
     pub fn square(&self, part: Area, side: usize) -> (Vec<f32>, f32, [f32; 2]) {
         let (pw, ph) = (part[2] - part[0], part[3] - part[1]);
         let scale = side as f32 / pw.max(ph);
-        let (w, h) = (((pw * scale).round() as usize).clamp(1, side), ((ph * scale).round() as usize).clamp(1, side));
+        let (w, h) = (
+            ((pw * scale).round() as usize).clamp(1, side),
+            ((ph * scale).round() as usize).clamp(1, side),
+        );
         let (left, top) = ((side - w) / 2, (side - h) / 2);
         let across = weights(part[0], pw, w, self.width);
         let down = weights(part[1], ph, h, self.height);
@@ -49,7 +56,11 @@ impl Picture {
         for (y, (from, ws)) in down.iter().enumerate() {
             for x in 0..w {
                 for c in 0..3 {
-                    let v: f32 = ws.iter().enumerate().map(|(i, k)| k * rows[((from - y0 + i) * w + x) * 3 + c]).sum();
+                    let v: f32 = ws
+                        .iter()
+                        .enumerate()
+                        .map(|(i, k)| k * rows[((from - y0 + i) * w + x) * 3 + c])
+                        .sum();
                     out[(c * side + top + y) * side + left + x] = v / 255.0;
                 }
             }
@@ -68,7 +79,9 @@ fn weights(start: f32, len: f32, n: usize, max: usize) -> Vec<(usize, Vec<f32>)>
             let mid = start + (i as f32 + 0.5) * step;
             let from = ((mid - reach).floor().max(0.0) as usize).min(max - 1);
             let to = ((mid + reach).ceil() as usize).clamp(from + 1, max);
-            let mut w: Vec<f32> = (from..to).map(|p| (1.0 - (p as f32 + 0.5 - mid).abs() / reach).max(0.0)).collect();
+            let mut w: Vec<f32> = (from..to)
+                .map(|p| (1.0 - (p as f32 + 0.5 - mid).abs() / reach).max(0.0))
+                .collect();
             let sum: f32 = w.iter().sum();
             if sum > 0.0 {
                 for v in &mut w {

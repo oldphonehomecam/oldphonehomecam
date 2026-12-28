@@ -14,7 +14,10 @@ impl ThisCamera {
         let power = move || {
             let p = s.power.get();
             let line = if p.low() {
-                fill(w().camera_trouble.low_battery, &[("battery", &p.battery.unwrap_or_default())])
+                fill(
+                    w().camera_trouble.low_battery,
+                    &[("battery", &p.battery.unwrap_or_default())],
+                )
             } else if p.hot {
                 w().camera_trouble.this_device_is_hot_so.into()
             } else if p.saver {

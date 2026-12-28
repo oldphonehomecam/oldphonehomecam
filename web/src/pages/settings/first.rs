@@ -1,4 +1,6 @@
-//! Settings (`/settings`; `/account`, which the Android app's tab opens, is the same page): one list with lines, in the order of how often each thing is wanted (docs/design/09-settings.md). On the home computer's own page there is no account: only the cameras, their videos, the home computers.
+//! Settings (`/settings`; `/account`, which the Android app's tab opens, is the same page): one list with
+//! lines, in the order of how often each thing is wanted (docs/design/09-settings.md). On the home computer's
+//! own page there is no account: only the cameras, their videos, the home computers.
 
 use crate::actions::connection::read_account::read_account;
 use crate::actions::connection::watching::Watching;
@@ -45,7 +47,12 @@ pub fn SettingsPage() -> impl IntoView {
     let navigate = StoredValue::new(use_navigate());
     let to_cameras = move || navigate.with_value(|n| n("/watch", NavigateOptions::default()));
     // the app has its own tab for the cameras, but not on the home Wi-Fi
-    let back = (!frame.embedded || ctx.lan.get_untracked()).then(|| (Signal::stored(w().shared.your_cameras.to_string()), Callback::new(move |()| frame.guard(to_cameras))));
+    let back = (!frame.embedded || ctx.lan.get_untracked()).then(|| {
+        (
+            Signal::stored(w().shared.your_cameras.to_string()),
+            Callback::new(move |()| frame.guard(to_cameras)),
+        )
+    });
     view! {
         {move || deleted.get().map(|t| notice("ok", w().settings_page.your_account_was_deleted.into(), t, None))}
         <Show when=move || conn.need_login.get()>

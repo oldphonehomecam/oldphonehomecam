@@ -51,7 +51,11 @@ class CameraPage(private val screen: Screen) {
 
     /** The notification asked for it: starts the camera, if it's off and has a home. */
     fun startAgain() {
-        if (CameraService.running == null && !screen.saved.getString("home_id", "").isNullOrEmpty()) setup.starter.begin()
+        if (CameraService.running == null &&
+            !screen.saved.getString("home_id", "").isNullOrEmpty()
+        ) {
+            setup.starter.begin()
+        }
     }
 
     private fun stopCamera() {
@@ -89,7 +93,11 @@ class CameraPage(private val screen: Screen) {
 
     private fun showOn(words: CameraWords) {
         val link = words.link
-        if (link is HomeLink.In && link.home != screen.saved.getString("home", "")) screen.saved.edit { putString("home", link.home) }
+        if (link is HomeLink.In &&
+            link.home != screen.saved.getString("home", "")
+        ) {
+            screen.saved.edit { putString("home", link.home) }
+        }
         stage.showRecording(words.recording, words.live)
         on.show(words)
     }

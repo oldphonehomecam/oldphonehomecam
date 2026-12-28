@@ -60,7 +60,12 @@ impl Watching {
             why: RwSignal::new(None),
             shown: StoredValue::new(false),
         };
-        Self { ctx, conn, pages: StoredValue::new(0), turns: StoredValue::new(0) }
+        Self {
+            ctx,
+            conn,
+            pages: StoredValue::new(0),
+            turns: StoredValue::new(0),
+        }
     }
 
     /// A page opens: with the connection the last one left, or a new one behind what was last seen.

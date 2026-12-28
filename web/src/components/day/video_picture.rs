@@ -1,6 +1,9 @@
 //! A video's picture, around what moved.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::adapters::js;
@@ -23,7 +26,9 @@ pub(crate) fn VidPic(ctx: Ctx, p: Recording) -> impl IntoView {
         let o = js_sys::Object::new();
         js::set(&o, "rootMargin", "50% 0px");
         viewer.set_value(Observer::new("IntersectionObserver", &o, &[&e], move |entries| {
-            if entries.iter().any(|x| js::get(&x, "isIntersecting").is_truthy()) && near.try_get_untracked() == Some(false) {
+            if entries.iter().any(|x| js::get(&x, "isIntersecting").is_truthy())
+                && near.try_get_untracked() == Some(false)
+            {
                 near.set(true);
             }
         }));
@@ -32,7 +37,13 @@ pub(crate) fn VidPic(ctx: Ctx, p: Recording) -> impl IntoView {
     // one that still records has none of its own yet: the camera's newest
     let newest = {
         let (camera, none) = (p.camera.clone(), p.open && p.picture.is_none());
-        Memo::new(move |_| if none { ctx.pics.latest.with(|m| m.get(&camera).map(|x| x.0.clone())) } else { None })
+        Memo::new(move |_| {
+            if none {
+                ctx.pics.latest.with(|m| m.get(&camera).map(|x| x.0.clone()))
+            } else {
+                None
+            }
+        })
     };
     let hash = p.picture;
     // once near, and once there's a connection to ask
@@ -41,7 +52,9 @@ pub(crate) fn VidPic(ctx: Ctx, p: Recording) -> impl IntoView {
         if !near.get() || pic.with_untracked(Option::is_some) {
             return;
         }
-        let Some(h) = hash.clone() else { return pic.set(Some(String::new())) };
+        let Some(h) = hash.clone() else {
+            return pic.set(Some(String::new()));
+        };
         let Some(c) = ctx.client.get_untracked() else { return };
         spawn_local(async move {
             let u = ctx.pics.url(&c, &h).await;

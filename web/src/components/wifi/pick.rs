@@ -34,7 +34,10 @@ pub(crate) fn PickWifi(go: Callback<WifiStep>, on_back: Callback<()>) -> impl In
             error.set(w().wifi.type_the_cameras_address);
             return focus_soon("#wifi-address");
         }
-        go.run(WifiStep::Login { address: a, name: String::new() });
+        go.run(WifiStep::Login {
+            address: a,
+            name: String::new(),
+        });
     };
     view! {
         <h3 id="wifi-title" tabindex="-1">{w().wifi.wi_fi_cameras_at_home}</h3>

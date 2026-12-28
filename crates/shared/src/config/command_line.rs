@@ -5,7 +5,11 @@ use std::path::PathBuf;
 
 /// This program's name, for messages.
 pub fn prog() -> String {
-    std::env::args().next().map(PathBuf::from).and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned())).unwrap_or_else(|| "homecamd".into())
+    std::env::args()
+        .next()
+        .map(PathBuf::from)
+        .and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "homecamd".into())
 }
 
 pub fn die(msg: &str) -> ! {
@@ -24,10 +28,19 @@ pub fn opt_env(k: &str) -> Option<String> {
 }
 
 pub fn runtime() -> tokio::runtime::Runtime {
-    let threads = opt_env("HOMECAM_THREADS").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1);
+    let threads = opt_env("HOMECAM_THREADS")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(1);
     if threads <= 1 {
-        tokio::runtime::Builder::new_current_thread().enable_all().build().expect("tokio runtime")
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime")
     } else {
-        tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build().expect("tokio runtime")
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(threads)
+            .enable_all()
+            .build()
+            .expect("tokio runtime")
     }
 }

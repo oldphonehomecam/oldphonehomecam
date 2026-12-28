@@ -12,7 +12,9 @@ const NOW: &str = "CAST(unixepoch('subsec') * 1000 AS INTEGER)";
 /// [`shared`](crate::shared), in SQL, of `row`.key.
 fn shared_sql(row: &str) -> String {
     let whole = SHARED.map(|k| format!("'{k}'")).join(",");
-    let prefixes = SHARED_PREFIXES.map(|p| format!("substr({row}.key, 1, {}) = '{p}'", p.len())).join(" OR ");
+    let prefixes = SHARED_PREFIXES
+        .map(|p| format!("substr({row}.key, 1, {}) = '{p}'", p.len()))
+        .join(" OR ");
     format!("({row}.key IN ({whole}) OR {prefixes})")
 }
 
@@ -29,7 +31,10 @@ impl Store {
     pub fn track(&mut self) -> Result<()> {
         let (new, old) = (shared_sql("NEW"), shared_sql("OLD"));
         let (set, del) = (note("'k:' || NEW.key", 0), note("'k:' || OLD.key", 1));
-        let (camera_set, camera_del) = (note("'c:' || NEW.home_id || '/' || NEW.id", 0), note("'c:' || OLD.home_id || '/' || OLD.id", 1));
+        let (camera_set, camera_del) = (
+            note("'c:' || NEW.home_id || '/' || NEW.id", 0),
+            note("'c:' || OLD.home_id || '/' || OLD.id", 1),
+        );
         let tx = self.db.transaction()?;
         tx.execute_batch(TABLES)?;
         // the kv ones are made anew: they name what's shared, and a new version may share more

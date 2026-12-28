@@ -16,9 +16,17 @@ pub async fn run(camera_name: String, port: u16) -> Result<(), String> {
     let has_camera = !camera_name.is_empty();
     let every = Duration::from_secs(if has_camera { 2 } else { 5 });
     let page = format!("http://localhost:{port}/");
-    let sign = Sign { state: read(port, has_camera).await, camera_name: camera_name.clone(), page };
+    let sign = Sign {
+        state: read(port, has_camera).await,
+        camera_name: camera_name.clone(),
+        page,
+    };
     // the bar may come up after this service: wait for it rather than fail
-    let handle = sign.assume_sni_available(true).spawn().await.map_err(|e| e.to_string())?;
+    let handle = sign
+        .assume_sni_available(true)
+        .spawn()
+        .await
+        .map_err(|e| e.to_string())?;
     let mut was_on = false;
     // the open "is on" notification, closed once the camera stops (it would mislead)
     let shown = Arc::new(Mutex::new(None::<u32>));
@@ -46,5 +54,8 @@ pub async fn run(camera_name: String, port: u16) -> Result<(), String> {
 }
 
 pub(crate) async fn read(port: u16, has_camera: bool) -> State {
-    State { camera: if has_camera { camera_state() } else { None }, home: home(port).await }
+    State {
+        camera: if has_camera { camera_state() } else { None },
+        home: home(port).await,
+    }
 }

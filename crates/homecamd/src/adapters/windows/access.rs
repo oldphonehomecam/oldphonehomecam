@@ -8,11 +8,18 @@ use crate::adapters::programs::folder_of_programs;
 use crate::adapters::windows::services::TITLE;
 
 fn run(program: &str, args: &[&OsStr]) -> Result<(), String> {
-    let out = Command::new(program).args(args).output().map_err(|e| format!("{program}: {e}"))?;
+    let out = Command::new(program)
+        .args(args)
+        .output()
+        .map_err(|e| format!("{program}: {e}"))?;
     if out.status.success() {
         return Ok(());
     }
-    Err(format!("{program}: {} {}", String::from_utf8_lossy(&out.stdout).trim(), String::from_utf8_lossy(&out.stderr).trim()))
+    Err(format!(
+        "{program}: {} {}",
+        String::from_utf8_lossy(&out.stdout).trim(),
+        String::from_utf8_lossy(&out.stderr).trim()
+    ))
 }
 
 /// Only Windows, its administrators and the account the home runs as (by their fixed ids: the names
@@ -29,13 +36,29 @@ pub(crate) fn way_in(open: bool) -> Result<(), String> {
     let name = format!("name={TITLE}");
     let rule = ["advfirewall", "firewall"].map(OsStr::new);
     // none yet is fine
-    let _ = run("netsh", &[&rule[..], &["delete", "rule", &name].map(OsStr::new)].concat());
+    let _ = run(
+        "netsh",
+        &[&rule[..], &["delete", "rule", &name].map(OsStr::new)].concat(),
+    );
     if !open {
         return Ok(());
     }
     let mut program = OsString::from("program=");
     program.push(folder_of_programs().join("homecamd.exe"));
-    let mut args = [&rule[..], &["add", "rule", &name, "dir=in", "action=allow", "profile=any", "remoteip=localsubnet"].map(OsStr::new)].concat();
+    let mut args = [
+        &rule[..],
+        &[
+            "add",
+            "rule",
+            &name,
+            "dir=in",
+            "action=allow",
+            "profile=any",
+            "remoteip=localsubnet",
+        ]
+        .map(OsStr::new),
+    ]
+    .concat();
     args.push(&program);
     run("netsh", &args)
 }

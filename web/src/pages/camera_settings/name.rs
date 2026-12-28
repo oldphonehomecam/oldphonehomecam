@@ -1,6 +1,9 @@
 //! A camera's picture and its name.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::settings::camera_set::{CameraSet, NAME};
 use crate::adapters::page::focus_soon;
@@ -16,7 +19,12 @@ pub(crate) fn NameField(f: CameraForm) -> impl IntoView {
     let typed = RwSignal::new(None::<String>);
     let save = move || {
         // empty: the old one returns
-        if let Some(t) = typed.try_update(Option::take).flatten().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) {
+        if let Some(t) = typed
+            .try_update(Option::take)
+            .flatten()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+        {
             s.choose(CameraSet::Name(t));
         }
     };
@@ -35,7 +43,12 @@ pub(crate) fn NameField(f: CameraForm) -> impl IntoView {
             focus_soon("#cs-title");
         }
     };
-    let pic = move || f.ctx.pics.latest.with(|m| f.id.with_value(|id| m.get(id).map(|p| p.0.clone())));
+    let pic = move || {
+        f.ctx
+            .pics
+            .latest
+            .with(|m| f.id.with_value(|id| m.get(id).map(|p| p.0.clone())))
+    };
     view! {
         <div class="cs-top">
             <span class="pic" aria-hidden="true">{move || pic().map(|u| view! { <img src=u alt="" /> })}</span>

@@ -25,7 +25,12 @@ pub fn file(dir: &Path, url: Option<&str>) -> Result<PathBuf, Error> {
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut bytes = vec![];
-    ureq::get(url.unwrap_or(URL)).call()?.into_body().into_reader().take(MOST).read_to_end(&mut bytes)?;
+    ureq::get(url.unwrap_or(URL))
+        .call()?
+        .into_body()
+        .into_reader()
+        .take(MOST)
+        .read_to_end(&mut bytes)?;
     if domain::hash(&bytes) != HASH {
         return Err(format!("what came isn't the model ({} bytes)", bytes.len()).into());
     }

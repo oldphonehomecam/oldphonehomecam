@@ -26,7 +26,10 @@ pub(crate) fn done(r: &IdbRequest) -> Promise {
 }
 
 pub(crate) async fn db() -> Res<IdbDatabase> {
-    let idb = page::window().indexed_db().map_err(msg)?.ok_or_else(|| (texts().no_key_database)())?;
+    let idb = page::window()
+        .indexed_db()
+        .map_err(msg)?
+        .ok_or_else(|| (texts().no_key_database)())?;
     let open: IdbOpenDbRequest = idb.open_with_u32("homecam", 1).map_err(msg)?;
     let up = Closure::once_into_js(move |e: JsValue| {
         let req: IdbOpenDbRequest = js::get(&e, "target").unchecked_into();

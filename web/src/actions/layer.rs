@@ -22,7 +22,9 @@ thread_local! {
 /// Listen for Back before anything else does: once, as the app starts.
 pub fn listen() {
     let h = window_event_listener(leptos::ev::popstate, |e| {
-        let Some((_, close)) = OPEN.with_borrow_mut(Vec::pop) else { return };
+        let Some((_, close)) = OPEN.with_borrow_mut(Vec::pop) else {
+            return;
+        };
         // the address under it is the same: nobody else has to know
         e.stop_immediate_propagation();
         close();
@@ -41,7 +43,11 @@ pub struct Layer {
 impl Layer {
     /// Closed at first. When the page that made it goes, it goes with it.
     pub fn new() -> Self {
-        let l = Self { open: RwSignal::new(false), number: StoredValue::new(0), closed: StoredValue::new(None) };
+        let l = Self {
+            open: RwSignal::new(false),
+            number: StoredValue::new(0),
+            closed: StoredValue::new(None),
+        };
         on_cleanup(move || {
             if let Some(n) = l.number.try_get_value() {
                 OPEN.with_borrow_mut(|o| o.retain(|(m, _)| *m != n));
@@ -86,13 +92,17 @@ impl Layer {
             ));
         });
         let href = page::window().location().href().unwrap_or_default();
-        let _ = page::window().history().and_then(|h| h.push_state_with_url(&JsValue::NULL, "", Some(&href)));
+        let _ = page::window()
+            .history()
+            .and_then(|h| h.push_state_with_url(&JsValue::NULL, "", Some(&href)));
         self.open.set(true);
     }
 
     /// Its own way out (✕, "Keep it", Escape): the same as Back.
     pub fn close(self) {
-        if self.open.get_untracked() && OPEN.with_borrow(|o| o.iter().any(|(n, _)| Some(*n) == self.number.try_get_value())) {
+        if self.open.get_untracked()
+            && OPEN.with_borrow(|o| o.iter().any(|(n, _)| Some(*n) == self.number.try_get_value()))
+        {
             let _ = page::window().history().and_then(|h| h.back());
         } else {
             self.open.try_set(false);

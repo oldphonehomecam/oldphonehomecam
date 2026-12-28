@@ -12,7 +12,10 @@ fn main() {
     };
     let (w, h, fps): (u32, u32, i64) = (w.parse().unwrap(), h.parse().unwrap(), fps.parse().unwrap());
     let recorder::Found { home_id, name, .. } = recorder::discover(computer).expect("discover");
-    println!("home {name} ({home_id}); camera {}", recorder::camera_id(dir.as_ref()).unwrap());
+    println!(
+        "home {name} ({home_id}); camera {}",
+        recorder::camera_id(dir.as_ref()).unwrap()
+    );
     let camera = recorder::Camera::start(dir.as_ref(), computer, &home_id, "Feed test", false).expect("start");
     let video = std::fs::read(h264).unwrap();
     let gray = std::fs::read(gray).unwrap();
@@ -48,7 +51,9 @@ fn main() {
         // the outbox count is refreshed when the link offers (every 2 s)
         std::thread::sleep(Duration::from_secs(3));
         let s: serde_json::Value = serde_json::from_str(&camera.status()).unwrap();
-        if t.elapsed() > Duration::from_secs(90) || (s["outbox"][0] == 0 && s["link"].as_str().unwrap_or("").starts_with("connected")) {
+        if t.elapsed() > Duration::from_secs(90)
+            || (s["outbox"][0] == 0 && s["link"].as_str().unwrap_or("").starts_with("connected"))
+        {
             println!("{s}");
             break;
         }

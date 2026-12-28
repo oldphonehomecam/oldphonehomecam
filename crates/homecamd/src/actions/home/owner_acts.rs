@@ -15,7 +15,10 @@ impl ThisComputer {
                 if !retention.places.somewhere(self.has_cloud()) {
                     return Err("tick at least one place to keep the video".into());
                 }
-                let r = self.store.lock().expect("store lock").set("retention", &serde_json::to_string(&retention).expect("retention serializes"));
+                let r = self.store.lock().expect("store lock").set(
+                    "retention",
+                    &serde_json::to_string(&retention).expect("retention serializes"),
+                );
                 self.send_camera_retention(None).await;
                 r
             }
@@ -23,7 +26,12 @@ impl ThisComputer {
                 if settings.places.is_some_and(|p| !p.somewhere(self.has_cloud())) {
                     return Err("tick at least one place to keep this camera's video".into());
                 }
-                let r = self.store.lock().expect("store lock").upsert_camera(&self.home_id, &camera, &name, Some(&settings), None).map(|_| ());
+                let r = self
+                    .store
+                    .lock()
+                    .expect("store lock")
+                    .upsert_camera(&self.home_id, &camera, &name, Some(&settings), None)
+                    .map(|_| ());
                 if r.is_ok() {
                     self.sight_changed.notify_one();
                     // a connected camera gets its new settings at once
@@ -55,7 +63,14 @@ impl ThisComputer {
                 // and off it goes: it has to be approved again to come back
                 let connection = self.cameras.lock().expect("cameras lock").remove(&camera);
                 if let Some(tx) = connection {
-                    let _ = tx.send(Out::Text(Msg::Error { message: "the owner removed this camera".into() }.to_json())).await;
+                    let _ = tx
+                        .send(Out::Text(
+                            Msg::Error {
+                                message: "the owner removed this camera".into(),
+                            }
+                            .to_json(),
+                        ))
+                        .await;
                 }
                 self.sight_changed.notify_one();
                 r
@@ -66,7 +81,9 @@ impl ThisComputer {
                 r
             }
             Action::Computer { computer, what, .. } => return self.act_on_computer(&computer, what),
-            Action::Say { camera, sound, volume, .. } => return self.say(&camera, sound, volume).await,
+            Action::Say {
+                camera, sound, volume, ..
+            } => return self.say(&camera, sound, volume).await,
             Action::DeleteRecording { camera, recording, .. } => {
                 let r = self.forget(&camera, &recording, true).await;
                 self.announce_cameras().await;

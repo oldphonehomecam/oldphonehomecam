@@ -27,7 +27,16 @@ pub struct Params {
 
 impl Default for Params {
     fn default() -> Self {
-        Self { fps: 2.0, min_blocks: 2, absorb_secs: 10.0, masks: vec![], gap_secs: 15.0, min_moving: 3, burst_secs: 3.0, max_secs: 600.0 }
+        Self {
+            fps: 2.0,
+            min_blocks: 2,
+            absorb_secs: 10.0,
+            masks: vec![],
+            gap_secs: 15.0,
+            min_moving: 3,
+            burst_secs: 3.0,
+            max_secs: 600.0,
+        }
     }
 }
 
@@ -37,7 +46,10 @@ impl Params {
         let mut owner_mask = vec![false; NB];
         for m in &self.masks {
             let (x0, y0) = ((m[0] * GW as f32) as usize, (m[1] * GH as f32) as usize);
-            let (x1, y1) = ((((m[0] + m[2]) * GW as f32).ceil() as usize).min(GW), (((m[1] + m[3]) * GH as f32).ceil() as usize).min(GH));
+            let (x1, y1) = (
+                (((m[0] + m[2]) * GW as f32).ceil() as usize).min(GW),
+                (((m[1] + m[3]) * GH as f32).ceil() as usize).min(GH),
+            );
             for y in y0..y1 {
                 for x in x0..x1 {
                     owner_mask[y * GW + x] = true;

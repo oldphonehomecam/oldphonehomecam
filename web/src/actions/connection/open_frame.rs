@@ -26,7 +26,8 @@ pub(crate) fn open_frame() -> Frame {
     spawn_local(async move {
         if let Ok(m) = me().await {
             let is_lan = m["lan"].as_bool() == Some(true);
-            let signed = !crate::services::account_answers::must_change(&m) && (m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true));
+            let signed = !crate::services::account_answers::must_change(&m)
+                && (m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true));
             frame.lan.set(is_lan);
             frame.cloud_signed_in.set(!is_lan && signed);
         }

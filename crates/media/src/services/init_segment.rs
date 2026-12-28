@@ -16,11 +16,30 @@ pub fn init_segment(t: &Track) -> Vec<u8> {
     });
     w.boxed(*b"moov", |w| {
         w.full(*b"mvhd", 0, 0, |w| {
-            w.u32(0).u32(0).u32(1000).u32(0).u32(0x0001_0000).u16(0x0100).zeros(10).matrix().zeros(24).u32(2);
+            w.u32(0)
+                .u32(0)
+                .u32(1000)
+                .u32(0)
+                .u32(0x0001_0000)
+                .u16(0x0100)
+                .zeros(10)
+                .matrix()
+                .zeros(24)
+                .u32(2);
         });
         w.boxed(*b"trak", |w| {
             w.full(*b"tkhd", 0, 3, |w| {
-                w.u32(0).u32(0).u32(1).u32(0).u32(0).zeros(8).u16(0).u16(0).u16(0).u16(0).matrix();
+                w.u32(0)
+                    .u32(0)
+                    .u32(1)
+                    .u32(0)
+                    .u32(0)
+                    .zeros(8)
+                    .u16(0)
+                    .u16(0)
+                    .u16(0)
+                    .u16(0)
+                    .matrix();
                 w.u32(u32::from(t.width) << 16).u32(u32::from(t.height) << 16);
             });
             w.boxed(*b"mdia", |w| {

@@ -18,8 +18,14 @@ pub(crate) fn Steps(home: HomeCtx, wifi: Callback<()>) -> impl IntoView {
     look_out(ctx);
     let here = this_device(ctx, &home.info.with_untracked(|s| s.id.clone()));
     // "open https://… on a laptop": of the address, only what has to be typed
-    let laptop =
-        move || here.get().filter(|_| at_home).map(|h| h.split("/camera").next().filter(|o| !o.is_empty()).map_or_else(|| page::window().location().origin().unwrap_or_default(), String::from));
+    let laptop = move || {
+        here.get().filter(|_| at_home).map(|h| {
+            h.split("/camera")
+                .next()
+                .filter(|o| !o.is_empty())
+                .map_or_else(|| page::window().location().origin().unwrap_or_default(), String::from)
+        })
+    };
     view! {
         {if at_home { view! { <HomeSteps home=home /> }.into_any() } else { view! { <CloudSteps home=home /> }.into_any() }}
         {move || laptop().map(|a| view! {
@@ -37,8 +43,24 @@ pub(crate) fn Steps(home: HomeCtx, wifi: Callback<()>) -> impl IntoView {
 pub(crate) fn HomeSteps(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let name = move || home.info.with(|s| s.name.clone());
-    let address = move || home.health.with(|h| h.as_ref().and_then(|h| h.lan.iter().find_map(|u| u.strip_prefix("http://").map(|a| a.trim_end_matches('/').to_string()))));
-    let waiting = Memo::new(move |_| home.info.with(|s| s.cameras.iter().filter(|c| c.pending).map(|c| c.id.clone()).collect::<Vec<_>>()));
+    let address = move || {
+        home.health.with(|h| {
+            h.as_ref().and_then(|h| {
+                h.lan
+                    .iter()
+                    .find_map(|u| u.strip_prefix("http://").map(|a| a.trim_end_matches('/').to_string()))
+            })
+        })
+    };
+    let waiting = Memo::new(move |_| {
+        home.info.with(|s| {
+            s.cameras
+                .iter()
+                .filter(|c| c.pending)
+                .map(|c| c.id.clone())
+                .collect::<Vec<_>>()
+        })
+    });
     let first = Memo::new(move |_| waiting.with(|w| w.first().cloned()));
     let more = Memo::new(move |_| waiting.with(Vec::len).saturating_sub(1));
     view! {

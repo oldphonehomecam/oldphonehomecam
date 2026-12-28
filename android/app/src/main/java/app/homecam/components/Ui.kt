@@ -16,7 +16,8 @@ import androidx.core.graphics.toColorInt
 /** The design system's tokens (docs/design/SYSTEM.md §1-§4). The few parts this app is built from are
  *  functions on it, in the files next to this one: the screen has no XML layouts. */
 class Ui(val ctx: Context) {
-    val dark = ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    val dark =
+        ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     private fun c(light: String, dark: String) = (if (this.dark) dark else light).toColorInt()
 
@@ -42,7 +43,8 @@ class Ui(val ctx: Context) {
         Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
-    fun dp(v: Number) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()
+    fun dp(v: Number) =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), ctx.resources.displayMetrics).toInt()
 
     fun round(fill: Int, radius: Int, stroke: Int = 0, strokeColor: Int = 0) = GradientDrawable().apply {
         setColor(fill)

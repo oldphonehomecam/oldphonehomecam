@@ -37,7 +37,10 @@ impl<T: Clone> Downloads<T> {
             return Turn::Wait(rx);
         }
         m.insert(key.to_string(), vec![]);
-        Turn::Download(Ticket { waiting: self.waiting.clone(), key: key.to_string() })
+        Turn::Download(Ticket {
+            waiting: self.waiting.clone(),
+            key: key.to_string(),
+        })
     }
 }
 

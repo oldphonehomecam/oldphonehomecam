@@ -17,11 +17,18 @@ pub struct Day {
 impl Day {
     pub fn of(date: Date, tz: &TimeZone) -> Result<Self, Error> {
         let at = |d: Date| -> Result<Ms, Error> { Ok(d.to_zoned(tz.clone())?.timestamp().as_millisecond()) };
-        Ok(Self { date, start: at(date)?, end: at(date.tomorrow()?)?, tz: tz.clone() })
+        Ok(Self {
+            date,
+            start: at(date)?,
+            end: at(date.tomorrow()?)?,
+            tz: tz.clone(),
+        })
     }
 
     pub(crate) fn clock(&self, ms: Ms) -> jiff::Zoned {
-        Timestamp::from_millisecond(ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(self.tz.clone())
+        Timestamp::from_millisecond(ms)
+            .unwrap_or(Timestamp::UNIX_EPOCH)
+            .to_zoned(self.tz.clone())
     }
 
     pub(crate) fn hhmm(&self, ms: Ms, hour12: bool) -> String {

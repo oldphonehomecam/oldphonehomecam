@@ -1,6 +1,9 @@
 //! Looks out for the new camera, and says where this device can be one.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::camera_address::camera_href;
 use crate::actions::homes::ctx::Ctx;
@@ -15,7 +18,8 @@ use std::collections::HashSet;
 
 /// The cameras that are in: not those that wait.
 pub(crate) fn cameras_in(home: HomeCtx) -> HashSet<String> {
-    home.info.with(|s| s.cameras.iter().filter(|c| !c.pending).map(|c| c.id.clone()).collect())
+    home.info
+        .with(|s| s.cameras.iter().filter(|c| !c.pending).map(|c| c.id.clone()).collect())
 }
 
 /// While the steps are seen, read the list often: the camera shows up at once.

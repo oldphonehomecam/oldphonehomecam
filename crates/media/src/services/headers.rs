@@ -28,14 +28,23 @@ fn put(body: &mut [u8], at: usize, wide: bool, v: u64) {
 /// Write `head` in the headers in `b` (a run of boxes), and move its chunk offsets.
 pub(super) fn patch(b: &mut [u8], head: &Head, moved: &impl Fn(u64) -> u64) {
     let mut pos = 0;
-    while let Some(size) = be32(b, pos).map(|s| s as usize).filter(|&s| s >= 8 && pos + s <= b.len()) {
+    while let Some(size) = be32(b, pos)
+        .map(|s| s as usize)
+        .filter(|&s| s >= 8 && pos + s <= b.len())
+    {
         let (kind, body) = b[pos..pos + size].split_at_mut(8);
         match &kind[4..] {
             b"moov" | b"trak" | b"mdia" | b"minf" | b"stbl" => patch(body, head, moved),
-            k @ (b"mvhd" | b"tkhd" | b"mdhd") if body.len() >= 36 || (k == b"mdhd" && body.len() >= 24 && body[0] == 0) => {
+            k @ (b"mvhd" | b"tkhd" | b"mdhd")
+                if body.len() >= 36 || (k == b"mdhd" && body.len() >= 24 && body[0] == 0) =>
+            {
                 let wide = body[0] == 1;
                 // after the times: ticks per second, or in a track header its id and 4 spare bytes
-                let (scale, gap) = if k == b"tkhd" { (head.timescale, 4) } else { (timescale(body).unwrap_or(1000), 0) };
+                let (scale, gap) = if k == b"tkhd" {
+                    (head.timescale, 4)
+                } else {
+                    (timescale(body).unwrap_or(1000), 0)
+                };
                 let size = if wide { 8 } else { 4 };
                 put(body, 4, wide, head.at);
                 put(body, 4 + size, wide, head.at);

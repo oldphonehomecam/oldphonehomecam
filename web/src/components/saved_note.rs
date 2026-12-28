@@ -14,8 +14,15 @@ impl<S: Store> Saver<S> {
     }
 
     /// The same, with something more to do once it's saved.
-    pub(crate) fn note_and(self, field: u8, more: impl Fn() -> Option<AnyView> + Send + Sync + 'static) -> impl IntoView {
-        let this = Memo::new(move |_| self.notes.with(|v| v.iter().find(|n| n.want.field().0 == field).cloned()));
+    pub(crate) fn note_and(
+        self,
+        field: u8,
+        more: impl Fn() -> Option<AnyView> + Send + Sync + 'static,
+    ) -> impl IntoView {
+        let this = Memo::new(move |_| {
+            self.notes
+                .with(|v| v.iter().find(|n| n.want.field().0 == field).cloned())
+        });
         let again = move || view! { <button type="button" class="quiet" on:click=move |_| self.try_again(field)>{w().shared.try_again}</button> };
         move || {
             let n = this.get()?;

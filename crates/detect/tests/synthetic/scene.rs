@@ -55,7 +55,14 @@ const fn fur(x: usize, y: usize) -> f32 {
 }
 
 /// Render frame i: room under `light(i, x, y)` gain, things on top, sensor noise.
-pub(crate) fn render(bg: &[f32], i: usize, light: &dyn Fn(usize, usize, usize) -> f32, things: &[Thing], rng: &mut Rng, noise: f32) -> Vec<u8> {
+pub(crate) fn render(
+    bg: &[f32],
+    i: usize,
+    light: &dyn Fn(usize, usize, usize) -> f32,
+    things: &[Thing],
+    rng: &mut Rng,
+    noise: f32,
+) -> Vec<u8> {
     let mut f: Vec<f32> = bg.to_vec();
     for t in things {
         if let Some((tx, ty)) = (t.at)(i) {

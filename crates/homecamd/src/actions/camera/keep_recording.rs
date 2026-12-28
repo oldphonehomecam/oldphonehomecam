@@ -41,7 +41,19 @@ pub(crate) struct Recording<'a> {
 impl<'a> Recording<'a> {
     pub(crate) fn new(c: &'a Config, camera: Arc<Camera>, enc: Encoder) -> Self {
         let wifi = if let Input::Wifi(s) = &c.input { Some(s) } else { None };
-        Self { c, camera, enc, clock: Instant::now(), run: None, seen: Seen::new(), retry_at: Instant::now(), wifi, trouble: None, told: false, unfit: false }
+        Self {
+            c,
+            camera,
+            enc,
+            clock: Instant::now(),
+            run: None,
+            seen: Seen::new(),
+            retry_at: Instant::now(),
+            wifi,
+            trouble: None,
+            told: false,
+            unfit: false,
+        }
     }
 
     /// Look at it once. `want`: the height and rate the recording asks for; `recording`: one is open now.
@@ -49,15 +61,24 @@ impl<'a> Recording<'a> {
         let dead = self.ended();
         self.see_unfit();
         // its own, unless the owner wants it smaller
-        let own = self.wifi.filter(|s| !self.unfit && (want.0 >= CameraSettings::default().max_height || want.0 >= s.size.1));
+        let own = self
+            .wifi
+            .filter(|s| !self.unfit && (want.0 >= CameraSettings::default().max_height || want.0 >= s.size.1));
         let change = self.run.as_ref().is_some_and(|r| match r {
             Running::Made(r) => own.is_some() || r.encode != want,
             Running::Kept(_) => own.is_none(),
         }) && !recording;
         if dead || change {
             if dead {
-                let rest = if self.trouble == Some(WifiTrouble::Login) { LOGIN_REST } else { Duration::from_secs(5) };
-                eprintln!("homecamd camera: ffmpeg stopped; starting it again in {} s", rest.as_secs());
+                let rest = if self.trouble == Some(WifiTrouble::Login) {
+                    LOGIN_REST
+                } else {
+                    Duration::from_secs(5)
+                };
+                eprintln!(
+                    "homecamd camera: ffmpeg stopped; starting it again in {} s",
+                    rest.as_secs()
+                );
                 self.retry_at = Instant::now() + rest;
             }
             self.stop();
@@ -85,9 +106,15 @@ impl<'a> Recording<'a> {
     }
 
     fn see_unfit(&mut self) {
-        if let Some(why) = self.run.as_ref().and_then(|r| if let Running::Kept(o) = r { o.unfit() } else { None }) {
+        if let Some(why) = self
+            .run
+            .as_ref()
+            .and_then(|r| if let Running::Kept(o) = r { o.unfit() } else { None })
+        {
             if !self.unfit {
-                eprintln!("homecamd camera: its own video can't be kept ({why}): making it again, which takes more work");
+                eprintln!(
+                    "homecamd camera: its own video can't be kept ({why}): making it again, which takes more work"
+                );
             }
             self.unfit = true;
         }

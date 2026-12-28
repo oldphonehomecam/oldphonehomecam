@@ -9,7 +9,9 @@ pub(crate) const TRAY_USAGE: &str = "usage:
 
 /// The home computer's page on this computer.
 pub(crate) fn home_port() -> u16 {
-    opt_env("HTTP_ADDR").and_then(|a| a.rsplit(':').next().and_then(|p| p.parse().ok())).unwrap_or(8766)
+    opt_env("HTTP_ADDR")
+        .and_then(|a| a.rsplit(':').next().and_then(|p| p.parse().ok()))
+        .unwrap_or(8766)
 }
 
 /// This computer's webcam, as the home calls it.

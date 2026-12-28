@@ -27,7 +27,14 @@ internal fun saveToDownloads(ctx: Activity, main: Handler, filename: String, mim
     main.post {
         Toast.makeText(
             ctx,
-            if (ok) ctx.getString(R.string.web_video_saved, safeName) else ctx.getString(R.string.web_video_not_saved, safeName),
+            if (ok) {
+                ctx.getString(R.string.web_video_saved, safeName)
+            } else {
+                ctx.getString(
+                    R.string.web_video_not_saved,
+                    safeName
+                )
+            },
             Toast.LENGTH_SHORT
         ).show()
     }

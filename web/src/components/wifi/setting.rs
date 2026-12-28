@@ -13,7 +13,13 @@ use leptos::prelude::*;
 #[component]
 pub(crate) fn WifiSetting(camera: Memo<Option<Camera>>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let e = WifiEdit { ctx, camera, this: RwSignal::new(None), open: RwSignal::new(false), saved: RwSignal::new(false) };
+    let e = WifiEdit {
+        ctx,
+        camera,
+        this: RwSignal::new(None),
+        open: RwSignal::new(false),
+        saved: RwSignal::new(false),
+    };
     let WifiEdit { this, open, saved, .. } = e;
     // again when it comes or goes
     let online = Memo::new(move |_| camera.with(|c| c.as_ref().is_some_and(|c| c.online)));
@@ -25,7 +31,8 @@ pub(crate) fn WifiSetting(camera: Memo<Option<Camera>>) -> impl IntoView {
     });
     let form = move |wifi: WifiCamera| {
         let login_name = wifi.login_name.clone();
-        let submit = Callback::new(move |(login, answer): (WifiLogin, Callback<String>)| e.change(wifi.clone(), login, answer));
+        let submit =
+            Callback::new(move |(login, answer): (WifiLogin, Callback<String>)| e.change(wifi.clone(), login, answer));
         view! { <WifiLoginForm login_name=login_name label=w().shared.save busy_label=w().wifi.checking submit=submit on_back=Callback::new(move |()| open.set(false)) /> }
     };
     move || {

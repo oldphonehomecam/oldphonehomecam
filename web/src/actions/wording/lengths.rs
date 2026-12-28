@@ -7,7 +7,11 @@ use domain::Ms;
 
 /// A day's recap as a file: `kitchen-camera-2026-12-10-recap.jpg`.
 pub(crate) fn recap_file(camera: &str, day: Ms, tz: &str, ext: &str) -> String {
-    file_name(camera, &fill(w().recap.filename_recap, &[("date", &stamp(day, tz, false))]), ext)
+    file_name(
+        camera,
+        &fill(w().recap.filename_recap, &[("date", &stamp(day, tz, false))]),
+        ext,
+    )
 }
 
 /// "1,234.5 GB"
@@ -31,13 +35,38 @@ pub(crate) fn length(s: i64, long: bool) -> String {
         };
         fill(template, &[("n", &n)])
     };
-    let seconds = |n| unit(n, w().dates.seconds_short, w().dates.seconds_zero, w().dates.seconds_one, w().dates.seconds_other);
-    let minutes = |n| unit(n, w().dates.minutes_short, w().dates.minutes_zero, w().dates.minutes_one, w().dates.minutes_other);
+    let seconds = |n| {
+        unit(
+            n,
+            w().dates.seconds_short,
+            w().dates.seconds_zero,
+            w().dates.seconds_one,
+            w().dates.seconds_other,
+        )
+    };
+    let minutes = |n| {
+        unit(
+            n,
+            w().dates.minutes_short,
+            w().dates.minutes_zero,
+            w().dates.minutes_one,
+            w().dates.minutes_other,
+        )
+    };
     let pair = |a: String, b: String| fill(w().dates.duration_pair, &[("first", &a), ("last", &b)]);
     match s {
         ..60 => seconds(s),
         60..3600 if s % 60 == 0 => minutes(s / 60),
         60..3600 => pair(minutes(s / 60), seconds(s % 60)),
-        _ => pair(unit(s / 3600, w().dates.hours_short, w().dates.hours_zero, w().dates.hours_one, w().dates.hours_other), minutes(s / 60 % 60)),
+        _ => pair(
+            unit(
+                s / 3600,
+                w().dates.hours_short,
+                w().dates.hours_zero,
+                w().dates.hours_one,
+                w().dates.hours_other,
+            ),
+            minutes(s / 60 % 60),
+        ),
     }
 }

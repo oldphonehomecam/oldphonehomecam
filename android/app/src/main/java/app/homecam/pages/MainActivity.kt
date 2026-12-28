@@ -40,7 +40,10 @@ class MainActivity : AppCompatActivity() {
         screen.refresh = { tabs.refresh() }
         setContentView(tabs.view)
         onBackPressedDispatcher.addCallback(this, back)
-        tabs.select(tabs.first(saved?.getString("tab"), starts = intent?.getBooleanExtra(START, false) == true), save = false)
+        tabs.select(
+            tabs.first(saved?.getString("tab"), starts = intent?.getBooleanExtra(START, false) == true),
+            save = false
+        )
         startAsked(intent)
         ui.matchBars(window, tabs.view)
     }

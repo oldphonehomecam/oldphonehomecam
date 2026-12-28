@@ -15,7 +15,10 @@ pub(crate) const USUAL: [(&str, Option<&str>); 7] = [
     ("/stream1", Some("/stream2")),
     ("/h264Preview_01_main", Some("/h264Preview_01_sub")),
     ("/Streaming/Channels/101", Some("/Streaming/Channels/102")),
-    ("/camera/realmonitor?channel=1&subtype=0", Some("/camera/realmonitor?channel=1&subtype=1")),
+    (
+        "/camera/realmonitor?channel=1&subtype=0",
+        Some("/camera/realmonitor?channel=1&subtype=1"),
+    ),
     ("/videoMain", Some("/videoSub")),
     ("/live/ch00_0", Some("/live/ch00_1")),
     ("/", None),
@@ -24,16 +27,37 @@ pub(crate) const USUAL: [(&str, Option<&str>); 7] = [
 /// What the owner typed, or one found: a host with maybe a port, or a video's whole address.
 pub(crate) async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, String> {
     let address = address.trim();
-    let none = |t| Ok(WifiLook { views: vec![], trouble: Some(t) });
+    let none = |t| {
+        Ok(WifiLook {
+            views: vec![],
+            trouble: Some(t),
+        })
+    };
     if address.starts_with("rtsp://") {
         // often copied with its login inside
         let (inside, bare) = split_login(address);
-        let login = if login.login_name.is_empty() { inside.unwrap_or_else(|| login.clone()) } else { login.clone() };
+        let login = if login.login_name.is_empty() {
+            inside.unwrap_or_else(|| login.clone())
+        } else {
+            login.clone()
+        };
         let (host, ..) = address::parts(&bare).ok_or("that isn't a camera's address")?;
         at_home(host).await?;
         return Ok(match picture(&bare, &login).await {
-            Ok((size, picture)) => WifiLook { views: vec![WifiView { view: bare, small: None, name: String::new(), size, picture }], trouble: None },
-            Err(t) => WifiLook { views: vec![], trouble: Some(t) },
+            Ok((size, picture)) => WifiLook {
+                views: vec![WifiView {
+                    view: bare,
+                    small: None,
+                    name: String::new(),
+                    size,
+                    picture,
+                }],
+                trouble: None,
+            },
+            Err(t) => WifiLook {
+                views: vec![],
+                trouble: Some(t),
+            },
         });
     }
     let as_view = format!("rtsp://{address}");
@@ -51,12 +75,21 @@ pub(crate) async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, S
                 let looks = futures_util::future::join_all(some.iter().map(|s| picture(&s.view, login))).await;
                 for (s, r) in some.iter().zip(looks) {
                     match r {
-                        Ok((size, picture)) => views.push(WifiView { view: s.view.clone(), small: s.small.clone(), name: s.name.clone(), size, picture }),
+                        Ok((size, picture)) => views.push(WifiView {
+                            view: s.view.clone(),
+                            small: s.small.clone(),
+                            name: s.name.clone(),
+                            size,
+                            picture,
+                        }),
                         Err(t) => trouble = Some(t),
                     }
                 }
             }
-            return Ok(WifiLook { trouble: trouble.filter(|_| views.is_empty()), views });
+            return Ok(WifiLook {
+                trouble: trouble.filter(|_| views.is_empty()),
+                views,
+            });
         }
         Some(Err(WifiTrouble::Login)) => return none(WifiTrouble::Login),
         _ => {}
@@ -74,7 +107,16 @@ pub(crate) async fn look(address: &str, login: &WifiLogin) -> Result<WifiLook, S
                     Some(s) if picture(&s, login).await.is_ok() => Some(s),
                     _ => None,
                 };
-                return Ok(WifiLook { views: vec![WifiView { view, small, name: String::new(), size, picture: shown }], trouble: None });
+                return Ok(WifiLook {
+                    views: vec![WifiView {
+                        view,
+                        small,
+                        name: String::new(),
+                        size,
+                        picture: shown,
+                    }],
+                    trouble: None,
+                });
             }
             Err(WifiTrouble::NoVideo) => last = WifiTrouble::NoVideo,
             Err(t) => return none(t),

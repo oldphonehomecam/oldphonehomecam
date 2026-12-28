@@ -22,7 +22,14 @@ pub(crate) const HEAD: u32 = 110;
 pub(crate) const STRIP: u32 = 56;
 
 /// The day's picture: title, activity by hour, tiles.
-pub(crate) fn picture(work: &Path, f: &Fonts, title: &str, subtitle: &str, per_hour: &[f64; 24], tiles: &[Tile]) -> Result<Vec<u8>, Error> {
+pub(crate) fn picture(
+    work: &Path,
+    f: &Fonts,
+    title: &str,
+    subtitle: &str,
+    per_hour: &[f64; 24],
+    tiles: &[Tile],
+) -> Result<Vec<u8>, Error> {
     let Fonts { bold, regular } = f;
     let n = tiles.len() as u32;
     let cols = match n {
@@ -47,9 +54,22 @@ pub(crate) fn picture(work: &Path, f: &Fonts, title: &str, subtitle: &str, per_h
         let a = if *m <= 0.0 { 0.0 } else { 0.25 + 0.75 * m / peak };
         let mix = |c0: f64, c1: f64| (c1 * a + c0 * (1.0 - a)) as u8;
         let x = f64::from(GAP) + hr as f64 * cell;
-        let _ = write!(g, ",drawbox=x={}:y={HEAD}:w={}:h=26:color=0x{:02x}{:02x}{:02x}:t=fill", (x + 1.0) as u32, (cell - 3.0) as u32, mix(40.0, 255.0), mix(40.0, 180.0), mix(44.0, 60.0));
+        let _ = write!(
+            g,
+            ",drawbox=x={}:y={HEAD}:w={}:h=26:color=0x{:02x}{:02x}{:02x}:t=fill",
+            (x + 1.0) as u32,
+            (cell - 3.0) as u32,
+            mix(40.0, 255.0),
+            mix(40.0, 180.0),
+            mix(44.0, 60.0)
+        );
         if hr % 3 == 0 {
-            let _ = write!(g, ",drawtext={regular}:text={hr:02}:fontsize=18:fontcolor=0x8c8c91:x={}:y={}", (x + 2.0) as u32, HEAD + 30);
+            let _ = write!(
+                g,
+                ",drawtext={regular}:text={hr:02}:fontsize=18:fontcolor=0x8c8c91:x={}:y={}",
+                (x + 2.0) as u32,
+                HEAD + 30
+            );
         }
     }
     g.push_str("[bg0]");
@@ -66,9 +86,25 @@ pub(crate) fn picture(work: &Path, f: &Fonts, title: &str, subtitle: &str, per_h
     }
     for i in 0..tiles.len() {
         let (r, c) = (i as u32 / cols, i as u32 % cols);
-        let _ = write!(g, ";[bg{i}][t{i}]overlay=x={}:y={}[bg{}]", GAP + c * (TW + GAP), HEAD + STRIP + GAP + r * (TH + GAP), i + 1);
+        let _ = write!(
+            g,
+            ";[bg{i}][t{i}]overlay=x={}:y={}[bg{}]",
+            GAP + c * (TW + GAP),
+            HEAD + STRIP + GAP + r * (TH + GAP),
+            i + 1
+        );
     }
-    args.extend(["-filter_complex".into(), g, "-map".into(), format!("[bg{}]", tiles.len()), "-frames:v".into(), "1".into(), "-q:v".into(), "3".into(), "recap.jpg".into()]);
+    args.extend([
+        "-filter_complex".into(),
+        g,
+        "-map".into(),
+        format!("[bg{}]", tiles.len()),
+        "-frames:v".into(),
+        "1".into(),
+        "-q:v".into(),
+        "3".into(),
+        "recap.jpg".into(),
+    ]);
     ffmpeg(work, &args)?;
     Ok(fs::read(work.join("recap.jpg"))?)
 }

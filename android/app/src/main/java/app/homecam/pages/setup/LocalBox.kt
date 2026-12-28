@@ -19,7 +19,12 @@ class LocalBox(private val screen: Screen) {
     private val ctx = screen.activity
     private val ui = screen.ui
     private val foundLine = ui.text("")
-    private val field = ui.field(ctx.getString(R.string.setup_home_address), ctx.getString(R.string.setup_home_address_help), uri = true)
+    private val field =
+        ui.field(
+            ctx.getString(R.string.setup_home_address),
+            ctx.getString(R.string.setup_home_address_help),
+            uri = true
+        )
     private val fieldBox = field.first.apply { visibility = View.GONE }
     private val computer = field.second.apply { setText(addressToEdit(ctx.saved.text("computer"))) }
 
@@ -48,8 +53,14 @@ class LocalBox(private val screen: Screen) {
         val f = screen.look.found
         val looked = screen.look.looked
         foundLine.text = when {
-            f != null -> ctx.getString(R.string.setup_home_found, f.name, f.url.removePrefix("http://").substringBefore(':'))
+            f != null -> ctx.getString(
+                R.string.setup_home_found,
+                f.name,
+                f.url.removePrefix("http://").substringBefore(':')
+            )
+
             looked -> ctx.getString(R.string.setup_computer_missing)
+
             else -> ctx.getString(R.string.setup_searching_computer)
         }
         fieldBox.isVisible = manual || (f == null && looked)

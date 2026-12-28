@@ -19,12 +19,20 @@ impl Acme {
                 continue;
             }
             if let Some(set) = &self.dns {
-                let mut ch = a.challenge(ChallengeType::Dns01).ok_or("the CA offers no DNS-01 challenge")?;
+                let mut ch = a
+                    .challenge(ChallengeType::Dns01)
+                    .ok_or("the CA offers no DNS-01 challenge")?;
                 set(Some(ch.key_authorization().dns_value())).await?;
                 ch.set_ready().await?;
             } else {
-                let mut ch = a.challenge(ChallengeType::Http01).ok_or("the CA offers no HTTP-01 challenge")?;
-                certs.challenges.lock().expect("challenge lock").insert(ch.token.clone(), ch.key_authorization().as_str().to_string());
+                let mut ch = a
+                    .challenge(ChallengeType::Http01)
+                    .ok_or("the CA offers no HTTP-01 challenge")?;
+                certs
+                    .challenges
+                    .lock()
+                    .expect("challenge lock")
+                    .insert(ch.token.clone(), ch.key_authorization().as_str().to_string());
                 tokens.push(ch.token.clone());
                 ch.set_ready().await?;
             }

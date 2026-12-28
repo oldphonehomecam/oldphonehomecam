@@ -21,12 +21,24 @@ pub(crate) fn AddCameraModal(home_id: String, home_name: String, on_close: Callb
 
 /// `on_close` takes away the history step the window came with, however it was opened.
 #[component]
-pub(crate) fn Window(home_id: String, home_name: String, on_close: Callback<Option<String>>, wifi_first: bool) -> impl IntoView {
+pub(crate) fn Window(
+    home_id: String,
+    home_name: String,
+    on_close: Callback<Option<String>>,
+    wifi_first: bool,
+) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let home = HomeCtx::follow(ctx, home_id);
     let home_name = StoredValue::new(home_name);
     let a = AddWindow::new(ctx, home, on_close, wifi_first);
-    let AddWindow { dialog, wifi, added, asking, guard, .. } = a;
+    let AddWindow {
+        dialog,
+        wifi,
+        added,
+        asking,
+        guard,
+        ..
+    } = a;
     Effect::new(move |_| {
         if let Some(d) = dialog.get()
             && !d.open()
@@ -37,7 +49,11 @@ pub(crate) fn Window(home_id: String, home_name: String, on_close: Callback<Opti
     });
     // on the page beside it: the dialog itself, not something in it. Not once something is typed
     let beside = move |e: leptos::ev::MouseEvent| {
-        if e.target().and_then(|t| t.dyn_into::<web_sys::HtmlDialogElement>().ok()).is_some() && !a.typed() {
+        if e.target()
+            .and_then(|t| t.dyn_into::<web_sys::HtmlDialogElement>().ok())
+            .is_some()
+            && !a.typed()
+        {
             a.close();
         }
     };

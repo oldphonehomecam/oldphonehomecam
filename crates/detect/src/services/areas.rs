@@ -19,7 +19,13 @@ pub(super) fn components(mask: &[bool], min: usize) -> Vec<Comp> {
             continue;
         }
         seen[start] = true;
-        let mut c = Comp { blocks: vec![], x0: GW, y0: GH, x1: 0, y1: 0 };
+        let mut c = Comp {
+            blocks: vec![],
+            x0: GW,
+            y0: GH,
+            x1: 0,
+            y1: 0,
+        };
         let mut stack = vec![start];
         while let Some(i) = stack.pop() {
             let (x, y) = (i % GW, i / GW);

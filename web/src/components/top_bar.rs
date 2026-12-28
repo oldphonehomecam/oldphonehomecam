@@ -31,7 +31,13 @@ pub(crate) fn TopBar(frame: Frame) -> impl IntoView {
     // the camera's page while it's on: leaving it stops the camera
     let filming = move || path.get().trim_end_matches('/') == "/camera" && is_on();
     let name = || view! { <img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam" };
-    let show_header = move || !frame.embedded && !matches!(path.get().trim_end_matches('/'), "/watch" | "/settings" | "/account" | "/reset");
+    let show_header = move || {
+        !frame.embedded
+            && !matches!(
+                path.get().trim_end_matches('/'),
+                "/watch" | "/settings" | "/account" | "/reset"
+            )
+    };
     view! {
         <Show when=show_header>
             <header class="topbar" class:embedded=frame.embedded><div class="row">

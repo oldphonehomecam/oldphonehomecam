@@ -44,7 +44,9 @@ fun notifyStopped(ctx: Context, name: String, update: Boolean) {
         STOPPED_NOTIFICATION,
         NotificationCompat.Builder(ctx, CHANNEL)
             .setContentTitle(title)
-            .setContentText(ctx.getString(if (update) R.string.notification_app_updated else R.string.notification_phone_restarted))
+            .setContentText(
+                ctx.getString(if (update) R.string.notification_app_updated else R.string.notification_phone_restarted)
+            )
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setContentIntent(start)
             .setAutoCancel(true)

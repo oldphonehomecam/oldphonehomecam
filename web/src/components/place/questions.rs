@@ -1,4 +1,6 @@
-//! Which place a cloud camera is in (docs/design/01-home.md, Several homes). A home is one Wi-Fi: the server says when a camera just added comes from another one, and the owner is asked once. Who has one home never reads the word.
+//! Which place a cloud camera is in (docs/design/01-home.md, Several homes). A home is one Wi-Fi: the server
+//! says when a camera just added comes from another one, and the owner is asked once. Who has one home never
+//! reads the word.
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -22,13 +24,26 @@ pub(crate) fn PlaceQuestion(home: HomeCtx, ask: PlaceAsk) -> impl IntoView {
         let stays = to.as_ref().ok() == Some(&home.info.with_untracked(|s| s.id.clone()));
         say_place(ctx, op, home, id.get_value(), to, move |place| {
             let camera = camera.get_value();
-            ctx.frame.say(if stays { fill(w().place.stays_here, &[("camera", &camera)]) } else { fill(w().place.is_in_now, &[("camera", &camera), ("place", &place)]) }, false);
+            ctx.frame.say(
+                if stays {
+                    fill(w().place.stays_here, &[("camera", &camera)])
+                } else {
+                    fill(w().place.is_in_now, &[("camera", &camera), ("place", &place)])
+                },
+                false,
+            );
         });
     };
     let same = move |_| answer(Ok(home.info.with_untracked(|s| s.id.clone())));
     // another place this account already has, on that same Wi-Fi
-    let known = like.and_then(|id| ctx.homes.with_untracked(|v| v.iter().find(|s| s.id == id).map(|s| (id, s.name.clone()))));
-    let line = known.as_ref().map_or_else(|| w().place.is_it_in_another_place.to_string(), |(_, n)| fill(w().place.its_on_the_same_wi, &[("n", &n)]));
+    let known = like.and_then(|id| {
+        ctx.homes
+            .with_untracked(|v| v.iter().find(|s| s.id == id).map(|s| (id, s.name.clone())))
+    });
+    let line = known.as_ref().map_or_else(
+        || w().place.is_it_in_another_place.to_string(),
+        |(_, n)| fill(w().place.its_on_the_same_wi, &[("n", &n)]),
+    );
     let yes = StoredValue::new(known);
     view! {
         <div class="notice info place-ask" role="group" aria-label=fill(w().place.where_is, &[("value", &camera.get_value())])>

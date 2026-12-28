@@ -31,7 +31,9 @@ internal fun shareFile(ctx: Activity, main: Handler, shared: SharedFile) {
             clipData = ClipData.newRawUri(shared.title, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        main.post { ctx.startActivity(Intent.createChooser(send, shared.title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        main.post {
+            ctx.startActivity(Intent.createChooser(send, shared.title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }.isSuccess
     if (!ok) main.post { Toast.makeText(ctx, ctx.getString(R.string.web_share_failed), Toast.LENGTH_SHORT).show() }
 }

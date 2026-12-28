@@ -19,7 +19,11 @@ impl Endpoint {
     }
 
     pub(crate) fn url(&self, path: &str) -> String {
-        format!("{}://{}{path}", if self.tls.is_some() { "wss" } else { "ws" }, self.authority)
+        format!(
+            "{}://{}{path}",
+            if self.tls.is_some() { "wss" } else { "ws" },
+            self.authority
+        )
     }
 }
 
@@ -44,8 +48,17 @@ pub(crate) fn endpoint(computer: &str) -> Result<Endpoint, String> {
     if host_port.is_empty() || host_port.contains("://") {
         return Err("the home's address looks like http://192.168.1.10:8766".into());
     }
-    let hp = if host_port.contains(':') { host_port.to_string() } else { format!("{host_port}:{}", if secure { 443 } else { 80 }) };
+    let hp = if host_port.contains(':') {
+        host_port.to_string()
+    } else {
+        format!("{host_port}:{}", if secure { 443 } else { 80 })
+    };
     let authority = host_port.to_string();
     let tls = secure.then(|| hp.rsplit_once(':').map_or(hp.as_str(), |(h, _)| h).to_string());
-    Ok(Endpoint { hp, authority, tls, path })
+    Ok(Endpoint {
+        hp,
+        authority,
+        tls,
+        path,
+    })
 }

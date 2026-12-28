@@ -10,7 +10,12 @@ use protocol::voice::VOLUME;
 
 /// A camera's settings for it: how loud, and a sound to try that.
 #[component]
-pub(crate) fn VoiceFields(home_id: Signal<String>, id: String, #[prop(into)] volume: Signal<Option<u8>>, set: Callback<u8>) -> impl IntoView {
+pub(crate) fn VoiceFields(
+    home_id: Signal<String>,
+    id: String,
+    #[prop(into)] volume: Signal<Option<u8>>,
+    set: Callback<u8>,
+) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let busy = RwSignal::new(false);
     let line = RwSignal::new(String::new());
@@ -21,9 +26,19 @@ pub(crate) fn VoiceFields(home_id: Signal<String>, id: String, #[prop(into)] vol
         busy.set(true);
         line.set(String::new());
         spawn_local(async move {
-            let r = play_on(&c, home_id.get_untracked(), id.get_value(), &chime(), Some(untrack(now))).await;
+            let r = play_on(
+                &c,
+                home_id.get_untracked(),
+                id.get_value(),
+                &chime(),
+                Some(untrack(now)),
+            )
+            .await;
             busy.try_set(false);
-            let text = r.map_or_else(|e| fill(w().talk.it_wasnt_played, &[("e", &e)]), |()| w().talk.played_did_you_hear_three.into());
+            let text = r.map_or_else(
+                |e| fill(w().talk.it_wasnt_played, &[("e", &e)]),
+                |()| w().talk.played_did_you_hear_three.into(),
+            );
             ctx.frame.say(text.clone(), false);
             line.try_set(text);
         });

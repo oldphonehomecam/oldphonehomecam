@@ -28,9 +28,17 @@ impl Sensors {
                     return;
                 }
                 let b = battery.borrow();
-                let level = b.as_ref().and_then(|b| js::get(b, "level").as_f64()).map(|l| (l * 100.0).round().clamp(0.0, 100.0) as u8);
+                let level = b
+                    .as_ref()
+                    .and_then(|b| js::get(b, "level").as_f64())
+                    .map(|l| (l * 100.0).round().clamp(0.0, 100.0) as u8);
                 let charging = b.as_ref().and_then(|b| js::get(b, "charging").as_bool());
-                let p = Power { battery: level, charging, hot: hot.get(), saver: charging == Some(false) || hot.get() };
+                let p = Power {
+                    battery: level,
+                    charging,
+                    hot: hot.get(),
+                    saver: charging == Some(false) || hot.get(),
+                };
                 me.borrow_mut().set_power(p);
             })
         };
@@ -46,7 +54,10 @@ impl Sensors {
                 }
             });
         }
-        Self { pressure: watch_pressure(hot), _tick: Interval::new(10_000, move || check()) }
+        Self {
+            pressure: watch_pressure(hot),
+            _tick: Interval::new(10_000, move || check()),
+        }
     }
 }
 
@@ -69,7 +80,10 @@ pub(crate) fn watch_pressure(hot: Rc<Cell<bool>>) -> Option<Pressure> {
     let ctor: js_sys::Function = js::get(&js_sys::global(), "PressureObserver").dyn_into().ok()?;
     let cb = Closure::<dyn FnMut(js_sys::Array)>::new(move |records: js_sys::Array| {
         let last = records.get(records.length().saturating_sub(1));
-        hot.set(matches!(js::get(&last, "state").as_string().as_deref(), Some("serious" | "critical")));
+        hot.set(matches!(
+            js::get(&last, "state").as_string().as_deref(),
+            Some("serious" | "critical")
+        ));
     });
     let obs = js_sys::Reflect::construct(&ctor, &js_sys::Array::of1(cb.as_ref())).ok()?;
     let observe: js_sys::Function = js::get(&obs, "observe").dyn_into().ok()?;

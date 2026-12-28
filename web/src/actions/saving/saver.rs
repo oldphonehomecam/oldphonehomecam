@@ -21,7 +21,10 @@ pub(crate) struct Saver<S: Store> {
     pub(crate) lost_at: StoredValue<u32>,
 }
 
-#[allow(clippy::expl_impl_clone_on_copy, reason = "a store itself isn't Copy; what the saver keeps of it is")]
+#[allow(
+    clippy::expl_impl_clone_on_copy,
+    reason = "a store itself isn't Copy; what the saver keeps of it is"
+)]
 impl<S: Store> Clone for Saver<S> {
     fn clone(&self) -> Self {
         *self
@@ -63,7 +66,10 @@ impl<S: Store> Saver<S> {
         v
     }
 
-    pub(crate) fn get<T: Send + Sync + PartialEq + 'static>(self, f: impl Fn(&Of<S>) -> T + Send + Sync + 'static) -> Signal<T> {
+    pub(crate) fn get<T: Send + Sync + PartialEq + 'static>(
+        self,
+        f: impl Fn(&Of<S>) -> T + Send + Sync + 'static,
+    ) -> Signal<T> {
         Memo::new(move |_| f(&self.now())).into()
     }
 
@@ -84,11 +90,18 @@ impl<S: Store> Saver<S> {
         let field = c.field().0;
         self.notes.update(|v| {
             // tapped quickly: Undo goes back to before the first
-            let open = v.iter().find(|n| n.want.field().0 == field && matches!(n.how, How::Saving | How::Slow | How::Unknown));
+            let open = v
+                .iter()
+                .find(|n| n.want.field().0 == field && matches!(n.how, How::Saving | How::Slow | How::Unknown));
             let undo = open.and_then(|n| n.undo.clone()).unwrap_or(was);
             // the last thing done is the one to undo
             v.retain(|n| n.want.field().0 != field && !matches!(n.how, How::Saved(_)));
-            v.push(ChoiceNote { undo: (kind == ChoiceKind::Choice && undo != c).then_some(undo), want: c.clone(), how: How::Saving, kind });
+            v.push(ChoiceNote {
+                undo: (kind == ChoiceKind::Choice && undo != c).then_some(undo),
+                want: c.clone(),
+                how: How::Saving,
+                kind,
+            });
         });
         self.chosen.update(|v| {
             v.retain(|x| x.field().0 != field);

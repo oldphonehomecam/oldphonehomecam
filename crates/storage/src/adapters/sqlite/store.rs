@@ -32,7 +32,10 @@ impl Store {
         // the recorder and the home computer are separate processes writing the same store
         db.busy_timeout(std::time::Duration::from_secs(10))?;
         db.execute_batch(SCHEMA)?;
-        Ok(Self { root: root.to_path_buf(), db })
+        Ok(Self {
+            root: root.to_path_buf(),
+            db,
+        })
     }
 
     pub fn root(&self) -> &Path {

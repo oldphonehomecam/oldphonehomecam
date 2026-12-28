@@ -34,7 +34,12 @@ pub struct Banner {
 
 impl Banner {
     pub fn new(tone: Tone, text: impl Into<String>, more: impl Into<String>) -> Self {
-        Self { tone, text: text.into(), more: more.into(), actions: vec![] }
+        Self {
+            tone,
+            text: text.into(),
+            more: more.into(),
+            actions: vec![],
+        }
     }
 }
 

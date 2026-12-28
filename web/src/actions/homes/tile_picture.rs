@@ -33,7 +33,14 @@ impl TileNow {
     }
 
     pub(crate) fn fetch(self) {
-        let Self { ctx, home, today, pic, fetching, .. } = self;
+        let Self {
+            ctx,
+            home,
+            today,
+            pic,
+            fetching,
+            ..
+        } = self;
         let Some(c) = ctx.client.get_untracked() else { return };
         if fetching.get_value() {
             return;
@@ -41,7 +48,11 @@ impl TileNow {
         fetching.set_value(true);
         let (home_id, camera) = (home.info.with_untracked(|s| s.id.clone()), self.camera.get_untracked());
         // one that keeps no pictures between videos has its videos'
-        let moved = today.all.with_untracked(|v| v.iter().find(|v| v.p.camera == camera.id && v.p.picture.is_some()).map(|v| (v.p.picture.clone().unwrap_or_default(), v.p.start)));
+        let moved = today.all.with_untracked(|v| {
+            v.iter()
+                .find(|v| v.p.camera == camera.id && v.p.picture.is_some())
+                .map(|v| (v.p.picture.clone().unwrap_or_default(), v.p.start))
+        });
         spawn_local(async move {
             let next = newest_picture(ctx, &c, home_id, &camera, moved).await;
             // a picture that didn't come keeps the one shown (unless the month's viewing is used up)

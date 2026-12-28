@@ -1,6 +1,9 @@
 //! The first page once the homes are known: its header, its notices, and each home.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::checks::open_checks::Checks;
 use crate::actions::homes::ctx::Ctx;
@@ -37,7 +40,19 @@ pub(crate) struct FirstPage {
 
 /// The page once the homes are known: its header, its notices, and each home.
 pub(crate) fn homes(p: FirstPage) -> impl IntoView {
-    let FirstPage { ctx, screen, several, left_camera, lines, title, open, show, close_notice, add, home_made } = p;
+    let FirstPage {
+        ctx,
+        screen,
+        several,
+        left_camera,
+        lines,
+        title,
+        open,
+        show,
+        close_notice,
+        add,
+        home_made,
+    } = p;
     view! {
         <Header title=title id="page-title"><HomeControl /></Header>
         {move || screen.notice.get().map(|(tone, l1, l2)| notice(tone, l1, l2, Some((w().shared.ok, close_notice))))}

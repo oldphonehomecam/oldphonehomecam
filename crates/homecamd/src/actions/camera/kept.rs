@@ -30,15 +30,31 @@ pub struct Own {
 
 impl Own {
     /// `now`: the recording's clock, µs.
-    pub(crate) fn start(ffmpeg: &str, dir: &Path, source: &Source, camera: &Arc<Camera>, seen: &Arc<Seen>, now: impl Fn() -> i64 + Clone + Send + 'static) -> Result<Self, String> {
+    pub(crate) fn start(
+        ffmpeg: &str,
+        dir: &Path,
+        source: &Source,
+        camera: &Arc<Camera>,
+        seen: &Arc<Seen>,
+        now: impl Fn() -> i64 + Clone + Send + 'static,
+    ) -> Result<Self, String> {
         let mut readers = vec![];
         let (mut video, mut looker, pipe) = open_both(ffmpeg, dir, source, seen, &mut readers)?;
         let unfit = Arc::new(Mutex::new(None));
         let latest = Arc::new(Mutex::new(Latest::default()));
 
         let mut from = video.stdout.take().ok_or("no ffmpeg output")?;
-        let (c, no, keep, clock, s, size) = (camera.clone(), unfit.clone(), latest.clone(), now.clone(), seen.clone(), source.size);
-        readers.push(thread::spawn(move || read_own(&mut from, &c, &s, &no, &keep, size, clock)));
+        let (c, no, keep, clock, s, size) = (
+            camera.clone(),
+            unfit.clone(),
+            latest.clone(),
+            now.clone(),
+            seen.clone(),
+            source.size,
+        );
+        readers.push(thread::spawn(move || {
+            read_own(&mut from, &c, &s, &no, &keep, size, clock);
+        }));
 
         let (c, s, ffmpeg) = (camera.clone(), seen.clone(), ffmpeg.to_string());
         if let Some(l) = looker.as_mut() {
@@ -51,7 +67,13 @@ impl Own {
                 }
             }));
         }
-        Ok(Self { video, looker, pipe, readers, unfit })
+        Ok(Self {
+            video,
+            looker,
+            pipe,
+            readers,
+            unfit,
+        })
     }
 
     /// Why this camera's video can't be kept as it is, once that's clear.
@@ -60,7 +82,8 @@ impl Own {
     }
 
     pub fn ended(&mut self) -> bool {
-        !matches!(self.video.try_wait(), Ok(None)) || self.looker.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None)))
+        !matches!(self.video.try_wait(), Ok(None))
+            || self.looker.as_mut().is_some_and(|c| !matches!(c.try_wait(), Ok(None)))
     }
 
     pub fn stop(mut self) {

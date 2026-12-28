@@ -20,7 +20,9 @@ const EVERY: Duration = Duration::from_secs(3);
 const BACK: Ms = 24 * 3_600_000;
 
 fn now_ms() -> Ms {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as Ms)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as Ms)
 }
 
 fn approved(st: &Store, camera: &str) -> bool {
@@ -28,16 +30,30 @@ fn approved(st: &Store, camera: &str) -> bool {
 }
 
 fn is_deleted(st: &Store, home_id: &str, camera: &str, recording: &str) -> bool {
-    st.get(&format!("deleted:{home_id}/{camera}/{recording}")).ok().flatten().is_some()
+    st.get(&format!("deleted:{home_id}/{camera}/{recording}"))
+        .ok()
+        .flatten()
+        .is_some()
 }
 
 /// Finished recordings of the last day that nobody looked at, on cameras that want it.
 fn waiting(st: &Store, home_id: &str, unreadable: &HashSet<String>) -> Result<Vec<Recording>, Error> {
     let now = now_ms();
     let mut out = vec![];
-    for c in st.cameras(home_id)?.iter().filter(|c| c.settings.recognise && approved(st, &c.id)) {
+    for c in st
+        .cameras(home_id)?
+        .iter()
+        .filter(|c| c.settings.recognise && approved(st, &c.id))
+    {
         let new = st.recordings(home_id, &c.id, now - BACK, now)?;
-        out.extend(new.into_iter().filter(|p| p.is_movement() && !p.open && p.recognition.is_none() && p.picture.as_ref().is_some_and(|h| !unreadable.contains(h) && st.has(h).unwrap_or(false))));
+        out.extend(new.into_iter().filter(|p| {
+            p.is_movement()
+                && !p.open
+                && p.recognition.is_none()
+                && p.picture
+                    .as_ref()
+                    .is_some_and(|h| !unreadable.contains(h) && st.has(h).unwrap_or(false))
+        }));
     }
     // what happened last first
     out.sort_by_key(|p| std::cmp::Reverse(p.start));
@@ -46,12 +62,30 @@ fn waiting(st: &Store, home_id: &str, unreadable: &HashSet<String>) -> Result<Ve
 
 /// The record again, with what was seen: nothing, if the owner deleted it or it changed meanwhile.
 fn keep(st: &mut Store, was: &Recording, recognition: Recognition) -> Result<(), Error> {
-    if is_deleted(st, &was.home_id, &was.camera, &was.id) || st.recording(&was.home_id, &was.camera, &was.id)?.as_ref() != Some(was) {
+    if is_deleted(st, &was.home_id, &was.camera, &was.id)
+        || st.recording(&was.home_id, &was.camera, &was.id)?.as_ref() != Some(was)
+    {
         return Ok(());
     }
-    let p = Recording { rev: was.rev + 1, recognition: Some(recognition), ..was.clone() };
+    let p = Recording {
+        rev: was.rev + 1,
+        recognition: Some(recognition),
+        ..was.clone()
+    };
     let json = serde_json::to_vec(&p)?;
-    st.put(&Piece::new(&p.home_id, &p.camera, Kind::Recording, p.start, p.end, Some(&p.id), p.rev, &json), &json)?;
+    st.put(
+        &Piece::new(
+            &p.home_id,
+            &p.camera,
+            Kind::Recording,
+            p.start,
+            p.end,
+            Some(&p.id),
+            p.rev,
+            &json,
+        ),
+        &json,
+    )?;
     Ok(())
 }
 
@@ -64,9 +98,21 @@ fn pass(st: &mut Store, settings: &Settings, models: &Path, unreadable: &mut Has
     let model = Model::load(&file(models, settings.model_url.as_deref())?)?;
     for p in waiting {
         let hash = p.picture.clone().unwrap_or_default();
-        let picture = st.read(&hash).ok().flatten().ok_or_else(|| "its file is gone".to_string()).and_then(|b| Picture::jpeg(&b));
+        let picture = st
+            .read(&hash)
+            .ok()
+            .flatten()
+            .ok_or_else(|| "its file is gone".to_string())
+            .and_then(|b| Picture::jpeg(&b));
         match picture {
-            Ok(picture) => keep(st, &p, Recognition { by: NAME.into(), sightings: look(&model, &picture, &p.boxes)? })?,
+            Ok(picture) => keep(
+                st,
+                &p,
+                Recognition {
+                    by: NAME.into(),
+                    sightings: look(&model, &picture, &p.boxes)?,
+                },
+            )?,
             Err(e) => {
                 eprintln!("homecamd-recognition: the picture of {}/{}: {e}", p.camera, p.id);
                 unreadable.insert(hash);

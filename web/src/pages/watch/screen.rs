@@ -1,6 +1,9 @@
 //! The camera screens over the page, and how they follow the address.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -73,11 +76,18 @@ impl Screen {
     pub(crate) fn say_if_missing(self) {
         let (s, ctx) = (self, self.ctx);
         Effect::new(move |_| {
-            let Some(id) = s.wanted.with(|w| w.as_ref().map(|w| w.camera.clone())) else { return };
+            let Some(id) = s.wanted.with(|w| w.as_ref().map(|w| w.camera.clone())) else {
+                return;
+            };
             if !ctx.loaded.get() {
                 return;
             }
-            let found = ctx.homes.with(|v| v.iter().flat_map(|h| &h.cameras).find(|c| c.id == id).map(|c| (c.name.clone(), c.pending)));
+            let found = ctx.homes.with(|v| {
+                v.iter()
+                    .flat_map(|h| &h.cameras)
+                    .find(|c| c.id == id)
+                    .map(|c| (c.name.clone(), c.pending))
+            });
             let note = match found {
                 // the list kept from last time may lack it: the new one says
                 None if !ctx.fresh.get() => return,

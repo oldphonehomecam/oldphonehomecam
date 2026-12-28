@@ -1,6 +1,9 @@
 //! The strip of days, with a calendar for any other.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_times::day_ms;
 use crate::actions::day::day_videos::DayVideos;
@@ -75,11 +78,15 @@ pub(crate) fn keep_in_view(d: DayVideos, days: Memo<Vec<Ms>>, row: NodeRef<lepto
         d.day.track();
         days.track();
         request_animation_frame(move || {
-            let Some(row) = row.try_get_untracked().flatten() else { return };
+            let Some(row) = row.try_get_untracked().flatten() else {
+                return;
+            };
             if let Ok(Some(on)) = row.query_selector("[aria-current]")
                 && let Ok(on) = on.dyn_into::<web_sys::HtmlElement>()
             {
-                row.set_scroll_left(f64::from(on.offset_left() - (row.client_width() - on.offset_width()) * 3 / 4) as _);
+                row.set_scroll_left(
+                    f64::from(on.offset_left() - (row.client_width() - on.offset_width()) * 3 / 4) as _,
+                );
             }
         });
     });
@@ -87,7 +94,9 @@ pub(crate) fn keep_in_view(d: DayVideos, days: Memo<Vec<Ms>>, row: NodeRef<lepto
 
 /// One stop for the Tab key; the arrows go to the others.
 pub(crate) fn next_day(e: &leptos::ev::KeyboardEvent) {
-    let Some(el) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return };
+    let Some(el) = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else {
+        return;
+    };
     let to = match e.key().as_str() {
         "ArrowLeft" => el.previous_element_sibling(),
         "ArrowRight" => el.next_element_sibling(),

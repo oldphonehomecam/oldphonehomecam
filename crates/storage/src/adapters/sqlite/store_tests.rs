@@ -39,22 +39,65 @@ pub(super) fn put_recording(s: &mut Store, start: Ms, tag: u8) -> Vec<Piece> {
     let id = Recording::id_for(start);
     let mut out = vec![];
     let pic = vec![tag, 1, 2, 3];
-    let pp = Piece::new("home", "kitchen", Kind::Picture, start + 1000, start + 1000, Some(&id), 0, &pic);
+    let pp = Piece::new(
+        "home",
+        "kitchen",
+        Kind::Picture,
+        start + 1000,
+        start + 1000,
+        Some(&id),
+        0,
+        &pic,
+    );
     s.put(&pp, &pic).unwrap();
     out.push(pp.clone());
     let init = vec![tag, 0];
-    let ip = Piece::new("home", "kitchen", Kind::Init, start - 10_000, start - 10_000, Some(&id), 0, &init);
+    let ip = Piece::new(
+        "home",
+        "kitchen",
+        Kind::Init,
+        start - 10_000,
+        start - 10_000,
+        Some(&id),
+        0,
+        &init,
+    );
     s.put(&ip, &init).unwrap();
     out.push(ip);
     for i in 0..3u32 {
         let c = vec![tag, 9, i as u8];
-        let cp = Piece::new("home", "kitchen", Kind::Chunk, start - 10_000 + Ms::from(i) * 2000, start - 8000 + Ms::from(i) * 2000, Some(&id), i + 1, &c);
+        let cp = Piece::new(
+            "home",
+            "kitchen",
+            Kind::Chunk,
+            start - 10_000 + Ms::from(i) * 2000,
+            start - 8000 + Ms::from(i) * 2000,
+            Some(&id),
+            i + 1,
+            &c,
+        );
         s.put(&cp, &c).unwrap();
         out.push(cp);
     }
     for rev in 0..2 {
-        let rec = serde_json::to_vec(&recording(&id, start, start + 5000 + Ms::from(rev), rev, Some(pp.hash.clone()))).unwrap();
-        let rp = Piece::new("home", "kitchen", Kind::Recording, start, start + 5000, Some(&id), rev, &rec);
+        let rec = serde_json::to_vec(&recording(
+            &id,
+            start,
+            start + 5000 + Ms::from(rev),
+            rev,
+            Some(pp.hash.clone()),
+        ))
+        .unwrap();
+        let rp = Piece::new(
+            "home",
+            "kitchen",
+            Kind::Recording,
+            start,
+            start + 5000,
+            Some(&id),
+            rev,
+            &rec,
+        );
         s.put(&rp, &rec).unwrap();
         out.push(rp);
     }
@@ -75,15 +118,22 @@ fn put_query_forward_and_rebuild() {
     assert_eq!(ps[0].rev, 1, "the newer record wins");
     assert_eq!(ps[0].end, t + 5001);
     let video = s.recording_video("home", "kitchen", &ps[0].id).unwrap();
-    assert_eq!(video.iter().map(|p| (p.kind, p.seq)).collect::<Vec<_>>(), vec![(Kind::Init, 0), (Kind::Chunk, 1), (Kind::Chunk, 2), (Kind::Chunk, 3)]);
+    assert_eq!(
+        video.iter().map(|p| (p.kind, p.seq)).collect::<Vec<_>>(),
+        vec![(Kind::Init, 0), (Kind::Chunk, 1), (Kind::Chunk, 2), (Kind::Chunk, 3)]
+    );
     assert_eq!(s.read(&video[2].hash).unwrap().unwrap(), vec![1, 9, 1]);
     // forwarding: records and pictures first
     let todo = s.unforwarded(100).unwrap();
     assert_eq!(todo.len(), 7);
     assert!(matches!(todo[0].kind, Kind::Recording | Kind::Picture));
-    s.mark_forwarded(&todo[..3].iter().map(|p| p.hash.clone()).collect::<Vec<_>>()).unwrap();
+    s.mark_forwarded(&todo[..3].iter().map(|p| p.hash.clone()).collect::<Vec<_>>())
+        .unwrap();
     assert_eq!(s.unforwarded_count().unwrap(), 4);
-    assert_eq!(s.missing(&[pieces[0].hash.clone(), "f".repeat(64)]).unwrap(), vec!["f".repeat(64)]);
+    assert_eq!(
+        s.missing(&[pieces[0].hash.clone(), "f".repeat(64)]).unwrap(),
+        vec!["f".repeat(64)]
+    );
     // lose the index, rebuild from the files
     drop(s);
     for f in ["index.sqlite", "index.sqlite-wal", "index.sqlite-shm"] {

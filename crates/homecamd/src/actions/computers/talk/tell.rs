@@ -16,7 +16,12 @@ impl ThisComputer {
     pub(crate) fn tell_sent(&self, hashes: &[String]) {
         let live = self.computers.live.lock().expect("live lock");
         for say in live.values().filter_map(|l| l.say.as_ref()) {
-            let _ = say.send(Out::Text(ComputerMsg::Sent { hashes: hashes.to_vec() }.to_json()));
+            let _ = say.send(Out::Text(
+                ComputerMsg::Sent {
+                    hashes: hashes.to_vec(),
+                }
+                .to_json(),
+            ));
         }
     }
 }
@@ -29,11 +34,30 @@ impl Talk<'_> {
         let online: Vec<String> = computer.cameras.lock().expect("cameras lock").keys().cloned().collect();
         let (behind, disk, cameras) = {
             let st = computer.store.lock().expect("store lock");
-            let cameras = if charge { st.cameras(&computer.home_id).unwrap_or_default() } else { vec![] };
-            let cameras = cameras.into_iter().map(|c| (c.seen.max(if online.contains(&c.id) { now_ms() } else { 0 }), c.id)).map(|(seen, id)| (id, seen)).collect();
-            (st.computer_lacks(self.id).unwrap_or(0), disk_floor::disk(&st, &computer.home_id), cameras)
+            let cameras = if charge {
+                st.cameras(&computer.home_id).unwrap_or_default()
+            } else {
+                vec![]
+            };
+            let cameras = cameras
+                .into_iter()
+                .map(|c| (c.seen.max(if online.contains(&c.id) { now_ms() } else { 0 }), c.id))
+                .map(|(seen, id)| (id, seen))
+                .collect();
+            (
+                st.computer_lacks(self.id).unwrap_or(0),
+                disk_floor::disk(&st, &computer.home_id),
+                cameras,
+            )
         };
-        self.w.say(&ComputerMsg::Beat { ready: computer.computers.ready.load(Ordering::Relaxed), charge, behind, disk, urls: computer.lan_urls(), cameras });
+        self.w.say(&ComputerMsg::Beat {
+            ready: computer.computers.ready.load(Ordering::Relaxed),
+            charge,
+            behind,
+            disk,
+            urls: computer.lan_urls(),
+            cameras,
+        });
         if charge && self.secrets_at.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
             self.secrets_at = Some(Instant::now());
             self.w.say(&ComputerMsg::Secrets(computer.secrets()));
@@ -41,7 +65,12 @@ impl Talk<'_> {
     }
 
     pub(crate) fn tell_changes(&mut self) {
-        let r = self.computer.store.lock().expect("store lock").changes(&self.computer.home_id, self.told);
+        let r = self
+            .computer
+            .store
+            .lock()
+            .expect("store lock")
+            .changes(&self.computer.home_id, self.told);
         match r {
             Ok((changes, last)) => {
                 self.told = last;
@@ -65,16 +94,33 @@ impl Talk<'_> {
         let retention = computer.retention();
         let (next, cameras) = {
             let st = computer.store.lock().expect("store lock");
-            (st.for_computer(self.id, 80).unwrap_or_default(), st.cameras(&computer.home_id).unwrap_or_default())
+            (
+                st.for_computer(self.id, 80).unwrap_or_default(),
+                st.cameras(&computer.home_id).unwrap_or_default(),
+            )
         };
         // video the home doesn't keep is only listed there too
-        let at_home = |p: &domain::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| retention.places_for(&c.settings).home);
+        let at_home = |p: &domain::Piece| {
+            !p.kind.is_video()
+                || cameras
+                    .iter()
+                    .find(|c| c.id == p.camera)
+                    .is_none_or(|c| retention.places_for(&c.settings).home)
+        };
         let (mut pieces, mut sent) = (vec![], vec![]);
-        for (p, in_cloud) in next.into_iter().filter(|(p, _)| !self.inflight.contains(&p.hash)).take(40) {
+        for (p, in_cloud) in next
+            .into_iter()
+            .filter(|(p, _)| !self.inflight.contains(&p.hash))
+            .take(40)
+        {
             if in_cloud {
                 sent.push(p.hash.clone());
             }
-            pieces.push(if at_home(&p) { p } else { domain::Piece { held: true, ..p } });
+            pieces.push(if at_home(&p) {
+                p
+            } else {
+                domain::Piece { held: true, ..p }
+            });
         }
         if pieces.is_empty() {
             return;

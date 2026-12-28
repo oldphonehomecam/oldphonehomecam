@@ -22,7 +22,9 @@ pub(crate) struct WifiEdit {
 impl WifiEdit {
     pub(crate) fn load(self) {
         let Self { ctx, this, .. } = self;
-        let Some(id) = self.camera.with_untracked(|c| c.as_ref().map(|c| c.id.clone())) else { return };
+        let Some(id) = self.camera.with_untracked(|c| c.as_ref().map(|c| c.id.clone())) else {
+            return;
+        };
         spawn_local(async move {
             if let Ok(all) = ask_wifi::<Vec<WifiCamera>>(ctx, WifiAct::List).await {
                 this.try_set(all.into_iter().find(|w| w.camera == id));
@@ -32,15 +34,46 @@ impl WifiEdit {
 
     /// Save a login that works; `answer` why it doesn't.
     pub(crate) fn change(self, wifi: WifiCamera, login: WifiLogin, answer: Callback<String>) {
-        let Self { ctx, camera, open, saved, .. } = self;
+        let Self {
+            ctx,
+            camera,
+            open,
+            saved,
+            ..
+        } = self;
         spawn_local(async move {
-            let look = ask_wifi::<WifiLook>(ctx, WifiAct::Look { address: wifi.view.clone(), login: login.clone() }).await;
+            let look = ask_wifi::<WifiLook>(
+                ctx,
+                WifiAct::Look {
+                    address: wifi.view.clone(),
+                    login: login.clone(),
+                },
+            )
+            .await;
             let done = match look {
                 Ok(WifiLook { views, trouble: None }) if !views.is_empty() => {
-                    let name = camera.with_untracked(|c| c.as_ref().map(|c| c.name.clone())).unwrap_or_default();
-                    ask_wifi::<String>(ctx, WifiAct::Add { view: wifi.view, small: None, size: views[0].size, login, name, camera: Some(wifi.camera) }).await
+                    let name = camera
+                        .with_untracked(|c| c.as_ref().map(|c| c.name.clone()))
+                        .unwrap_or_default();
+                    ask_wifi::<String>(
+                        ctx,
+                        WifiAct::Add {
+                            view: wifi.view,
+                            small: None,
+                            size: views[0].size,
+                            login,
+                            name,
+                            camera: Some(wifi.camera),
+                        },
+                    )
+                    .await
                 }
-                Ok(l) => return answer.run(fill(w().wifi.error, &[("error", &trouble_words(l.trouble.unwrap_or(WifiTrouble::NoVideo)))])),
+                Ok(l) => {
+                    return answer.run(fill(
+                        w().wifi.error,
+                        &[("error", &trouble_words(l.trouble.unwrap_or(WifiTrouble::NoVideo)))],
+                    ));
+                }
                 Err(e) => Err(e),
             };
             match done {

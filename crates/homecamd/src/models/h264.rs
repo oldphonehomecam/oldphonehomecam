@@ -10,7 +10,11 @@ impl AuSplitter {
     pub fn push(&mut self, data: &[u8], mut on_au: impl FnMut(&[u8])) {
         self.buf.extend_from_slice(data);
         // at the delimiter's start code, with the leading zero of a 4-byte one
-        let aud = |b: &[u8], from: usize| (from..b.len().saturating_sub(3)).find(|&i| b[i..i + 3] == [0, 0, 1] && b[i + 3] & 0x1f == 9).map(|i| if i > from && b[i - 1] == 0 { i - 1 } else { i });
+        let aud = |b: &[u8], from: usize| {
+            (from..b.len().saturating_sub(3))
+                .find(|&i| b[i..i + 3] == [0, 0, 1] && b[i + 3] & 0x1f == 9)
+                .map(|i| if i > from && b[i - 1] == 0 { i - 1 } else { i })
+        };
         let Some(first) = aud(&self.buf, 0) else { return };
         let mut start = first;
         while let Some(next) = aud(&self.buf, start + 4) {

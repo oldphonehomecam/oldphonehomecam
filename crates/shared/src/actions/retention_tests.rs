@@ -18,14 +18,36 @@ pub(crate) fn record(st: &mut Store, camera: &str, now: i64) {
     let mut first = true;
     for (n, t) in [now - 10 * day, now - 9 * day, now - 1000, now].into_iter().enumerate() {
         let bytes = format!("{camera}{n}");
-        let p = Piece::new("h", camera, Kind::Chunk, t, t + 2000, Some("p1"), n as u32, bytes.as_bytes());
+        let p = Piece::new(
+            "h",
+            camera,
+            Kind::Chunk,
+            t,
+            t + 2000,
+            Some("p1"),
+            n as u32,
+            bytes.as_bytes(),
+        );
         st.put(&p, bytes.as_bytes()).unwrap();
         if first {
             st.mark_forwarded(std::slice::from_ref(&p.hash)).unwrap();
             first = false;
         }
     }
-    st.put(&Piece::new("h", camera, Kind::Picture, now - 10 * day, now - 10 * day, Some("p1"), 0, camera.as_bytes()), camera.as_bytes()).unwrap();
+    st.put(
+        &Piece::new(
+            "h",
+            camera,
+            Kind::Picture,
+            now - 10 * day,
+            now - 10 * day,
+            Some("p1"),
+            0,
+            camera.as_bytes(),
+        ),
+        camera.as_bytes(),
+    )
+    .unwrap();
 }
 
 pub(crate) fn count(st: &Store, camera: &str, kind: Kind) -> usize {
@@ -33,26 +55,64 @@ pub(crate) fn count(st: &Store, camera: &str, kind: Kind) -> usize {
 }
 
 pub(crate) fn camera(id: &str, places: Option<StoragePlaces>) -> Camera {
-    Camera { id: id.into(), name: id.into(), settings: CameraSettings { places, ..Default::default() }, seen: 0, online: false, pending: false, talks: false, recognises: false }
+    Camera {
+        id: id.into(),
+        name: id.into(),
+        settings: CameraSettings {
+            places,
+            ..Default::default()
+        },
+        seen: 0,
+        online: false,
+        pending: false,
+        talks: false,
+        recognises: false,
+    }
 }
 
 #[test]
 fn each_store_keeps_what_the_setting_says() {
     let now = crate::adapters::clock::now_ms();
-    let cloud_only = Some(StoragePlaces { camera: false, home: false, cloud: true });
-    let home_only = Some(StoragePlaces { camera: false, home: true, cloud: false });
-    let cameras = [camera("both", None), camera("srv", cloud_only), camera("home", home_only)];
-    let retention = Retention { home_days: 7, ..Default::default() };
+    let cloud_only = Some(StoragePlaces {
+        camera: false,
+        home: false,
+        cloud: true,
+    });
+    let home_only = Some(StoragePlaces {
+        camera: false,
+        home: true,
+        cloud: false,
+    });
+    let cameras = [
+        camera("both", None),
+        camera("srv", cloud_only),
+        camera("home", home_only),
+    ];
+    let retention = Retention {
+        home_days: 7,
+        ..Default::default()
+    };
 
     let mut home = store("home");
     for c in &cameras {
         record(&mut home, &c.id, now);
     }
     apply_retention(&mut home, "h", &retention, &cameras, Here::Home);
-    assert_eq!(count(&home, "both", Kind::Chunk), 2, "the 7-day limit drops the two old ones");
-    assert_eq!(count(&home, "srv", Kind::Chunk), 3, "not kept at home: only what the server has goes");
+    assert_eq!(
+        count(&home, "both", Kind::Chunk),
+        2,
+        "the 7-day limit drops the two old ones"
+    );
+    assert_eq!(
+        count(&home, "srv", Kind::Chunk),
+        3,
+        "not kept at home: only what the server has goes"
+    );
     assert_eq!(count(&home, "home", Kind::Chunk), 2);
-    assert!(cameras.iter().all(|c| count(&home, &c.id, Kind::Picture) == 1), "pictures stay");
+    assert!(
+        cameras.iter().all(|c| count(&home, &c.id, Kind::Picture) == 1),
+        "pictures stay"
+    );
 
     let mut cloud = store("cloud");
     for c in &cameras {

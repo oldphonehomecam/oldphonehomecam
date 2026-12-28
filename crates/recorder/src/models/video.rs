@@ -23,7 +23,12 @@ impl Gop {
             .enumerate()
             .map(|(i, s)| {
                 let next = self.samples.get(i + 1).map_or(self.t1, |n| n.time);
-                Sample { data: &s.data, time: s.time, duration: (next - s.time).max(1) as u32, key: s.key }
+                Sample {
+                    data: &s.data,
+                    time: s.time,
+                    duration: (next - s.time).max(1) as u32,
+                    key: s.key,
+                }
             })
             .collect();
         media::fragment(seq, &samples)

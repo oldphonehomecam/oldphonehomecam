@@ -38,7 +38,11 @@ impl<O: Out> Rec<O> {
             }
             self.det = Detector::new(&Params::default());
         }
-        let f = if w == detect::W && h == detect::H && stride == w { self.det.push(y) } else { self.det.push(&shrink(y, w, h, stride)) };
+        let f = if w == detect::W && h == detect::H && stride == w {
+            self.det.push(y)
+        } else {
+            self.det.push(&shrink(y, w, h, stride))
+        };
         let was = self.grouper.is_open();
         let pid = self.next_peak;
         let mut became_peak = false;
@@ -49,7 +53,10 @@ impl<O: Out> Rec<O> {
         let mut asks = vec![];
         if became_peak {
             self.next_peak += 1;
-            asks.push(Want { id: self.ask(Ask::Peak(pid, t)), still: false });
+            asks.push(Want {
+                id: self.ask(Ask::Peak(pid, t)),
+                still: false,
+            });
         }
         // a recording that reached its longest closes and the next opens in the same step
         if was && (closed.is_some() || !self.grouper.is_open()) {
@@ -66,7 +73,10 @@ impl<O: Out> Rec<O> {
             if t - self.last_still >= f64::from(every_s) {
                 self.last_still = t;
                 let at = self.utc(t);
-                asks.push(Want { id: self.ask(Ask::Still(at)), still: true });
+                asks.push(Want {
+                    id: self.ask(Ask::Still(at)),
+                    still: true,
+                });
             }
         }
         asks

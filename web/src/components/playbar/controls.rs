@@ -12,7 +12,12 @@ use leptos::prelude::*;
 /// `len`: how long it is, when the video itself doesn't know yet. `quiet`: something else is
 /// written over the middle of the picture.
 #[component]
-pub(crate) fn PlayBar(video: NodeRef<Video>, whole: NodeRef<Div>, #[prop(into)] len: Signal<Option<f64>>, #[prop(into)] quiet: Signal<bool>) -> impl IntoView {
+pub(crate) fn PlayBar(
+    video: NodeRef<Video>,
+    whole: NodeRef<Div>,
+    #[prop(into)] len: Signal<Option<f64>>,
+    #[prop(into)] quiet: Signal<bool>,
+) -> impl IntoView {
     let b = Bar {
         video,
         whole,
@@ -27,7 +32,10 @@ pub(crate) fn PlayBar(video: NodeRef<Video>, whole: NodeRef<Div>, #[prop(into)] 
     b.read();
     let timer = StoredValue::new_local(Some(Interval::new(200, move || b.read())));
     on_cleanup(move || timer.set_value(None));
-    let l = PlayLine { b, total: Memo::new(move |_| b.now.with(|n| n.len)) };
+    let l = PlayLine {
+        b,
+        total: Memo::new(move |_| b.now.with(|n| n.len)),
+    };
     let paused = Memo::new(move |_| b.now.with(|n| n.paused));
     let waits = Memo::new(move |_| b.now.with(|n| n.waits));
     view! {

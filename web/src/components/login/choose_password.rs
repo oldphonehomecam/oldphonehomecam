@@ -11,14 +11,27 @@ use leptos::prelude::*;
 /// saved but the account has a 6-digit code, so the person logs in with both (a reset link never
 /// stands for the code); without it, `on_done`.
 #[component]
-pub(crate) fn ChoosePassword(kind: NewPassword, page: bool, on_done: Callback<()>, #[prop(optional)] on_log_in: Option<Callback<()>>) -> impl IntoView {
-    let title = if matches!(kind, NewPassword::Reset(_)) { w().auth.choose_new_password } else { w().auth.choose_password };
+pub(crate) fn ChoosePassword(
+    kind: NewPassword,
+    page: bool,
+    on_done: Callback<()>,
+    #[prop(optional)] on_log_in: Option<Callback<()>>,
+) -> impl IntoView {
+    let title = if matches!(kind, NewPassword::Reset(_)) {
+        w().auth.choose_new_password
+    } else {
+        w().auth.choose_password
+    };
     if page && let Some(d) = crate::adapters::page::window().document() {
         d.set_title(w().auth.title_choose_password);
     }
     let c = PasswordChoice::new(kind, on_done, on_log_in);
     let expired = c.expired;
-    focus_soon(if expired.get_untracked() { "#pw-expired" } else { "#pw-choose" });
+    focus_soon(if expired.get_untracked() {
+        "#pw-expired"
+    } else {
+        "#pw-choose"
+    });
     view! {
         {if page {
             view! { <h1 id="page-title" tabindex="-1">{title}</h1> }.into_any()
@@ -37,7 +50,13 @@ impl PasswordChoice {
         view! { <p class="field-error" id=format!("{at}-err") role="alert">{move || bad.with(|b| b.as_ref().filter(|b| b.0 == at).map(|b| b.1.clone()))}</p> }
     }
 
-    pub(crate) fn field(self, id: &'static str, label: &'static str, value: RwSignal<String>, described: &'static str) -> impl IntoView {
+    pub(crate) fn field(
+        self,
+        id: &'static str,
+        label: &'static str,
+        value: RwSignal<String>,
+        described: &'static str,
+    ) -> impl IntoView {
         let Self { shown, busy, bad, .. } = self;
         view! {
             <div class="field">
@@ -51,7 +70,14 @@ impl PasswordChoice {
     }
 
     pub(crate) fn form(self) -> impl IntoView {
-        let Self { reset, next, again, shown, busy, .. } = self;
+        let Self {
+            reset,
+            next,
+            again,
+            shown,
+            busy,
+            ..
+        } = self;
         let submit = move |e: leptos::ev::SubmitEvent| {
             e.prevent_default();
             self.submit();

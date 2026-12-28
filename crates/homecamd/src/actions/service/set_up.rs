@@ -18,7 +18,10 @@ pub(crate) fn set_up(store: &Path) -> Result<(), String> {
         std::fs::write(&file, new_settings(store)).map_err(|e| format!("{}: {e}", file.display()))?;
     }
     let kept = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-    let store = settings(&kept).get("STORE_DIR").cloned().ok_or("the settings don't say where the video is")?;
+    let store = settings(&kept)
+        .get("STORE_DIR")
+        .cloned()
+        .ok_or("the settings don't say where the video is")?;
     let store = Path::new(&store);
     let old = std::fs::read_dir(store).is_ok_and(|mut d| d.next().is_some());
     std::fs::create_dir_all(store).map_err(|e| format!("{}: {e}", store.display()))?;
@@ -27,7 +30,10 @@ pub(crate) fn set_up(store: &Path) -> Result<(), String> {
         only_the_home(store)?;
     } else if new && !store.join("homecam.json").exists() {
         let _ = std::fs::remove_file(&file);
-        return Err(format!("{} has other things in it: choose an empty folder for the video", store.display()));
+        return Err(format!(
+            "{} has other things in it: choose an empty folder for the video",
+            store.display()
+        ));
     }
     way_in(true)?;
     services::install()

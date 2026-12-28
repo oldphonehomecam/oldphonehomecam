@@ -13,7 +13,10 @@ pub fn shrink(y: &[u8], w: usize, h: usize, stride: usize) -> Vec<u8> {
             let (x0, x1) = (tx * w / tw, ((tx + 1) * w / tw).max(tx * w / tw + 1));
             let mut sum = 0u32;
             for row in y0..y1 {
-                sum += y[row * stride + x0..row * stride + x1].iter().map(|&v| u32::from(v)).sum::<u32>();
+                sum += y[row * stride + x0..row * stride + x1]
+                    .iter()
+                    .map(|&v| u32::from(v))
+                    .sum::<u32>();
             }
             out[ty * tw + tx] = (sum / ((y1 - y0) * (x1 - x0)) as u32) as u8;
         }

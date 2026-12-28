@@ -30,8 +30,18 @@ pub(crate) fn relative_day(day: Ms, tz: &str, now: Ms) -> RelativeDay {
 /// A title uses long weekday and month names. Login copy uses its own relative-day forms.
 pub(crate) fn day_title(day: Ms, tz: &str, now: Ms, in_sentence: bool) -> String {
     match relative_day(day, tz, now) {
-        RelativeDay::Today => if in_sentence { w().dates.date_today_inline } else { w().dates.date_today }.into(),
-        RelativeDay::Yesterday => if in_sentence { w().dates.date_yesterday_inline } else { w().dates.date_yesterday }.into(),
+        RelativeDay::Today => if in_sentence {
+            w().dates.date_today_inline
+        } else {
+            w().dates.date_today
+        }
+        .into(),
+        RelativeDay::Yesterday => if in_sentence {
+            w().dates.date_yesterday_inline
+        } else {
+            w().dates.date_yesterday
+        }
+        .into(),
         RelativeDay::Earlier => {
             let c = clock(day, tz);
             day_words(c, true, c[0] != clock(now, tz)[0])

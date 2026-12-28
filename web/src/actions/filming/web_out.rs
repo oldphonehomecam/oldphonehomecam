@@ -32,11 +32,17 @@ impl Out for WebOut {
     }
 
     fn remove(&mut self, p: &Piece) {
-        let _ = self.jobs.unbounded_send(Job::Remove(Entry { piece: p.clone(), folder: None }));
+        let _ = self.jobs.unbounded_send(Job::Remove(Entry {
+            piece: p.clone(),
+            folder: None,
+        }));
     }
 
     fn open(&mut self, rec: Option<&Recording>) {
-        storage::local_set(OPEN_KEY, &rec.and_then(|r| serde_json::to_string(r).ok()).unwrap_or_default());
+        storage::local_set(
+            OPEN_KEY,
+            &rec.and_then(|r| serde_json::to_string(r).ok()).unwrap_or_default(),
+        );
     }
 
     fn live(&mut self, frame: Vec<u8>) {

@@ -16,16 +16,30 @@ use crate::adapters::wifi::cameras::FILE;
 
 /// Keep a camera's recorder running, and note what it says is wrong with the camera, until told to
 /// stop.
-pub(crate) async fn record(computer: Arc<ThisComputer>, id: String, dir: PathBuf, to: String, mut told: watch::Receiver<()>) {
+pub(crate) async fn record(
+    computer: Arc<ThisComputer>,
+    id: String,
+    dir: PathBuf,
+    to: String,
+    mut told: watch::Receiver<()>,
+) {
     let Some(program) = homecamd() else {
         return eprintln!("homecamd: the program homecamd isn't next to this one: Wi-Fi cameras need it");
     };
     loop {
         let mut cmd = tokio::process::Command::new(&program);
         cmd.arg("camera");
-        cmd.env_remove("COMPUTER_TOKEN").env("COMPUTER_URL", &to).env("CAMERA_NAME", "Wi-Fi camera").env("CAMERA_DIR", &dir).env("WIFI_CAMERA", dir.join(FILE)).env("SPEAKER", "off");
+        cmd.env_remove("COMPUTER_TOKEN")
+            .env("COMPUTER_URL", &to)
+            .env("CAMERA_NAME", "Wi-Fi camera")
+            .env("CAMERA_DIR", &dir)
+            .env("WIFI_CAMERA", dir.join(FILE))
+            .env("SPEAKER", "off");
         // it ends when its input closes: when it's told to stop, and with this program, however that ends
-        cmd.env("END_WITH_PARENT", "1").stdin(Stdio::piped()).stdout(Stdio::piped()).kill_on_drop(true);
+        cmd.env("END_WITH_PARENT", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .kill_on_drop(true);
         match cmd.spawn() {
             Ok(mut child) => {
                 let mut lines = BufReader::new(child.stdout.take().expect("a piped output")).lines();

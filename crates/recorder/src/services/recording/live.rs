@@ -30,7 +30,15 @@ impl<O: Out> Rec<O> {
         }
         self.live_seq += 1;
         let dur = (1e6 / f64::from(self.eff().fps.max(1))) as u32;
-        let frag = media::fragment(self.live_seq, &[Sample { data, time, duration: dur, key }]);
+        let frag = media::fragment(
+            self.live_seq,
+            &[Sample {
+                data,
+                time,
+                duration: dur,
+                key,
+            }],
+        );
         send(&mut self.out, &frag, false, key);
     }
 

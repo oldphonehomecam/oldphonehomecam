@@ -20,8 +20,11 @@ pub fn cli_main(args: &[String]) {
         Some("password") => {
             let pw = read_password();
             let mut st = open_store(&store_dir(COMPUTER_USAGE));
-            st.set("owner", &password::hash_password(&pw)).unwrap_or_else(|e| die(&e.to_string()));
-            eprintln!("homecamd computer: owner password set on this home computer (restart it to apply to open connections)");
+            st.set("owner", &password::hash_password(&pw))
+                .unwrap_or_else(|e| die(&e.to_string()));
+            eprintln!(
+                "homecamd computer: owner password set on this home computer (restart it to apply to open connections)"
+            );
         }
         Some("name") => {
             let name = args[1..].join(" ");

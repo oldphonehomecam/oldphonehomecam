@@ -26,7 +26,13 @@ pub(crate) struct Homes {
 }
 
 pub(crate) fn use_home() -> Homes {
-    let (chosen, set_chosen) = signal(param("home_id").map(|id| Found { name: id.clone(), id, secure: None, secure_ip: None, here: false }));
+    let (chosen, set_chosen) = signal(param("home_id").map(|id| Found {
+        name: id.clone(),
+        id,
+        secure: None,
+        secure_ip: None,
+        here: false,
+    }));
     let (found, set_found) = signal(Vec::<Found>::new());
     let (searched, set_searched) = signal(false);
     let (lan, set_lan) = signal(false);
@@ -36,14 +42,21 @@ pub(crate) fn use_home() -> Homes {
         spawn_local(async move {
             let me = me().await;
             let is_lan = me.as_ref().is_ok_and(|m| m["lan"].as_bool() == Some(true));
-            let is_signed_in = me.as_ref().is_ok_and(|m| !crate::services::account_answers::must_change(m) && (m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true)));
+            let is_signed_in = me.as_ref().is_ok_and(|m| {
+                !crate::services::account_answers::must_change(m)
+                    && (m["owner"].as_bool() == Some(true) || m["authenticated"].as_bool() == Some(true))
+            });
             set_lan.set(is_lan);
             set_signed_in.set(is_signed_in);
             if let Some(frame) = use_context::<Frame>() {
                 frame.lan.set(is_lan);
                 frame.cloud_signed_in.set(!is_lan && is_signed_in);
             }
-            let list = if me.as_ref().is_ok_and(crate::services::account_answers::must_change) { vec![] } else { discover().await.unwrap_or_default() };
+            let list = if me.as_ref().is_ok_and(crate::services::account_answers::must_change) {
+                vec![]
+            } else {
+                discover().await.unwrap_or_default()
+            };
             if let Some(s) = chosen.get_untracked() {
                 if let Some(f) = list.iter().find(|f| f.id == s.id) {
                     set_chosen.set(Some(f.clone()));
@@ -57,5 +70,12 @@ pub(crate) fn use_home() -> Homes {
         });
     });
     load.run(());
-    Homes { chosen, found, searched, lan, signed_in, reload: load }
+    Homes {
+        chosen,
+        found,
+        searched,
+        lan,
+        signed_in,
+        reload: load,
+    }
 }

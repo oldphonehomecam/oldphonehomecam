@@ -15,7 +15,10 @@ fn pieces_go_in_and_out() {
     o.put(&a, b"abc").unwrap();
     o.put(&b, b"defg").unwrap();
     let (list, total) = o.ready();
-    assert_eq!(list.iter().map(|p| p.hash.clone()).collect::<Vec<_>>(), vec![b.hash.clone(), a.hash]);
+    assert_eq!(
+        list.iter().map(|p| p.hash.clone()).collect::<Vec<_>>(),
+        vec![b.hash.clone(), a.hash]
+    );
     assert_eq!(total, 7);
     assert_eq!(o.read(&list[0]).unwrap(), b"defg");
     o.remove(&b);
@@ -30,7 +33,16 @@ fn sent_videos_are_kept_until_a_limit_or_a_delete() {
     let o = Outbox::open(dir.clone(), "home", "k-1").unwrap();
     let day = 86_400_000;
     let now = 100 * day;
-    let old = Piece::new("home", "k-1", Kind::Chunk, now - 10 * day, now - 10 * day + 2000, Some("p1"), 1, b"old");
+    let old = Piece::new(
+        "home",
+        "k-1",
+        Kind::Chunk,
+        now - 10 * day,
+        now - 10 * day + 2000,
+        Some("p1"),
+        1,
+        b"old",
+    );
     let new = Piece::new("home", "k-1", Kind::Chunk, now - 1000, now, Some("p2"), 1, b"new");
     for p in [&old, &new] {
         o.put(p, p.hash.as_bytes()).unwrap();

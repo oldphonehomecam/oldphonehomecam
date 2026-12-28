@@ -18,7 +18,13 @@ impl ComputerSay {
 pub(crate) fn ComputerAsks(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let all = computers_of(home);
-    let asks = Memo::new(move |_| all.with(|v| v.iter().filter_map(|c| Some((c.id.clone(), c.name.clone(), c.code.clone()?))).collect::<Vec<_>>()));
+    let asks = Memo::new(move |_| {
+        all.with(|v| {
+            v.iter()
+                .filter_map(|c| Some((c.id.clone(), c.name.clone(), c.code.clone()?)))
+                .collect::<Vec<_>>()
+        })
+    });
     let say = ComputerSay::new(ctx, home);
     view! {
         <Show when=move || ctx.owner.get() && !ctx.is_read_only()>

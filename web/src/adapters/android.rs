@@ -17,7 +17,13 @@ pub fn is_android_embedded() -> bool {
         }
         return true;
     }
-    window().session_storage().ok().flatten().and_then(|ss| ss.get_item("hc_embedded").ok().flatten()).as_deref() == Some("android")
+    window()
+        .session_storage()
+        .ok()
+        .flatten()
+        .and_then(|ss| ss.get_item("hc_embedded").ok().flatten())
+        .as_deref()
+        == Some("android")
 }
 
 /// Notify the Android app shell that the SPA navigated to `path` so the native bottom bar stays synced.
@@ -54,8 +60,13 @@ pub fn android_set_language(code: Option<&str>) -> bool {
     if bridge.is_undefined() || bridge.is_null() {
         return false;
     }
-    let Ok(f) = get(&bridge, "setLanguage").dyn_into::<js_sys::Function>() else { return false };
-    f.call1(&bridge, &JsValue::from_str(code.unwrap_or(""))).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    let Ok(f) = get(&bridge, "setLanguage").dyn_into::<js_sys::Function>() else {
+        return false;
+    };
+    f.call1(&bridge, &JsValue::from_str(code.unwrap_or("")))
+        .ok()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
 }
 
 /// This page is inside the Android app. Google Play lets an app sell only through Play, and not

@@ -52,7 +52,9 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
     static CONFIG: std::sync::OnceLock<Arc<rustls::ClientConfig>> = std::sync::OnceLock::new();
     CONFIG
         .get_or_init(|| {
-            let roots = rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() };
+            let roots = rustls::RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            };
             let config = rustls::ClientConfig::builder_with_provider(provider())
                 .with_safe_default_protocol_versions()
                 .expect("ring supports the default TLS versions")
@@ -66,17 +68,26 @@ fn tls_config() -> Arc<rustls::ClientConfig> {
 /// `home`: it must be one of these computers; else its certificate must carry its name.
 pub(crate) fn connect(e: &Endpoint, home: Option<&Arc<Pinned>>) -> Result<Stream, String> {
     let hp = &e.hp;
-    let addr = hp.to_socket_addrs().map_err(|err| format!("{hp}: {err}"))?.next().ok_or_else(|| format!("{hp}: no address"))?;
+    let addr = hp
+        .to_socket_addrs()
+        .map_err(|err| format!("{hp}: {err}"))?
+        .next()
+        .ok_or_else(|| format!("{hp}: no address"))?;
     let s = TcpStream::connect_timeout(&addr, Duration::from_secs(5)).map_err(|err| format!("{hp}: {err}"))?;
     s.set_read_timeout(Some(Duration::from_secs(10))).ok();
     s.set_write_timeout(Some(Duration::from_secs(20))).ok();
-    let Some(name) = &e.tls else { return Ok(Stream::Plain(s)) };
+    let Some(name) = &e.tls else {
+        return Ok(Stream::Plain(s));
+    };
     let server = rustls::pki_types::ServerName::try_from(name.clone()).map_err(|err| format!("{name}: {err}"))?;
-    let conn = rustls::ClientConnection::new(home.map_or_else(tls_config, Pinned::config), server).map_err(|err| format!("{name}: {err}"))?;
+    let conn = rustls::ClientConnection::new(home.map_or_else(tls_config, Pinned::config), server)
+        .map_err(|err| format!("{name}: {err}"))?;
     let mut tls = rustls::StreamOwned::new(conn, s);
     // the handshake now, so a wrong certificate fails here, clearly
     while tls.conn.is_handshaking() {
-        tls.conn.complete_io(&mut tls.sock).map_err(|err| format!("{name}: {err}"))?;
+        tls.conn
+            .complete_io(&mut tls.sock)
+            .map_err(|err| format!("{name}: {err}"))?;
     }
     Ok(Stream::Tls(Box::new(tls)))
 }

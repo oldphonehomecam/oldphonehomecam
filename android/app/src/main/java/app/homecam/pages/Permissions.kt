@@ -19,7 +19,8 @@ const val SCAN = 4
 
 fun Activity.mayUseCamera(): Boolean = allows(Manifest.permission.CAMERA)
 
-private fun Activity.allows(permission: String) = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+private fun Activity.allows(permission: String) =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
 private fun Activity.mayAskToNotify() = Build.VERSION.SDK_INT >= 33 && !saved.getBoolean("denied_notify", false)
 
@@ -44,7 +45,9 @@ fun Activity.askToNotify() {
     if (mayAskToNotify()) {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFY)
     } else {
-        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        )
     }
 }
 

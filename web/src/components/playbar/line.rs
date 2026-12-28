@@ -8,7 +8,11 @@ use wasm_bindgen::JsCast;
 
 /// The share of the line (0 to 1) under the pointer.
 pub(crate) fn share_at(e: &leptos::ev::PointerEvent) -> Option<f64> {
-    let r = e.current_target()?.dyn_into::<web_sys::Element>().ok()?.get_bounding_client_rect();
+    let r = e
+        .current_target()?
+        .dyn_into::<web_sys::Element>()
+        .ok()?
+        .get_bounding_client_rect();
     Some(((e.client_x() - r.left()) / r.width().max(1.0)).clamp(0.0, 1.0))
 }
 
@@ -28,11 +32,21 @@ impl PlayLine {
 
     pub(crate) fn pct(self, t: f64) -> f64 {
         let total = self.total;
-        if total.get() > 0.0 { (t / total.get()).clamp(0.0, 1.0) * 100.0 } else { 0.0 }
+        if total.get() > 0.0 {
+            (t / total.get()).clamp(0.0, 1.0) * 100.0
+        } else {
+            0.0
+        }
     }
 
     pub(crate) fn words(self) -> String {
-        fill(w().playback.position, &[("elapsed", &play_time(self.at())), ("total", &play_time(self.total.get()))])
+        fill(
+            w().playback.position,
+            &[
+                ("elapsed", &play_time(self.at())),
+                ("total", &play_time(self.total.get())),
+            ],
+        )
     }
 
     pub(crate) fn down(self, e: &leptos::ev::PointerEvent) {
@@ -52,7 +66,9 @@ impl PlayLine {
         if b.held.with_untracked(Option::is_none) {
             return;
         }
-        let Some(t) = share_at(e).map(|x| x * total.get_untracked()) else { return };
+        let Some(t) = share_at(e).map(|x| x * total.get_untracked()) else {
+            return;
+        };
         b.held.set(Some(t));
         // the picture follows the finger through what is here
         if b.now.with_untracked(|n| n.here.iter().any(|h| h.0 <= t && t < h.1))

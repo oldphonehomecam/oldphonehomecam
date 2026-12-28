@@ -20,7 +20,11 @@ internal fun linkNotice(ctx: Context, link: HomeLink, name: String): Notice? = w
         ctx.getString(R.string.camera_waiting_help)
     )
 
-    HomeLink.Away -> Notice(Tone.Warn, ctx.getString(R.string.camera_home_away), ctx.getString(R.string.camera_home_away_help))
+    HomeLink.Away -> Notice(
+        Tone.Warn,
+        ctx.getString(R.string.camera_home_away),
+        ctx.getString(R.string.camera_home_away_help)
+    )
 
     is HomeLink.Refused -> Notice(Tone.Danger, ctx.getString(R.string.camera_home_refused), sentence(link.why))
 
@@ -39,9 +43,17 @@ internal fun powerNotice(ctx: Context, p: JSONObject?): Notice? {
             ctx.getString(R.string.power_low_battery_help)
         )
 
-        p.optBoolean("hot") -> Notice(Tone.Warn, ctx.getString(R.string.power_hot), ctx.getString(R.string.power_hot_help))
+        p.optBoolean("hot") -> Notice(
+            Tone.Warn,
+            ctx.getString(R.string.power_hot),
+            ctx.getString(R.string.power_hot_help)
+        )
 
-        p.optBoolean("saver") -> Notice(Tone.Info, ctx.getString(R.string.power_saver), ctx.getString(R.string.power_saver_help))
+        p.optBoolean("saver") -> Notice(
+            Tone.Info,
+            ctx.getString(R.string.power_saver),
+            ctx.getString(R.string.power_saver_help)
+        )
 
         else -> null
     }

@@ -14,7 +14,11 @@ pub(super) fn read_moof(moof: &[u8], default_duration: u32) -> Option<(u64, u64,
     if tf_flags & 0x02 != 0 {
         at += 4;
     }
-    let tf_duration = if tf_flags & 0x08 != 0 { be32(tfhd, at)? } else { default_duration };
+    let tf_duration = if tf_flags & 0x08 != 0 {
+        be32(tfhd, at)?
+    } else {
+        default_duration
+    };
     if tf_flags & 0x08 != 0 {
         at += 4;
     }
@@ -22,7 +26,15 @@ pub(super) fn read_moof(moof: &[u8], default_duration: u32) -> Option<(u64, u64,
         at += 4;
     }
     let tf_sample_flags = if tf_flags & 0x20 != 0 { be32(tfhd, at) } else { None };
-    let base = child(traf, *b"tfdt").and_then(|t| if t[0] == 1 { be64(t, 4) } else { be32(t, 4).map(u64::from) }).unwrap_or(0);
+    let base = child(traf, *b"tfdt")
+        .and_then(|t| {
+            if t[0] == 1 {
+                be64(t, 4)
+            } else {
+                be32(t, 4).map(u64::from)
+            }
+        })
+        .unwrap_or(0);
     let (mut total, mut count, mut key) = (0u64, 0u32, true);
     for (k, _, trun) in boxes(traf) {
         if &k != b"trun" {

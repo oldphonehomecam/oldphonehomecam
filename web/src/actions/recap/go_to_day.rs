@@ -22,8 +22,14 @@ impl Recaps {
 
     /// Another day, or another camera, in place.
     pub(crate) fn go(self, day: String, only: Option<String>) {
-        let Some((home, was)) = self.open.get_untracked() else { return };
-        replace_url(&day_url(&home.info.with_untracked(|s| s.id.clone()), &day, only.as_deref()));
+        let Some((home, was)) = self.open.get_untracked() else {
+            return;
+        };
+        replace_url(&day_url(
+            &home.info.with_untracked(|s| s.id.clone()),
+            &day,
+            only.as_deref(),
+        ));
         self.only.set(only);
         if was != day {
             self.open.set(Some((home, day)));

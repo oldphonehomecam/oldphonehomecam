@@ -34,7 +34,11 @@ impl Connection {
                         lost = true;
                         ctx.connected.set(false);
                         ctx.fresh.set(false);
-                        self.banner(Some(Banner::new(Tone::Warn, w().watch.connection_lost_reconnecting, "")));
+                        self.banner(Some(Banner::new(
+                            Tone::Warn,
+                            w().watch.connection_lost_reconnecting,
+                            "",
+                        )));
                     }
                 }
                 Err(ConnectErr::FreePlan(account)) => return self.keeps_nothing(account),
@@ -60,7 +64,12 @@ impl Connection {
     /// before.
     pub(crate) async fn begin(self, found: Connected, lost: bool) -> Rc<Client> {
         let ctx = self.ctx;
-        let Connected { client: c, lan, account, no_owner } = found;
+        let Connected {
+            client: c,
+            lan,
+            account,
+            no_owner,
+        } = found;
         self.lan_page.set_value(Some(lan));
         let (owner, ended) = is_owner(&c).await;
         ctx.lan.set(lan);

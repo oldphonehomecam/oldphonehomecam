@@ -10,7 +10,12 @@ use crate::models::voice::Voice;
 impl Camera {
     /// A frame's Y plane at `t_us`. Returns the JPEGs wanted of this frame.
     pub fn gray(&self, t_us: i64, y: &[u8], w: usize, h: usize, stride: usize) -> Vec<u64> {
-        self.sh.rec().gray(t_us, y, w, h, stride).into_iter().map(|w| w.id).collect()
+        self.sh
+            .rec()
+            .gray(t_us, y, w, h, stride)
+            .into_iter()
+            .map(|w| w.id)
+            .collect()
     }
 
     pub fn jpeg(&self, ask: u64, jpeg: Vec<u8>) {
@@ -32,7 +37,11 @@ impl Camera {
 
     /// The home computer is (also) at these addresses now: tried from the next connection.
     pub fn set_computer(&self, computer: &str) {
-        *self.sh.computer.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = computer.into();
+        *self
+            .sh
+            .computer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = computer.into();
     }
 
     /// The device turned its frames (see [`Rec::turned`](crate::Rec::turned)).
@@ -43,14 +52,24 @@ impl Camera {
     /// Battery (percent, if known), charging (if known) and heat: on battery or hot the camera
     /// saves power (see [`Camera::status`]'s `encode`).
     pub fn power(&self, battery: Option<u8>, charging: Option<bool>, hot: bool) {
-        self.sh.rec().power = Power { battery, charging, hot, saver: charging == Some(false) || hot };
+        self.sh.rec().power = Power {
+            battery,
+            charging,
+            hot,
+            saver: charging == Some(false) || hot,
+        };
     }
 
     /// For the screen and the encoder, as JSON: link, recording, live, recordings, video, outbox
     /// (pieces, bytes), encode (height, fps), power, failed (why it stopped by itself), orientation
     /// (how the owner says it stands: up, left, right, down; null: the device's sensor).
     pub fn status(&self) -> String {
-        let (link, n, bytes) = self.sh.link.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let (link, n, bytes) = self
+            .sh
+            .link
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let r = self.sh.rec();
         serde_json::json!({
             "camera": r.camera,

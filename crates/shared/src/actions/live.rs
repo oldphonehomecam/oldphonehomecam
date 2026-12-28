@@ -16,7 +16,11 @@ pub struct Live {
 impl Default for Live {
     fn default() -> Self {
         // ~4 s of 15 fps live video: plenty before a slow viewer skips to the next 2 s keyframe
-        Self { tx: broadcast::channel(64).0, init: Mutex::new(None), viewers: AtomicUsize::new(0) }
+        Self {
+            tx: broadcast::channel(64).0,
+            init: Mutex::new(None),
+            viewers: AtomicUsize::new(0),
+        }
     }
 }
 
@@ -33,7 +37,14 @@ impl Live {
     /// Start watching; returns true for the first viewer (the camera must start streaming).
     pub fn watch(&self) -> (Viewer, bool) {
         let first = self.viewers.fetch_add(1, Ordering::SeqCst) == 0;
-        (Viewer { rx: self.tx.subscribe(), init: self.init.lock().expect("live lock").clone(), synced: false }, first)
+        (
+            Viewer {
+                rx: self.tx.subscribe(),
+                init: self.init.lock().expect("live lock").clone(),
+                synced: false,
+            },
+            first,
+        )
     }
 
     /// Stop watching; returns true when nobody watches any more (the camera may stop).
@@ -63,7 +74,9 @@ impl Viewer {
         loop {
             match self.rx.recv().await {
                 Ok(f) => {
-                    let Some((h, _)) = protocol::decode_bin(&f) else { continue };
+                    let Some((h, _)) = protocol::decode_bin(&f) else {
+                        continue;
+                    };
                     if h.init {
                         self.synced = false;
                         return Some(f);

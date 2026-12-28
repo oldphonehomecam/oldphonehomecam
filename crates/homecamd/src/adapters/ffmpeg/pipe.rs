@@ -37,7 +37,10 @@ mod here {
         }
 
         pub fn let_go(&self) {
-            let _ = OpenOptions::new().write(true).custom_flags(libc::O_NONBLOCK).open(&self.0);
+            let _ = OpenOptions::new()
+                .write(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&self.0);
         }
     }
 

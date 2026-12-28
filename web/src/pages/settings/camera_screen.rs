@@ -22,7 +22,11 @@ pub(crate) struct CameraScreen {
 
 impl CameraScreen {
     pub(crate) fn new() -> Self {
-        let s = Self { open: RwSignal::new(address().map(|a| a.camera)), pushed: StoredValue::new(false), scroll: StoredValue::new(0.0) };
+        let s = Self {
+            open: RwSignal::new(address().map(|a| a.camera)),
+            pushed: StoredValue::new(false),
+            scroll: StoredValue::new(0.0),
+        };
         let popped = window_event_listener(leptos::ev::popstate, move |_| match address() {
             Some(crate::models::want::Want { camera: id, .. }) => {
                 s.pushed.set_value(true);

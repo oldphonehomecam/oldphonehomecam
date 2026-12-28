@@ -59,7 +59,10 @@ pub(crate) fn segments(mut template: &str) -> impl Iterator<Item = (&str, Option
 }
 
 /// Render translated sentences that contain a link, a name, or another inline element.
-pub fn rich(template: &str, mut value: impl FnMut(&str) -> Option<leptos::prelude::AnyView>) -> Vec<leptos::prelude::AnyView> {
+pub fn rich(
+    template: &str,
+    mut value: impl FnMut(&str) -> Option<leptos::prelude::AnyView>,
+) -> Vec<leptos::prelude::AnyView> {
     use leptos::prelude::IntoAny;
 
     let mut views = Vec::new();

@@ -98,7 +98,8 @@ class Tabs(private val screen: Screen, private val web: WebPanel, private val ca
         }
     }
 
-    private fun style() = bar.show(screen.tab, recording = CameraService.running != null, withAccount = screen.mode == Mode.Cloud)
+    private fun style() =
+        bar.show(screen.tab, recording = CameraService.running != null, withAccount = screen.mode == Mode.Cloud)
 
     fun refresh() {
         style()

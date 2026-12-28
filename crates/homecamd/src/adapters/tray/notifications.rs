@@ -13,7 +13,14 @@ use crate::models::sign::camera_label;
 pub(crate) fn notify_on(camera_name: &str, shown: Arc<Mutex<Option<u32>>>) {
     let title = format!("{} is on", camera_label(camera_name));
     let child = tokio::process::Command::new("notify-send")
-        .args(["--app-name=homecam", "--icon=camera-web", "--print-id", "--action=stop=Stop camera", &title, "It records a video when something moves. The red dot on the bar shows it's on."])
+        .args([
+            "--app-name=homecam",
+            "--icon=camera-web",
+            "--print-id",
+            "--action=stop=Stop camera",
+            &title,
+            "It records a video when something moves. The red dot on the bar shows it's on.",
+        ])
         .stdout(std::process::Stdio::piped())
         .spawn();
     let Ok(mut child) = child else { return };
@@ -34,6 +41,15 @@ pub(crate) fn notify_on(camera_name: &str, shown: Arc<Mutex<Option<u32>>>) {
 
 pub(crate) fn close_notification(id: u32) {
     let _ = Command::new("busctl")
-        .args(["--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "CloseNotification", "u", &id.to_string()])
+        .args([
+            "--user",
+            "call",
+            "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+            "CloseNotification",
+            "u",
+            &id.to_string(),
+        ])
         .spawn();
 }

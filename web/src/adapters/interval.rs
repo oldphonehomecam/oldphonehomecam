@@ -13,7 +13,9 @@ pub struct Interval {
 impl Interval {
     pub fn new(ms: i32, f: impl FnMut() + 'static) -> Self {
         let f = Closure::<dyn FnMut()>::new(f);
-        let id = window().set_interval_with_callback_and_timeout_and_arguments_0(f.as_ref().unchecked_ref(), ms).expect("setInterval");
+        let id = window()
+            .set_interval_with_callback_and_timeout_and_arguments_0(f.as_ref().unchecked_ref(), ms)
+            .expect("setInterval");
         Self { id, _f: f }
     }
 }

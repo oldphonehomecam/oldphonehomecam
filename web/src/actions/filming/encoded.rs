@@ -9,7 +9,10 @@ use web_sys::{EncodedVideoChunk, EncodedVideoChunkType};
 
 impl Filming {
     /// An encoded frame.
-    #[allow(clippy::needless_pass_by_value, reason = "the encoder's callback hands the chunk over")]
+    #[allow(
+        clippy::needless_pass_by_value,
+        reason = "the encoder's callback hands the chunk over"
+    )]
     pub(crate) fn chunk(&mut self, chunk: EncodedVideoChunk, meta: JsValue) {
         let mut data = vec![0u8; chunk.byte_length() as usize];
         if chunk.copy_to_with_u8_slice(&mut data).is_err() {
@@ -33,9 +36,16 @@ impl Filming {
                 None => return,
             },
             Some("vp09") => Codec::Vp9 { codec: e.codec.clone() },
-            _ => Codec::Av1 { codec: e.codec.clone(), av1c: desc },
+            _ => Codec::Av1 {
+                codec: e.codec.clone(),
+                av1c: desc,
+            },
         };
-        self.rec.set_track(Track { codec, width: e.width as u16, height: e.height as u16 });
+        self.rec.set_track(Track {
+            codec,
+            width: e.width as u16,
+            height: e.height as u16,
+        });
         self.status.video.set(self.rec.video.clone());
     }
 }

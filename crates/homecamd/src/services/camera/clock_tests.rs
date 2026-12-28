@@ -16,7 +16,11 @@ fn bursts_do_not_shake_the_times() {
         }
         last = Some(t);
         if n > 100 {
-            assert!((-50_000..500_000).contains(&(came - t)), "frame {n}: {} µs behind", came - t);
+            assert!(
+                (-50_000..500_000).contains(&(came - t)),
+                "frame {n}: {} µs behind",
+                came - t
+            );
         }
     }
     assert!(worst < 30_000, "{worst} µs uneven");

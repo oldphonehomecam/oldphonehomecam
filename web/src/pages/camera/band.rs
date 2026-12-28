@@ -14,7 +14,8 @@ impl ThisCamera {
     pub(crate) fn band(self) -> impl IntoView {
         let does = Memo::new(move |_| self.does());
         let second = Memo::new(move |_| self.second());
-        let action = move || match (self.off_note.get().filter(|_| !self.on.get()), self.status.conn.get()) {
+        let action = move || {
+            match (self.off_note.get().filter(|_| !self.on.get()), self.status.conn.get()) {
             (Some(OffNote::NotIn { .. }), _) if self.signed_in.get() => Some(view! { <button on:click=move |_| self.start(true)>{w().camera_trouble.add_it_again}</button> }.into_any()),
             (Some(OffNote::NotIn { .. }), _) => Some(
                 view! {
@@ -29,6 +30,7 @@ impl ThisCamera {
                 Some(view! { <button on:click=|_| { let _ = page::window().location().reload(); }>{w().camera_trouble.load_it_again}</button> }.into_any())
             }
             _ => None,
+        }
         };
         view! {
             <Show when=move || self.on.get() || self.off_note.with(Option::is_some)>

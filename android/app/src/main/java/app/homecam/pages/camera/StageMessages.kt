@@ -10,7 +10,8 @@ import app.homecam.R
 import app.homecam.pages.askToShowCamera
 import app.homecam.pages.cameraRefusedForGood
 
-fun Stage.sayMissing(ctx: Context) = say(ctx.getString(R.string.camera_missing), ctx.getString(R.string.camera_missing_help), null) {}
+fun Stage.sayMissing(ctx: Context) =
+    say(ctx.getString(R.string.camera_missing), ctx.getString(R.string.camera_missing_help), null) {}
 
 /** Another app has it; the button tries [again]. */
 fun Stage.sayBusy(ctx: Context, again: () -> Unit) = say(
@@ -27,7 +28,9 @@ fun Stage.askForCamera(ctx: Activity) {
             ctx.getString(R.string.camera_permission_settings_help),
             ctx.getString(R.string.camera_open_settings)
         ) {
-            ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${ctx.packageName}".toUri()))
+            ctx.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${ctx.packageName}".toUri())
+            )
         }
     } else {
         say(

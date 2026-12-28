@@ -18,7 +18,9 @@ Built-in roles:
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let Some((role, rest)) = args.split_first() else { die(USAGE) };
+    let Some((role, rest)) = args.split_first() else {
+        die(USAGE)
+    };
     match role.as_str() {
         "-V" | "--version" => println!("homecamd {}", env!("CARGO_PKG_VERSION")),
         "-h" | "--help" => println!("{USAGE}"),

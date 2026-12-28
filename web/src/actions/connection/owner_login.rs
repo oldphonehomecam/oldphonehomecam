@@ -14,7 +14,9 @@ pub(crate) async fn is_owner(c: &Client) -> (bool, bool) {
     if !c.is_lan() {
         return (false, false);
     }
-    let Some(token) = storage::local_get(&lan_login_key(c)).filter(|t| !t.is_empty()) else { return (false, false) };
+    let Some(token) = storage::local_get(&lan_login_key(c)).filter(|t| !t.is_empty()) else {
+        return (false, false);
+    };
     let ok = c.act(Action::Resume { token }).await.is_ok();
     if !ok {
         storage::local_set(&lan_login_key(c), "");

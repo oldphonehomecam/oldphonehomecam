@@ -17,11 +17,20 @@ pub(crate) fn detector_canvas() -> Res<OffscreenCanvasRenderingContext2d> {
     let canvas = OffscreenCanvas::new(detect::W as u32, detect::H as u32).map_err(msg)?;
     let opts = js_sys::Object::new();
     js::set(&opts, "willReadFrequently", true);
-    Ok(canvas.get_context_with_context_options("2d", &opts).map_err(msg)?.ok_or_else(|| w().camera.no_2d_context.to_string())?.unchecked_into())
+    Ok(canvas
+        .get_context_with_context_options("2d", &opts)
+        .map_err(msg)?
+        .ok_or_else(|| w().camera.no_2d_context.to_string())?
+        .unchecked_into())
 }
 
 /// Feed the camera's frames to [`on_frame`] on a timer, from the page's video.
-pub(crate) fn time_frames(me: &Shared, video: &HtmlVideoElement, ctx: OffscreenCanvasRenderingContext2d, fps: u32) -> Interval {
+pub(crate) fn time_frames(
+    me: &Shared,
+    video: &HtmlVideoElement,
+    ctx: OffscreenCanvasRenderingContext2d,
+    fps: u32,
+) -> Interval {
     let (m, v) = (me.clone(), video.clone());
     Interval::new((1000 / fps.clamp(1, 30)) as i32, move || {
         if v.ready_state() >= 2

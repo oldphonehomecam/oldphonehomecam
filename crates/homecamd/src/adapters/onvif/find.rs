@@ -30,7 +30,9 @@ pub(crate) async fn find(lan: IpAddr) -> std::io::Result<Vec<Seen>> {
         socket.send_to(probe.as_bytes(), "239.255.255.250:3702").await?;
         let _ = timeout(wait, async {
             while let Ok((n, from)) = socket.recv_from(&mut buf).await {
-                let Some(seen) = answer(&String::from_utf8_lossy(&buf[..n]), from.ip()) else { continue };
+                let Some(seen) = answer(&String::from_utf8_lossy(&buf[..n]), from.ip()) else {
+                    continue;
+                };
                 if !found.iter().any(|f| f.address == seen.address) {
                     found.push(seen);
                 }
@@ -47,11 +49,23 @@ pub(crate) fn answer(xml: &str, from: IpAddr) -> Option<Seen> {
     let port = at.split_whitespace().find_map(|u| Some(url(u)?.1)).unwrap_or(80);
     let scope = |what: &str| {
         let scopes = text(xml, "Scopes")?;
-        let v = scopes.split_whitespace().find_map(|s| s.strip_prefix("onvif://www.onvif.org/")?.strip_prefix(what)?.strip_prefix('/').map(String::from))?;
+        let v = scopes.split_whitespace().find_map(|s| {
+            s.strip_prefix("onvif://www.onvif.org/")?
+                .strip_prefix(what)?
+                .strip_prefix('/')
+                .map(String::from)
+        })?;
         Some(percent_decode(&v).unwrap_or(v))
     };
     let name = scope("name").or_else(|| scope("hardware")).unwrap_or_default();
-    Some(Seen { address: if port == 80 { from.to_string() } else { format!("{from}:{port}") }, name: name.chars().take(60).collect() })
+    Some(Seen {
+        address: if port == 80 {
+            from.to_string()
+        } else {
+            format!("{from}:{port}")
+        },
+        name: name.chars().take(60).collect(),
+    })
 }
 
 pub(crate) fn uuid() -> String {

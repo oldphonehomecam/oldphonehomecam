@@ -1,6 +1,9 @@
 //! The "Add a camera" page over the first one.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::layer::Layer;
@@ -23,7 +26,11 @@ pub(crate) struct Adding {
 
 impl Adding {
     pub(crate) fn new() -> Self {
-        Self { of: RwSignal::new(None), layer: Layer::new(), after: StoredValue::new(None) }
+        Self {
+            of: RwSignal::new(None),
+            layer: Layer::new(),
+            after: StoredValue::new(None),
+        }
     }
 
     /// Closed, focus goes to the new camera's card, or to what opened it.
@@ -65,8 +72,16 @@ impl Adding {
                 return true;
             }
             let want = address::param("home_id");
-            let found = ctx.homes.with_untracked(|v| v.iter().find(|s| want.as_deref().is_none_or(|w| s.id == w)).map(|s| (s.id.clone(), s.name.clone())));
-            replace_url(&format!("{}{}", l.pathname().unwrap_or_default(), l.search().unwrap_or_default()));
+            let found = ctx.homes.with_untracked(|v| {
+                v.iter()
+                    .find(|s| want.as_deref().is_none_or(|w| s.id == w))
+                    .map(|s| (s.id.clone(), s.name.clone()))
+            });
+            replace_url(&format!(
+                "{}{}",
+                l.pathname().unwrap_or_default(),
+                l.search().unwrap_or_default()
+            ));
             if let Some((id, name)) = found {
                 self.open((id, name, "#page-title".into()));
             }

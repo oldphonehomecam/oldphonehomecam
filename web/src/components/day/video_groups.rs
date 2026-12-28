@@ -18,15 +18,32 @@ impl VideoList {
         }
         let tz = d.tz();
         d.home.info.with(|s| {
-            let off = s.cameras.iter().filter(|c| !c.pending && !c.online && !c.settings.retired && c.seen > 0 && camera.with(|x| x.as_ref().is_none_or(|x| *x == c.id)));
-            off.map(|c| fill(w().day.nothing_from_since_its_offline, &[("name", &c.name), ("time", &since(c.seen, &tz))])).collect::<Vec<_>>()
+            let off = s.cameras.iter().filter(|c| {
+                !c.pending
+                    && !c.online
+                    && !c.settings.retired
+                    && c.seen > 0
+                    && camera.with(|x| x.as_ref().is_none_or(|x| *x == c.id))
+            });
+            off.map(|c| {
+                fill(
+                    w().day.nothing_from_since_its_offline,
+                    &[("name", &c.name), ("time", &since(c.seen, &tz))],
+                )
+            })
+            .collect::<Vec<_>>()
         })
     }
 
     /// The cameras whose videos didn't load.
     pub(crate) fn failed(self) -> Option<impl IntoView> {
         let Self { d, camera, .. } = self;
-        let names: Vec<String> = d.failed.with(|f| f.iter().filter(|id| camera.with(|c| c.as_ref().is_none_or(|c| c == *id))).map(|id| d.name_of(id)).collect());
+        let names: Vec<String> = d.failed.with(|f| {
+            f.iter()
+                .filter(|id| camera.with(|c| c.as_ref().is_none_or(|c| c == *id)))
+                .map(|id| d.name_of(id))
+                .collect()
+        });
         (!names.is_empty()).then(|| {
             view! {
                 <p class="listnote">{fill(w().day.the_videos_of_didnt_load, &[("name", &and(&names))])}<button class="quiet" on:click=move |_| d.read(true)>{w().shared.try_again}</button></p>
@@ -44,7 +61,11 @@ impl VideoList {
             (Some(n), false) => fill(w().day.no_videos_from_on, &[("n", &n), ("day", &day)]),
             (None, false) => fill(w().day.no_videos_on, &[("day", &day)]),
         };
-        let line = if d.is_today() { w().day.a_video_is_kept_when } else { w().day.nothing_moved_or_they_were };
+        let line = if d.is_today() {
+            w().day.a_video_is_kept_when
+        } else {
+            w().day.nothing_moved_or_they_were
+        };
         view! {
             <div class="empty">
                 <h3 id="list-empty" tabindex="-1">{title}</h3>
@@ -56,7 +77,14 @@ impl VideoList {
 
     /// An hour of the list, or the whole of a day with few videos.
     pub(crate) fn group(self, hour: Option<usize>) -> impl IntoView {
-        let Self { d, playing, open, place, list, .. } = self;
+        let Self {
+            d,
+            playing,
+            open,
+            place,
+            list,
+            ..
+        } = self;
         let g = Memo::new(move |_| list.with(|l| l.iter().find(|g| g.hour == hour).cloned()));
         let more = move || g.with(|g| g.as_ref().map_or(0, |g| g.more));
         let show = move || g.with(|g| g.as_ref().map_or_default(|g| g.shown.clone()));

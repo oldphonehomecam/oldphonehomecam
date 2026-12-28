@@ -10,13 +10,32 @@ pub enum Query {
     /// homes this store has (a server: all; a home computer: its own) with their cameras
     Homes,
     /// recording records of a camera in a time range
-    Recordings { home_id: String, camera: String, from: Ms, to: Ms },
+    Recordings {
+        home_id: String,
+        camera: String,
+        from: Ms,
+        to: Ms,
+    },
     /// between-recording stills of a camera in a time range
-    Stills { home_id: String, camera: String, from: Ms, to: Ms },
+    Stills {
+        home_id: String,
+        camera: String,
+        from: Ms,
+        to: Ms,
+    },
     /// day recaps of a camera (picture and video pieces) whose day starts in a time range
-    Recaps { home_id: String, camera: String, from: Ms, to: Ms },
+    Recaps {
+        home_id: String,
+        camera: String,
+        from: Ms,
+        to: Ms,
+    },
     /// all pieces of one recording (init and chunks in order)
-    RecordingPieces { home_id: String, camera: String, recording: String },
+    RecordingPieces {
+        home_id: String,
+        camera: String,
+        recording: String,
+    },
     /// how the home is doing: disks, cameras, the link to the server ([`Health`])
     Health { home_id: String },
     /// the bytes of a piece, sent as binary frames with the hash as id

@@ -25,7 +25,8 @@ fun Ui.shell(views: List<View>, bar: View): View {
     ViewCompat.setOnApplyWindowInsetsListener(shell) { v, insets ->
         val b =
             insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
             )
         v.setPadding(b.left, b.top, b.right, b.bottom)
         insets

@@ -17,14 +17,25 @@ pub(crate) fn DayFilm(v: DayVideo, home: String, r: DayRecap, tz: String, close:
     let recaps = expect_context::<Recaps>();
     let poster = StoredValue::new(v.picture);
     let f = FilmFile::new(v.hash, home, r, tz);
-    let FilmFile { url, playing, busy, line, ready, .. } = f;
+    let FilmFile {
+        url,
+        playing,
+        busy,
+        line,
+        ready,
+        ..
+    } = f;
     let can_share = files::file(&[], "v.mp4", "video/mp4").is_some_and(|f| files::can_share(&[f]));
     if recaps.play.get_value() {
         recaps.play.set_value(false);
         f.start(FilmStep::Play);
     }
     let words = film_seconds(v.secs, w().recap.day_seconds_one, w().recap.day_seconds_other);
-    let (video, screen, secs) = (NodeRef::<leptos::html::Video>::new(), NodeRef::<leptos::html::Div>::new(), f64::from(v.secs));
+    let (video, screen, secs) = (
+        NodeRef::<leptos::html::Video>::new(),
+        NodeRef::<leptos::html::Div>::new(),
+        f64::from(v.secs),
+    );
     view! {
         <div class="dayfilm">
             <div class="stage" node_ref=screen>

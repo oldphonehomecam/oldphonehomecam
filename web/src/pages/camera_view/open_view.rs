@@ -1,6 +1,9 @@
 //! The camera view's state as it opens.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::homes::ctx::Ctx;
@@ -14,7 +17,15 @@ use leptos::prelude::*;
 use std::collections::HashMap;
 
 impl V {
-    pub(crate) fn new(ctx: Ctx, home: HomeCtx, id: RwSignal<String>, camera: Memo<Option<Camera>>, name: Memo<String>, d: DayVideos, at: StoredValue<String>) -> Self {
+    pub(crate) fn new(
+        ctx: Ctx,
+        home: HomeCtx,
+        id: RwSignal<String>,
+        camera: Memo<Option<Camera>>,
+        name: Memo<String>,
+        d: DayVideos,
+        at: StoredValue<String>,
+    ) -> Self {
         Self {
             ctx,
             home,

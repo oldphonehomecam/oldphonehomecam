@@ -16,14 +16,23 @@ pub fn download_json(filename: &str, content: &str) {
         && !bridge.is_null()
         && let Ok(f) = get(&bridge, "saveText").dyn_into::<js_sys::Function>()
     {
-        let _ = f.call3(&bridge, &JsValue::from_str(filename), &JsValue::from_str("application/json"), &JsValue::from_str(content));
+        let _ = f.call3(
+            &bridge,
+            &JsValue::from_str(filename),
+            &JsValue::from_str("application/json"),
+            &JsValue::from_str(content),
+        );
         return;
     }
     let parts = js_sys::Array::of1(&JsValue::from_str(content));
     let opts = web_sys::BlobPropertyBag::new();
     opts.set_type("application/json");
-    let Ok(blob) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &opts) else { return };
-    let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) else { return };
+    let Ok(blob) = web_sys::Blob::new_with_str_sequence_and_options(&parts, &opts) else {
+        return;
+    };
+    let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) else {
+        return;
+    };
     save(&url, filename);
     let _ = web_sys::Url::revoke_object_url(&url);
 }
@@ -40,7 +49,9 @@ pub fn save(url: &str, name: &str) {
         let _ = f.call2(&JsValue::NULL, &JsValue::from_str(url), &JsValue::from_str(name));
         return;
     }
-    let Some(a) = window().document().and_then(|d| d.create_element("a").ok()) else { return };
+    let Some(a) = window().document().and_then(|d| d.create_element("a").ok()) else {
+        return;
+    };
     let _ = a.set_attribute("href", url);
     let _ = a.set_attribute("download", name);
     call(&a, "click", &JsValue::UNDEFINED);
@@ -80,18 +91,29 @@ pub fn can_share(files: &[JsValue]) -> bool {
         return true;
     }
     let nav = window().navigator();
-    let Ok(f) = get(&nav, "canShare").dyn_into::<js_sys::Function>() else { return false };
-    !files.is_empty() && f.call1(&nav, &share_data(files, "")).ok().and_then(|v| v.as_bool()).unwrap_or(false)
+    let Ok(f) = get(&nav, "canShare").dyn_into::<js_sys::Function>() else {
+        return false;
+    };
+    !files.is_empty()
+        && f.call1(&nav, &share_data(files, ""))
+            .ok()
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
 }
 
 /// Open the share sheet with these files (call it from a click: browsers require one).
 pub async fn share(files: &[JsValue], title: &str) -> Res<()> {
     if let ([file], Some((bridge, f))) = (files, app_share()) {
         let [name, mime, bytes] = base64(file).await?;
-        return f.apply(&bridge, &js_sys::Array::of4(&name, &mime, &bytes, &title.into())).map(|_| ()).map_err(msg);
+        return f
+            .apply(&bridge, &js_sys::Array::of4(&name, &mime, &bytes, &title.into()))
+            .map(|_| ())
+            .map_err(msg);
     }
     let nav = window().navigator();
-    let f = get(&nav, "share").dyn_into::<js_sys::Function>().map_err(|_| (texts().cannot_share)())?;
+    let f = get(&nav, "share")
+        .dyn_into::<js_sys::Function>()
+        .map_err(|_| (texts().cannot_share)())?;
     let p = f.call1(&nav, &share_data(files, title)).map_err(msg)?;
     wait_any(p).await.map(|_| ())
 }

@@ -10,7 +10,9 @@ pub(crate) fn codecs_for(family: &str, height: u32) -> Vec<String> {
     match family {
         "av01" => vec!["av01.0.08M.08".into()],
         "vp09" => vec!["vp09.00.40.08".into()],
-        _ => ["6400", "4d00", "42e0", "4200"].map(|profile| format!("avc1.{profile}{}", if height > 720 { "28" } else { "1f" })).to_vec(),
+        _ => ["6400", "4d00", "42e0", "4200"]
+            .map(|profile| format!("avc1.{profile}{}", if height > 720 { "28" } else { "1f" }))
+            .to_vec(),
     }
 }
 
@@ -46,7 +48,10 @@ pub(crate) fn encoder_config(codec: &str, w: u32, h: u32, fps: u32) -> VideoEnco
 pub(crate) async fn supported(c: &VideoEncoderConfig) -> bool {
     // the answer is a plain object: browsers have no `VideoEncoderSupport` class to check it against
     match wait_any(VideoEncoder::is_config_supported(c)).await {
-        Ok(s) => s.unchecked_into::<web_sys::VideoEncoderSupport>().get_supported().unwrap_or(false),
+        Ok(s) => s
+            .unchecked_into::<web_sys::VideoEncoderSupport>()
+            .get_supported()
+            .unwrap_or(false),
         Err(_) => false,
     }
 }

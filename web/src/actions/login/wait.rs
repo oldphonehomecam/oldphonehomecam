@@ -33,9 +33,16 @@ impl LoginFields {
             self.waited.set(true);
             self.frame.say(w().login.you_can_try_again_now, false);
             // the disabled button let go of the focus: back to the field
-            let lost = page::window().document().and_then(|d| d.active_element()).is_none_or(|a| a.tag_name() == "BODY" || a.id() == "owner-go");
+            let lost = page::window()
+                .document()
+                .and_then(|d| d.active_element())
+                .is_none_or(|a| a.tag_name() == "BODY" || a.id() == "owner-go");
             if lost {
-                focus(if self.code_step.get_untracked() { "#owner-code" } else { "#owner-pw" });
+                focus(if self.code_step.get_untracked() {
+                    "#owner-code"
+                } else {
+                    "#owner-pw"
+                });
             }
         });
     }

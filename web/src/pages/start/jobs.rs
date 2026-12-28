@@ -60,7 +60,13 @@ pub(crate) fn for_home(f: &Found) -> impl IntoView {
         },
         |href| {
             let warns = (!secure_page() && by_address(f)).then_some(w().start.it_opens_the_home_computers);
-            job(href, w().shared.use_as_camera, w().start.it_films_from_where_it_2, warns).into_any()
+            job(
+                href,
+                w().shared.use_as_camera,
+                w().start.it_films_from_where_it_2,
+                warns,
+            )
+            .into_any()
         },
     );
     view! {

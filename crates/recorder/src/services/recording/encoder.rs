@@ -12,7 +12,11 @@ impl<O: Out> Rec<O> {
     /// starts. False if it is not usable.
     pub fn config(&mut self, config: &[u8], w: u32, h: u32) -> bool {
         let Some(avcc) = avcc(config) else { return false };
-        self.set_track(Track { codec: Codec::Avc { avcc }, width: w as u16, height: h as u16 });
+        self.set_track(Track {
+            codec: Codec::Avc { avcc },
+            width: w as u16,
+            height: h as u16,
+        });
         true
     }
 
@@ -50,7 +54,11 @@ impl<O: Out> Rec<O> {
         let time = t_us - self.base.map_or(t_us, |(b, _)| b);
         if key && !self.cur.is_empty() {
             let samples = std::mem::take(&mut self.cur);
-            self.gop(Gop { t0: samples[0].time, t1: time, samples });
+            self.gop(Gop {
+                t0: samples[0].time,
+                t1: time,
+                samples,
+            });
         }
         if self.live {
             self.send_live(&data, time, key);

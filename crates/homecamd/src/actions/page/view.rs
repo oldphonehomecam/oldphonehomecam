@@ -19,7 +19,12 @@ use crate::adapters::http::browser::browser;
 use crate::adapters::http::connection::{Connection, In, Out};
 use crate::adapters::network::same_network;
 
-pub(crate) async fn view(State(computer): State<Arc<ThisComputer>>, ConnectInfo(caller): ConnectInfo<SocketAddr>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+pub(crate) async fn view(
+    State(computer): State<Arc<ThisComputer>>,
+    ConnectInfo(caller): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
     let caller = browser(computer.public.is_some(), caller, &headers);
     ws.on_upgrade(move |sock| async move {
         let (mut sink, mut stream) = sock.split();
@@ -68,9 +73,22 @@ pub(crate) async fn view(State(computer): State<Arc<ThisComputer>>, ConnectInfo(
 
 /// One browser connection (camera or viewer), until the browser goes away or is refused.
 pub(crate) async fn serve(computer: Arc<ThisComputer>, mut s: Connection) {
-    let Some(In::Open { caller }) = s.rx.recv().await else { return };
+    let Some(In::Open { caller }) = s.rx.recv().await else {
+        return;
+    };
     let lan = caller.ip().is_loopback() || same_network(computer.lan_ip(), caller.ip());
-    let mut c = Conn { computer, tx: s.tx, caller, lan, role: None, device: String::new(), owner: false, challenge: None, inbox: Inbox::default(), watching: HashMap::new() };
+    let mut c = Conn {
+        computer,
+        tx: s.tx,
+        caller,
+        lan,
+        role: None,
+        device: String::new(),
+        owner: false,
+        challenge: None,
+        inbox: Inbox::default(),
+        watching: HashMap::new(),
+    };
     let mut charge = c.computer.computers.charge.subscribe();
     loop {
         let m = tokio::select! {

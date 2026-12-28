@@ -13,10 +13,16 @@ impl LoginRefusal {
         } else if let Some(w) = e.strip_prefix("too many wrong tries: wait ") {
             Self::Wait(first_num(w).unwrap_or(60))
         } else if let Some(r) = e.strip_prefix("wrong code") {
-            Self::Wrong { code: true, left: first_num(r) }
+            Self::Wrong {
+                code: true,
+                left: first_num(r),
+            }
         } else if let Some(r) = e.strip_prefix("wrong password") {
             // an older server's "wrong password or code" has no number: tries left unknown
-            Self::Wrong { code: false, left: first_num(r) }
+            Self::Wrong {
+                code: false,
+                left: first_num(r),
+            }
         } else if e == "disconnected" {
             Self::Unreachable
         } else {
@@ -27,7 +33,10 @@ impl LoginRefusal {
 
 /// The first number in `s`.
 pub(crate) fn first_num<T: std::str::FromStr>(s: &str) -> Option<T> {
-    s.split(|c: char| !c.is_ascii_digit()).find(|x| !x.is_empty())?.parse().ok()
+    s.split(|c: char| !c.is_ascii_digit())
+        .find(|x| !x.is_empty())?
+        .parse()
+        .ok()
 }
 
 /// An email address as the server keeps it.

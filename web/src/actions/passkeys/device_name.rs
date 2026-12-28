@@ -18,9 +18,17 @@ pub(crate) fn device_name(ua: &str) -> String {
     .into_iter()
     .find_map(|(mark, name)| ua.contains(mark).then_some(name));
     // and Android says "Linux"
-    let system = [("Android", "Android"), ("iPhone", "iPhone"), ("iPad", "iPad"), ("Windows", "Windows"), ("Macintosh", "Mac"), ("CrOS", "ChromeOS"), ("Linux", "Linux")]
-        .into_iter()
-        .find_map(|(mark, name)| ua.contains(mark).then_some(name));
+    let system = [
+        ("Android", "Android"),
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Windows", "Windows"),
+        ("Macintosh", "Mac"),
+        ("CrOS", "ChromeOS"),
+        ("Linux", "Linux"),
+    ]
+    .into_iter()
+    .find_map(|(mark, name)| ua.contains(mark).then_some(name));
     match (browser, system) {
         (Some(b), Some(s)) => fill(w().auth.passkey_device_name, &[("browser", &b), ("system", &s)]),
         (Some(one), None) | (None, Some(one)) => one.into(),

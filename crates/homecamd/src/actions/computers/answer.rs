@@ -20,8 +20,13 @@ use crate::adapters::http::connection::{In, Out};
 use crate::adapters::network::same_network;
 
 /// `/ws/computer`: another computer of this home, or one that asks to join.
-pub(crate) async fn answer(State(computer): State<Arc<ThisComputer>>, ConnectInfo(caller): ConnectInfo<SocketAddr>, ws: WebSocketUpgrade) -> Response {
-    if computer.computers.port.is_none() || !(caller.ip().is_loopback() || same_network(computer.lan_ip(), caller.ip())) {
+pub(crate) async fn answer(
+    State(computer): State<Arc<ThisComputer>>,
+    ConnectInfo(caller): ConnectInfo<SocketAddr>,
+    ws: WebSocketUpgrade,
+) -> Response {
+    if computer.computers.port.is_none() || !(caller.ip().is_loopback() || same_network(computer.lan_ip(), caller.ip()))
+    {
         return (StatusCode::FORBIDDEN, "the home's computers are on its network").into_response();
     }
     ws.on_upgrade(move |sock: WebSocket| async move {
@@ -46,7 +51,17 @@ pub(crate) async fn answer(State(computer): State<Arc<ThisComputer>>, ConnectInf
 
 pub(crate) async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAddr) -> Result<(), Error> {
     let me = &computer.computers;
-    let ComputerMsg::Hello { version, home_id, key, name, commit, port } = w.next(HELLO).await? else { return Err("no hello".into()) };
+    let ComputerMsg::Hello {
+        version,
+        home_id,
+        key,
+        name,
+        commit,
+        port,
+    } = w.next(HELLO).await?
+    else {
+        return Err("no hello".into());
+    };
     let refuse = |w: &Wire, why: &str| {
         w.say(&ComputerMsg::Refused { why: why.into() });
         Err(why.to_string().into())
@@ -58,9 +73,18 @@ pub(crate) async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAd
         return refuse(&w, "that is another home");
     }
     let nonce = token::token();
-    w.say(&ComputerMsg::Challenge { key: me.key.public.clone(), name: me.name.clone(), sig: me.key.sign(&signed("other", &commit, &nonce, &me.certificate))?, nonce: nonce.clone() });
-    let ComputerMsg::Proof { nonce: theirs, sig } = w.next(HELLO).await? else { return Err("no proof".into()) };
-    if domain::hash(theirs.as_bytes()) != commit || !camera_key::camera_proof_ok(&key, &signed("dialer", &commit, &nonce, &me.certificate), &sig) {
+    w.say(&ComputerMsg::Challenge {
+        key: me.key.public.clone(),
+        name: me.name.clone(),
+        sig: me.key.sign(&signed("other", &commit, &nonce, &me.certificate))?,
+        nonce: nonce.clone(),
+    });
+    let ComputerMsg::Proof { nonce: theirs, sig } = w.next(HELLO).await? else {
+        return Err("no proof".into());
+    };
+    if domain::hash(theirs.as_bytes()) != commit
+        || !camera_key::camera_proof_ok(&key, &signed("dialer", &commit, &nonce, &me.certificate), &sig)
+    {
         return refuse(&w, "its key did not check out");
     }
     let id = camera_key::camera_id(&key);
@@ -68,11 +92,22 @@ pub(crate) async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAd
         if !computer.in_charge() {
             return refuse(&w, "this isn't the computer in charge: ask that one");
         }
-        let name: String = if name.trim().is_empty() { "Computer".into() } else { name.trim().chars().take(60).collect() };
+        let name: String = if name.trim().is_empty() {
+            "Computer".into()
+        } else {
+            name.trim().chars().take(60).collect()
+        };
         w.say(&ComputerMsg::Waiting);
         let (yes, mut answer) = watch::channel(None);
         eprintln!("homecamd: {name} at {ip} asks to join this home as a computer: the owner decides");
-        me.pending.lock().expect("pending lock").insert(id.clone(), Pending { name: name.clone(), code: code(&key, &me.key.public, &theirs, &nonce), yes });
+        me.pending.lock().expect("pending lock").insert(
+            id.clone(),
+            Pending {
+                name: name.clone(),
+                code: code(&key, &me.key.public, &theirs, &nonce),
+                yes,
+            },
+        );
         computer.health_changed.notify_one();
         let mut still = tokio::time::interval(HELLO / 3);
         let said = loop {

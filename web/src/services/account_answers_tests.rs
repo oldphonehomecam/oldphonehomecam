@@ -20,8 +20,12 @@ fn a_reset_of_an_account_with_a_code_doesnt_log_in() {
 
 #[test]
 fn only_a_cloud_login_with_the_temporary_password_must_change() {
-    assert!(must_change(&json!({ "authenticated": true, "must_change_password": true })));
-    assert!(!must_change(&json!({ "authenticated": true, "must_change_password": false })));
+    assert!(must_change(
+        &json!({ "authenticated": true, "must_change_password": true })
+    ));
+    assert!(!must_change(
+        &json!({ "authenticated": true, "must_change_password": false })
+    ));
     assert!(!must_change(&json!({ "authenticated": true })));
     assert!(!must_change(&json!({ "lan": true, "must_change_password": true })));
 }

@@ -22,7 +22,9 @@ class Heading(private val screen: Screen) {
         if (on == wasOn) return
         wasOn = on
         @Suppress("DEPRECATION")
-        page.announceForAccessibility(ctx.getString(if (on) R.string.camera_announce_on else R.string.camera_announce_off))
+        page.announceForAccessibility(
+            ctx.getString(if (on) R.string.camera_announce_on else R.string.camera_announce_off)
+        )
         if (on) {
             title.post {
                 title.requestFocus()
@@ -38,7 +40,13 @@ class Heading(private val screen: Screen) {
         val home = saved.text("home")
         title.text = if (on) saved.getString("name", "") else ctx.getString(R.string.camera_setup_title)
         lead.text = if (home.isNotEmpty() && saved.isPaired()) {
-            val label = if (saved.getString("mode", "local") == "cloud") R.string.camera_for_cloud_home else R.string.camera_for_wifi_home
+            val label = if (saved.getString("mode", "local") ==
+                "cloud"
+            ) {
+                R.string.camera_for_cloud_home
+            } else {
+                R.string.camera_for_wifi_home
+            }
             ctx.getString(label, home)
         } else {
             ""

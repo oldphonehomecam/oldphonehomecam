@@ -31,7 +31,11 @@ pub(crate) fn elsewhere(home_id: &str, homes: Vec<Found>) -> Option<impl IntoVie
 }
 
 /// What stands on the page while there is no home to record for.
-pub(crate) fn no_home_yet(lacks: Memo<Option<Lacks>>, homes: ReadSignal<Vec<Found>>, logged_in: Callback<()>) -> Option<AnyView> {
+pub(crate) fn no_home_yet(
+    lacks: Memo<Option<Lacks>>,
+    homes: ReadSignal<Vec<Found>>,
+    logged_in: Callback<()>,
+) -> Option<AnyView> {
     let l = lacks.get()?;
     Some(match l {
         Lacks::Searching => view! { <p class="lead">{w().camera_page.looking_for_your_home}</p> }.into_any(),

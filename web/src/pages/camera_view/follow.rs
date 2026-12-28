@@ -1,6 +1,9 @@
 //! What the camera view follows while it's open.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::adapters::page::focus_soon;
 use crate::locales::w;
@@ -60,7 +63,11 @@ pub(crate) fn live_on_open(v: V, live: bool) {
         } else if v.can_live(true) {
             v.start_live();
         } else if save_data() && v.can_live(false) {
-            v.note.set(Some(note(w().view.pick_a_video_below_or_2, w().view.live_doesnt_start_by_itself, false)));
+            v.note.set(Some(note(
+                w().view.pick_a_video_below_or_2,
+                w().view.live_doesnt_start_by_itself,
+                false,
+            )));
         }
         true
     });

@@ -16,7 +16,14 @@ fn value(w: &mut W, text: &str) {
 
 /// The iTunes tags, with those of `old` that aren't replaced (the cover picture).
 pub(super) fn tags(w: &mut W, about: &About, old: &[u8]) {
-    let new = [(*b"\xa9nam", about.title.as_str()), (*b"\xa9ART", &about.source), (*b"\xa9alb", &about.home), (*b"\xa9day", &about.local), (*b"\xa9cmt", &about.comment), (*b"\xa9too", APP)];
+    let new = [
+        (*b"\xa9nam", about.title.as_str()),
+        (*b"\xa9ART", &about.source),
+        (*b"\xa9alb", &about.home),
+        (*b"\xa9day", &about.local),
+        (*b"\xa9cmt", &about.comment),
+        (*b"\xa9too", APP),
+    ];
     w.full(*b"meta", 0, 0, |w| {
         w.full(*b"hdlr", 0, 0, |w| {
             w.u32(0).bytes(b"mdirappl").zeros(9);

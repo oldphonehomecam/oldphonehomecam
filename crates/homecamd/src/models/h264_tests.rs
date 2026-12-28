@@ -22,7 +22,13 @@ fn access_units_split_at_delimiters() {
 
 #[test]
 fn headers_only() {
-    let key = [&[0, 0, 0, 1, 9, 0xf0][..], &[0, 0, 0, 1, 0x67, 1, 2], &[0, 0, 1, 0x68, 3], &[0, 0, 1, 0x65, 9, 9, 9]].concat();
+    let key = [
+        &[0, 0, 0, 1, 9, 0xf0][..],
+        &[0, 0, 0, 1, 0x67, 1, 2],
+        &[0, 0, 1, 0x68, 3],
+        &[0, 0, 1, 0x65, 9, 9, 9],
+    ]
+    .concat();
     assert_eq!(headers(&key), [0, 0, 0, 3, 0x67, 1, 2, 0, 0, 0, 2, 0x68, 3]);
     assert_eq!(headers(b"x"), b"");
 }

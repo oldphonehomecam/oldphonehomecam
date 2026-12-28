@@ -555,8 +555,10 @@ its row names, never one below it in this table. A folder exists only where ther
 | `actions/` | What the program does, a file each: load, decide, save | all of the above |
 | `components/`, `pages/` | Pieces of a screen, and the screens (web and Android) | all of the above |
 
-- A file has at most 100 lines of code; blank lines and comments don't count. Tests are in a file of their own
-  next to it (`pick.rs`, `pick_tests.rs`).
+- A file has at most 100 lines of code, each at most 120 characters wide; blank lines and comments don't count.
+  Split a longer one by subject. It stays whole only when the two halves couldn't be understood apart, and the
+  owner approves that (`tools/rules/size.toml`).
+- Tests are in a file of their own next to it (`pick.rs`, `pick_tests.rs`).
 - Database tables are in `.sql` files next to the adapter that uses them.
 - A trait only where a test really swaps the part.
 - `tools/rules/layers.toml` says the same to `./check.sh`, and which crate may use which.

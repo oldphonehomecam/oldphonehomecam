@@ -19,7 +19,12 @@ pub struct ByName {
 impl ResolvesServerCert for ByName {
     fn resolve(&self, hello: ClientHello<'_>) -> Option<Arc<CertifiedKey>> {
         let asked = hello.server_name().map(str::to_ascii_lowercase);
-        let ours = self.suffix.read().ok().and_then(|s| s.clone()).is_some_and(|s| asked.as_deref().is_some_and(|a| a.ends_with(&s)));
+        let ours = self
+            .suffix
+            .read()
+            .ok()
+            .and_then(|s| s.clone())
+            .is_some_and(|s| asked.as_deref().is_some_and(|a| a.ends_with(&s)));
         if ours && self.named.has_cert() {
             self.named.resolve(hello)
         } else {

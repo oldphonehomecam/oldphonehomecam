@@ -7,7 +7,10 @@ use wasm_bindgen::prelude::*;
 
 /// Focus what `sel` finds on the page, without scrolling; false if nothing matched.
 pub(crate) fn focus(sel: &str) -> bool {
-    let found = window().document().and_then(|d| d.query_selector(sel).ok().flatten()).and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
+    let found = window()
+        .document()
+        .and_then(|d| d.query_selector(sel).ok().flatten())
+        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
     let Some(e) = found else { return false };
     let o = web_sys::FocusOptions::new();
     o.set_prevent_scroll(true);
@@ -32,7 +35,9 @@ pub(crate) fn calm() -> bool {
 
 /// The page is in view (not a hidden tab or a locked phone).
 pub(crate) fn visible() -> bool {
-    window().document().is_some_and(|d| d.visibility_state() == web_sys::VisibilityState::Visible)
+    window()
+        .document()
+        .is_some_and(|d| d.visibility_state() == web_sys::VisibilityState::Visible)
 }
 
 /// [`focus`], once the page has drawn its latest change.

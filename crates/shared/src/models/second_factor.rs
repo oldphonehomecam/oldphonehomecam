@@ -51,6 +51,10 @@ pub fn totp(secret: &str, unix: u64) -> Option<u32> {
 
 /// Accepts the code of the current step or one step either side (clock drift).
 pub fn verify_totp(secret: &str, code: &str, unix: u64) -> bool {
-    let Ok(code) = code.trim().parse::<u32>() else { return false };
-    [unix.saturating_sub(30), unix, unix + 30].iter().any(|&t| totp(secret, t) == Some(code))
+    let Ok(code) = code.trim().parse::<u32>() else {
+        return false;
+    };
+    [unix.saturating_sub(30), unix, unix + 30]
+        .iter()
+        .any(|&t| totp(secret, t) == Some(code))
 }

@@ -31,7 +31,10 @@ impl Outbox {
                 let s = file_size(&fh).await;
                 size += s;
                 if let Some(piece) = parse_name(&self.home_id, &self.camera, &n, s) {
-                    list.push(Entry { piece, folder: Some(pname.clone()) });
+                    list.push(Entry {
+                        piece,
+                        folder: Some(pname.clone()),
+                    });
                 }
             }
             total += size;

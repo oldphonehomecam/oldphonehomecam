@@ -11,7 +11,11 @@ use leptos::task::spawn_local;
 
 impl<S: Store> Saver<S> {
     pub(crate) fn mark(self, of: &[S::C], how: &How) {
-        self.notes.try_update(|v| v.iter_mut().filter(|n| of.contains(&n.want)).for_each(|n| n.how = how.clone()));
+        self.notes.try_update(|v| {
+            v.iter_mut()
+                .filter(|n| of.contains(&n.want))
+                .for_each(|n| n.how = how.clone());
+        });
     }
 
     /// These are settled, one way or the other: the list alone says how they are.
@@ -31,12 +35,22 @@ impl<S: Store> Saver<S> {
             if !store.again().await {
                 return;
             }
-            let Some(open) = self.notes.try_get_untracked() else { return };
-            let open: Vec<S::C> = open.into_iter().filter(|n| n.how == How::Unknown).map(|n| n.want).collect();
+            let Some(open) = self.notes.try_get_untracked() else {
+                return;
+            };
+            let open: Vec<S::C> = open
+                .into_iter()
+                .filter(|n| n.how == How::Unknown)
+                .map(|n| n.want)
+                .collect();
             let Some(v) = untrack(|| store.read()) else { return };
             self.settle(&open);
             for c in open {
-                let how = if c.now(&v) == c { How::Saved(untrack(|| store.later(&c))) } else { How::Failed(w().settings.this_wasnt_saved_the_connection.into()) };
+                let how = if c.now(&v) == c {
+                    How::Saved(untrack(|| store.later(&c)))
+                } else {
+                    How::Failed(w().settings.this_wasnt_saved_the_connection.into())
+                };
                 self.mark(&[c], &how);
             }
         });
@@ -62,7 +76,12 @@ impl<S: Store> Saver<S> {
 
 impl<S: Store> Saver<S> {
     pub(crate) fn try_again(self, field: u8) {
-        let Some(note) = self.notes.with_untracked(|v| v.iter().find(|n| n.want.field().0 == field).cloned()) else { return };
+        let Some(note) = self
+            .notes
+            .with_untracked(|v| v.iter().find(|n| n.want.field().0 == field).cloned())
+        else {
+            return;
+        };
         if note.how == How::Slow {
             // the one that got no answer is given up
             self.busy.set_value(false);

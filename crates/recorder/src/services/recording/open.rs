@@ -34,7 +34,11 @@ impl<O: Out> Rec<O> {
         };
         self.record(&rec);
         self.out.open(Some(&rec));
-        self.open = Some(Open { rec, seq: 0, chunks: vec![] });
+        self.open = Some(Open {
+            rec,
+            seq: 0,
+            chunks: vec![],
+        });
         let from = ((t - f64::from(self.settings.pre_roll_s)) * 1e6) as i64;
         let ring: Vec<Gop> = self.ring.drain(..).filter(|g| g.t1 > from).collect();
         for g in &ring {

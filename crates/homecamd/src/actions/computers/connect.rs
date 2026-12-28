@@ -18,11 +18,21 @@ pub(crate) async fn connect(computer: &Arc<ThisComputer>, at: SocketAddr, key: O
     // any certificate: the key's signature over it is what counts, below
     let home = recorder::Pinned::new(vec![]);
     let connector = tokio_tungstenite::Connector::Rustls(home.config());
-    let ask = tokio_tungstenite::connect_async_tls_with_config(format!("wss://{at}/ws/computer"), None, false, Some(connector));
-    let (ws, _) = tokio::time::timeout(HELLO, ask).await.map_err(|_| "it doesn't answer")?.map_err(|e| match e {
-        tokio_tungstenite::tungstenite::Error::Http(r) if r.status() == 404 => Error::from("its homecam is older than this one: update that computer first (./install.sh there)"),
-        e => e.into(),
-    })?;
+    let ask = tokio_tungstenite::connect_async_tls_with_config(
+        format!("wss://{at}/ws/computer"),
+        None,
+        false,
+        Some(connector),
+    );
+    let (ws, _) = tokio::time::timeout(HELLO, ask)
+        .await
+        .map_err(|_| "it doesn't answer")?
+        .map_err(|e| match e {
+            tokio_tungstenite::tungstenite::Error::Http(r) if r.status() == 404 => {
+                Error::from("its homecam is older than this one: update that computer first (./install.sh there)")
+            }
+            e => e.into(),
+        })?;
     let certificate = home.seen.lock().expect("seen lock").clone();
     let mut w = wire(
         ws,
@@ -58,7 +68,10 @@ pub(crate) async fn connect(computer: &Arc<ThisComputer>, at: SocketAddr, key: O
     if !camera_key::camera_proof_ok(&theirs, &signed("other", &commit, &nonce, &certificate), &sig) {
         return Err("its key did not check out: something sits between the two computers".into());
     }
-    w.say(&ComputerMsg::Proof { sig: me.key.sign(&signed("dialer", &commit, &nonce, &certificate))?, nonce: mine.clone() });
+    w.say(&ComputerMsg::Proof {
+        sig: me.key.sign(&signed("dialer", &commit, &nonce, &certificate))?,
+        nonce: mine.clone(),
+    });
     let member = key.is_some();
     match w.next(HELLO).await? {
         ComputerMsg::In => {}

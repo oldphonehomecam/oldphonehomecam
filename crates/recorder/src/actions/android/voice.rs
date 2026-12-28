@@ -12,7 +12,9 @@ use crate::adapters::jni::text;
 #[no_mangle]
 pub extern "system" fn Java_app_homecam_Native_voice(env: JNIEnv<'_>, _: JClass<'_>, h: jlong) -> jshortArray {
     // SAFETY: see camera
-    let Some(v) = unsafe { camera(h) }.voice() else { return std::ptr::null_mut() };
+    let Some(v) = unsafe { camera(h) }.voice() else {
+        return std::ptr::null_mut();
+    };
     let all: Vec<i16> = std::iter::once(i16::from(v.volume)).chain(v.pcm).collect();
     match env.new_short_array(all.len() as i32) {
         Ok(arr) => {
@@ -25,7 +27,12 @@ pub extern "system" fn Java_app_homecam_Native_voice(env: JNIEnv<'_>, _: JClass<
 
 /// It plays now, or (`error` not empty) why it can't.
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_voiced(mut env: JNIEnv<'_>, _: JClass<'_>, h: jlong, error: JString<'_>) {
+pub extern "system" fn Java_app_homecam_Native_voiced(
+    mut env: JNIEnv<'_>,
+    _: JClass<'_>,
+    h: jlong,
+    error: JString<'_>,
+) {
     let error = text(&mut env, &error);
     // SAFETY: see camera
     unsafe { camera(h) }.voiced(Some(error).filter(|e| !e.is_empty()));

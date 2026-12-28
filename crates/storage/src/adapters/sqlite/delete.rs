@@ -12,7 +12,10 @@ use crate::adapters::sqlite::store::Store;
 impl Store {
     /// Delete a camera's recaps of `kind` whose day starts in `from..to`; returns bytes freed.
     pub fn delete_recaps(&mut self, home_id: &str, camera: &str, kind: Kind, from: Ms, to: Ms) -> Result<u64> {
-        let rows = self.rows("SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND kind = ?3 AND t0 >= ?4 AND t0 < ?5", params![home_id, camera, kind.name(), from, to])?;
+        let rows = self.rows(
+            "SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND kind = ?3 AND t0 >= ?4 AND t0 < ?5",
+            params![home_id, camera, kind.name(), from, to],
+        )?;
         self.delete_rows(&rows)
     }
 
@@ -41,7 +44,9 @@ impl Store {
     /// Owner delete of one recording on this store only: its record, picture and video.
     pub fn delete_recording(&mut self, home_id: &str, camera: &str, recording: &str) -> Result<()> {
         let rows: Vec<(String, String)> = {
-            let mut st = self.db.prepare("SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND recording = ?3")?;
+            let mut st = self
+                .db
+                .prepare("SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND recording = ?3")?;
             let r = st.query_map(params![home_id, camera, recording], |r| Ok((r.get(0)?, r.get(1)?)))?;
             r.collect::<rusqlite::Result<_>>()?
         };
@@ -49,24 +54,42 @@ impl Store {
         let picture = self.recording(home_id, camera, recording)?.and_then(|p| p.picture);
         let mut rows = rows;
         if let Some(h) = picture {
-            if let Some(path) = self.db.query_row("SELECT path FROM pieces WHERE hash = ?1", [&h], |r| r.get::<_, String>(0)).optional()? {
+            if let Some(path) = self
+                .db
+                .query_row("SELECT path FROM pieces WHERE hash = ?1", [&h], |r| {
+                    r.get::<_, String>(0)
+                })
+                .optional()?
+            {
                 rows.push((h, path));
             }
         }
         self.delete_rows(&rows)?;
-        self.db.execute("DELETE FROM recordings WHERE home_id = ?1 AND camera = ?2 AND id = ?3", params![home_id, camera, recording])?;
+        self.db.execute(
+            "DELETE FROM recordings WHERE home_id = ?1 AND camera = ?2 AND id = ?3",
+            params![home_id, camera, recording],
+        )?;
         Ok(())
     }
 
     /// Delete a camera's video (chunks, init segments, recap videos) recorded before `before`:
     /// what this store holds, or with `held` the entries of video held on the camera. With
     /// `forwarded_only`, only what the next store has acknowledged. Returns bytes freed.
-    pub fn delete_video(&mut self, home_id: &str, camera: &str, before: Ms, forwarded_only: bool, held: bool) -> Result<u64> {
+    pub fn delete_video(
+        &mut self,
+        home_id: &str,
+        camera: &str,
+        before: Ms,
+        forwarded_only: bool,
+        held: bool,
+    ) -> Result<u64> {
         let rows: Vec<(String, String)> = {
             let mut st = self.db.prepare(
                 "SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND kind IN ('chunk', 'init', 'recap_video') AND t0 < ?3 AND (?4 = 0 OR forwarded = 1) AND (path = '') = ?5",
             )?;
-            let r = st.query_map(params![home_id, camera, before, i64::from(forwarded_only), held], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let r = st.query_map(params![home_id, camera, before, i64::from(forwarded_only), held], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?;
             r.collect::<rusqlite::Result<_>>()?
         };
         self.delete_rows(&rows)
@@ -78,7 +101,9 @@ impl Store {
         let mut freed = 0;
         while free_bytes()? < floor {
             let oldest = |kinds: &str| -> Result<Vec<(String, String)>> {
-                let mut st = self.db.prepare(&format!("SELECT hash, path FROM pieces WHERE kind IN ({kinds}) ORDER BY t0 LIMIT 50"))?;
+                let mut st = self.db.prepare(&format!(
+                    "SELECT hash, path FROM pieces WHERE kind IN ({kinds}) ORDER BY t0 LIMIT 50"
+                ))?;
                 let r = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 Ok(r.collect::<rusqlite::Result<_>>()?)
             };

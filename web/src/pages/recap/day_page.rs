@@ -1,4 +1,6 @@
-//! A day of a home on its own page (`#recap=2026-12-19&home=<home>`): its videos as anywhere, and over them, on a finished day of a home our server sums up, the day in a short film and a few moments. A home without one shows nothing in its place (no teaser, no upsell).
+//! A day of a home on its own page (`#recap=2026-12-19&home=<home>`): its videos as anywhere, and over them, on
+//! a finished day of a home our server sums up, the day in a short film and a few moments. A home without one
+//! shows nothing in its place (no teaser, no upsell).
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -24,12 +26,26 @@ pub(crate) fn DayPage(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let recaps = expect_context::<Recaps>();
     let p = ShownDay::new(ctx, recaps, home);
-    let ShownDay { day, d, only, recap, .. } = p;
+    let ShownDay {
+        day, d, only, recap, ..
+    } = p;
     let title = p.titled();
     focus_soon("#day-title");
     p.follow_recap();
-    let home_name = Signal::derive(move || if p.several() { home.info.with(|s| s.name.clone()) } else { String::new() });
-    let back_to = Signal::derive(move || if p.several() { w().recap.your_cameras.into() } else { home.info.with(|s| s.name.clone()) });
+    let home_name = Signal::derive(move || {
+        if p.several() {
+            home.info.with(|s| s.name.clone())
+        } else {
+            String::new()
+        }
+    });
+    let back_to = Signal::derive(move || {
+        if p.several() {
+            w().recap.your_cameras.into()
+        } else {
+            home.info.with(|s| s.name.clone())
+        }
+    });
     let go_day = Callback::new(move |to: Ms| p.go(to));
     let pick = Callback::new(move |c: Option<String>| recaps.go(day.get_untracked(), c));
     let open = Callback::new(move |w: Want| {
@@ -37,7 +53,13 @@ pub(crate) fn DayPage(home: HomeCtx) -> impl IntoView {
             f.run((home, w));
         }
     });
-    let open_vid = Callback::new(move |v: Vid| open.run(Want::video(&v, (!d.is_today()).then(|| day.get_untracked()), only.with_untracked(Option::is_none))));
+    let open_vid = Callback::new(move |v: Vid| {
+        open.run(Want::video(
+            &v,
+            (!d.is_today()).then(|| day.get_untracked()),
+            only.with_untracked(Option::is_none),
+        ));
+    });
     let film = Layer::new().on_close(|| focus_soon(".film .pic"));
     let off_hours = Signal::derive(move || p.off_hours());
     view! {

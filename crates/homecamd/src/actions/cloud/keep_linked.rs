@@ -17,7 +17,12 @@ use crate::adapters::cloud::connect::{client_tls, ws_url, LinkOut};
 
 /// Stay linked to `server` for good: link, and after a drop link again (1 s, doubling to 30 s;
 /// back to 1 s after a link that lasted a minute).
-pub(crate) async fn keep_linked(computer: Arc<ThisComputer>, server: String, token: String, ca: Option<std::path::PathBuf>) -> Result<(), Error> {
+pub(crate) async fn keep_linked(
+    computer: Arc<ThisComputer>,
+    server: String,
+    token: String,
+    ca: Option<std::path::PathBuf>,
+) -> Result<(), Error> {
     let tls = Arc::new(client_tls(ca.as_deref())?);
     let mut backoff = 1;
     loop {
@@ -36,10 +41,22 @@ pub(crate) async fn keep_linked(computer: Arc<ThisComputer>, server: String, tok
 }
 
 /// One link, until it drops.
-pub(crate) async fn link(computer: &Arc<ThisComputer>, server: &str, token: &str, tls: Arc<rustls::ClientConfig>) -> Result<(), Error> {
+pub(crate) async fn link(
+    computer: &Arc<ThisComputer>,
+    server: &str,
+    token: &str,
+    tls: Arc<rustls::ClientConfig>,
+) -> Result<(), Error> {
     let mut req = ws_url(server, &format!("/ws/computer?home_id={}", computer.home_id)).into_client_request()?;
-    req.headers_mut().insert("authorization", format!("Bearer {token}").parse()?);
-    let (ws, _) = tokio_tungstenite::connect_async_tls_with_config(req, None, false, Some(tokio_tungstenite::Connector::Rustls(tls))).await?;
+    req.headers_mut()
+        .insert("authorization", format!("Bearer {token}").parse()?);
+    let (ws, _) = tokio_tungstenite::connect_async_tls_with_config(
+        req,
+        None,
+        false,
+        Some(tokio_tungstenite::Connector::Rustls(tls)),
+    )
+    .await?;
     eprintln!("homecamd: linked to {server}");
     let (mut sink, stream) = ws.split();
     let (tx, mut rx) = mpsc::channel::<LinkOut>(64);
@@ -64,7 +81,11 @@ pub(crate) async fn link(computer: &Arc<ThisComputer>, server: &str, token: &str
     let (a, tx2) = (computer.clone(), tx.clone());
     let reporter = tokio::spawn(async move {
         loop {
-            if tx2.send(LinkOut::Text(Msg::Health(a.health()).to_json())).await.is_err() {
+            if tx2
+                .send(LinkOut::Text(Msg::Health(a.health()).to_json()))
+                .await
+                .is_err()
+            {
                 break;
             }
             tokio::select! {
@@ -73,7 +94,14 @@ pub(crate) async fn link(computer: &Arc<ThisComputer>, server: &str, token: &str
             }
         }
     });
-    let mut l = Link { computer, tx, inflight: HashSet::new(), progress: Instant::now(), announced: Instant::now(), relays: HashMap::new() };
+    let mut l = Link {
+        computer,
+        tx,
+        inflight: HashSet::new(),
+        progress: Instant::now(),
+        announced: Instant::now(),
+        relays: HashMap::new(),
+    };
     let result = l.run(stream).await;
     for (camera, h) in l.relays {
         h.abort();

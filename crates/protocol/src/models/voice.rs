@@ -51,7 +51,9 @@ pub fn decode(sound: &str) -> Option<Vec<i16>> {
 
 /// Samples at `percent` of their loudness, for a camera that can't turn its speaker up or down.
 pub fn at_volume(pcm: &[i16], percent: u8) -> Vec<i16> {
-    pcm.iter().map(|&s| (i32::from(s) * i32::from(percent.min(100)) / 100) as i16).collect()
+    pcm.iter()
+        .map(|&s| (i32::from(s) * i32::from(percent.min(100)) / 100) as i16)
+        .collect()
 }
 
 #[cfg(test)]

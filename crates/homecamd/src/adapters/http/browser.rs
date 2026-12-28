@@ -11,7 +11,13 @@ pub(crate) fn browser(proxied: bool, caller: SocketAddr, headers: &HeaderMap) ->
     if !proxied || !caller.ip().is_loopback() {
         return caller;
     }
-    let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).and_then(|v| v.split(',').next()?.trim().parse().ok());
+    let forwarded = headers
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(',').next()?.trim().parse().ok());
     // no header from the proxy: an address that is no one's home network
-    SocketAddr::new(forwarded.unwrap_or_else(|| std::net::Ipv4Addr::UNSPECIFIED.into()), caller.port())
+    SocketAddr::new(
+        forwarded.unwrap_or_else(|| std::net::Ipv4Addr::UNSPECIFIED.into()),
+        caller.port(),
+    )
 }

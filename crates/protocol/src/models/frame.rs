@@ -47,19 +47,54 @@ pub fn frames(first: Bin, bytes: &[u8]) -> impl Iterator<Item = Vec<u8>> + '_ {
     (0..n).map(move |i| {
         let a = i * FRAME_PAYLOAD;
         let b = (a + FRAME_PAYLOAD).min(bytes.len());
-        let h = if i == 0 { Bin { off: 0, total, ..first.clone() } } else { Bin { id: first.id.clone(), off: a as u64, total, ..Default::default() } };
+        let h = if i == 0 {
+            Bin {
+                off: 0,
+                total,
+                ..first.clone()
+            }
+        } else {
+            Bin {
+                id: first.id.clone(),
+                off: a as u64,
+                total,
+                ..Default::default()
+            }
+        };
         encode_bin(&h, &bytes[a..b])
     })
 }
 
 /// The binary frames of a whole piece.
 pub fn piece_frames<'a>(hash: &'a str, bytes: &'a [u8]) -> impl Iterator<Item = Vec<u8>> + 'a {
-    frames(Bin { id: hash.into(), ..Default::default() }, bytes)
+    frames(
+        Bin {
+            id: hash.into(),
+            ..Default::default()
+        },
+        bytes,
+    )
 }
 
 /// The binary frames of one live fragment (an init segment, or media from a camera).
-pub fn live_frames<'a>(home_id: &str, camera: &str, bytes: &'a [u8], init: bool, key: bool, ts: Option<i64>) -> impl Iterator<Item = Vec<u8>> + 'a {
-    frames(Bin { id: format!("live/{home_id}/{camera}"), init, key, ts, ..Default::default() }, bytes)
+pub fn live_frames<'a>(
+    home_id: &str,
+    camera: &str,
+    bytes: &'a [u8],
+    init: bool,
+    key: bool,
+    ts: Option<i64>,
+) -> impl Iterator<Item = Vec<u8>> + 'a {
+    frames(
+        Bin {
+            id: format!("live/{home_id}/{camera}"),
+            init,
+            key,
+            ts,
+            ..Default::default()
+        },
+        bytes,
+    )
 }
 
 /// Collects the frames of pieces that arrive in order (each piece's frames in sequence; pieces
@@ -74,7 +109,13 @@ impl Assembler {
         if h.total > 512 << 20 {
             return Err(format!("piece {} too large: {} bytes", h.id, h.total));
         }
-        let buf = if h.off == 0 { self.open.entry(h.id.clone()).or_insert_with(|| Vec::with_capacity((h.total as usize).min(16 << 20))) } else { self.open.entry(h.id.clone()).or_default() };
+        let buf = if h.off == 0 {
+            self.open
+                .entry(h.id.clone())
+                .or_insert_with(|| Vec::with_capacity((h.total as usize).min(16 << 20)))
+        } else {
+            self.open.entry(h.id.clone()).or_default()
+        };
         if buf.len() as u64 != h.off {
             let have = buf.len();
             self.open.remove(&h.id);

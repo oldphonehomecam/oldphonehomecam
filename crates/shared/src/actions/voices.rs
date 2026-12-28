@@ -57,19 +57,32 @@ impl Voices {
         let (tx, answer) = oneshot::channel();
         let key = (camera.to_string(), id);
         self.waiting.lock().expect("voices lock").insert(key.clone(), tx);
-        Ok((Msg::Say(Say { id, sound, volume: volume.min(100) }), Asked { key, answer }))
+        Ok((
+            Msg::Say(Say {
+                id,
+                sound,
+                volume: volume.min(100),
+            }),
+            Asked { key, answer },
+        ))
     }
 
     /// Whether the camera started to play it.
     pub async fn answer(&self, asked: Asked) -> Answer {
         let r = tokio::time::timeout(WAIT, asked.answer).await;
         self.waiting.lock().expect("voices lock").remove(&asked.key);
-        r.ok().and_then(Result::ok).unwrap_or_else(|| Err("the camera didn't answer".into()))
+        r.ok()
+            .and_then(Result::ok)
+            .unwrap_or_else(|| Err("the camera didn't answer".into()))
     }
 
     /// A camera's `Msg::Said`.
     pub fn said(&self, camera: &str, id: u32, error: Option<String>) {
-        let tx = self.waiting.lock().expect("voices lock").remove(&(camera.to_string(), id));
+        let tx = self
+            .waiting
+            .lock()
+            .expect("voices lock")
+            .remove(&(camera.to_string(), id));
         if let Some(tx) = tx {
             // a camera's words, shown to the owner
             let _ = tx.send(error.map_or(Ok(()), |e| Err(e.chars().take(200).collect())));

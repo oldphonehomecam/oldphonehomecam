@@ -1,6 +1,9 @@
 //! The cameras to choose a day's videos from.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::locales::w;
@@ -11,7 +14,12 @@ use leptos::prelude::*;
 #[component]
 pub(crate) fn Chips(d: DayVideos, camera: Signal<Option<String>>, pick: Callback<Option<String>>) -> impl IntoView {
     let cameras = Memo::new(move |_| d.cameras());
-    let count = move |c: Option<&str>| (d.state.get() == Load::Ready).then(|| d.all.with(|v| v.iter().filter(|v| c.is_none_or(|c| c == v.p.camera)).count()));
+    let count = move |c: Option<&str>| {
+        (d.state.get() == Load::Ready).then(|| {
+            d.all
+                .with(|v| v.iter().filter(|v| c.is_none_or(|c| c == v.p.camera)).count())
+        })
+    };
     let chip = move |id: Option<String>, name: String| {
         let on = {
             let id = id.clone();

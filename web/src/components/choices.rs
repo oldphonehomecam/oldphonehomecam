@@ -18,9 +18,20 @@ pub(crate) fn choices<T: Clone + PartialEq + Send + Sync + 'static>(
     let list = Memo::new(move |_| list());
     let other = Memo::new(move |was: Option<&Option<T>>| {
         let n = now.get();
-        list.with(|l| (!l.iter().any(|o| o.0 == n)).then_some(n)).or_else(|| was.cloned().flatten().filter(|w| list.with(|l| !l.iter().any(|o| o.0 == *w))))
+        list.with(|l| (!l.iter().any(|o| o.0 == n)).then_some(n)).or_else(|| {
+            was.cloned()
+                .flatten()
+                .filter(|w| list.with(|l| !l.iter().any(|o| o.0 == *w)))
+        })
     });
-    let all = move || other.get().map(|v| (odd(&v), v, "", true)).into_iter().chain(list.get().into_iter().map(|(v, w, small)| (w, v, small, false))).collect::<Vec<_>>();
+    let all = move || {
+        other
+            .get()
+            .map(|v| (odd(&v), v, "", true))
+            .into_iter()
+            .chain(list.get().into_iter().map(|(v, w, small)| (w, v, small, false)))
+            .collect::<Vec<_>>()
+    };
     let id = format!("ch-{}", storage::random_id(6));
     let named = id.clone();
     view! {
@@ -46,5 +57,9 @@ pub(crate) fn choices<T: Clone + PartialEq + Send + Sync + 'static>(
 
 /// Why nothing can be changed now: once, on top.
 pub(crate) fn off_line(words: Signal<Option<String>>) -> impl IntoView {
-    move || words.get().map(|w| view! { <p class="set-off">{icon::todo()}<span>{w}</span></p> })
+    move || {
+        words
+            .get()
+            .map(|w| view! { <p class="set-off">{icon::todo()}<span>{w}</span></p> })
+    }
 }

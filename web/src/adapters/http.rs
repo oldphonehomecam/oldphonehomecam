@@ -22,7 +22,9 @@ pub async fn fetch_text(url: &str, post_json: Option<&str>) -> Res<String> {
 pub async fn reachable(url: &str) -> bool {
     let init = web_sys::RequestInit::new();
     set(&init, "mode", "no-cors");
-    let ask = Box::pin(wait_any(window().fetch_with_str_and_init(&format!("{}/api/status", url.trim_end_matches('/')), &init)));
+    let ask = Box::pin(wait_any(
+        window().fetch_with_str_and_init(&format!("{}/api/status", url.trim_end_matches('/')), &init),
+    ));
     match futures::future::select(ask, Box::pin(sleep(3000))).await {
         futures::future::Either::Left((r, _)) => r.is_ok(),
         futures::future::Either::Right(_) => false,

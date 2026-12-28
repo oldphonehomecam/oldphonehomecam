@@ -25,5 +25,8 @@ pub fn mono() -> f64 {
 /// The browser's IANA time zone (e.g. `America/Sao_Paulo`), or `UTC` if unavailable.
 pub fn browser_tz() -> String {
     let opts = js_sys::Intl::DateTimeFormat::new(&js_sys::Array::new(), &js_sys::Object::new()).resolved_options();
-    get(&opts, "timeZone").as_string().filter(|s| !s.is_empty()).unwrap_or_else(|| "UTC".into())
+    get(&opts, "timeZone")
+        .as_string()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "UTC".into())
 }

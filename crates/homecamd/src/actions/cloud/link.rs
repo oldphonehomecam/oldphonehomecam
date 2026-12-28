@@ -28,7 +28,10 @@ pub(crate) struct Link<'a> {
 
 impl Link<'_> {
     /// Messages from the server, and pieces offered as they come, until the link drops.
-    pub(crate) async fn run(&mut self, mut stream: impl Stream<Item = Result<Message, tungstenite::Error>> + Unpin) -> Result<(), Error> {
+    pub(crate) async fn run(
+        &mut self,
+        mut stream: impl Stream<Item = Result<Message, tungstenite::Error>> + Unpin,
+    ) -> Result<(), Error> {
         let mut tick = tokio::time::interval(Duration::from_secs(2));
         loop {
             tokio::select! {

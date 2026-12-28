@@ -1,6 +1,9 @@
 //! The line that plays the day's film, and its Save and Share.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::wording::days::day_label;
 use crate::actions::wording::lengths::recap_file;
@@ -17,8 +20,15 @@ use leptos::task::spawn_local;
 /// The camera's own film of a finished day, where its home computer made one: a line that plays it.
 pub(crate) fn own_film(v: V) -> impl IntoView {
     move || {
-        let s = v.sum.get().filter(|_| v.mode.with(|m| !matches!(m, Mode::Summary(_))))?;
-        let template = if s.video.is_some() { w().view.film_camera } else { w().view.picture_camera };
+        let s = v
+            .sum
+            .get()
+            .filter(|_| v.mode.with(|m| !matches!(m, Mode::Summary(_))))?;
+        let template = if s.video.is_some() {
+            w().view.film_camera
+        } else {
+            w().view.picture_camera
+        };
         Some(view! {
             <button type="button" class="bare recapline" on:click=move |_| v.play_summary()>
                 <span class="pic">{s.url.map(|u| view! { <img src=u alt="" /> })}{s.video.is_some().then(|| view! { <span class="go">{icon::play()}</span> })}</span>
@@ -40,14 +50,22 @@ pub(crate) fn film_actions(v: V, s: Sum) -> impl IntoView {
     let save = move |_| {
         if !has_video {
             files::save(&url, &pic);
-            return v.done("summary", w().video_file.look_in_your_downloads, w().video_file.the_picture_is_in_your.into());
+            return v.done(
+                "summary",
+                w().video_file.look_in_your_downloads,
+                w().video_file.the_picture_is_in_your.into(),
+            );
         }
         let vid = vid.clone();
         spawn_local(async move {
             match v.summary_url().await {
                 Ok(u) => {
                     files::save(&u, &vid);
-                    v.done("summary", w().video_file.look_in_your_downloads, w().video_file.the_film_is_in_your.into());
+                    v.done(
+                        "summary",
+                        w().video_file.look_in_your_downloads,
+                        w().video_file.the_film_is_in_your.into(),
+                    );
                 }
                 Err(e) => v.failed("summary", w().video_file.save_failed, e),
             }
@@ -55,7 +73,13 @@ pub(crate) fn film_actions(v: V, s: Sum) -> impl IntoView {
     };
     let share = move |_| {
         let (pic_name, vid_name, s) = (file("jpg"), file("mp4"), s.clone());
-        let title = fill(w().video_file.recap_share_title, &[("name", &v.name.get_untracked()), ("date", &day_label(s.day, &v.tz(), clock::now_ms(), false))]);
+        let title = fill(
+            w().video_file.recap_share_title,
+            &[
+                ("name", &v.name.get_untracked()),
+                ("date", &day_label(s.day, &v.tz(), clock::now_ms(), false)),
+            ],
+        );
         v.share("summary".into(), title, async move || {
             let c = v.client().ok_or("disconnected")?;
             Ok(match (s.video, s.pic) {

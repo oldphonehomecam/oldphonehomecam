@@ -1,6 +1,9 @@
 //! One home of the first page.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::checks::open_checks::Checks;
 use crate::actions::homes::ctx::Ctx;
@@ -60,11 +63,34 @@ pub(crate) fn Home(
     on_cleanup(move || {
         lines.try_update(|l| l.retain(|x| x.0 != id));
     });
-    let open_camera = Callback::new(move |id: String| open.run((home, Want { camera: id, ..Want::default() })));
+    let open_camera = Callback::new(move |id: String| {
+        open.run((
+            home,
+            Want {
+                camera: id,
+                ..Want::default()
+            },
+        ));
+    });
     let open_vid = Callback::new(move |v: Vid| open.run((home, Want::video(&v, None, true))));
-    let open_day = Callback::new(move |day: Ms| recaps.show(home, stamp(day, &home.info.with_untracked(|s| s.tz.clone()), false), false));
+    let open_day = Callback::new(move |day: Ms| {
+        recaps.show(
+            home,
+            stamp(day, &home.info.with_untracked(|s| s.tz.clone()), false),
+            false,
+        );
+    });
     let title = StoredValue::new(add_btn_id.with_value(|b| b.replace("add-camera", "home")));
-    let now = NowPart { ctx, home, today, several, cameras, open_camera, on_add_camera, add_btn_id };
+    let now = NowPart {
+        ctx,
+        home,
+        today,
+        several,
+        cameras,
+        open_camera,
+        on_add_camera,
+        add_btn_id,
+    };
 
     view! {
         <section class="home" data-home=move || info.with(|s| s.id.clone()) aria-labelledby=title.get_value()>

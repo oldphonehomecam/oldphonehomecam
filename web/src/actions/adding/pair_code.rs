@@ -24,11 +24,19 @@ pub(crate) struct PairCode {
 
 impl PairCode {
     pub(crate) fn new(home: HomeCtx) -> Self {
-        let p = Self { home, code: RwSignal::new(Code::Loading), asking: StoredValue::new(false) };
+        let p = Self {
+            home,
+            code: RwSignal::new(Code::Loading),
+            asking: StoredValue::new(false),
+        };
         p.ask();
         // a new one a little before the old one ends (which works until then), while somebody sees it
         let timer = Interval::new(5_000, move || {
-            if visible() && p.code.try_with_untracked(|c| matches!(c, Code::Ready(q) if now_secs() + 40 >= q.expires_at)) == Some(true) {
+            if visible()
+                && p.code
+                    .try_with_untracked(|c| matches!(c, Code::Ready(q) if now_secs() + 40 >= q.expires_at))
+                    == Some(true)
+            {
                 p.ask();
             }
         });

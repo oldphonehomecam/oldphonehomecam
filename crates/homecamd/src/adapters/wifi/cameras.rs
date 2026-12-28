@@ -40,18 +40,34 @@ impl Wifi {
     pub(crate) fn load(store: &Path) -> Self {
         let dir = store.join("wifi-cameras");
         let mut kept = HashMap::new();
-        for d in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()) {
+        for d in std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+        {
             if !d.join(FILE).exists() {
                 continue;
             }
             match Source::load(&d.join(FILE)).and_then(|s| Ok((recorder::camera_id(&d)?, s))) {
                 Ok((id, source)) => {
-                    kept.insert(id, Kept { dir: d, source, trouble: None, recorder: None });
+                    kept.insert(
+                        id,
+                        Kept {
+                            dir: d,
+                            source,
+                            trouble: None,
+                            recorder: None,
+                        },
+                    );
                 }
                 Err(e) => eprintln!("homecamd: a Wi-Fi camera's settings: {e}"),
             }
         }
-        Self { dir, kept: Mutex::new(kept) }
+        Self {
+            dir,
+            kept: Mutex::new(kept),
+        }
     }
 
     /// What's wrong with a camera, if it's one of these and gives no video.
@@ -75,7 +91,9 @@ impl Wifi {
 
     /// The owner removed it: no recorder, and no login kept.
     pub(crate) async fn remove(&self, camera: &str) {
-        let Some(k) = self.kept.lock().expect("wifi lock").remove(camera) else { return };
+        let Some(k) = self.kept.lock().expect("wifi lock").remove(camera) else {
+            return;
+        };
         // at once: a crash meanwhile must not bring it back
         let _ = std::fs::remove_file(k.dir.join(FILE));
         stop(k.recorder).await;

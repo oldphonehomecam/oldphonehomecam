@@ -4,9 +4,13 @@ use crate::models::mjpeg::Splitter;
 
 pub(crate) fn jpeg(seed: u8) -> Vec<u8> {
     let (w, h) = (64u16, 48u16);
-    let px: Vec<u8> = (0..w as usize * h as usize * 3).map(|i| (i as u8).wrapping_mul(seed) ^ seed).collect();
+    let px: Vec<u8> = (0..w as usize * h as usize * 3)
+        .map(|i| (i as u8).wrapping_mul(seed) ^ seed)
+        .collect();
     let mut out = Vec::new();
-    jpeg_encoder::Encoder::new(&mut out, 80).encode(&px, w, h, jpeg_encoder::ColorType::Rgb).unwrap();
+    jpeg_encoder::Encoder::new(&mut out, 80)
+        .encode(&px, w, h, jpeg_encoder::ColorType::Rgb)
+        .unwrap();
     out
 }
 

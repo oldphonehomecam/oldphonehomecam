@@ -25,9 +25,17 @@ impl ThisComputer {
     pub(crate) fn camera_joins(&self, id: &str, label: &str) -> (String, CameraSettings, bool, bool) {
         let mut st = self.store.lock().expect("store lock");
         let existing = st.camera(&self.home_id, id).ok().flatten();
-        let label = if label.trim().is_empty() { "Camera" } else { label.trim() };
-        let name = existing.as_ref().map_or_else(|| label.chars().take(60).collect(), |c| c.name.clone());
-        let settings = st.upsert_camera(&self.home_id, id, &name, None, Some(now_ms())).map_or_else(|_| CameraSettings::default(), |c| c.settings);
+        let label = if label.trim().is_empty() {
+            "Camera"
+        } else {
+            label.trim()
+        };
+        let name = existing
+            .as_ref()
+            .map_or_else(|| label.chars().take(60).collect(), |c| c.name.clone());
+        let settings = st
+            .upsert_camera(&self.home_id, id, &name, None, Some(now_ms()))
+            .map_or_else(|_| CameraSettings::default(), |c| c.settings);
         let approved = st.get(&approved_key(id)).ok().flatten().is_some() || st.get("owner").ok().flatten().is_none();
         if approved {
             let _ = st.set(&approved_key(id), "1");

@@ -28,13 +28,21 @@ pub(crate) fn best(profiles: &str) -> Vec<(String, Option<String>)> {
             None => by_source.push(vec![p]),
         }
     }
-    let worth = |p: &Profile| (p.h264 && (720..=1440).contains(&p.lines), if p.lines <= 1080 { p.lines } else { -p.lines });
+    let worth = |p: &Profile| {
+        (
+            p.h264 && (720..=1440).contains(&p.lines),
+            if p.lines <= 1080 { p.lines } else { -p.lines },
+        )
+    };
     by_source
         .into_iter()
         .filter_map(|all| {
             let large = all.iter().max_by_key(|p| worth(p))?;
             // the smallest that still shows a cat across the room
-            let small = all.iter().filter(|p| (180..large.lines).contains(&p.lines)).min_by_key(|p| p.lines);
+            let small = all
+                .iter()
+                .filter(|p| (180..large.lines).contains(&p.lines))
+                .min_by_key(|p| p.lines);
             Some((large.token.clone(), small.map(|p| p.token.clone())))
         })
         .collect()

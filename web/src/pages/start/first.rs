@@ -13,10 +13,21 @@ use leptos::prelude::*;
 #[component]
 pub fn Start() -> impl IntoView {
     let homes = use_home();
-    let Homes { found, searched, lan, signed_in, .. } = homes;
+    let Homes {
+        found,
+        searched,
+        lan,
+        signed_in,
+        ..
+    } = homes;
     let down = follow_answers(homes, Signal::stored(false));
     let home = move || found.get().into_iter().next();
-    Effect::new(move |_| set_title(&home().map_or_else(|| "Old Phone Home Cam".into(), |f| fill(w().page.title_home, &[("name", &f.name)]))));
+    Effect::new(move |_| {
+        set_title(&home().map_or_else(
+            || "Old Phone Home Cam".into(),
+            |f| fill(w().page.title_home, &[("name", &f.name)]),
+        ));
+    });
     // a new home, seen from the home computer itself
     let new = RwSignal::new(false);
     leptos::task::spawn_local(async move {

@@ -29,7 +29,12 @@ pub(crate) async fn count(outbox: &Outbox, status: Status) {
 }
 
 /// Send what the home computer wants: offered now, or a kept video someone is watching.
-pub(crate) async fn send_wanted(outbox: &Outbox, link: &Link, up: &mut Upload<Entry>, wanted: Vec<(String, Option<Entry>)>) {
+pub(crate) async fn send_wanted(
+    outbox: &Outbox,
+    link: &Link,
+    up: &mut Upload<Entry>,
+    wanted: Vec<(String, Option<Entry>)>,
+) {
     for (h, offered) in wanted {
         let bytes = match offered {
             Some(e) => outbox.read(&e).await.ok(),
@@ -48,9 +53,18 @@ pub(crate) async fn send_wanted(outbox: &Outbox, link: &Link, up: &mut Upload<En
 }
 
 /// The home computer has these: drop each, or keep its video on the camera, within the home's limits.
-pub(crate) async fn sent(outbox: &Outbox, status: Status, pieces: Vec<(Entry, bool)>, prune: Option<domain::CameraRetention>) {
+pub(crate) async fn sent(
+    outbox: &Outbox,
+    status: Status,
+    pieces: Vec<(Entry, bool)>,
+    prune: Option<domain::CameraRetention>,
+) {
     for (e, keep) in pieces {
-        let _ = if keep { outbox.keep(&e).await } else { outbox.remove(&e).await };
+        let _ = if keep {
+            outbox.keep(&e).await
+        } else {
+            outbox.remove(&e).await
+        };
         status.outbox.update(|o| {
             o.0 = o.0.saturating_sub(1);
             o.1 = o.1.saturating_sub(e.piece.size);

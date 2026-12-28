@@ -11,7 +11,14 @@ use crate::adapters::http::connection::Out;
 
 /// Whom to tell which pieces it asked for, and who says which of them are gone here. The task runs until
 /// it's stopped.
-pub(crate) fn send_as_asked(computer: &Arc<ThisComputer>, send: mpsc::Sender<Out>) -> (mpsc::UnboundedSender<Vec<String>>, mpsc::UnboundedReceiver<String>, JoinHandle<()>) {
+pub(crate) fn send_as_asked(
+    computer: &Arc<ThisComputer>,
+    send: mpsc::Sender<Out>,
+) -> (
+    mpsc::UnboundedSender<Vec<String>>,
+    mpsc::UnboundedReceiver<String>,
+    JoinHandle<()>,
+) {
     let (fetch, mut wanted) = mpsc::unbounded_channel::<Vec<String>>();
     let (lost, gone) = mpsc::unbounded_channel::<String>();
     let a = computer.clone();

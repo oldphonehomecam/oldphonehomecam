@@ -19,7 +19,11 @@ impl Conn {
             },
             Action::Resume { token } => {
                 let key = format!("{LAN_LOGIN}{}", token::token_hash(&token));
-                let ok = self.computer.get(&key).and_then(|e| e.parse::<u64>().ok()).is_some_and(|e| e > unix());
+                let ok = self
+                    .computer
+                    .get(&key)
+                    .and_then(|e| e.parse::<u64>().ok())
+                    .is_some_and(|e| e > unix());
                 self.owner |= ok;
                 if ok {
                     Ok(())
@@ -33,7 +37,9 @@ impl Conn {
                 let (computer, tx) = (self.computer.clone(), self.tx.clone());
                 tokio::spawn(async move {
                     let r = computer.act(a).await;
-                    let _ = tx.send(Out::Text(Msg::reply(id, r.map(|()| serde_json::Value::Null)).to_json())).await;
+                    let _ = tx
+                        .send(Out::Text(Msg::reply(id, r.map(|()| serde_json::Value::Null)).to_json()))
+                        .await;
                 });
                 return;
             }

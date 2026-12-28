@@ -1,6 +1,9 @@
 //! The window to add a camera.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::adding::look_out::cameras_in;
 use crate::actions::homes::ctx::Ctx;
@@ -40,7 +43,14 @@ impl AddWindow {
         let before = StoredValue::new(untrack(|| cameras_in(home)));
         let added = RwSignal::new(None::<(String, String)>);
         Effect::new(move |_| {
-            let new = home.info.with(|s| before.with_value(|b| s.cameras.iter().find(|c| !c.pending && !b.contains(&c.id)).map(|c| (c.id.clone(), c.name.clone()))));
+            let new = home.info.with(|s| {
+                before.with_value(|b| {
+                    s.cameras
+                        .iter()
+                        .find(|c| !c.pending && !b.contains(&c.id))
+                        .map(|c| (c.id.clone(), c.name.clone()))
+                })
+            });
             // a Wi-Fi camera has an end of its own
             if let Some((id, name)) = new.filter(|_| !wifi.get_untracked() && added.with_untracked(Option::is_none)) {
                 ctx.frame.say(fill(w().pair.is_in, &[("name", &name)]), false);
@@ -51,7 +61,17 @@ impl AddWindow {
         });
         // what was typed is asked about before it goes: a step of its own in the history, so Back asks too
         let asking = RwSignal::new(false);
-        let a = Self { home, dialog, wifi, before, added, asking, leaving: StoredValue::new(None), guard: Layer::new(), on_close };
+        let a = Self {
+            home,
+            dialog,
+            wifi,
+            before,
+            added,
+            asking,
+            leaving: StoredValue::new(None),
+            guard: Layer::new(),
+            on_close,
+        };
         let _ = a.guard.on_close(move || match a.leaving.get_value() {
             Some(Leaving { added }) => on_close.run(added),
             None if a.typed() => {
@@ -66,9 +86,16 @@ impl AddWindow {
 
     /// Something is typed in it.
     pub(crate) fn typed(self) -> bool {
-        let Some(d) = self.dialog.get_untracked() else { return false };
-        let Ok(all) = d.query_selector_all("input:not([type=checkbox])") else { return false };
-        (0..all.length()).filter_map(|i| all.item(i)).filter_map(|n| n.dyn_into::<web_sys::HtmlInputElement>().ok()).any(|i| !i.value().trim().is_empty())
+        let Some(d) = self.dialog.get_untracked() else {
+            return false;
+        };
+        let Ok(all) = d.query_selector_all("input:not([type=checkbox])") else {
+            return false;
+        };
+        (0..all.length())
+            .filter_map(|i| all.item(i))
+            .filter_map(|n| n.dyn_into::<web_sys::HtmlInputElement>().ok())
+            .any(|i| !i.value().trim().is_empty())
     }
 
     pub(crate) fn leave(self, id: Option<String>) {
@@ -81,7 +108,11 @@ impl AddWindow {
     }
 
     pub(crate) fn close(self) {
-        if self.guard.is_open_now() && self.typed() { self.guard.close() } else { self.leave(None) }
+        if self.guard.is_open_now() && self.typed() {
+            self.guard.close();
+        } else {
+            self.leave(None);
+        }
     }
 
     /// From the start: the cameras there are now aren't new.

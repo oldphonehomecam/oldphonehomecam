@@ -28,7 +28,11 @@ pub struct Times {
 
 impl Default for Times {
     fn default() -> Self {
-        Self { beat: Duration::from_secs(5), dead: Duration::from_secs(30), patience: Duration::from_secs(10) }
+        Self {
+            beat: Duration::from_secs(5),
+            dead: Duration::from_secs(30),
+            patience: Duration::from_secs(10),
+        }
     }
 }
 

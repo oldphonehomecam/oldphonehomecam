@@ -29,11 +29,21 @@ class CloudBox(private val screen: Screen, scan: () -> Unit, cancelScan: () -> U
     private val cancelButton = ui.button(ctx.getString(R.string.setup_cancel_qr), Kind.Secondary) { cancelScan() }
         .apply { visibility = View.GONE }
     private val serverField =
-        ui.field(ctx.getString(R.string.setup_server_address), ctx.getString(R.string.setup_default_server, DEFAULT_SERVER), uri = true)
+        ui.field(
+            ctx.getString(R.string.setup_server_address),
+            ctx.getString(R.string.setup_default_server, DEFAULT_SERVER),
+            uri = true
+        )
     private val passwordField =
-        ui.field(ctx.getString(R.string.setup_owner_password), ctx.getString(R.string.setup_password_help), password = true)
-    private val codeField = ui.field(ctx.getString(R.string.setup_code), ctx.getString(R.string.setup_code_help), number = true)
-    val server = serverField.second.apply { setText(ctx.saved.getString("server", DEFAULT_SERVER)?.ifBlank { DEFAULT_SERVER }) }
+        ui.field(
+            ctx.getString(R.string.setup_owner_password),
+            ctx.getString(R.string.setup_password_help),
+            password = true
+        )
+    private val codeField =
+        ui.field(ctx.getString(R.string.setup_code), ctx.getString(R.string.setup_code_help), number = true)
+    val server =
+        serverField.second.apply { setText(ctx.saved.getString("server", DEFAULT_SERVER)?.ifBlank { DEFAULT_SERVER }) }
     val password = passwordField.second
     val code = codeField.second
     private val signInButton = ui.button(ctx.getString(R.string.setup_sign_in), Kind.Secondary) { signIn() }
@@ -58,7 +68,8 @@ class CloudBox(private val screen: Screen, scan: () -> Unit, cancelScan: () -> U
         scanButton.isVisible = !screen.scanningQr
         cancelButton.isVisible = screen.scanningQr
         serverField.first.isVisible = showCustomServer
-        serverToggle.text = ctx.getString(if (showCustomServer) R.string.setup_hide_custom_server else R.string.setup_custom_server)
+        serverToggle.text =
+            ctx.getString(if (showCustomServer) R.string.setup_hide_custom_server else R.string.setup_custom_server)
         codeField.first.isVisible = needCode
     }
 

@@ -1,6 +1,9 @@
 //! The button to talk with, under the live video.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::talk::talking::{TalkNow, Talking};
@@ -68,7 +71,20 @@ pub(crate) fn talk_label(t: Talking) -> String {
     match t.now.get() {
         TalkNow::Idle => w().talk.hold_to_talk.to_string(),
         TalkNow::Opening => w().talk.opening_the_microphone.into(),
-        TalkNow::Speaking => fill(w().talk.talk_0, &[("value", &(if t.held.get() { w().talk.let_go_to_send } else { w().talk.tap_to_send })), ("value2", &format!("{:02}", t.secs.get()))]),
+        TalkNow::Speaking => fill(
+            w().talk.talk_0,
+            &[
+                (
+                    "value",
+                    &(if t.held.get() {
+                        w().talk.let_go_to_send
+                    } else {
+                        w().talk.tap_to_send
+                    }),
+                ),
+                ("value2", &format!("{:02}", t.secs.get())),
+            ],
+        ),
         TalkNow::Sending => w().talk.sending.into(),
         TalkNow::Playing => w().talk.playing.into(),
     }

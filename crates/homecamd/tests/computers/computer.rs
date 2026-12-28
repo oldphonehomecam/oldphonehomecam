@@ -8,7 +8,11 @@ use homecamd::actions::home::run::run;
 use homecamd::config::computer::settings::{Config, Join, Times};
 use storage::{default_floor, disk_space, Store};
 
-pub const TIMES: Times = Times { beat: Duration::from_millis(200), dead: Duration::from_millis(1500), patience: Duration::from_millis(800) };
+pub const TIMES: Times = Times {
+    beat: Duration::from_millis(200),
+    dead: Duration::from_millis(1500),
+    patience: Duration::from_millis(800),
+};
 
 /// A computer running the home program: its own threads, so that stopping it stops everything.
 pub struct Computer {
@@ -19,7 +23,11 @@ pub struct Computer {
 }
 
 fn port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }
 
 fn test_base_dir() -> PathBuf {
@@ -35,11 +43,20 @@ impl Computer {
         let dir = test_base_dir().join(format!("homecamd-computers-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        Self { dir, http: port(), https: port(), rt: None }
+        Self {
+            dir,
+            http: port(),
+            https: port(),
+            rt: None,
+        }
     }
 
     pub fn start(&mut self, join: Option<u16>) {
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
         let at = |p: u16| SocketAddr::from(([127, 0, 0, 1], p));
         let cfg = Config {
             store: self.dir.clone(),

@@ -1,6 +1,9 @@
 //! What the address asks for, and the login, as they change.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::homes::ctx::Ctx;
@@ -15,11 +18,17 @@ pub(crate) type News = RwSignal<Option<(&'static str, String, String)>>;
 pub(crate) fn follow_wanted_camera(ctx: Ctx, screen: CameraScreen, news: News) {
     Effect::new(move |_| {
         let Some(id) = screen.open.get() else { return };
-        let there = ctx.homes.with(|v| v.iter().flat_map(|s| &s.cameras).any(|c| c.id == id && !c.pending));
+        let there = ctx
+            .homes
+            .with(|v| v.iter().flat_map(|s| &s.cameras).any(|c| c.id == id && !c.pending));
         if !there && ctx.fresh.get() {
             screen.back();
             if news.with_untracked(Option::is_none) {
-                news.set(Some(("info", w().settings_page.that_camera_isnt_here_any.into(), String::new())));
+                news.set(Some((
+                    "info",
+                    w().settings_page.that_camera_isnt_here_any.into(),
+                    String::new(),
+                )));
             }
         }
     });

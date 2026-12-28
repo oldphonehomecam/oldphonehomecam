@@ -32,13 +32,25 @@ impl Computers {
         let start = || -> Result<Self, mdns_sd::Error> {
             let daemon = ServiceDaemon::new()?;
             let (others, homes) = (daemon.browse(COMPUTER)?, daemon.browse(HOME)?);
-            let txt = HashMap::from([("home_id".to_string(), home_id.to_string()), ("id".to_string(), id.to_string()), ("https".to_string(), port.to_string())]);
+            let txt = HashMap::from([
+                ("home_id".to_string(), home_id.to_string()),
+                ("id".to_string(), id.to_string()),
+                ("https".to_string(), port.to_string()),
+            ]);
             let info = ServiceInfo::new(COMPUTER, id, &format!("homecam-{id}.local."), ip, port, txt)?;
             let name = info.get_fullname().to_string();
             daemon.register(info)?;
-            Ok(Self { home_id: home_id.into(), others, homes, home: Mutex::default(), _announced: Announced { daemon, name } })
+            Ok(Self {
+                home_id: home_id.into(),
+                others,
+                homes,
+                home: Mutex::default(),
+                _announced: Announced { daemon, name },
+            })
         };
-        start().map_err(|e| eprintln!("homecamd: can't look for the home's other computers on the network: {e}")).ok()
+        start()
+            .map_err(|e| eprintln!("homecamd: can't look for the home's other computers on the network: {e}"))
+            .ok()
     }
 
     /// The other computers of this home heard since the last time.
@@ -59,7 +71,9 @@ impl Computers {
         let mut home = self.home.lock().expect("home lock");
         for e in self.homes.try_iter() {
             match e {
-                ServiceEvent::ServiceResolved(s) if s.get_property_val_str("home_id") == Some(&self.home_id) => *home = at(&s).or(*home),
+                ServiceEvent::ServiceResolved(s) if s.get_property_val_str("home_id") == Some(&self.home_id) => {
+                    *home = at(&s).or(*home);
+                }
                 _ => {}
             }
         }

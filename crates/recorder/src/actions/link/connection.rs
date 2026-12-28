@@ -49,13 +49,30 @@ pub(super) fn connection(sh: &Arc<Shared>, computer: &str) -> Result<u64, String
     let (e, stream, news) = reach(&sh.dir, computer, &home_id)?;
     let encrypted = e.tls.is_some();
     let (mut ws, _) = tungstenite::client(e.url(&e.path).as_str(), stream).map_err(|e| e.to_string())?;
-    ws.get_ref().tcp().set_read_timeout(Some(Duration::from_millis(100))).ok();
+    ws.get_ref()
+        .tcp()
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .ok();
     hello(sh, &mut ws, camera, &home_id)?;
     let (live_tx, live_rx) = channel::<Vec<u8>>();
-    let live = LiveTx { tx: live_tx, queued: Arc::default() };
+    let live = LiveTx {
+        tx: live_tx,
+        queued: Arc::default(),
+    };
     let t0 = Instant::now();
     let up = Upload::<Piece>::new(t0.elapsed().as_secs_f64());
-    let mut c = Connection { sh, home_id, news, encrypted, t0, sent_power: None, up, live, live_rx, ws };
+    let mut c = Connection {
+        sh,
+        home_id,
+        news,
+        encrypted,
+        t0,
+        sent_power: None,
+        up,
+        live,
+        live_rx,
+        ws,
+    };
     loop {
         if sh.stop.load(Ordering::Relaxed) {
             let _ = c.ws.close(None);
@@ -69,7 +86,9 @@ pub(super) fn connection(sh: &Arc<Shared>, computer: &str) -> Result<u64, String
             },
             Ok(Message::Close(_)) => return Ok(2),
             Ok(_) => continue,
-            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
+            Err(tungstenite::Error::Io(e)) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                continue
+            }
             Err(e) => return Err(e.to_string()),
         };
         if let Some(wait_s) = c.take(m)? {

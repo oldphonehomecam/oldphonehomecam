@@ -72,7 +72,13 @@ impl ThisCamera {
 }
 
 impl ThisCamera {
-    pub(crate) fn new(frame: Frame, found: Homes, on: RwSignal<bool>, lan: Memo<bool>, lacks: Memo<Option<Lacks>>) -> Self {
+    pub(crate) fn new(
+        frame: Frame,
+        found: Homes,
+        on: RwSignal<bool>,
+        lan: Memo<bool>,
+        lacks: Memo<Option<Lacks>>,
+    ) -> Self {
         let home = follow_home(found, on, lacks);
         let status = Status::new();
         Self {

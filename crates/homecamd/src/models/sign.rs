@@ -49,7 +49,9 @@ impl Sign {
 
     /// The home in one line.
     pub(crate) fn home_line(&self) -> String {
-        let Some(h) = &self.state.home else { return "The home's page doesn't answer on this computer.".into() };
+        let Some(h) = &self.state.home else {
+            return "The home's page doesn't answer on this computer.".into();
+        };
         if h.spare {
             return format!("{} · spare computer", h.name);
         }

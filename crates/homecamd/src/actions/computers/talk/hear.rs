@@ -16,7 +16,9 @@ impl Talk<'_> {
         let computer = self.computer;
         {
             let mut live = computer.computers.live.lock().expect("live lock");
-            let Some(l) = live.get_mut(self.id).filter(|l| l.connection == self.connection) else { return false };
+            let Some(l) = live.get_mut(self.id).filter(|l| l.connection == self.connection) else {
+                return false;
+            };
             (l.heard, l.heard_ms) = (Instant::now(), now_ms());
         }
         let m = match m {
@@ -34,14 +36,27 @@ impl Talk<'_> {
             },
         };
         match m {
-            ComputerMsg::Beat { ready, charge, behind, disk, urls, cameras } => {
+            ComputerMsg::Beat {
+                ready,
+                charge,
+                behind,
+                disk,
+                urls,
+                cameras,
+            } => {
                 self.last_seen(cameras);
                 let changed = {
                     let mut live = computer.computers.live.lock().expect("live lock");
                     live.get_mut(self.id).is_some_and(|l| {
                         let changed = l.beat.charge != charge || !l.synced;
                         l.synced = true;
-                        l.beat = Beat { ready, charge, behind, disk, urls };
+                        l.beat = Beat {
+                            ready,
+                            charge,
+                            behind,
+                            disk,
+                            urls,
+                        };
                         changed
                     })
                 };
@@ -65,7 +80,11 @@ impl Talk<'_> {
                 for h in &hashes {
                     self.inflight.remove(h);
                 }
-                let _ = computer.store.lock().expect("store lock").computer_has(self.id, &hashes);
+                let _ = computer
+                    .store
+                    .lock()
+                    .expect("store lock")
+                    .computer_has(self.id, &hashes);
                 self.offer();
             }
             ComputerMsg::Sent { hashes } => {
@@ -77,7 +96,11 @@ impl Talk<'_> {
                 computer.thrown_out();
                 return false;
             }
-            ComputerMsg::Hello { .. } | ComputerMsg::Challenge { .. } | ComputerMsg::Proof { .. } | ComputerMsg::Waiting | ComputerMsg::In => {}
+            ComputerMsg::Hello { .. }
+            | ComputerMsg::Challenge { .. }
+            | ComputerMsg::Proof { .. }
+            | ComputerMsg::Waiting
+            | ComputerMsg::In => {}
         }
         true
     }
@@ -86,7 +109,12 @@ impl Talk<'_> {
     pub(crate) fn last_seen(&self, cameras: Vec<(String, Ms)>) {
         let mut st = self.computer.store.lock().expect("store lock");
         for (id, seen) in cameras {
-            if let Some(c) = st.camera(&self.computer.home_id, &id).ok().flatten().filter(|c| c.seen + 60_000 < seen) {
+            if let Some(c) = st
+                .camera(&self.computer.home_id, &id)
+                .ok()
+                .flatten()
+                .filter(|c| c.seen + 60_000 < seen)
+            {
                 let _ = st.upsert_camera(&self.computer.home_id, &id, &c.name, None, Some(seen));
             }
         }

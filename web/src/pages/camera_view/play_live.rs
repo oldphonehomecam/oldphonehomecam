@@ -18,7 +18,9 @@ impl V {
     /// Live video: the camera's fragments, rebuilt from their parts and appended in order, until
     /// stopped or the video stops coming.
     pub(crate) fn start_live(self) {
-        let (Some(c), Some(video)) = (self.client(), self.video.get_untracked()) else { return };
+        let (Some(c), Some(video)) = (self.client(), self.video.get_untracked()) else {
+            return;
+        };
         let mine = self.reset(Mode::Live);
         let (queue, last) = self.receive_live(&c);
         let name = self.name.get_untracked();
@@ -80,7 +82,14 @@ impl V {
     }
 
     /// The player for what `init` says is coming; false when live is over.
-    pub(crate) async fn open_live(self, video: &web_sys::HtmlVideoElement, mime: &str, init: &[u8], mine: u32, name: &str) -> bool {
+    pub(crate) async fn open_live(
+        self,
+        video: &web_sys::HtmlVideoElement,
+        mime: &str,
+        init: &[u8],
+        mine: u32,
+        name: &str,
+    ) -> bool {
         let pl = Player::open(video, mime).await;
         if let Ok(pl) = &pl {
             let _ = pl.append(init).await;

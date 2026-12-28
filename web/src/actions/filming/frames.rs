@@ -8,7 +8,10 @@ use wasm_bindgen::JsCast;
 use web_sys::{MediaStreamTrack, OffscreenCanvasRenderingContext2d, VideoFrame};
 
 /// One frame from the camera: encoded at the set rate, looked at twice a second.
-#[allow(clippy::needless_pass_by_value, reason = "the frame is handed over: it is closed here")]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "the frame is handed over: it is closed here"
+)]
 pub(crate) fn on_frame(me: &Shared, frame: VideoFrame, ctx: &OffscreenCanvasRenderingContext2d) {
     let mut st = me.borrow_mut();
     st.last_frame = mono();
@@ -20,7 +23,11 @@ pub(crate) fn on_frame(me: &Shared, frame: VideoFrame, ctx: &OffscreenCanvasRend
         frame.close();
         return;
     }
-    st.next_frame = if st.next_frame + step < t { t + step } else { st.next_frame + step };
+    st.next_frame = if st.next_frame + step < t {
+        t + step
+    } else {
+        st.next_frame + step
+    };
     let key_every = u64::from(fps * 2);
     if let Some(e) = &st.enc
         && e.encoder.state() == web_sys::CodecState::Configured
@@ -50,7 +57,9 @@ pub(crate) fn read_frames(me: &Shared, track: &MediaStreamTrack, ctx: OffscreenC
     if !js_sys::Reflect::has(&page::window(), &"MediaStreamTrackProcessor".into()).unwrap_or(false) {
         return false;
     }
-    let Ok(p) = web_sys::MediaStreamTrackProcessor::new(&web_sys::MediaStreamTrackProcessorInit::new(track)) else { return false };
+    let Ok(p) = web_sys::MediaStreamTrackProcessor::new(&web_sys::MediaStreamTrackProcessorInit::new(track)) else {
+        return false;
+    };
     let reader: web_sys::ReadableStreamDefaultReader = p.readable().get_reader().unchecked_into();
     let me = me.clone();
     wasm_bindgen_futures::spawn_local(async move {

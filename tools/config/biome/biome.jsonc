@@ -1,5 +1,5 @@
 {
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 160 },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "overrides": [
     {
       // the flows read a page as a person does: only what is in sight

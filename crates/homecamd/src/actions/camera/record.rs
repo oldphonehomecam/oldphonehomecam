@@ -23,10 +23,22 @@ pub(crate) fn encode_of(s: &serde_json::Value) -> Option<(u32, u32)> {
 /// Record until `stop` is set: the recording open then ends where its chunks do.
 pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
     std::fs::create_dir_all(&c.dir).map_err(|e| format!("{}: {e}", c.dir.display()))?;
-    let recorder::Found { home_id, name: home, .. } = recorder::discover(&c.computer)?;
-    eprintln!("homecamd camera: {} for {home} ({home_id}); camera {}", c.name, recorder::camera_id(&c.dir)?);
+    let recorder::Found {
+        home_id, name: home, ..
+    } = recorder::discover(&c.computer)?;
+    eprintln!(
+        "homecamd camera: {} for {home} ({home_id}); camera {}",
+        c.name,
+        recorder::camera_id(&c.dir)?
+    );
     let speaker = speaker::find();
-    let camera = Arc::new(Camera::start(&c.dir, &c.computer, &home_id, &c.name, speaker.is_some())?);
+    let camera = Arc::new(Camera::start(
+        &c.dir,
+        &c.computer,
+        &home_id,
+        &c.name,
+        speaker.is_some(),
+    )?);
     let quiet = Arc::new(AtomicBool::new(false));
     let voice = speaker.map(|s| {
         let (camera, quiet) = (camera.clone(), quiet.clone());
@@ -40,16 +52,29 @@ pub fn run(c: &Config, stop: &AtomicBool) -> Result<(), String> {
         if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
             asked = Some(Instant::now());
             if let Ok(others) = recorder::computers(&c.computer) {
-                camera.set_computer(&std::iter::once(c.computer.clone()).chain(others).collect::<Vec<_>>().join(" "));
+                camera.set_computer(
+                    &std::iter::once(c.computer.clone())
+                        .chain(others)
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                );
             }
         }
         let s = status(&camera);
-        let line = format!("{} · {} recordings · waiting to send: {}", s["link"].as_str().unwrap_or(""), s["recordings"], s["outbox"][0]);
+        let line = format!(
+            "{} · {} recordings · waiting to send: {}",
+            s["link"].as_str().unwrap_or(""),
+            s["recordings"],
+            s["outbox"][0]
+        );
         if line != said {
             eprintln!("homecamd camera: {line}");
             said = line;
         }
-        recording.look(encode_of(&s).unwrap_or((1080, 15)), s["recording"].as_bool().unwrap_or(false));
+        recording.look(
+            encode_of(&s).unwrap_or((1080, 15)),
+            s["recording"].as_bool().unwrap_or(false),
+        );
         thread::sleep(Duration::from_millis(500));
     }
     recording.stop();

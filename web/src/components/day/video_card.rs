@@ -1,6 +1,9 @@
 //! One video of a day's list.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::ask_day::is_recording;
 use crate::actions::day::day_times::video_secs;
@@ -16,7 +19,13 @@ use leptos::prelude::*;
 
 /// One video of the list: its picture, its length, when, where and what.
 #[component]
-pub(crate) fn VidCard(d: DayVideos, v: Vid, place: Signal<bool>, playing: Signal<Option<(String, String)>>, open: Callback<Vid>) -> impl IntoView {
+pub(crate) fn VidCard(
+    d: DayVideos,
+    v: Vid,
+    place: Signal<bool>,
+    playing: Signal<Option<(String, String)>>,
+    open: Callback<Vid>,
+) -> impl IntoView {
     let p = v.p.clone();
     let secs = video_secs(d, &p);
     let name = {
@@ -42,9 +51,25 @@ pub(crate) fn VidCard(d: DayVideos, v: Vid, place: Signal<bool>, playing: Signal
             } else {
                 w().day.the_end_is_missing.into()
             };
-            let template = if seen.is_empty() { w().day.video_label } else { w().day.video_seen };
-            let video = fill(template, &[("time", &time), ("name", &name.get()), ("seen", &seen), ("status", &what)]);
-            if on.get() { fill(w().day.video_playing, &[("video", &video)]) } else { video }
+            let template = if seen.is_empty() {
+                w().day.video_label
+            } else {
+                w().day.video_seen
+            };
+            let video = fill(
+                template,
+                &[
+                    ("time", &time),
+                    ("name", &name.get()),
+                    ("seen", &seen),
+                    ("status", &what),
+                ],
+            );
+            if on.get() {
+                fill(w().day.video_playing, &[("video", &video)])
+            } else {
+                video
+            }
         }
     };
     let pic = p.clone();

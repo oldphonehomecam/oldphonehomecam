@@ -11,7 +11,8 @@ use crate::models::found::Found;
 use leptos::prelude::*;
 
 pub(crate) fn another_home(a: Option<&Option<Found>>, b: Option<&Option<Found>>) -> bool {
-    let key = |f: Option<&Option<Found>>| f.map(|f| f.as_ref().map(|f| (f.id.clone(), f.name.clone(), f.secure.clone())));
+    let key =
+        |f: Option<&Option<Found>>| f.map(|f| f.as_ref().map(|f| (f.id.clone(), f.name.clone(), f.secure.clone())));
     key(a) != key(b)
 }
 
@@ -58,13 +59,21 @@ pub(crate) fn follow_home(found: Homes, on: RwSignal<bool>, lacks: Memo<Option<L
             return None;
         }
         // the home computer has one home, whatever an old link says
-        if found.lan.get() { homes.with(|v| v.first().cloned()) } else { found.chosen.get() }
+        if found.lan.get() {
+            homes.with(|v| v.first().cloned())
+        } else {
+            found.chosen.get()
+        }
     };
     Memo::new_with_compare(find, another_home)
 }
 
 /// Follow what people call that home.
-pub(crate) fn follow_home_name(home: Memo<Option<Found>>, homes: ReadSignal<Vec<Found>>, status: Status) -> Memo<String> {
+pub(crate) fn follow_home_name(
+    home: Memo<Option<Found>>,
+    homes: ReadSignal<Vec<Found>>,
+    status: Status,
+) -> Memo<String> {
     Memo::new(move |_| {
         if let Conn::In(h) = status.conn.get() {
             return h;

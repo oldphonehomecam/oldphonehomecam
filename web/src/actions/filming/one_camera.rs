@@ -28,8 +28,11 @@ pub(crate) async fn camera_lock() -> Res<Option<js_sys::Function>> {
     let opts = js_sys::Object::new();
     js::set(&opts, "ifAvailable", true);
     let request: js_sys::Function = js::get(&locks, "request").unchecked_into();
-    request.call3(&locks, &"homecam-camera".into(), &opts, &cb).map_err(msg)?;
-    rx.await.map_err(|_| w().camera.the_browser_dropped_the_camera.to_string())
+    request
+        .call3(&locks, &"homecam-camera".into(), &opts, &cb)
+        .map_err(msg)?;
+    rx.await
+        .map_err(|_| w().camera.the_browser_dropped_the_camera.to_string())
 }
 
 /// Lets go of the camera lock when dropped, if still holding it.

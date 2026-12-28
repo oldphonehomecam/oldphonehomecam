@@ -1,6 +1,8 @@
 """At most 100 lines of code a file. Blank lines and comments don't count."""
 
+import datetime as dt
 import re
+import sys
 import tomllib
 from pathlib import Path
 
@@ -42,10 +44,18 @@ def code_lines(path: Path, line_comment: re.Pattern | None, block_comment: re.Pa
     return sum(1 for line in text.splitlines() if line.strip() and not (line_comment and line_comment.match(line)))
 
 
+def approved(exempt: list[dict]) -> list[dict]:
+    """Return the longer files, each of which needs its reason and the day the owner approved it."""
+    for e in exempt:
+        if not e.get("why") or not isinstance(e.get("approved"), dt.date):
+            sys.exit(f"size: {e['path']}: say its reason (why) and the day the owner approved it (approved)")
+    return exempt
+
+
 def main() -> None:
     """Judge every file."""
     rule = tomllib.loads((HERE / "size.toml").read_text())
-    exempt = [re.compile(e["path"]) for e in rule["exempt"]]
+    exempt = [re.compile(e["path"]) for e in rule["written"] + approved(rule.get("exempt", []))]
     found = {}
     for path in files():
         name, how = rel(path), kind(path)

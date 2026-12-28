@@ -6,11 +6,15 @@ use wasm_bindgen::JsValue;
 
 /// This address in place of the page's own, without a new history entry.
 pub(crate) fn replace_url(url: &str) {
-    let _ = window().history().and_then(|h| h.replace_state_with_url(&JsValue::NULL, "", Some(url)));
+    let _ = window()
+        .history()
+        .and_then(|h| h.replace_state_with_url(&JsValue::NULL, "", Some(url)));
 }
 
 pub(crate) fn push_url(url: &str) {
-    let _ = window().history().and_then(|h| h.push_state_with_url(&JsValue::NULL, "", Some(url)));
+    let _ = window()
+        .history()
+        .and_then(|h| h.push_state_with_url(&JsValue::NULL, "", Some(url)));
 }
 
 /// Back (or forward) this many history entries.
@@ -26,7 +30,11 @@ pub(crate) fn hash() -> String {
 /// Current `/watch` path + query (without `#...`), used when returning from `<CameraView>`.
 pub(crate) fn watch_base_url() -> String {
     let search = window().location().search().unwrap_or_default();
-    if search.is_empty() { "/watch".into() } else { format!("/watch{search}") }
+    if search.is_empty() {
+        "/watch".into()
+    } else {
+        format!("/watch{search}")
+    }
 }
 
 /// What the address asks for: `#camera=<id>[&day=YYYY-MM-DD][&video=<id>][&all][&settings]`.
@@ -49,5 +57,8 @@ pub(crate) fn address() -> Option<Want> {
 /// The query parameter `name` of the page URL.
 pub fn param(name: &str) -> Option<String> {
     let search = window().location().search().ok()?;
-    web_sys::UrlSearchParams::new_with_str(&search).ok()?.get(name).filter(|v| !v.is_empty())
+    web_sys::UrlSearchParams::new_with_str(&search)
+        .ok()?
+        .get(name)
+        .filter(|v| !v.is_empty())
 }

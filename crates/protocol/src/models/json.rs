@@ -12,8 +12,18 @@ impl Msg {
     /// The reply to request `id`: its data, or the error.
     pub fn reply(id: u32, r: Result<serde_json::Value, String>) -> Self {
         match r {
-            Ok(data) => Self::Reply { id, ok: true, error: None, data },
-            Err(e) => Self::Reply { id, ok: false, error: Some(e), data: serde_json::Value::Null },
+            Ok(data) => Self::Reply {
+                id,
+                ok: true,
+                error: None,
+                data,
+            },
+            Err(e) => Self::Reply {
+                id,
+                ok: false,
+                error: Some(e),
+                data: serde_json::Value::Null,
+            },
         }
     }
 }

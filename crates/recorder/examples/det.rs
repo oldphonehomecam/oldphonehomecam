@@ -9,7 +9,13 @@ fn main() {
     for (i, f) in g.chunks_exact(n).enumerate().step_by(fps / 2) {
         let r = d.push(f);
         if r.active || r.moving {
-            println!("t={:.1} active={} moving={} blocks={}", i as f64 / fps as f64, r.active, r.moving, r.blocks);
+            println!(
+                "t={:.1} active={} moving={} blocks={}",
+                i as f64 / fps as f64,
+                r.active,
+                r.moving,
+                r.blocks
+            );
         }
     }
 }

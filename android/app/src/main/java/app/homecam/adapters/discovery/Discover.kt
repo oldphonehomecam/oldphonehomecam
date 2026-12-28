@@ -35,7 +35,9 @@ class Discover(ctx: Context, private val onFound: (Found) -> Unit) {
             override fun onStopDiscoveryFailed(type: String, error: Int) {}
         }
         listener = l
-        runCatching { nsd.discoverServices("_homecam._tcp", NsdManager.PROTOCOL_DNS_SD, l) }.onFailure { listener = null }
+        runCatching { nsd.discoverServices("_homecam._tcp", NsdManager.PROTOCOL_DNS_SD, l) }.onFailure {
+            listener = null
+        }
     }
 
     fun stop() {

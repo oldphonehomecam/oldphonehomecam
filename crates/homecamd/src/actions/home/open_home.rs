@@ -27,11 +27,21 @@ pub(crate) fn open_home(cfg: &Config) -> Result<(Arc<ThisComputer>, Option<Arc<C
     // read again for every connection (DHCP renewals, Wi-Fi reconnects); this is the fallback
     let lan_ip = lan_ip().unwrap_or_else(|| IpAddr::from([127, 0, 0, 1]));
     storage::claim_folder(&cfg.store, &cfg.home_id)?;
-    let own = cfg.https.map(|_| shared::tls::self_signed(&cfg.store, lan_ip)).transpose()?;
+    let own = cfg
+        .https
+        .map(|_| shared::tls::self_signed(&cfg.store, lan_ip))
+        .transpose()?;
     let store = Store::open_with(&cfg.store, cfg.index.as_deref())?;
     // the only computer of its home is in charge from the start
     let alone = alone(&store, cfg.join != Join::Own);
-    let computers = Computers::new(&cfg.store, cfg.https.map(|a| a.port()), cfg.join, cfg.times, alone, cfg.cloud.is_some())?;
+    let computers = Computers::new(
+        &cfg.store,
+        cfg.https.map(|a| a.port()),
+        cfg.join,
+        cfg.times,
+        alone,
+        cfg.cloud.is_some(),
+    )?;
     // its own link; else what the home's other computers gave it
     let cloud = cfg.cloud.clone().or_else(|| cloud_link(&cfg.store));
     let store_root = store.root().to_path_buf();
@@ -61,6 +71,10 @@ pub(crate) fn open_home(cfg: &Config) -> Result<(Arc<ThisComputer>, Option<Arc<C
         renamed: Notify::new(),
         wifi: Wifi::load(&cfg.store),
     });
-    eprintln!("homecamd: home computer for home {} on {lan_ip}, store {}", cfg.home_id, cfg.store.display());
+    eprintln!(
+        "homecamd: home computer for home {} on {lan_ip}, store {}",
+        cfg.home_id,
+        cfg.store.display()
+    );
     Ok((computer, own))
 }

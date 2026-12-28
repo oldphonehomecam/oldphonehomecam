@@ -11,7 +11,9 @@ pub(crate) const KEEP_BEHIND: f64 = 10.0;
 
 /// What a video or its buffer has: from, to, s.
 pub fn ranges(r: &web_sys::TimeRanges) -> Vec<(f64, f64)> {
-    (0..r.length()).filter_map(|i| Some((r.start(i).ok()?, r.end(i).ok()?))).collect()
+    (0..r.length())
+        .filter_map(|i| Some((r.start(i).ok()?, r.end(i).ok()?)))
+        .collect()
 }
 
 impl Player {
@@ -25,8 +27,14 @@ impl Player {
         self.idle().await;
         let mut b = bytes.to_vec();
         if let Err(e) = self.sb.append_buffer_with_u8_array(&mut b) {
-            let full = e.dyn_ref::<web_sys::DomException>().is_some_and(|e| e.name() == "QuotaExceededError");
-            return Err(if full { AppendError::Full } else { AppendError::Browser(msg(e)) });
+            let full = e
+                .dyn_ref::<web_sys::DomException>()
+                .is_some_and(|e| e.name() == "QuotaExceededError");
+            return Err(if full {
+                AppendError::Full
+            } else {
+                AppendError::Browser(msg(e))
+            });
         }
         self.idle().await;
         Ok(())

@@ -29,9 +29,24 @@ pub(super) fn block_stats(a: &[f32], b: &[f32], out: &mut [BlockPair]) {
                 }
             }
             let (ma, mb) = (sa / n, sb / n);
-            let (va, vb, cov) = ((saa / n - ma * ma).max(0.0), (sbb / n - mb * mb).max(0.0), sab / n - ma * mb);
-            let corr = if va > 0.0 && vb > 0.0 { cov / (va * vb).sqrt() } else { 0.0 };
-            out[by * GW + bx] = BlockPair { ma: ma as f32, sa: va.sqrt() as f32, mb: mb as f32, sb: vb.sqrt() as f32, corr: corr as f32, dsd: (va + vb - 2.0 * cov).max(0.0).sqrt() as f32 };
+            let (va, vb, cov) = (
+                (saa / n - ma * ma).max(0.0),
+                (sbb / n - mb * mb).max(0.0),
+                sab / n - ma * mb,
+            );
+            let corr = if va > 0.0 && vb > 0.0 {
+                cov / (va * vb).sqrt()
+            } else {
+                0.0
+            };
+            out[by * GW + bx] = BlockPair {
+                ma: ma as f32,
+                sa: va.sqrt() as f32,
+                mb: mb as f32,
+                sb: vb.sqrt() as f32,
+                corr: corr as f32,
+                dsd: (va + vb - 2.0 * cov).max(0.0).sqrt() as f32,
+            };
         }
     }
 }
@@ -59,8 +74,8 @@ pub(super) fn differs(s: &BlockPair, g: f32, n: f32) -> bool {
     let tex = (3.0 * n).max(4.0); // below this std a block has no usable structure
     let expect = g * s.sb; // b's contrast under a's light
     match (s.sa >= tex, expect >= tex) {
-        (true, true) => s.corr < 0.5,                                                                   // same texture?
+        (true, true) => s.corr < 0.5, // same texture?
         (false, false) => (s.ma - g * s.mb).abs() > (4.0 * n).max(12.0).max(0.25 * s.ma.max(g * s.mb)), // same tone?
-        _ => s.sa > 2.5 * expect.max(tex) || expect > 2.5 * s.sa.max(tex),                              // texture appeared or vanished
+        _ => s.sa > 2.5 * expect.max(tex) || expect > 2.5 * s.sa.max(tex), // texture appeared or vanished
     }
 }

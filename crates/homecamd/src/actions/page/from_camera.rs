@@ -14,7 +14,12 @@ impl Conn {
         // video kept on the camera only: listed here, the bytes stay there
         let places = computer.places(&camera);
         let on_camera_only = !places.home && !places.cloud;
-        let (want, ack) = self.inbox.have(&computer.store, pieces, |p| p.home_id == home_id && p.camera == camera && !p.kind.is_recap(), |_| on_camera_only);
+        let (want, ack) = self.inbox.have(
+            &computer.store,
+            pieces,
+            |p| p.home_id == home_id && p.camera == camera && !p.kind.is_recap(),
+            |_| on_camera_only,
+        );
         if !want.is_empty() {
             self.say(Msg::Want { hashes: want }).await;
         }
@@ -29,7 +34,9 @@ impl Conn {
             return;
         }
         let computer = &self.computer;
-        let Some((h, payload)) = protocol::decode_bin(&b) else { return };
+        let Some((h, payload)) = protocol::decode_bin(&b) else {
+            return;
+        };
         if h.id.starts_with("live/") {
             computer.publish_live(&self.device, b);
             return;
@@ -42,8 +49,13 @@ impl Conn {
                 let hash = piece.hash.clone();
                 let a = computer.clone();
                 let res = tokio::task::spawn_blocking(move || -> Result<(), String> {
-                    let prepared = storage::Store::prepare_put(&a.store_root, &piece, &bytes).map_err(|e| e.to_string())?;
-                    a.store.lock().expect("store lock").commit_put(prepared).map_err(|e| e.to_string())?;
+                    let prepared =
+                        storage::Store::prepare_put(&a.store_root, &piece, &bytes).map_err(|e| e.to_string())?;
+                    a.store
+                        .lock()
+                        .expect("store lock")
+                        .commit_put(prepared)
+                        .map_err(|e| e.to_string())?;
                     Ok(())
                 })
                 .await

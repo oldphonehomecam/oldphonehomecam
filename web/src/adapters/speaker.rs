@@ -23,7 +23,10 @@ impl Speaker {
         let ctx = AudioContext::new().ok()?;
         // asleep until there is something to play
         let _ = ctx.suspend();
-        Some(Rc::new(Self { ctx, until: Cell::new(0.0) }))
+        Some(Rc::new(Self {
+            ctx,
+            until: Cell::new(0.0),
+        }))
     }
 
     /// Start playing it, or say why not.

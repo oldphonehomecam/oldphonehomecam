@@ -10,7 +10,14 @@ use leptos::prelude::*;
 /// "10:24", "Fri 25 Dec, 12:23": since when, in the home's time zone.
 pub(crate) fn since(ms: Ms, tz: &str) -> String {
     let today = midnight(now_ms(), tz);
-    if ms >= today { hm(ms, tz) } else { fill(w().dates.date_at_time, &[("date", &short_day(ms, tz)), ("time", &hm(ms, tz))]) }
+    if ms >= today {
+        hm(ms, tz)
+    } else {
+        fill(
+            w().dates.date_at_time,
+            &[("date", &short_day(ms, tz)), ("time", &hm(ms, tz))],
+        )
+    }
 }
 
 thread_local! {
@@ -29,7 +36,13 @@ pub(crate) fn use_clock(hour12: bool) {
 
 /// The clock times are written on. Followed where that's possible: many are written only once.
 pub(crate) fn hour12() -> bool {
-    HOUR12.with(|s| if leptos::reactive::graph::Observer::get().is_some() { s.get() } else { s.get_untracked() })
+    HOUR12.with(|s| {
+        if leptos::reactive::graph::Observer::get().is_some() {
+            s.get()
+        } else {
+            s.get_untracked()
+        }
+    })
 }
 
 /// "14:05", "2:05 PM"
@@ -57,7 +70,13 @@ pub(crate) fn ago(ms: Ms, tz: &str) -> String {
         3600..86_400 => fill(w().dates.time_hours_ago, &[("n", &(s / 3600))]),
         _ => {
             let c = clock(ms, tz);
-            fill(w().dates.date_at_time, &[("date", &day_words(c, false, false)), ("time", &clock_words(c[3], c[4]))])
+            fill(
+                w().dates.date_at_time,
+                &[
+                    ("date", &day_words(c, false, false)),
+                    ("time", &clock_words(c[3], c[4])),
+                ],
+            )
         }
     }
 }
@@ -71,5 +90,9 @@ pub(crate) fn hm(ms: Ms, tz: &str) -> String {
 /// The clock time with its seconds: "14:02:31", "2:02:31 PM".
 pub(crate) fn hms(ms: Ms, tz: &str) -> String {
     let [_, _, _, h, mi, s] = clock(ms, tz);
-    if hour12() { format!("{}:{mi:02}:{s:02}\u{a0}{}", clock_hour(h as u32), half(h as u32)) } else { format!("{h:02}:{mi:02}:{s:02}") }
+    if hour12() {
+        format!("{}:{mi:02}:{s:02}\u{a0}{}", clock_hour(h as u32), half(h as u32))
+    } else {
+        format!("{h:02}:{mi:02}:{s:02}")
+    }
 }

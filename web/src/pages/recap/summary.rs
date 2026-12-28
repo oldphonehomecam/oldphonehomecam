@@ -19,7 +19,13 @@ use leptos::prelude::*;
 
 /// What our server made of a finished day: the film, a few moments, and who was off.
 #[component]
-pub(crate) fn Summary(home: HomeCtx, r: DayRecap, only: Signal<Option<String>>, film: Layer, open: Callback<Want>) -> impl IntoView {
+pub(crate) fn Summary(
+    home: HomeCtx,
+    r: DayRecap,
+    only: Signal<Option<String>>,
+    film: Layer,
+    open: Callback<Want>,
+) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let recaps = expect_context::<Recaps>();
     let tz = StoredValue::new(home.info.with_untracked(|s| s.tz.clone()));
@@ -29,8 +35,21 @@ pub(crate) fn Summary(home: HomeCtx, r: DayRecap, only: Signal<Option<String>>, 
     }
     let all = move || only.with(Option::is_none);
     let r = StoredValue::new(r);
-    let video = StoredValue::new(r.with_value(|r| r.video.clone()).filter(|_| !ctx.quota_hit.get_untracked()));
-    let s = SummedUp { recaps, home, name, tz, r, video, only, film, open };
+    let video = StoredValue::new(
+        r.with_value(|r| r.video.clone())
+            .filter(|_| !ctx.quota_hit.get_untracked()),
+    );
+    let s = SummedUp {
+        recaps,
+        home,
+        name,
+        tz,
+        r,
+        video,
+        only,
+        film,
+        open,
+    };
     let times = RwSignal::new(false);
     view! {
         <Show when=all>{move || s.card()}{move || s.moments()}</Show>
@@ -56,12 +75,20 @@ pub(crate) struct SummedUp {
 impl SummedUp {
     /// The film, or its picture with a play button.
     pub(crate) fn card(self) -> Option<AnyView> {
-        let Self { recaps, name, tz, r, film, .. } = self;
+        let Self {
+            recaps,
+            name,
+            tz,
+            r,
+            film,
+            ..
+        } = self;
         let v = self.video.get_value()?;
         let poster = r.with_value(|r| r.video.as_ref().and_then(|v| v.picture.clone()));
         let (tz, name) = (tz.get_value(), name.get_value());
         Some(if film.is_open() {
-            view! { <DayFilm v=v home=name r=r.get_value() tz=tz close=Callback::new(move |()| film.close()) /> }.into_any()
+            view! { <DayFilm v=v home=name r=r.get_value() tz=tz close=Callback::new(move |()| film.close()) /> }
+                .into_any()
         } else {
             view! {
                 <button type="button" class="bare film" on:click=move |_| { recaps.play.set_value(true); film.open(); }>

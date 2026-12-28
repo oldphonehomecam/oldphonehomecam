@@ -14,11 +14,18 @@ pub(crate) fn deleted_key(home_id: &str, camera: &str, recording: &str) -> Strin
 
 /// The owner deleted this recording.
 pub fn mark_deleted(store: &mut Store, home_id: &str, camera: &str, recording: &str) -> Result<(), Error> {
-    Ok(store.set(&deleted_key(home_id, camera, recording), &crate::adapters::clock::now_ms().to_string())?)
+    Ok(store.set(
+        &deleted_key(home_id, camera, recording),
+        &crate::adapters::clock::now_ms().to_string(),
+    )?)
 }
 
 pub fn is_deleted(store: &Store, home_id: &str, camera: &str, recording: &str) -> bool {
-    store.get(&deleted_key(home_id, camera, recording)).ok().flatten().is_some()
+    store
+        .get(&deleted_key(home_id, camera, recording))
+        .ok()
+        .flatten()
+        .is_some()
 }
 
 /// Drop a recording the owner deleted and remember the delete. False when it was deleted here

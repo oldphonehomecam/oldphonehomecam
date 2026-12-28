@@ -19,7 +19,11 @@ class Setup(private val screen: Screen, showRecording: () -> Unit) {
         if (screen.mode != next) scan.stop()
         screen.mode = next
         // a paired camera keeps the way it was paired until it's paired again
-        if (!screen.saved.isPaired()) screen.saved.edit { putString("mode", if (next == Mode.Cloud) "cloud" else "local") }
+        if (!screen.saved.isPaired()) {
+            screen.saved.edit {
+                putString("mode", if (next == Mode.Cloud) "cloud" else "local")
+            }
+        }
         cloud.showError(null)
         screen.refresh()
     }

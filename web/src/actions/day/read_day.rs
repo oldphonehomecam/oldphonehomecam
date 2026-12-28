@@ -19,20 +19,40 @@ impl DayVideos {
             return;
         };
         self.turn.update_value(|t| *t += 1);
-        let (mine, day, tz, home_id) = (self.turn.get_value(), self.day.get_untracked(), self.tz(), self.home_id());
+        let (mine, day, tz, home_id) = (
+            self.turn.get_value(),
+            self.day.get_untracked(),
+            self.tz(),
+            self.home_id(),
+        );
         let (end, now) = (end_of(day, &tz), clock::now_ms());
         let cameras = untrack(|| self.cameras());
         // from a little before each one's newest: it may have ended since, or come late
         let from = |camera: &str| {
-            let old = self.whole_at.with_value(|w| w.get(camera).is_none_or(|at| now - at > 300_000));
+            let old = self
+                .whole_at
+                .with_value(|w| w.get(camera).is_none_or(|at| now - at > 300_000));
             let newest = self.newest_known(camera);
-            if whole || old { (day, true) } else { (newest.map_or(day, |t| (t - 600_000).max(day)), false) }
+            if whole || old {
+                (day, true)
+            } else {
+                (newest.map_or(day, |t| (t - 600_000).max(day)), false)
+            }
         };
-        let asks: Vec<(String, Ms, bool)> = cameras.into_iter().map(|(id, _)| (id.clone(), from(&id).0, from(&id).1)).collect();
+        let asks: Vec<(String, Ms, bool)> = cameras
+            .into_iter()
+            .map(|(id, _)| (id.clone(), from(&id).0, from(&id).1))
+            .collect();
         spawn_local(async move {
-            let got =
-                futures::future::join_all(asks.iter().map(|(camera, from, _)| c.query::<Vec<Recording>>(Query::Recordings { home_id: home_id.clone(), camera: camera.clone(), from: *from, to: end })))
-                    .await;
+            let got = futures::future::join_all(asks.iter().map(|(camera, from, _)| {
+                c.query::<Vec<Recording>>(Query::Recordings {
+                    home_id: home_id.clone(),
+                    camera: camera.clone(),
+                    from: *from,
+                    to: end,
+                })
+            }))
+            .await;
             if self.turn.try_get_value() != Some(mine) {
                 return;
             }
@@ -64,7 +84,8 @@ impl DayVideos {
             let none = !failed.is_empty() && recordings.is_empty();
             self.failed.set(failed);
             if none && self.state.get_untracked() != Load::Ready {
-                self.state.set(Load::Failed(crate::actions::wording::reasons::reason_sentence(&why)));
+                self.state
+                    .set(Load::Failed(crate::actions::wording::reasons::reason_sentence(&why)));
                 return;
             }
             cache::put(&cache::videos_key(&home_id, day), &recordings);
@@ -75,11 +96,15 @@ impl DayVideos {
     /// Everything known of the day, shown or waiting.
     pub(crate) fn known(self) -> Vec<Recording> {
         let of = |v: &Vec<Vid>| v.iter().map(|v| v.p.clone()).collect();
-        self.waiting.with_untracked(|w| w.as_ref().map(of)).unwrap_or_else(|| self.all.with_untracked(of))
+        self.waiting
+            .with_untracked(|w| w.as_ref().map(of))
+            .unwrap_or_else(|| self.all.with_untracked(of))
     }
 
     pub(crate) fn newest_known(self, camera: &str) -> Option<Ms> {
         let of = |v: &Vec<Vid>| v.iter().find(|v| v.p.camera == camera).map(|v| v.p.start);
-        self.waiting.with_untracked(|w| w.as_ref().map(of)).unwrap_or_else(|| self.all.with_untracked(of))
+        self.waiting
+            .with_untracked(|w| w.as_ref().map(of))
+            .unwrap_or_else(|| self.all.with_untracked(of))
     }
 }

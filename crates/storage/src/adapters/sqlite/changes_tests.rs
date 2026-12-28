@@ -24,10 +24,19 @@ fn a_home_from_before_shares_what_a_new_version_does() {
     let mut s = store("older");
     s.track().unwrap();
     // as an older version made it, sharing less
-    s.db.execute_batch("DROP TRIGGER kv_new; CREATE TRIGGER kv_new AFTER INSERT ON kv WHEN NEW.key IN ('owner') BEGIN SELECT 1; END;").unwrap();
+    s.db.execute_batch(
+        "DROP TRIGGER kv_new; CREATE TRIGGER kv_new AFTER INSERT ON kv WHEN NEW.key IN ('owner') BEGIN SELECT 1; END;",
+    )
+    .unwrap();
     s.track().unwrap();
     s.set("home_hour12", "1").unwrap();
-    let noted: i64 = s.db.query_row("SELECT COUNT(*) FROM changed WHERE key = 'k:home_hour12' AND at > 1", [], |r| r.get(0)).unwrap();
+    let noted: i64 =
+        s.db.query_row(
+            "SELECT COUNT(*) FROM changed WHERE key = 'k:home_hour12' AND at > 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
     assert_eq!(noted, 1);
 }
 
@@ -40,7 +49,10 @@ fn settings_changed_on_either_side_meet_and_the_newest_wins() {
     a.track().unwrap();
     b.track().unwrap();
     meet(&mut a, &mut b);
-    assert_eq!((b.get("owner").unwrap().as_deref(), b.get("viewer:x").unwrap()), (Some("hash"), None));
+    assert_eq!(
+        (b.get("owner").unwrap().as_deref(), b.get("viewer:x").unwrap()),
+        (Some("hash"), None)
+    );
     assert_eq!(b.cameras("home").unwrap()[0].name, "Porch");
 
     // cut off from each other, both change: the later one stays on both
@@ -74,9 +86,33 @@ fn settings_changed_on_either_side_meet_and_the_newest_wins() {
     put(&mut c, Kind::Chunk, 1, b"stays");
     c.start_over().unwrap();
     meet(&mut a, &mut c);
-    assert_eq!((a.get("retention").unwrap().as_deref(), c.get("retention").unwrap().as_deref()), (Some("from b"), Some("from b")));
+    assert_eq!(
+        (
+            a.get("retention").unwrap().as_deref(),
+            c.get("retention").unwrap().as_deref()
+        ),
+        (Some("from b"), Some("from b"))
+    );
     assert_eq!(c.span("home", None, Kind::Chunk).unwrap(), (Some(1), Some(1)));
     // only what is shared, whatever another computer sends
-    assert!(!a.apply("home", &Change { key: "k:viewer:x".into(), at: i64::MAX, value: Some("no".into()) }).unwrap());
-    assert!(!a.apply("home", &Change { key: "c:other/k-1".into(), at: i64::MAX, value: Some("{}".into()) }).unwrap());
+    assert!(!a
+        .apply(
+            "home",
+            &Change {
+                key: "k:viewer:x".into(),
+                at: i64::MAX,
+                value: Some("no".into())
+            }
+        )
+        .unwrap());
+    assert!(!a
+        .apply(
+            "home",
+            &Change {
+                key: "c:other/k-1".into(),
+                at: i64::MAX,
+                value: Some("{}".into())
+            }
+        )
+        .unwrap());
 }

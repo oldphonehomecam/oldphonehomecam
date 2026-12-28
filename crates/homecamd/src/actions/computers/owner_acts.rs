@@ -16,7 +16,10 @@ impl ThisComputer {
         match what {
             ComputerAct::Approve => {
                 let asks = me.pending.lock().expect("pending lock");
-                asks.get(id).ok_or("it isn't asking any more: look at its screen")?.yes.send_replace(Some(true));
+                asks.get(id)
+                    .ok_or("it isn't asking any more: look at its screen")?
+                    .yes
+                    .send_replace(Some(true));
             }
             ComputerAct::Remove => {
                 if let Some(p) = me.pending.lock().expect("pending lock").get(id) {
@@ -31,7 +34,9 @@ impl ThisComputer {
                 }
                 {
                     let mut st = self.store.lock().expect("store lock");
-                    st.delete_key(&format!("{RECORD}{id}")).and_then(|()| st.remove_computer(id)).map_err(|e| e.to_string())?;
+                    st.delete_key(&format!("{RECORD}{id}"))
+                        .and_then(|()| st.remove_computer(id))
+                        .map_err(|e| e.to_string())?;
                 }
                 let gone = me.live.lock().expect("live lock").remove(id);
                 if let Some(say) = gone.and_then(|l| l.say) {
@@ -42,7 +47,11 @@ impl ThisComputer {
                 if !records(self).contains_key(id) {
                     return Err("no such computer in this home".into());
                 }
-                self.store.lock().expect("store lock").set("main", id).map_err(|e| e.to_string())?;
+                self.store
+                    .lock()
+                    .expect("store lock")
+                    .set("main", id)
+                    .map_err(|e| e.to_string())?;
             }
         }
         self.health_changed.notify_one();

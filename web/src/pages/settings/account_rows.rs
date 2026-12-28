@@ -1,6 +1,9 @@
 //! The account: who this is, the other devices, logging out.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::settings::op::Op;
@@ -19,7 +22,11 @@ pub(crate) fn AccountRows(conn: Connection) -> impl IntoView {
     let ctx = conn.ctx;
     let who = move || {
         let a = ctx.account.get();
-        let email = if a.email.is_empty() { w().account.owner.into() } else { a.email.clone() };
+        let email = if a.email.is_empty() {
+            w().account.owner.into()
+        } else {
+            a.email.clone()
+        };
         // no plans in the app
         let plan = (!android::in_app() && !a.plan.is_empty()).then(|| a.plan_title().to_string());
         view! { <li><div class="srow"><span class="text"><span class="title">{email}</span>{plan.map(|p| view! { <span class="sub">{p}</span> })}</span></div></li> }
@@ -68,7 +75,11 @@ pub(crate) fn OtherDevices() -> impl IntoView {
     let op = Op::new();
     let done = RwSignal::new(String::new());
     let click = move |_| {
-        op.run(w().settings.logout_others_failed, http::fetch_method("POST", "/api/me/logout-others", None), move |body| done.set(logged_out(&body).to_string()));
+        op.run(
+            w().settings.logout_others_failed,
+            http::fetch_method("POST", "/api/me/logout-others", None),
+            move |body| done.set(logged_out(&body).to_string()),
+        );
     };
     view! {
         <li>

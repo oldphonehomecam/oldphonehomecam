@@ -19,11 +19,25 @@ pub(crate) struct Want {
 impl Want {
     pub(crate) fn url(&self) -> String {
         let part = |k: &str, v: &Option<String>| v.as_ref().map_or_default(|v| format!("&{k}={v}"));
-        format!("#camera={}{}{}{}{}", self.camera, part("day", &self.day), part("video", &self.video), if self.all { "&all" } else { "" }, if self.settings { "&settings" } else { "" })
+        format!(
+            "#camera={}{}{}{}{}",
+            self.camera,
+            part("day", &self.day),
+            part("video", &self.video),
+            if self.all { "&all" } else { "" },
+            if self.settings { "&settings" } else { "" }
+        )
     }
 
     /// One of a day's videos, tapped among all cameras' (or `all: false`, its camera's).
     pub(crate) fn video(v: &Vid, day: Option<String>, all: bool) -> Self {
-        Self { camera: v.p.camera.clone(), day, video: Some(v.p.id.clone()), all, settings: false, play: true }
+        Self {
+            camera: v.p.camera.clone(),
+            day,
+            video: Some(v.p.id.clone()),
+            all,
+            settings: false,
+            play: true,
+        }
     }
 }

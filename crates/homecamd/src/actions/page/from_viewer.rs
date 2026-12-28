@@ -15,11 +15,16 @@ impl Conn {
             Query::Health { .. } => Ok(serde_json::to_value(computer.health()).expect("health serializes")),
             // only the server makes them: asked through the link when there is one
             Query::DayRecap { .. } => computer.ask_cloud(query.clone()).await,
-            Query::Fetch { hash } => match send_pieces::stream_piece(&computer.store, hash, self.tx.clone(), Out::Binary).await {
-                Ok(true) => Ok(serde_json::Value::Null),
-                Ok(false) => computer.pull(hash, Waiter::Viewer(self.tx.clone())).await.map(|()| serde_json::Value::Null),
-                Err(e) => Err(e),
-            },
+            Query::Fetch { hash } => {
+                match send_pieces::stream_piece(&computer.store, hash, self.tx.clone(), Out::Binary).await {
+                    Ok(true) => Ok(serde_json::Value::Null),
+                    Ok(false) => computer
+                        .pull(hash, Waiter::Viewer(self.tx.clone()))
+                        .await
+                        .map(|()| serde_json::Value::Null),
+                    Err(e) => Err(e),
+                }
+            }
             q => answer_query::query(&computer.store, q),
         };
         self.say(Msg::reply(id, reply)).await;

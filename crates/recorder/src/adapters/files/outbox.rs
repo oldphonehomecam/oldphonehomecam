@@ -24,7 +24,12 @@ impl Outbox {
     pub fn open(dir: PathBuf, home_id: &str, camera: &str) -> Result<Self, String> {
         let kept = dir.join("kept");
         fs::create_dir_all(&kept).map_err(|e| format!("outbox: {e}"))?;
-        Ok(Self { dir, kept, home_id: home_id.into(), camera: camera.into() })
+        Ok(Self {
+            dir,
+            kept,
+            home_id: home_id.into(),
+            camera: camera.into(),
+        })
     }
 
     pub fn put(&self, p: &Piece, bytes: &[u8]) -> Result<(), String> {
@@ -88,7 +93,11 @@ impl Outbox {
     /// The owner deleted a recording: whatever of it is waiting or kept goes.
     pub fn forget(&self, recording: &str) {
         for dir in [&self.dir, &self.kept] {
-            for p in self.list(dir).into_iter().filter(|p| p.recording.as_deref() == Some(recording)) {
+            for p in self
+                .list(dir)
+                .into_iter()
+                .filter(|p| p.recording.as_deref() == Some(recording))
+            {
                 let _ = fs::remove_file(dir.join(name(&p)));
             }
         }

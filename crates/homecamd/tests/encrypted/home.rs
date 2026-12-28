@@ -48,7 +48,11 @@ impl Home {
             join: Join::Own,
             times: Times::default(),
         };
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
         rt.spawn(async move { run(cfg).await.map_err(|e| eprintln!("stopped: {e}")) });
         self.rt = Some(rt);
     }
@@ -73,5 +77,9 @@ impl Drop for Home {
 }
 
 pub fn port() -> u16 {
-    std::net::TcpListener::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port()
+    std::net::TcpListener::bind("0.0.0.0:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }

@@ -67,11 +67,20 @@ pub(crate) struct Computers {
 }
 
 impl Computers {
-    pub(crate) fn new(dir: &std::path::Path, port: Option<u16>, join: Join, times: Times, alone: bool, own_link: bool) -> Result<Self, Error> {
+    pub(crate) fn new(
+        dir: &std::path::Path,
+        port: Option<u16>,
+        join: Join,
+        times: Times,
+        alone: bool,
+        own_link: bool,
+    ) -> Result<Self, Error> {
         let name = computer_name();
         let certificate = std::fs::read(dir.join("computer-tls.crt")).ok().and_then(|pem| {
             use rustls::pki_types::pem::PemObject;
-            rustls::pki_types::CertificateDer::from_pem_slice(&pem).ok().map(|c| domain::hash(&c))
+            rustls::pki_types::CertificateDer::from_pem_slice(&pem)
+                .ok()
+                .map(|c| domain::hash(&c))
         });
         let file = dir.join("computer.key");
         let key = DeviceKey::load(&file)?;

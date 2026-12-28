@@ -1,4 +1,5 @@
-//! Playing fragmented MP4 in a `<video>` through Media Source Extensions (`ManagedMediaSource` where that is what the browser has, as on iPhones).
+//! Playing fragmented MP4 in a `<video>` through Media Source Extensions (`ManagedMediaSource` where that is
+//! what the browser has, as on iPhones).
 
 use crate::adapters::clock::sleep;
 use crate::adapters::js::msg;
@@ -72,8 +73,20 @@ impl Player {
             }
             sleep(20).await;
         }
-        let add: js_sys::Function = js::get(&ms, "addSourceBuffer").dyn_into().map_err(|_| OpenError::MissingSourceBuffer)?;
-        let sb: SourceBuffer = add.call1(&ms, &mime.into()).map_err(|_| OpenError::UnsupportedCodec)?.unchecked_into();
-        Ok(Self { video: video.clone(), ms, sb, url: Some(url), last_end: Cell::new(0.0), step: Cell::new(0.0) })
+        let add: js_sys::Function = js::get(&ms, "addSourceBuffer")
+            .dyn_into()
+            .map_err(|_| OpenError::MissingSourceBuffer)?;
+        let sb: SourceBuffer = add
+            .call1(&ms, &mime.into())
+            .map_err(|_| OpenError::UnsupportedCodec)?
+            .unchecked_into();
+        Ok(Self {
+            video: video.clone(),
+            ms,
+            sb,
+            url: Some(url),
+            last_end: Cell::new(0.0),
+            step: Cell::new(0.0),
+        })
     }
 }

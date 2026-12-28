@@ -29,9 +29,18 @@ pub fn split(mp4: &[u8]) -> Result<Split, String> {
             b"mdat" => {
                 let (mut bytes, base, dur, n, key) = cur.take().ok_or("mdat without moof")?;
                 bytes.extend_from_slice(whole);
-                let ts = info.as_ref().map_or_else(|| i64::from(TIMESCALE), |i| i64::from(i.timescale)).max(1);
+                let ts = info
+                    .as_ref()
+                    .map_or_else(|| i64::from(TIMESCALE), |i| i64::from(i.timescale))
+                    .max(1);
                 let us = |v: u64| (i128::from(v) * 1_000_000 / i128::from(ts)) as i64;
-                fragments.push(Fragment { bytes, start: us(base), duration: us(dur), key, samples: n });
+                fragments.push(Fragment {
+                    bytes,
+                    start: us(base),
+                    duration: us(dur),
+                    key,
+                    samples: n,
+                });
             }
             b"styp" | b"sidx" | b"prft" => pending.extend_from_slice(whole),
             _ => {}
@@ -47,5 +56,10 @@ pub fn split(mp4: &[u8]) -> Result<Split, String> {
         }
     }
     let timescale = info.as_ref().map_or(TIMESCALE, |i| i.timescale);
-    Ok(Split { init, track: info.and_then(|i| i.track), fragments, timescale })
+    Ok(Split {
+        init,
+        track: info.and_then(|i| i.track),
+        fragments,
+        timescale,
+    })
 }

@@ -22,13 +22,20 @@ impl Store {
 
     /// A chunk that starts after its recording's video ended (the camera sent it before it knew).
     pub(super) fn past_video(&self, p: &Piece) -> Result<bool> {
-        let (Kind::Chunk, Some(recording)) = (p.kind, &p.recording) else { return Ok(false) };
-        Ok(self.recording(&p.home_id, &p.camera, recording)?.and_then(|r| r.video_end).is_some_and(|end| p.t0 > end))
+        let (Kind::Chunk, Some(recording)) = (p.kind, &p.recording) else {
+            return Ok(false);
+        };
+        Ok(self
+            .recording(&p.home_id, &p.camera, recording)?
+            .and_then(|r| r.video_end)
+            .is_some_and(|end| p.t0 > end))
     }
 
     /// Delete the chunks of a closed recording past its video's end.
     pub(super) fn prune_video(&mut self, rec: &Recording) -> Result<()> {
-        let Some(end) = rec.video_end.filter(|_| !rec.open) else { return Ok(()) };
+        let Some(end) = rec.video_end.filter(|_| !rec.open) else {
+            return Ok(());
+        };
         let rows = self.rows("SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND recording = ?3 AND kind = 'chunk' AND t0 > ?4", params![rec.home_id, rec.camera, rec.id, end])?;
         self.delete_rows(&rows).map(|_| ())
     }

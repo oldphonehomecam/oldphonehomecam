@@ -23,11 +23,17 @@ pub(crate) async fn camera(password: &'static str) -> u16 {
             let signed = || {
                 let (nonce, created) = (BASE64_STANDARD.decode(text(&q, "Nonce")?).ok()?, text(&q, "Created")?);
                 let fresh = (created.parse::<jiff::Timestamp>().ok()?.as_second() - now).abs() < 5;
-                let digest = Sha1::new().chain_update(nonce).chain_update(&created).chain_update(password).finalize();
+                let digest = Sha1::new()
+                    .chain_update(nonce)
+                    .chain_update(&created)
+                    .chain_update(password)
+                    .finalize();
                 Some(fresh && text(&q, "Password")? == BASE64_STANDARD.encode(digest))
             };
             let body = if q.contains("GetSystemDateAndTime") {
-                let t = jiff::Timestamp::from_second(now).unwrap().to_zoned(jiff::tz::TimeZone::UTC);
+                let t = jiff::Timestamp::from_second(now)
+                    .unwrap()
+                    .to_zoned(jiff::tz::TimeZone::UTC);
                 format!(
                     "<tt:UTCDateTime><tt:Hour>{}</tt:Hour><tt:Minute>{}</tt:Minute><tt:Second>{}</tt:Second><tt:Year>{}</tt:Year><tt:Month>{}</tt:Month><tt:Day>{}</tt:Day></tt:UTCDateTime>",
                     t.hour(),
@@ -45,10 +51,15 @@ pub(crate) async fn camera(password: &'static str) -> u16 {
                 assert!(q.starts_with("POST /media/here "));
                 RECORDER.into()
             } else {
-                format!("<tt:Uri>rtsp://10.1.1.1:8554/{}?a=1&amp;b=2</tt:Uri>", text(&q, "ProfileToken").unwrap())
+                format!(
+                    "<tt:Uri>rtsp://10.1.1.1:8554/{}?a=1&amp;b=2</tt:Uri>",
+                    text(&q, "ProfileToken").unwrap()
+                )
             };
             let xml = format!("<s:Envelope>{body}</s:Envelope>");
-            s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{xml}", xml.len()).as_bytes()).await.unwrap();
+            s.write_all(format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{xml}", xml.len()).as_bytes())
+                .await
+                .unwrap();
         }
     });
     port

@@ -18,7 +18,9 @@ impl ThisCamera {
         self.stuck.set(false);
         let ask = self.asks.get_value().wrapping_add(1);
         self.asks.set_value(ask);
-        let still = move || self.asks.try_get_value() == Some(ask) && self.preview.try_get_untracked() == Some(Preview::Opening);
+        let still = move || {
+            self.asks.try_get_value() == Some(ask) && self.preview.try_get_untracked() == Some(Preview::Opening)
+        };
         set_timeout(move || self.slow.set(still()), std::time::Duration::from_secs(1));
         set_timeout(move || self.stuck.set(still()), std::time::Duration::from_secs(10));
         if !secure_page() {
@@ -52,7 +54,11 @@ impl ThisCamera {
     }
 
     pub(crate) fn switch(self) {
-        let other = if self.lens.get_untracked() == "user" { "environment" } else { "user" };
+        let other = if self.lens.get_untracked() == "user" {
+            "environment"
+        } else {
+            "user"
+        };
         storage::local_set("hc_facing", other);
         self.lens.set(other.into());
         self.show();
@@ -76,7 +82,9 @@ pub(crate) fn retry_when_allowed(c: &ThisCamera) {
         let Ok(status) = js::wait_any(asked).await else { return };
         let st = status.clone();
         let changed = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
-            if js::get(&st, "state").as_string().as_deref() == Some("granted") && c.preview.try_get_untracked() == Some(Preview::Opening) {
+            if js::get(&st, "state").as_string().as_deref() == Some("granted")
+                && c.preview.try_get_untracked() == Some(Preview::Opening)
+            {
                 c.show();
             }
         });

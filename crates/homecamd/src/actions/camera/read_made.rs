@@ -12,7 +12,14 @@ use crate::adapters::ffmpeg::last_picture::Latest;
 use crate::adapters::ffmpeg::pipe::Pipe;
 use crate::models::h264::{extract_headers, has_nal, AuSplitter};
 
-pub(crate) fn read_video(video: &mut impl Read, camera: &Camera, latest: &Mutex<Latest>, (w, h): (u32, u32), fps: u32, t0_us: i64) {
+pub(crate) fn read_video(
+    video: &mut impl Read,
+    camera: &Camera,
+    latest: &Mutex<Latest>,
+    (w, h): (u32, u32),
+    fps: u32,
+    t0_us: i64,
+) {
     let (mut split, mut buf, mut n, mut configured) = (AuSplitter::default(), vec![0u8; 1 << 16], 0i64, false);
     let mut sps_pps = Vec::new();
     while let Ok(k @ 1..) = video.read(&mut buf) {

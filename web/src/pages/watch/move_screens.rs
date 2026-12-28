@@ -12,8 +12,12 @@ use leptos::prelude::*;
 impl Screen {
     /// From a tile or a video's picture.
     pub(crate) fn open(self, home: HomeCtx, w: Want) {
-        let sel = w.video.as_ref().map_or_else(|| card_sel(&w.camera), |v| format!(".vid[data-camera=\"{}\"][data-id=\"{v}\"]", w.camera));
-        self.came_from.set_value((page::window().scroll_y().unwrap_or(0.0), sel));
+        let sel = w.video.as_ref().map_or_else(
+            || card_sel(&w.camera),
+            |v| format!(".vid[data-camera=\"{}\"][data-id=\"{v}\"]", w.camera),
+        );
+        self.came_from
+            .set_value((page::window().scroll_y().unwrap_or(0.0), sel));
         push_url(&w.url());
         self.pushed.set_value((true, false));
         self.enter(home, w);

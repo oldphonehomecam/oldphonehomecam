@@ -14,4 +14,5 @@ class Lenses(prov: ProcessCameraProvider) {
     internal fun choose(wanted: Boolean): CameraSelector = lens(front = (wanted && front) || !back)
 }
 
-internal fun lens(front: Boolean): CameraSelector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+internal fun lens(front: Boolean): CameraSelector =
+    if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA

@@ -1,6 +1,9 @@
 //! Today's videos on the first page.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::homes::ctx::Ctx;
@@ -19,7 +22,13 @@ use leptos::prelude::*;
 /// Today's videos on the first page, going on into yesterday when there are few. With several homes,
 /// each one's newest, and its days.
 #[component]
-pub(crate) fn TodayList(home: HomeCtx, today: DayVideos, several: Memo<bool>, open: Callback<Vid>, open_day: Callback<Ms>) -> impl IntoView {
+pub(crate) fn TodayList(
+    home: HomeCtx,
+    today: DayVideos,
+    several: Memo<bool>,
+    open: Callback<Vid>,
+    open_day: Callback<Ms>,
+) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let none = Signal::stored(None::<String>);
     let playing = Signal::stored(None::<(String, String)>);
@@ -37,7 +46,14 @@ pub(crate) fn TodayList(home: HomeCtx, today: DayVideos, several: Memo<bool>, op
     let yesterday = move || {
         let tz = home.info.with_untracked(|s| s.tz.clone());
         let before = DayVideos::follow(ctx, home, midnight(today.day.get_untracked() - DAY / 2, &tz));
-        let some = Memo::new(move |_| before.all.with(|v| v.iter().take(6usize.saturating_sub(n.get())).cloned().collect::<Vec<_>>()));
+        let some = Memo::new(move |_| {
+            before.all.with(|v| {
+                v.iter()
+                    .take(6usize.saturating_sub(n.get()))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+        });
         view! {
             <Show when=move || !some.with(Vec::is_empty)>
                 <section class="hour">

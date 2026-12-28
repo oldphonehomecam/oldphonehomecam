@@ -6,7 +6,9 @@ use std::time::Duration;
 /// Only a camera at home: this computer isn't a way to reach the rest of the internet.
 pub(crate) async fn at_home(host: &str) -> Result<(), String> {
     let found = tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((host, 554))).await;
-    let Ok(Ok(found)) = found else { return Err("no camera has that name on this network".into()) };
+    let Ok(Ok(found)) = found else {
+        return Err("no camera has that name on this network".into());
+    };
     let all: Vec<IpAddr> = found.map(|a| a.ip()).collect();
     let near = |ip: &IpAddr| match ip {
         IpAddr::V4(v) => v.is_private() || v.is_link_local() || v.is_loopback(),

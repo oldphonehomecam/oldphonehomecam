@@ -48,7 +48,10 @@ impl V {
         if self.mode.try_get_untracked() != Some(Mode::Live) {
             return;
         }
-        if let (Some(c), Some(id)) = (self.ctx.client.try_get_untracked().flatten(), self.id.try_get_untracked()) {
+        if let (Some(c), Some(id)) = (
+            self.ctx.client.try_get_untracked().flatten(),
+            self.id.try_get_untracked(),
+        ) {
             c.watch(&self.home_id(), &id, None);
         }
         self.halt();

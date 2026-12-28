@@ -1,6 +1,9 @@
 //! What the server made of a home's day: read, and kept for the next time.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -33,5 +36,15 @@ pub(crate) fn seen_key(home_id: &str) -> String {
 /// The recap's cameras whose gaps say something: one that keeps no pictures between videos has one in
 /// every quiet half hour.
 pub(crate) fn known_gaps(home: HomeCtx, r: &DayRecap) -> Vec<&CameraRecap> {
-    r.cameras.iter().filter(|c| home.info.with(|s| s.cameras.iter().find(|x| x.id == c.camera).is_none_or(|x| x.settings.between != domain::Between::Nothing))).collect()
+    r.cameras
+        .iter()
+        .filter(|c| {
+            home.info.with(|s| {
+                s.cameras
+                    .iter()
+                    .find(|x| x.id == c.camera)
+                    .is_none_or(|x| x.settings.between != domain::Between::Nothing)
+            })
+        })
+        .collect()
 }

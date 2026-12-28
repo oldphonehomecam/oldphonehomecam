@@ -22,7 +22,12 @@ pub struct Settings {
 impl Settings {
     pub fn read() -> Result<Self, String> {
         let (root, home_id) = (PathBuf::from(need_env("STORE_DIR")?), need_env("HOME_ID")?);
-        Ok(Self { root, home_id, index: opt_env("INDEX_FILE").map(PathBuf::from), model_url: model_url() })
+        Ok(Self {
+            root,
+            home_id,
+            index: opt_env("INDEX_FILE").map(PathBuf::from),
+            model_url: model_url(),
+        })
     }
 }
 

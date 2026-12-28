@@ -16,7 +16,13 @@ pub(crate) fn packet(pid: u16, starts: bool, body: &[u8]) -> Vec<u8> {
 }
 
 pub(crate) fn time(tag: u8, t: i64) -> [u8; 5] {
-    [tag << 4 | (t >> 30 << 1) as u8 & 0x0e | 1, (t >> 22) as u8, (t >> 14) as u8 | 1, (t >> 7) as u8, (t << 1) as u8 | 1]
+    [
+        tag << 4 | (t >> 30 << 1) as u8 & 0x0e | 1,
+        (t >> 22) as u8,
+        (t >> 14) as u8 | 1,
+        (t >> 7) as u8,
+        (t << 1) as u8 | 1,
+    ]
 }
 
 pub(crate) fn frame(pts: i64, dts: Option<i64>, data: &[u8]) -> Vec<u8> {
@@ -35,7 +41,17 @@ pub(crate) fn frame(pts: i64, dts: Option<i64>, data: &[u8]) -> Vec<u8> {
 }
 
 pub(crate) fn tables(kind: u8) -> Vec<u8> {
-    let pat = packet(0, true, &[0, 0, 0xb0, 13, 0, 1, 0xc1, 0, 0, 0, 1, 0xf0, 0x00, 1, 2, 3, 4]);
-    let pmt = packet(0x1000, true, &[0, 2, 0xb0, 18, 0, 1, 0xc1, 0, 0, 0xe1, 0x00, 0xf0, 0, kind, 0xe1, 0x00, 0xf0, 0, 1, 2, 3, 4]);
+    let pat = packet(
+        0,
+        true,
+        &[0, 0, 0xb0, 13, 0, 1, 0xc1, 0, 0, 0, 1, 0xf0, 0x00, 1, 2, 3, 4],
+    );
+    let pmt = packet(
+        0x1000,
+        true,
+        &[
+            0, 2, 0xb0, 18, 0, 1, 0xc1, 0, 0, 0xe1, 0x00, 0xf0, 0, kind, 0xe1, 0x00, 0xf0, 0, 1, 2, 3, 4,
+        ],
+    );
     [pat, pmt].concat()
 }

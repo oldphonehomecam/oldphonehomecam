@@ -10,7 +10,13 @@ impl Client {
     pub async fn fetch(&self, hash: &str) -> Result<Vec<u8>, FetchError> {
         let (tx, rx) = oneshot::channel();
         self.pieces.borrow_mut().entry(hash.to_string()).or_default().push(tx);
-        if let Err(e) = self.request(|id| Msg::Query { id, query: Query::Fetch { hash: hash.into() } }).await {
+        if let Err(e) = self
+            .request(|id| Msg::Query {
+                id,
+                query: Query::Fetch { hash: hash.into() },
+            })
+            .await
+        {
             self.pieces.borrow_mut().remove(hash);
             return Err(FetchError::Reply(e));
         }

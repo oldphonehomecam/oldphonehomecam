@@ -24,7 +24,12 @@ pub(crate) struct Note {
 }
 
 pub(crate) fn note(title: impl Into<String>, line: impl Into<String>, retry: bool) -> Note {
-    Note { title: title.into(), line: line.into(), retry, connection_lost: false }
+    Note {
+        title: title.into(),
+        line: line.into(),
+        retry,
+        connection_lost: false,
+    }
 }
 
 /// The camera's film of a day: its day, picture (hash, and object URL once loaded) and video (hash).

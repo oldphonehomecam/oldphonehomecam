@@ -35,7 +35,10 @@ pub fn local_offset(unix: i64) -> i64 {
     const TICKS: i64 = 10_000_000;
     const TO_1601: i64 = 11_644_473_600;
     let ticks = (unix + TO_1601) * TICKS;
-    let split = |t: i64| FILETIME { dwLowDateTime: t as u32, dwHighDateTime: (t >> 32) as u32 };
+    let split = |t: i64| FILETIME {
+        dwLowDateTime: t as u32,
+        dwHighDateTime: (t >> 32) as u32,
+    };
     let (utc, mut local) = (split(ticks), split(0));
     // SAFETY: SYSTEMTIME is plain old data
     let (mut st, mut lt): (SYSTEMTIME, SYSTEMTIME) = unsafe { std::mem::zeroed() };

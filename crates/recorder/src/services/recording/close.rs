@@ -21,7 +21,10 @@ impl<O: Out> Rec<O> {
         let peaks = std::mem::take(&mut self.peaks);
         let mut rec = match closed {
             Some(c) => recording_of(&self.home_id, &self.camera, c, |t| self.utc(t)),
-            None => Recording { kind: "none".into(), ..open.rec.clone() },
+            None => Recording {
+                kind: "none".into(),
+                ..open.rec.clone()
+            },
         };
         rec.id.clone_from(&open.rec.id);
         (rec.open, rec.rev) = (false, open.rec.rev + 1);
@@ -83,7 +86,12 @@ pub fn recording_of<S>(home_id: &str, camera: &str, closed: &Closed<S>, utc: imp
     };
     if let (Closed::Motion(_), Some(peak)) = (closed, &p.peak) {
         rec.peak_pct = peak.frac * 100.0;
-        rec.boxes = peak.boxes.iter().map(detect::box_fraction).map(|[x, y, w, h]| [x as f32, y as f32, (x + w) as f32, (y + h) as f32]).collect();
+        rec.boxes = peak
+            .boxes
+            .iter()
+            .map(detect::box_fraction)
+            .map(|[x, y, w, h]| [x as f32, y as f32, (x + w) as f32, (y + h) as f32])
+            .collect();
     }
     rec
 }

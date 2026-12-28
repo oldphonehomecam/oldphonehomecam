@@ -31,8 +31,28 @@ pub struct Piece {
 
 impl Piece {
     #[allow(clippy::too_many_arguments)] // one per field of the piece
-    pub fn new(home_id: &str, camera: &str, kind: Kind, t0: Ms, t1: Ms, recording: Option<&str>, seq: u32, bytes: &[u8]) -> Self {
-        Self { hash: hash(bytes), home_id: home_id.into(), camera: camera.into(), kind, t0, t1, recording: recording.map(Into::into), seq, size: bytes.len() as u64, held: false }
+    pub fn new(
+        home_id: &str,
+        camera: &str,
+        kind: Kind,
+        t0: Ms,
+        t1: Ms,
+        recording: Option<&str>,
+        seq: u32,
+        bytes: &[u8],
+    ) -> Self {
+        Self {
+            hash: hash(bytes),
+            home_id: home_id.into(),
+            camera: camera.into(),
+            kind,
+            t0,
+            t1,
+            recording: recording.map(Into::into),
+            seq,
+            size: bytes.len() as u64,
+            held: false,
+        }
     }
 
     /// The file name a store keeps it under, inside `<home_id>/<camera>/YYYY/MM/DD/` (UTC):
@@ -40,7 +60,15 @@ impl Piece {
     /// can be read back from the path, so an index can be rebuilt by listing files.
     pub fn file_name(&self) -> String {
         let (_, _, _, h, mi, s, ms) = utc(self.t0);
-        format!("{h:02}{mi:02}{s:02}{ms:03}_{}_{}_{}_{}_{}.{}", self.t1 - self.t0, self.kind.name(), self.recording.as_deref().unwrap_or("-"), self.seq, self.hash, self.kind.ext())
+        format!(
+            "{h:02}{mi:02}{s:02}{ms:03}_{}_{}_{}_{}_{}.{}",
+            self.t1 - self.t0,
+            self.kind.name(),
+            self.recording.as_deref().unwrap_or("-"),
+            self.seq,
+            self.hash,
+            self.kind.ext()
+        )
     }
 
     /// `YYYY/MM/DD` of the start, UTC.
@@ -72,6 +100,17 @@ impl Piece {
         if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
-        Some(Self { hash: hash.into(), home_id: home_id.into(), camera: camera.into(), kind, t0, t1: t0 + dur, recording, seq, size, held: false })
+        Some(Self {
+            hash: hash.into(),
+            home_id: home_id.into(),
+            camera: camera.into(),
+            kind,
+            t0,
+            t1: t0 + dur,
+            recording,
+            seq,
+            size,
+            held: false,
+        })
     }
 }

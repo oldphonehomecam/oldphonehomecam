@@ -47,7 +47,9 @@ internal class WebProblem(private val ctx: Context, ui: Ui, reload: () -> Unit) 
         action.text = ctx.getString(R.string.web_update_action)
         action.setOnClickListener {
             runCatching {
-                ctx.startActivity(Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=${v.packageName}".toUri()))
+                ctx.startActivity(
+                    Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=${v.packageName}".toUri())
+                )
             }
         }
         view.isVisible = true

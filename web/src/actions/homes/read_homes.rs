@@ -14,9 +14,17 @@ impl Ctx {
     /// Read the homes and cameras again, and Cloud's word on each home, at the same time; false
     /// if that failed.
     pub(crate) async fn reload(self) -> bool {
-        let Some(c) = self.client.get_untracked() else { return false };
+        let Some(c) = self.client.get_untracked() else {
+            return false;
+        };
         let lan = self.lan.get_untracked();
-        let metas = async { if lan { None } else { http::fetch_text("/api/homes", None).await.ok() } };
+        let metas = async {
+            if lan {
+                None
+            } else {
+                http::fetch_text("/api/homes", None).await.ok()
+            }
+        };
         let (list, metas) = futures::future::join(c.homes(), metas).await;
         // the one the account had first comes first
         let Ok(list) = list else { return false };
@@ -28,7 +36,12 @@ impl Ctx {
         use_clock(list.first().is_some_and(|s| s.hour12));
         let now = clock::now_ms();
         self.there.try_update_value(|t| {
-            let on: HashSet<&String> = list.iter().flat_map(|s| &s.cameras).filter(|c| c.online).map(|c| &c.id).collect();
+            let on: HashSet<&String> = list
+                .iter()
+                .flat_map(|s| &s.cameras)
+                .filter(|c| c.online)
+                .map(|c| &c.id)
+                .collect();
             t.retain(|id, _| on.contains(id));
             for id in on {
                 t.entry(id.clone()).or_insert(now);
@@ -44,7 +57,12 @@ impl Ctx {
 
     /// What this browser saw last time, until the server answers.
     pub(crate) fn restore(self) {
-        let (Some((_, me)), Some((at, homes))) = (cache::get::<serde_json::Value>("me"), cache::get::<Vec<HomeInfo>>("homes")) else { return };
+        let (Some((_, me)), Some((at, homes))) = (
+            cache::get::<serde_json::Value>("me"),
+            cache::get::<Vec<HomeInfo>>("homes"),
+        ) else {
+            return;
+        };
         if homes.is_empty() {
             return;
         }

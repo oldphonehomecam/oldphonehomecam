@@ -25,7 +25,11 @@ pub fn find(t: Duration) -> Result<Vec<Found>, String> {
         let ServiceEvent::ServiceResolved(s) = e else { continue };
         let Some(at) = at(&s) else { continue };
         let home_id = s.get_property_val_str("home_id").unwrap_or_default().to_string();
-        let f = Found { name: s.get_property_val_str("name").unwrap_or(&home_id).to_string(), home_id, at };
+        let f = Found {
+            name: s.get_property_val_str("name").unwrap_or(&home_id).to_string(),
+            home_id,
+            at,
+        };
         if !found.contains(&f) {
             found.push(f);
         }

@@ -45,7 +45,22 @@ fn about() -> About {
 
 /// Every stream's packets, by hash.
 fn pictures(file: &str) -> String {
-    run("ffmpeg", &["-nostdin", "-i", file, "-map", "0", "-c", "copy", "-f", "streamhash", "-"]).unwrap()
+    run(
+        "ffmpeg",
+        &[
+            "-nostdin",
+            "-i",
+            file,
+            "-map",
+            "0",
+            "-c",
+            "copy",
+            "-f",
+            "streamhash",
+            "-",
+        ],
+    )
+    .unwrap()
 }
 
 fn check(from: &str, to: &str) {
@@ -57,7 +72,17 @@ fn check(from: &str, to: &str) {
     assert_eq!(pictures(from), pictures(to));
     // every frame decodes, from where the file says it is
     run("ffmpeg", &["-nostdin", "-i", to, "-map", "0", "-f", "null", "-"]);
-    let said = run("ffprobe", &["-show_entries", "format_tags:stream_tags=creation_time", "-of", "default=nw=1", to]).unwrap();
+    let said = run(
+        "ffprobe",
+        &[
+            "-show_entries",
+            "format_tags:stream_tags=creation_time",
+            "-of",
+            "default=nw=1",
+            to,
+        ],
+    )
+    .unwrap();
     for want in [
         "title=Kitchen · Mon 21 Dec 2026, 20:15",
         "artist=Kitchen",
@@ -73,7 +98,14 @@ fn check(from: &str, to: &str) {
 }
 
 fn source(to: &str, more: &[&str]) -> bool {
-    let mut args = vec!["-nostdin", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=10:duration=6"];
+    let mut args = vec![
+        "-nostdin",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "testsrc=size=320x240:rate=10:duration=6",
+    ];
     args.extend(more);
     args.push(to);
     run("ffmpeg", &args).is_some()
@@ -83,7 +115,19 @@ fn source(to: &str, more: &[&str]) -> bool {
 fn a_recording_says_when_and_where() {
     let d = Dir::new("video");
     let (from, to) = (d.file("from.mp4"), d.file("to.mp4"));
-    if !source(&from, &["-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "20", "-movflags", "frag_keyframe+empty_moov+default_base_moof"]) {
+    if !source(
+        &from,
+        &[
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-g",
+            "20",
+            "-movflags",
+            "frag_keyframe+empty_moov+default_base_moof",
+        ],
+    ) {
         return;
     }
     check(&from, &to);
@@ -105,10 +149,43 @@ fn a_recap_keeps_its_cover_and_plays() {
     // as the recaps are made: the header first, a cover picture
     assert!(source(
         &from,
-        &["-i", &cover, "-map", "0:v", "-map", "1:v", "-c:v:0", "libx264", "-pix_fmt:v:0", "yuv420p", "-c:v:1", "copy", "-disposition:v:1", "attached_pic", "-movflags", "+faststart"]
+        &[
+            "-i",
+            &cover,
+            "-map",
+            "0:v",
+            "-map",
+            "1:v",
+            "-c:v:0",
+            "libx264",
+            "-pix_fmt:v:0",
+            "yuv420p",
+            "-c:v:1",
+            "copy",
+            "-disposition:v:1",
+            "attached_pic",
+            "-movflags",
+            "+faststart"
+        ]
     ));
     check(&from, &to);
-    assert_eq!(run("ffprobe", &["-select_streams", "v:1", "-show_entries", "stream_disposition=attached_pic", "-of", "csv=p=0", &to]).unwrap().trim(), "1");
+    assert_eq!(
+        run(
+            "ffprobe",
+            &[
+                "-select_streams",
+                "v:1",
+                "-show_entries",
+                "stream_disposition=attached_pic",
+                "-of",
+                "csv=p=0",
+                &to
+            ]
+        )
+        .unwrap()
+        .trim(),
+        "1"
+    );
 }
 
 #[test]

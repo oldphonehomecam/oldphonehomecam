@@ -27,7 +27,11 @@ pub(crate) struct Heard {
 
 impl Heard {
     pub fn new(talks: bool) -> Self {
-        Self { talks, state: Mutex::default(), came: Condvar::new() }
+        Self {
+            talks,
+            state: Mutex::default(),
+            came: Condvar::new(),
+        }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -38,7 +42,10 @@ impl Heard {
     pub fn hear(&self, id: u32, voice: Voice) {
         let mut s = self.state();
         if s.playing || s.waiting.is_some() {
-            s.answers.push(Msg::Said(Said { id, error: Some(BUSY.into()) }));
+            s.answers.push(Msg::Said(Said {
+                id,
+                error: Some(BUSY.into()),
+            }));
         } else {
             s.waiting = Some((id, voice));
             self.came.notify_one();
@@ -50,7 +57,11 @@ impl Heard {
         let mut s = self.state();
         s.playing = false;
         if s.waiting.is_none() {
-            s = self.came.wait_timeout(s, wait).unwrap_or_else(PoisonError::into_inner).0;
+            s = self
+                .came
+                .wait_timeout(s, wait)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
         }
         let (id, voice) = s.waiting.take()?;
         s.given = Some(id);

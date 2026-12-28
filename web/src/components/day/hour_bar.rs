@@ -10,17 +10,27 @@ use wasm_bindgen::JsCast;
 
 impl HourBar {
     pub(crate) fn value(self) -> usize {
-        self.held.get().or_else(|| self.at.get()).or_else(|| self.last.get()).unwrap_or(0)
+        self.held
+            .get()
+            .or_else(|| self.at.get())
+            .or_else(|| self.last.get())
+            .unwrap_or(0)
     }
 
     pub(crate) fn words(self, h: usize) -> String {
         let n = self.counts.with(|c| c[h]);
-        let what = if n == 0 && (self.off.get().is_some_and(|o| h >= o) || self.off_hours.with(|o| o.contains(&h))) { w().day.camera_off.into() } else { videos(n, true) };
+        let what = if n == 0 && (self.off.get().is_some_and(|o| h >= o) || self.off_hours.with(|o| o.contains(&h))) {
+            w().day.camera_off.into()
+        } else {
+            videos(n, true)
+        };
         fill(w().day.hour_status, &[("time", &hour_label(h)), ("status", &what)])
     }
 
     pub(crate) fn cols(self) -> impl IntoView {
-        let Self { off_hours, held, at, .. } = self;
+        let Self {
+            off_hours, held, at, ..
+        } = self;
         let (c, now, off) = (self.counts.get(), self.now.get(), self.off.get());
         let max = c.iter().copied().max().unwrap_or(1).max(1);
         (0..24)
@@ -45,15 +55,26 @@ impl HourBar {
         self.at.set(to);
         if let Some(to) = to {
             let n = self.counts.with_untracked(|c| c[to]);
-            let template = if to == h { w().day.hour_selected } else { w().day.hour_nearest };
-            d.ctx.frame.say(fill(template, &[("time", &hour_label(to)), ("videos", &videos(n, true))]), false);
+            let template = if to == h {
+                w().day.hour_selected
+            } else {
+                w().day.hour_nearest
+            };
+            d.ctx.frame.say(
+                fill(template, &[("time", &hour_label(to)), ("videos", &videos(n, true))]),
+                false,
+            );
         }
     }
 
     pub(crate) fn hour_at(e: &leptos::ev::PointerEvent) -> usize {
-        let Some(el) = e.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return 0 };
+        let Some(el) = e.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else {
+            return 0;
+        };
         let r = el.get_bounding_client_rect();
-        ((e.client_x() - r.left()) / r.width().max(1.0) * 24.0).floor().clamp(0.0, 23.0) as usize
+        ((e.client_x() - r.left()) / r.width().max(1.0) * 24.0)
+            .floor()
+            .clamp(0.0, 23.0) as usize
     }
 
     pub(crate) fn down(self, e: &leptos::ev::PointerEvent) {

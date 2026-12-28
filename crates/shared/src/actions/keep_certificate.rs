@@ -11,9 +11,16 @@ impl Acme {
     /// Keep a valid certificate installed: load the saved one, and order a new one when there is
     /// none or it is 60 days old. Runs forever.
     pub async fn run(self, certs: Arc<Certs>) {
-        let (cert, key, issued) = (self.dir.join("cert.pem"), self.dir.join("key.pem"), self.dir.join("issued"));
+        let (cert, key, issued) = (
+            self.dir.join("cert.pem"),
+            self.dir.join("key.pem"),
+            self.dir.join("issued"),
+        );
         loop {
-            let age = std::fs::read_to_string(&issued).ok().and_then(|s| s.trim().parse::<u64>().ok()).map(|t| unix().saturating_sub(t));
+            let age = std::fs::read_to_string(&issued)
+                .ok()
+                .and_then(|s| s.trim().parse::<u64>().ok())
+                .map(|t| unix().saturating_sub(t));
             if let (Some(age), Ok(c), Ok(k)) = (age, std::fs::read(&cert), std::fs::read(&key)) {
                 if !certs.has_cert() {
                     if let Err(e) = certs.install(&c, &k) {

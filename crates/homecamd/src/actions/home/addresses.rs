@@ -15,7 +15,11 @@ impl ThisComputer {
     /// when it has a certificate for it.
     pub(crate) fn lan_urls(&self) -> Vec<String> {
         let (http, https) = self.serves;
-        let lan = self.named_url().into_iter().chain(http.map(|a| self.url("http", a))).chain(https.map(|a| self.url("https", a)));
+        let lan = self
+            .named_url()
+            .into_iter()
+            .chain(http.map(|a| self.url("http", a)))
+            .chain(https.map(|a| self.url("https", a)));
         self.public.clone().into_iter().chain(lan).collect()
     }
 
@@ -33,7 +37,10 @@ impl ThisComputer {
         if !certs.has_cert() {
             return None;
         }
-        Some(format!("https://{}:{port}", crate::adapters::names::page_name::host(self.lan_ip(), domain)?))
+        Some(format!(
+            "https://{}:{port}",
+            crate::adapters::names::page_name::host(self.lan_ip(), domain)?
+        ))
     }
 
     pub(crate) fn url(&self, scheme: &str, a: SocketAddr) -> String {

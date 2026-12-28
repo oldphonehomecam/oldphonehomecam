@@ -8,7 +8,9 @@ use protocol::Msg;
 
 impl Client {
     pub(crate) fn binary(&self, b: &[u8]) {
-        let Some((h, payload)) = protocol::decode_bin(b) else { return };
+        let Some((h, payload)) = protocol::decode_bin(b) else {
+            return;
+        };
         if let Some(rest) = h.id.strip_prefix("live/") {
             if let Some(f) = self.live.borrow_mut().get_mut(rest) {
                 f(&h, payload);

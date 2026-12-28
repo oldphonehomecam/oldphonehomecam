@@ -27,25 +27,50 @@ impl V {
                 Some(b) => bytes.extend_from_slice(&b),
                 None => bytes.extend(c.fetch(&x.hash).await?),
             }
-            self.job(&p.id, |j| j.line = fill(w().video_file.getting_the_video_ready, &[("value", &((i + 1) * 100 / pieces.len()))]));
+            self.job(&p.id, |j| {
+                j.line = fill(
+                    w().video_file.getting_the_video_ready,
+                    &[("value", &((i + 1) * 100 / pieces.len()))],
+                );
+            });
         }
         if bytes.is_empty() {
             return Err(VideoProblem::Gone);
         }
         // from 0:00 in any player (recorder videos keep their place in the recording)
         let bytes = media::from_zero(&bytes).unwrap_or(bytes);
-        Ok(with_recording(bytes, p, &self.d.name_now(&p.camera), &self.home_name(), &self.tz()))
+        Ok(with_recording(
+            bytes,
+            p,
+            &self.d.name_now(&p.camera),
+            &self.home_name(),
+            &self.tz(),
+        ))
     }
 
     pub(crate) fn save(self, p: Recording) {
         let time = hm(p.start, &self.tz());
         let file = file_name(&self.d.name_now(&p.camera), &stamp(p.start, &self.tz(), true), "mp4");
-        self.job(&p.id, |j| *j = Job { busy: Some(VideoJob::Save), line: w().video_file.getting_the_video_ready_0.into(), ..Job::default() });
+        self.job(&p.id, |j| {
+            *j = Job {
+                busy: Some(VideoJob::Save),
+                line: w().video_file.getting_the_video_ready_0.into(),
+                ..Job::default()
+            }
+        });
         spawn_local(async move {
-            match self.video_bytes(&p).await.and_then(|b| blob_url(&b, "video/mp4").ok_or(VideoProblem::MakeFile)) {
+            match self
+                .video_bytes(&p)
+                .await
+                .and_then(|b| blob_url(&b, "video/mp4").ok_or(VideoProblem::MakeFile))
+            {
                 Ok(url) => {
                     files::save(&url, &file);
-                    self.done(&p.id, w().video_file.look_in_your_downloads, fill(w().view.saved_time, &[("time", &time)]));
+                    self.done(
+                        &p.id,
+                        w().video_file.look_in_your_downloads,
+                        fill(w().view.saved_time, &[("time", &time)]),
+                    );
                     // the download has its copy once it starts
                     clock::sleep(60_000).await;
                     let _ = web_sys::Url::revoke_object_url(&url);
@@ -57,7 +82,12 @@ impl V {
 
     /// Share in two steps: the file is made ("Preparing…"), then "Share now" opens the share
     /// sheet (browsers allow it only right after a tap). `key` names the row ("summary").
-    pub(crate) fn share(self, key: String, title: String, make: impl AsyncFnOnce() -> Result<Vec<JsValue>, VideoProblem> + 'static) {
+    pub(crate) fn share(
+        self,
+        key: String,
+        title: String,
+        make: impl AsyncFnOnce() -> Result<Vec<JsValue>, VideoProblem> + 'static,
+    ) {
         if self.jobs.with_untracked(|j| j.get(&key).is_some_and(|j| j.ready)) {
             let files = self.files.with_value(|f| f.get(&key).cloned().unwrap_or_default());
             spawn_local(async move {
@@ -70,11 +100,23 @@ impl V {
         }
         // made within the last minute: ready at once
         if self.files.with_value(|f| f.contains_key(&key)) {
-            self.job(&key, |j| *j = Job { line: w().video_file.ready_tap_share_now.into(), ready: true, ..Job::default() });
+            self.job(&key, |j| {
+                *j = Job {
+                    line: w().video_file.ready_tap_share_now.into(),
+                    ready: true,
+                    ..Job::default()
+                }
+            });
             focus_soon(".line2 .share");
             return;
         }
-        self.job(&key, |j| *j = Job { busy: Some(VideoJob::Share), line: w().video_file.getting_the_video_ready_0.into(), ..Job::default() });
+        self.job(&key, |j| {
+            *j = Job {
+                busy: Some(VideoJob::Share),
+                line: w().video_file.getting_the_video_ready_0.into(),
+                ..Job::default()
+            }
+        });
         spawn_local(async move {
             match make().await {
                 Ok(f) => {
@@ -84,7 +126,13 @@ impl V {
                     self.files.update_value(|m| {
                         m.insert(key.clone(), f);
                     });
-                    self.job(&key, |j| *j = Job { line: w().video_file.ready_tap_share_now.into(), ready: true, ..Job::default() });
+                    self.job(&key, |j| {
+                        *j = Job {
+                            line: w().video_file.ready_tap_share_now.into(),
+                            ready: true,
+                            ..Job::default()
+                        }
+                    });
                     self.ctx.frame.say(w().video_file.the_video_is_ready_to, false);
                     focus_soon(".line2 .share");
                     clock::sleep(60_000).await;

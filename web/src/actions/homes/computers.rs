@@ -1,6 +1,9 @@
 //! A home with several computers: the owner's word on one, and how each is.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -25,11 +28,18 @@ pub(crate) struct ComputerSay {
 
 impl ComputerSay {
     pub(crate) fn new(ctx: Ctx, home: HomeCtx) -> Self {
-        Self { ctx, home, busy: RwSignal::new(false), err: RwSignal::new(String::new()) }
+        Self {
+            ctx,
+            home,
+            busy: RwSignal::new(false),
+            err: RwSignal::new(String::new()),
+        }
     }
 
     pub(crate) fn act(self, id: String, what: ComputerAct, done: String) {
-        let Some(c) = self.ctx.client.get_untracked() else { return self.err.set(w().computers.not_connected_try_again_in.into()) };
+        let Some(c) = self.ctx.client.get_untracked() else {
+            return self.err.set(w().computers.not_connected_try_again_in.into());
+        };
         if self.busy.get_untracked() {
             return;
         }
@@ -37,7 +47,14 @@ impl ComputerSay {
         self.err.set(String::new());
         let home_id = self.home.info.with_untracked(|s| s.id.clone());
         spawn_local(async move {
-            match c.act(Action::Computer { home_id, computer: id, what }).await {
+            match c
+                .act(Action::Computer {
+                    home_id,
+                    computer: id,
+                    what,
+                })
+                .await
+            {
                 Ok(()) => {
                     self.ctx.frame.say(done, false);
                     // its report says the new state a moment later
@@ -45,7 +62,8 @@ impl ComputerSay {
                     self.home.load_health(self.ctx);
                 }
                 Err(e) => {
-                    self.err.try_set(fill(w().computers.that_didnt_work, &[("value", &reason(&e))]));
+                    self.err
+                        .try_set(fill(w().computers.that_didnt_work, &[("value", &reason(&e))]));
                 }
             }
             self.busy.try_set(false);
@@ -66,13 +84,23 @@ pub(crate) fn computer_line(ctx: Ctx, c: &ComputerHealth, tz: &str) -> String {
         (false, false) => w().computers.spare,
     };
     if !c.online {
-        return fill(w().computers.offline, &[("what", &what), ("value", &ago_or_never(ctx, c.seen, tz))]);
+        return fill(
+            w().computers.offline,
+            &[("what", &what), ("value", &ago_or_never(ctx, c.seen, tz))],
+        );
     }
     let copy = match (c.in_charge, c.behind) {
         (true, _) => String::new(),
         (false, 0) => w().computers.copy_up_to_date.into(),
         (false, n) => fill(w().computers.copying_to_go, &[("n", &n)]),
     };
-    let space = if c.disk.total > 0 { fill(w().computers.free, &[("size", &gb(c.disk.free))]) } else { String::new() };
-    fill(w().computers.status, &[("role", &what), ("copy", &copy), ("space", &space)])
+    let space = if c.disk.total > 0 {
+        fill(w().computers.free, &[("size", &gb(c.disk.free))])
+    } else {
+        String::new()
+    };
+    fill(
+        w().computers.status,
+        &[("role", &what), ("copy", &copy), ("space", &space)],
+    )
 }

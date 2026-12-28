@@ -18,7 +18,9 @@ pub struct Phone {
 
 impl Phone {
     pub fn new(dir: &Path) -> Self {
-        Self { key: DeviceKey::load(&dir.join("phone.key")).unwrap() }
+        Self {
+            key: DeviceKey::load(&dir.join("phone.key")).unwrap(),
+        }
     }
 
     /// Connect; the answer to its proof.
@@ -36,8 +38,13 @@ impl Phone {
             talks: false,
         })
         .await;
-        let Msg::Challenge { nonce } = ws.hear().await else { panic!("a challenge") };
-        ws.say(&Msg::Proof { sig: self.key.sign(&nonce).unwrap() }).await;
+        let Msg::Challenge { nonce } = ws.hear().await else {
+            panic!("a challenge")
+        };
+        ws.say(&Msg::Proof {
+            sig: self.key.sign(&nonce).unwrap(),
+        })
+        .await;
         let m = ws.hear().await;
         (ws, m)
     }
@@ -51,7 +58,10 @@ impl Phone {
         for (kind, bytes) in [(Kind::Recording, rec.as_bytes()), (Kind::Chunk, chunk.as_bytes())] {
             let p = Piece::new("home", &self.key.id, kind, start, start + 2000, Some(&id), 1, bytes);
             last.clone_from(&p.hash);
-            ws.say(&Msg::Have { pieces: vec![p.clone()] }).await;
+            ws.say(&Msg::Have {
+                pieces: vec![p.clone()],
+            })
+            .await;
             loop {
                 match ws.hear().await {
                     Msg::Want { .. } => break,

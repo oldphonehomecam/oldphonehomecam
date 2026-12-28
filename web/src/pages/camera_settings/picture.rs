@@ -1,6 +1,9 @@
 //! A camera's quality, what it says of who moves, and how its picture is turned.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::settings::camera_set::{CameraSet, LOOK, QUALITY};
 use crate::components::choices::choices;
@@ -14,7 +17,13 @@ use leptos::prelude::*;
 
 pub(crate) fn quality(f: CameraForm) -> impl IntoView {
     let all = ForAll::new(f);
-    let list = || vec![(480, w().camera_settings.low.into(), "480p"), (720, w().camera_settings.medium.into(), "720p"), (1080, w().camera_settings.high.into(), "1080p")];
+    let list = || {
+        vec![
+            (480, w().camera_settings.low.into(), "480p"),
+            (720, w().camera_settings.medium.into(), "720p"),
+            (1080, w().camera_settings.high.into(), "1080p"),
+        ]
+    };
     view! {
         <div id="cs-quality">{choices(w().camera_settings.quality, list, f.s.get(|v| v.1.max_height), |h| fill(w().camera_settings.resolution, &[("n", h)]), f.off, move |h| f.s.choose(CameraSet::Height(h)))}</div>
         {all.note(QUALITY)}
@@ -24,7 +33,11 @@ pub(crate) fn quality(f: CameraForm) -> impl IntoView {
 /// Say what moves: where its home computer can.
 pub(crate) fn looks(f: CameraForm) -> impl IntoView {
     let all = ForAll::new(f);
-    let can = Memo::new(move |_| f.camera.with(|c| c.as_ref().is_some_and(|c| c.recognises)) || f.s.now().1.recognise || f.s.stored.with(|v| v.1.recognise));
+    let can = Memo::new(move |_| {
+        f.camera.with(|c| c.as_ref().is_some_and(|c| c.recognises))
+            || f.s.now().1.recognise
+            || f.s.stored.with(|v| v.1.recognise)
+    });
     view! {
         <Show when=move || can.get()>
             <li>
@@ -49,7 +62,12 @@ pub(crate) fn orientation() -> [(Option<Orientation>, &'static str); 5] {
 pub(crate) fn turned(f: CameraForm) -> impl IntoView {
     let open = RwSignal::new(false);
     let now = f.s.get(|v| v.1.orientation);
-    let words = |s: Option<Orientation>| orientation().iter().find(|x| x.0 == s).map_or_default(|x| x.1.to_string());
+    let words = |s: Option<Orientation>| {
+        orientation()
+            .iter()
+            .find(|x| x.0 == s)
+            .map_or_default(|x| x.1.to_string())
+    };
     view! {
         <Fold title=Signal::stored(w().camera_settings.if_the_picture_is_turned.to_string()) line=Signal::derive(move || words(now.get())) open=open>
             <p class="hint">{w().camera_settings.fix_it_if_the_video}</p>

@@ -31,7 +31,17 @@ impl Conn {
 
     /// The camera's proof: in if approved (the newest connection of a camera wins), else it waits.
     pub(crate) async fn proof(&mut self, sig: &str) -> bool {
-        let Some(Challenge { nonce, id, label, key, asks_again, talks }) = self.challenge.take() else { return false };
+        let Some(Challenge {
+            nonce,
+            id,
+            label,
+            key,
+            asks_again,
+            talks,
+        }) = self.challenge.take()
+        else {
+            return false;
+        };
         if !camera_key::camera_proof_ok(&key, &nonce, sig) {
             return self.refuse("the camera's key did not check out").await;
         }
@@ -39,7 +49,10 @@ impl Conn {
         // the owner removed it: it stays out until a person starts it again (not a reconnect,
         // which would put it straight back on the waiting list)
         if !computer.may_ask(&id, asks_again) {
-            eprintln!("homecamd: camera {id} from {} was removed by the owner: refused", self.caller);
+            eprintln!(
+                "homecamd: camera {id} from {} was removed by the owner: refused",
+                self.caller
+            );
             return self.refuse("the owner removed this camera").await;
         }
         // from outside the home network (a home behind a proxy, `PUBLIC_URL`), only a camera the
@@ -49,7 +62,10 @@ impl Conn {
         }
         let (name, settings, approved, new) = computer.camera_joins(&id, &label);
         if !approved {
-            eprintln!("homecamd: camera {id} ({name}) from {} waits for the owner's approval", self.caller);
+            eprintln!(
+                "homecamd: camera {id} ({name}) from {} waits for the owner's approval",
+                self.caller
+            );
             // the owner outside sees it now, not on the next minute's announce
             if new {
                 computer.announce_cameras().await;
@@ -58,7 +74,11 @@ impl Conn {
         }
         computer.voices.joined(&id, talks);
         // a reconnect, or another tab
-        let old = computer.cameras.lock().expect("cameras lock").insert(id.clone(), self.tx.clone());
+        let old = computer
+            .cameras
+            .lock()
+            .expect("cameras lock")
+            .insert(id.clone(), self.tx.clone());
         if let Some(old) = old {
             let _ = old.send(Out::Text(Msg::Replaced.to_json())).await;
         }

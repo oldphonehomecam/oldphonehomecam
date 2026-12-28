@@ -6,7 +6,10 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.lifecycle.LifecycleOwner
 
-/** Shows what the [front] or back camera of [lenses] sees on [surface] while [owner] is open; [frames] too, when given. */
+/**
+ * Shows what the [front] or back camera of [lenses] sees on [surface] while [owner] is open; [frames] too,
+ * when given.
+ */
 fun ProcessCameraProvider.show(
     owner: LifecycleOwner,
     lenses: Lenses,

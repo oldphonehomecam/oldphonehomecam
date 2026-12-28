@@ -26,7 +26,11 @@ impl Link {
     pub async fn camera(home_id: &str) -> Res<(Self, Incoming)> {
         let others = others();
         let at_home = served_by_computer().await;
-        let path = if at_home || !others.is_empty() { "/ws/view".to_string() } else { format!("/ws/camera?home_id={home_id}") };
+        let path = if at_home || !others.is_empty() {
+            "/ws/view".to_string()
+        } else {
+            format!("/ws/camera?home_id={home_id}")
+        };
         let mut r = Self::ws(&ws_url(&path)).await;
         for u in others.iter().filter_map(|u| u.strip_prefix("http")) {
             if r.is_ok() {
@@ -55,7 +59,15 @@ impl Link {
         ws.set_onclose(Some(on_close.as_ref().unchecked_ref()));
         for _ in 0..1000 {
             match ws.ready_state() {
-                WebSocket::OPEN => return Ok((Self { ws, _handlers: vec![on_msg, on_close] }, Incoming(rx))),
+                WebSocket::OPEN => {
+                    return Ok((
+                        Self {
+                            ws,
+                            _handlers: vec![on_msg, on_close],
+                        },
+                        Incoming(rx),
+                    ));
+                }
                 WebSocket::CONNECTING => sleep(10).await,
                 _ => break,
             }

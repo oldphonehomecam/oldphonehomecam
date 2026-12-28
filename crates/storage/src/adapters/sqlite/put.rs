@@ -13,13 +13,20 @@ use crate::models::safe_id::safe_id;
 
 impl Store {
     pub(super) fn rel_path(p: &Piece) -> PathBuf {
-        PathBuf::from(&p.home_id).join(&p.camera).join(p.day_path()).join(p.file_name())
+        PathBuf::from(&p.home_id)
+            .join(&p.camera)
+            .join(p.day_path())
+            .join(p.file_name())
     }
 
     /// List a piece whose bytes stay on the camera ([`Piece::held`]; video only). Returns
     /// `false` if it was already there.
     pub fn put_held(&mut self, p: &Piece) -> Result<bool> {
-        if !safe_id(&p.home_id) || !safe_id(&p.camera) || p.recording.as_deref().is_some_and(|x| !safe_id(x)) || !p.kind.is_video() {
+        if !safe_id(&p.home_id)
+            || !safe_id(&p.camera)
+            || p.recording.as_deref().is_some_and(|x| !safe_id(x))
+            || !p.kind.is_video()
+        {
             return Err(Error::Corrupt(format!("piece {} cannot be held on a camera", p.hash)));
         }
         if self.has(&p.hash)? || self.past_video(p)? {

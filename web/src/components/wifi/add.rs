@@ -1,4 +1,6 @@
-//! Ready-made Wi-Fi cameras (docs/design/01-home.md, Add a Wi-Fi camera): found on the network or by their address, their login, what they see, a name. At home only: the login goes to the home computer, and stays there.
+//! Ready-made Wi-Fi cameras (docs/design/01-home.md, Add a Wi-Fi camera): found on the network or by their
+//! address, their login, what they see, a name. At home only: the login goes to the home computer, and stays
+//! there.
 
 use crate::actions::adding::ask_wifi::look_at;
 use crate::actions::homes::ctx::Ctx;
@@ -20,7 +22,8 @@ pub(crate) fn AddWifi(on_close: Callback<Option<String>>, on_back: Callback<()>)
         step.set(s);
         focus_soon("#wifi-title");
     });
-    move || match step.get() {
+    move || {
+        match step.get() {
         WifiStep::Pick => view! { <PickWifi go=go on_back=on_back /> }.into_any(),
         WifiStep::Login { address, name } => view! {
             <h3 id="wifi-title" tabindex="-1">{if name.is_empty() { address.clone() } else { name.clone() }}</h3>
@@ -41,5 +44,6 @@ pub(crate) fn AddWifi(on_close: Callback<Option<String>>, on_back: Callback<()>)
             </div>
         }
         .into_any(),
+    }
     }
 }

@@ -14,12 +14,21 @@ impl ThisComputer {
 
     /// Where the home's video is kept (the owner's storage setting).
     pub(crate) fn retention(&self) -> Retention {
-        self.get("retention").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
+        self.get("retention")
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default()
     }
 
     /// Where one camera's video is kept.
     pub(crate) fn places(&self, camera: &str) -> StoragePlaces {
-        let settings = self.store.lock().expect("store lock").camera(&self.home_id, camera).ok().flatten().map_or_else(CameraSettings::default, |c| c.settings);
+        let settings = self
+            .store
+            .lock()
+            .expect("store lock")
+            .camera(&self.home_id, camera)
+            .ok()
+            .flatten()
+            .map_or_else(CameraSettings::default, |c| c.settings);
         self.retention().places_for(&settings)
     }
 

@@ -15,13 +15,18 @@ pub(crate) fn saved_json<T: serde::de::DeserializeOwned>(key: &str) -> Option<T>
 
 /// The lens this device used last: "environment" (back, the default) or "user" (front).
 pub fn last_lens() -> String {
-    storage::local_get("hc_facing").filter(|f| f == "user").unwrap_or_else(|| "environment".into())
+    storage::local_get("hc_facing")
+        .filter(|f| f == "user")
+        .unwrap_or_else(|| "environment".into())
 }
 
 /// Open this device's camera (`facing`: "environment" or "user") at the saved size and rate.
 pub async fn open_camera(facing: &str) -> Result<web_sys::MediaStream, NoCamera> {
     let settings: CameraSettings = saved_json("hc_settings").unwrap_or_default();
-    let md = page::window().navigator().media_devices().map_err(|e| NoCamera::Other(msg(e)))?;
+    let md = page::window()
+        .navigator()
+        .media_devices()
+        .map_err(|e| NoCamera::Other(msg(e)))?;
     let c = web_sys::MediaStreamConstraints::new();
     let v = js_sys::Object::new();
     let ideal = |x: f64| {
@@ -30,14 +35,22 @@ pub async fn open_camera(facing: &str) -> Result<web_sys::MediaStream, NoCamera>
         o
     };
     js::set(&v, "height", ideal(f64::from(settings.max_height)));
-    js::set(&v, "width", ideal((f64::from(settings.max_height) * 16.0 / 9.0).round()));
+    js::set(
+        &v,
+        "width",
+        ideal((f64::from(settings.max_height) * 16.0 / 9.0).round()),
+    );
     js::set(&v, "frameRate", ideal(f64::from(settings.fps)));
     js::set(&v, "facingMode", ideal_str(facing));
     c.set_video(&v);
     c.set_audio(&JsValue::FALSE);
-    let asked = md.get_user_media_with_constraints(&c).map_err(|e| NoCamera::Other(msg(e)))?;
+    let asked = md
+        .get_user_media_with_constraints(&c)
+        .map_err(|e| NoCamera::Other(msg(e)))?;
     match wasm_bindgen_futures::JsFuture::from(asked).await {
-        Ok(s) => s.dyn_into().map_err(|_| NoCamera::Other(w().camera.stopped_no_video.into())),
+        Ok(s) => s
+            .dyn_into()
+            .map_err(|_| NoCamera::Other(w().camera.stopped_no_video.into())),
         Err(e) => Err(match js::get(&e, "name").as_string().as_deref() {
             Some("NotAllowedError" | "SecurityError") => NoCamera::Blocked,
             Some("NotFoundError" | "OverconstrainedError") => NoCamera::Missing,
@@ -49,9 +62,19 @@ pub async fn open_camera(facing: &str) -> Result<web_sys::MediaStream, NoCamera>
 
 /// How many cameras this device has (names and count are known once one is open).
 pub async fn camera_count() -> usize {
-    let Ok(p) = page::window().navigator().media_devices().and_then(|m| m.enumerate_devices()) else { return 0 };
-    let Ok(list) = wait::<js_sys::Array>(p).await else { return 0 };
-    list.iter().filter(|d| js::get(d, "kind").as_string().as_deref() == Some("videoinput")).count()
+    let Ok(p) = page::window()
+        .navigator()
+        .media_devices()
+        .and_then(|m| m.enumerate_devices())
+    else {
+        return 0;
+    };
+    let Ok(list) = wait::<js_sys::Array>(p).await else {
+        return 0;
+    };
+    list.iter()
+        .filter(|d| js::get(d, "kind").as_string().as_deref() == Some("videoinput"))
+        .count()
 }
 
 /// Let go of a camera stream.

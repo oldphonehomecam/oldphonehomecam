@@ -37,7 +37,9 @@ class Speaker(private val handle: Long, private val audio: AudioManager, private
         val n = v.size - 1
         val track = AudioTrack.Builder()
             .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(
+                    AudioAttributes.CONTENT_TYPE_SPEECH
+                ).build()
             )
             .setAudioFormat(
                 AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(
@@ -53,7 +55,9 @@ class Speaker(private val handle: Long, private val audio: AudioManager, private
             check(track.write(v, 1, n) == n) { "not all of it fits" }
             // not a headset someone left connected
             track.preferredDevice =
-                audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                }
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, wanted, 0)
             track.play()
             Native.voiced(handle, "")
@@ -62,7 +66,11 @@ class Speaker(private val handle: Long, private val audio: AudioManager, private
         } finally {
             track.release()
             // someone who changed it meanwhile keeps their choice
-            if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == wanted) audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+            if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) ==
+                wanted
+            ) {
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
+            }
         }
     }
 
@@ -78,5 +86,8 @@ class Speaker(private val handle: Long, private val audio: AudioManager, private
 }
 
 /** The speaker of the camera that the core runs as [handle]. */
-fun startSpeaker(ctx: Context, handle: Long) =
-    Speaker(handle, ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager, ctx.getString(R.string.camera_voice_play_failed))
+fun startSpeaker(ctx: Context, handle: Long) = Speaker(
+    handle,
+    ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager,
+    ctx.getString(R.string.camera_voice_play_failed)
+)

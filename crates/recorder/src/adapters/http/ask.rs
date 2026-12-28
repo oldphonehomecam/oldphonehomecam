@@ -21,7 +21,10 @@ pub(crate) fn ask(computer: &str, what: &str, body: &str) -> Result<serde_json::
     let resp = String::from_utf8_lossy(&resp);
     let (head, body) = resp.split_once("\r\n\r\n").ok_or("no answer from the home computer")?;
     if !head.starts_with("HTTP/1.1 200") {
-        return Err(format!("the home computer answered {}", head.lines().next().unwrap_or("")));
+        return Err(format!(
+            "the home computer answered {}",
+            head.lines().next().unwrap_or("")
+        ));
     }
     serde_json::from_str(body.trim()).map_err(|_| "this address isn't a home computer's".to_string())
 }

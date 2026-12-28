@@ -40,12 +40,21 @@ pub(crate) struct Talk<'a> {
 
 pub(crate) async fn talk(computer: &Arc<ThisComputer>, id: &str, w: Wire) {
     let me = &computer.computers;
-    let name = records(computer).get(id).map_or_else(|| id.to_string(), |c| c.name.clone());
+    let name = records(computer)
+        .get(id)
+        .map_or_else(|| id.to_string(), |c| c.name.clone());
     eprintln!("homecamd: connected with {name}, another computer of this home");
     let connection = me.connections.fetch_add(1, Ordering::Relaxed);
     {
         let mut live = me.live.lock().expect("live lock");
-        let l = live.entry(id.to_string()).or_insert_with(|| Live { say: None, connection, heard: Instant::now(), heard_ms: now_ms(), synced: false, beat: Beat::default() });
+        let l = live.entry(id.to_string()).or_insert_with(|| Live {
+            say: None,
+            connection,
+            heard: Instant::now(),
+            heard_ms: now_ms(),
+            synced: false,
+            beat: Beat::default(),
+        });
         (l.say, l.connection, l.heard, l.synced) = (Some(w.say.clone()), connection, Instant::now(), false);
     }
     let (fetch, gone, fetcher) = send_as_asked(computer, w.send.clone());
@@ -66,7 +75,13 @@ pub(crate) async fn talk(computer: &Arc<ThisComputer>, id: &str, w: Wire) {
     };
     t.run().await;
     fetcher.abort();
-    if let Some(l) = me.live.lock().expect("live lock").get_mut(id).filter(|l| l.connection == connection) {
+    if let Some(l) = me
+        .live
+        .lock()
+        .expect("live lock")
+        .get_mut(id)
+        .filter(|l| l.connection == connection)
+    {
         l.say = None;
     }
     computer.health_changed.notify_one();

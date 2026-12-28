@@ -4,7 +4,9 @@ use std::ffi::OsString;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use windows_service::service::{ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus, ServiceType};
+use windows_service::service::{
+    ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus, ServiceType,
+};
 use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
 use windows_service::{define_windows_service, service_dispatcher};
 
@@ -46,12 +48,27 @@ fn run() -> windows_service::Result<()> {
             process_id: None,
         })
     };
-    say(ServiceState::Running, ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN, 0, 0)?;
+    say(
+        ServiceState::Running,
+        ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
+        0,
+        0,
+    )?;
     let dir = folder();
-    let r = keep(&folder_of_programs(), &dir.join("homecam.env"), &dir.join("logs"), &told);
+    let r = keep(
+        &folder_of_programs(),
+        &dir.join("homecam.env"),
+        &dir.join("logs"),
+        &told,
+    );
     if let Err(e) = &r {
         let _ = std::fs::write(dir.join("logs").join("service.log"), e);
     }
     // with an error, Windows starts it again (the installer asks it to)
-    say(ServiceState::Stopped, ServiceControlAccept::empty(), u32::from(r.is_err()), 0)
+    say(
+        ServiceState::Stopped,
+        ServiceControlAccept::empty(),
+        u32::from(r.is_err()),
+        0,
+    )
 }

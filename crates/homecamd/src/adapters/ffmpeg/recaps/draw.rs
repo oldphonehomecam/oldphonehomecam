@@ -11,9 +11,18 @@ use crate::config;
 pub(crate) const VIDEO_S: f64 = 10.0;
 
 pub(crate) fn ffmpeg(work: &Path, args: &[String]) -> Result<(), Error> {
-    let out = Command::new(config::ffmpeg::ffmpeg()).current_dir(work).args(["-v", "error", "-nostdin", "-y", "-filter_complex_threads", "1"]).args(args).stdin(Stdio::null()).output()?;
+    let out = Command::new(config::ffmpeg::ffmpeg())
+        .current_dir(work)
+        .args(["-v", "error", "-nostdin", "-y", "-filter_complex_threads", "1"])
+        .args(args)
+        .stdin(Stdio::null())
+        .output()?;
     if !out.status.success() {
-        return Err(format!("ffmpeg: {}", String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("failed")).into());
+        return Err(format!(
+            "ffmpeg: {}",
+            String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("failed")
+        )
+        .into());
     }
     Ok(())
 }

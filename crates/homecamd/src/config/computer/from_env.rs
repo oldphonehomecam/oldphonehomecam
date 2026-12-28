@@ -22,7 +22,10 @@ impl Config {
             web: opt_env("WEB_DIR").map(PathBuf::from),
             names: opt_env("NAMES_SERVER"),
             public: opt_env("PUBLIC_URL"),
-            acme: (opt_env("ACME_DIRECTORY").unwrap_or_else(|| instant_acme::LetsEncrypt::Production.url().to_string()), opt_env("ACME_ROOT").map(PathBuf::from)),
+            acme: (
+                opt_env("ACME_DIRECTORY").unwrap_or_else(|| instant_acme::LetsEncrypt::Production.url().to_string()),
+                opt_env("ACME_ROOT").map(PathBuf::from),
+            ),
             join: match opt_env("JOIN").as_deref() {
                 None => Join::Own,
                 Some("1") => Join::Found,
@@ -35,5 +38,10 @@ impl Config {
 
 /// How the home's other computers call this one: `COMPUTER_NAME`, else what it's called on the network.
 pub(crate) fn computer_name() -> String {
-    std::env::var("COMPUTER_NAME").ok().map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).or_else(platform::host_name).unwrap_or_else(|| "Computer".into())
+    std::env::var("COMPUTER_NAME")
+        .ok()
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .or_else(platform::host_name)
+        .unwrap_or_else(|| "Computer".into())
 }

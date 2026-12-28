@@ -27,7 +27,12 @@ impl Store {
 
     /// The computers whose needs are kept ([`Store::add_computer`]); none before [`Store::track`].
     pub fn computers(&self) -> Result<Vec<String>> {
-        if self.db.query_row("SELECT 1 FROM sqlite_master WHERE name = 'computers'", [], |_| Ok(())).optional()?.is_none() {
+        if self
+            .db
+            .query_row("SELECT 1 FROM sqlite_master WHERE name = 'computers'", [], |_| Ok(()))
+            .optional()?
+            .is_none()
+        {
             return Ok(vec![]);
         }
         let mut st = self.db.prepare("SELECT id FROM computers")?;
@@ -46,7 +51,11 @@ impl Store {
 
     /// How many pieces another computer lacks.
     pub fn computer_lacks(&self, id: &str) -> Result<u64> {
-        Ok(self.db.query_row("SELECT count(*) FROM to_computer WHERE computer = ?1", [id], |r| r.get::<_, i64>(0))? as u64)
+        Ok(self
+            .db
+            .query_row("SELECT count(*) FROM to_computer WHERE computer = ?1", [id], |r| {
+                r.get::<_, i64>(0)
+            })? as u64)
     }
 
     /// That computer has these: it said so, or sent them.

@@ -15,7 +15,13 @@ pub struct Grouper<S> {
 
 impl<S> Grouper<S> {
     pub const fn new(p: &Params) -> Self {
-        Self { gap: p.gap_secs, min_moving: p.min_moving, burst_secs: p.burst_secs, max_secs: p.max_secs, open: None }
+        Self {
+            gap: p.gap_secs,
+            min_moving: p.min_moving,
+            burst_secs: p.burst_secs,
+            max_secs: p.max_secs,
+            open: None,
+        }
     }
 
     /// Add the frame seen at time `t`; `at` is only called when the frame becomes the peak.
@@ -28,16 +34,34 @@ impl<S> Grouper<S> {
             return closed;
         }
         if f.active {
-            let p = self.open.get_or_insert(Recording { start: t, end: t, moving: 0, burst: 0, run: 0, last_moving: f64::MIN, max_frac: 0.0, peak: None });
+            let p = self.open.get_or_insert(Recording {
+                start: t,
+                end: t,
+                moving: 0,
+                burst: 0,
+                run: 0,
+                last_moving: f64::MIN,
+                max_frac: 0.0,
+                peak: None,
+            });
             p.end = t;
             p.max_frac = p.max_frac.max(f.frac);
             if f.moving {
                 p.moving += 1;
-                p.run = if t - p.last_moving <= self.burst_secs { p.run + 1 } else { 1 };
+                p.run = if t - p.last_moving <= self.burst_secs {
+                    p.run + 1
+                } else {
+                    1
+                };
                 p.burst = p.burst.max(p.run);
                 p.last_moving = t;
                 if p.peak.as_ref().is_none_or(|k| f.blocks > k.blocks) {
-                    p.peak = Some(Peak { blocks: f.blocks, frac: f.frac, boxes: f.boxes, at: at() });
+                    p.peak = Some(Peak {
+                        blocks: f.blocks,
+                        frac: f.frac,
+                        boxes: f.boxes,
+                        at: at(),
+                    });
                 }
             }
             None

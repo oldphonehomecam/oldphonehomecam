@@ -15,7 +15,16 @@ impl V {
         match error {
             VideoProblem::Gone => w().view.this_video_is_gone_2.into(),
             VideoProblem::HomeOffline => w().view.its_kept_at_home_and.into(),
-            VideoProblem::CameraOffline => fill(w().view.its_kept_on_which_is, &[("name", &self.name.try_get_untracked().unwrap_or_else(|| w().view.the_camera.into()))]),
+            VideoProblem::CameraOffline => fill(
+                w().view.its_kept_on_which_is,
+                &[(
+                    "name",
+                    &self
+                        .name
+                        .try_get_untracked()
+                        .unwrap_or_else(|| w().view.the_camera.into()),
+                )],
+            ),
             VideoProblem::MissingPiece => w().view.part_of_it_didnt_arrive.into(),
             VideoProblem::MakeFile => w().video_file.the_file_couldnt_be_made.into(),
             VideoProblem::BufferFull => w().errors.player_no_room_for_more_video.into(),
@@ -33,7 +42,13 @@ impl V {
 
     /// A job ended well: its line for a while (`text`), and said.
     pub(crate) fn done(self, id: &str, text: &'static str, say: String) {
-        self.job(id, |j| *j = Job { line: text.into(), tone: "ok", ..Job::default() });
+        self.job(id, |j| {
+            *j = Job {
+                line: text.into(),
+                tone: "ok",
+                ..Job::default()
+            }
+        });
         self.ctx.frame.say(say, false);
         let id = id.to_string();
         spawn_local(async move {
@@ -50,6 +65,12 @@ impl V {
     pub(crate) fn failed(self, id: &str, template: &str, e: VideoProblem) {
         let line = fill(template, &[("error", &self.why(e))]);
         self.ctx.frame.say(line.clone(), true);
-        self.job(id, |j| *j = Job { line, tone: "err", ..Job::default() });
+        self.job(id, |j| {
+            *j = Job {
+                line,
+                tone: "err",
+                ..Job::default()
+            }
+        });
     }
 }

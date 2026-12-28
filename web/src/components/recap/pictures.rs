@@ -17,7 +17,13 @@ pub(crate) fn picture(hash: String) -> RwSignal<Option<String>> {
     // the page may show before it's connected: then once it is
     Effect::new(move |_| {
         ctx.connects.track();
-        let Some(c) = ctx.client.get_untracked().filter(|_| src.with_untracked(Option::is_none)) else { return };
+        let Some(c) = ctx
+            .client
+            .get_untracked()
+            .filter(|_| src.with_untracked(Option::is_none))
+        else {
+            return;
+        };
         let hash = hash.clone();
         spawn_local(async move {
             let u = ctx.pics.url(&c, &hash).await;
@@ -39,9 +45,21 @@ pub(crate) fn MomentPic(m: Moment, name: String, time: String, open: Callback<Wa
     let src = picture(m.picture.clone());
     let style = crop_style(m.crop.map(f64::from));
     let secs = ((m.end - m.start) / 1000).max(1);
-    let label = fill(w().recap.moment_label, &[("time", &time), ("name", &name), ("duration", &length(secs, true))]);
+    let label = fill(
+        w().recap.moment_label,
+        &[("time", &time), ("name", &name), ("duration", &length(secs, true))],
+    );
     let (camera, recording) = (m.camera.clone(), m.recording.clone());
-    let click = move |_| open.run(Want { camera: camera.clone(), day: Some(day.clone()), video: Some(recording.clone()), all: true, settings: false, play: true });
+    let click = move |_| {
+        open.run(Want {
+            camera: camera.clone(),
+            day: Some(day.clone()),
+            video: Some(recording.clone()),
+            all: true,
+            settings: false,
+            play: true,
+        });
+    };
     view! {
         <button class="bare vid" data-camera=m.camera data-id=m.recording on:click=click aria-label=label>
             <span class="pic"><span class="shot" class:sk=move || src.with(Option::is_none)>{move || shown(src).map(|u| view! { <img src=u alt="" style=style.clone() /> })}</span><span class="go">{icon::play()}</span></span>

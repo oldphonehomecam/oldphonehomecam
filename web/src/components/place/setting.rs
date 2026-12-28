@@ -14,7 +14,12 @@ use leptos::prelude::*;
 /// In a camera's settings, when there are several places: which one it is in. A home computer's
 /// cameras are where that computer is.
 #[component]
-pub(crate) fn PlaceSetting(home: HomeCtx, camera: Memo<Option<Camera>>, moved: Callback<Gone>, #[prop(into)] off: Signal<bool>) -> impl IntoView {
+pub(crate) fn PlaceSetting(
+    home: HomeCtx,
+    camera: Memo<Option<Camera>>,
+    moved: Callback<Gone>,
+    #[prop(into)] off: Signal<bool>,
+) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let op = Op::new();
     let naming = RwSignal::new(false);
@@ -46,10 +51,19 @@ pub(crate) fn PlaceSetting(home: HomeCtx, camera: Memo<Option<Camera>>, moved: C
     };
     let options = move || {
         let here = home.info.with(|s| s.id.clone());
-        ctx.homes.get().into_iter().map(|s| view! { <option value=s.id.clone() selected=s.id == here>{s.name}</option> }).collect_view()
+        ctx.homes
+            .get()
+            .into_iter()
+            .map(|s| view! { <option value=s.id.clone() selected=s.id == here>{s.name}</option> })
+            .collect_view()
     };
     let open = RwSignal::new(false);
-    let line = Signal::derive(move || fill(w().place.in_its_videos_move_with, &[("name", &home.info.with(|s| s.name.clone()))]));
+    let line = Signal::derive(move || {
+        fill(
+            w().place.in_its_videos_move_with,
+            &[("name", &home.info.with(|s| s.name.clone()))],
+        )
+    });
     view! {
         <Show when=move || shown.get()>
             <li>

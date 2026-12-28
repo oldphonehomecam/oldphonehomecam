@@ -19,8 +19,32 @@ pub(crate) struct Encoder {
 /// and it fails, or never answers.
 pub(crate) fn v4l2_works(ffmpeg: &str) -> bool {
     let out = Command::new("timeout")
-        .args(["15", ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=15"])
-        .args(["-frames:v", "60", "-vf", "format=yuv420p", "-c:v", "h264_v4l2m2m", "-b:v", "2500000", "-g", "30", "-bf", "0"])
+        .args([
+            "15",
+            ffmpeg,
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=1280x720:rate=15",
+        ])
+        .args([
+            "-frames:v",
+            "60",
+            "-vf",
+            "format=yuv420p",
+            "-c:v",
+            "h264_v4l2m2m",
+            "-b:v",
+            "2500000",
+            "-g",
+            "30",
+            "-bf",
+            "0",
+        ])
         .args(["-bsf:v", "h264_metadata=aud=insert", "-f", "h264", "pipe:1"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -43,30 +67,69 @@ pub(crate) fn whole(stream: &[u8]) -> bool {
 /// The Intel GPU's encoder or the Raspberry Pi's where it works, else x264 (`ENCODER=software`: always).
 pub(crate) fn encoder(ffmpeg: &str) -> Encoder {
     let s = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
-    let plain = |args: &[&str]| Encoder { hw: vec![], upload: "format=yuv420p", args: s(args) };
+    let plain = |args: &[&str]| Encoder {
+        hw: vec![],
+        upload: "format=yuv420p",
+        args: s(args),
+    };
     let preset = encoder_preset();
     // zerolatency drops x264's multi-frame lookahead buffer (~80 MB RAM and ~650 ms live latency saved)
-    let software = plain(&["-c:v", "libx264", "-preset", &preset, "-tune", "zerolatency", "-sc_threshold", "0", "-threads", "2"]);
+    let software = plain(&[
+        "-c:v",
+        "libx264",
+        "-preset",
+        &preset,
+        "-tune",
+        "zerolatency",
+        "-sc_threshold",
+        "0",
+        "-threads",
+        "2",
+    ]);
     if software_only() {
         return software;
     }
     for e in std::fs::read_dir("/dev/dri").into_iter().flatten().flatten() {
         let node = e.file_name().to_string_lossy().into_owned();
-        let intel = std::fs::read_to_string(format!("/sys/class/drm/{node}/device/vendor")).is_ok_and(|v| v.trim() == "0x8086");
+        let intel =
+            std::fs::read_to_string(format!("/sys/class/drm/{node}/device/vendor")).is_ok_and(|v| v.trim() == "0x8086");
         if !node.starts_with("renderD") || !intel {
             continue;
         }
-        let hw = s(&["-init_hw_device", &format!("vaapi=va:/dev/dri/{node}"), "-filter_hw_device", "va"]);
+        let hw = s(&[
+            "-init_hw_device",
+            &format!("vaapi=va:/dev/dri/{node}"),
+            "-filter_hw_device",
+            "va",
+        ]);
         let ok = Command::new(ffmpeg)
             .args(["-hide_banner", "-loglevel", "error", "-nostdin"])
             .args(&hw)
-            .args(["-f", "lavfi", "-i", "testsrc=size=320x240:rate=1", "-frames:v", "1", "-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-f", "null", "-"])
+            .args([
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=320x240:rate=1",
+                "-frames:v",
+                "1",
+                "-vf",
+                "format=nv12,hwupload",
+                "-c:v",
+                "h264_vaapi",
+                "-f",
+                "null",
+                "-",
+            ])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
             .is_ok_and(|s| s.success());
         if ok {
-            return Encoder { hw, upload: "format=nv12,hwupload", args: s(&["-c:v", "h264_vaapi"]) };
+            return Encoder {
+                hw,
+                upload: "format=nv12,hwupload",
+                args: s(&["-c:v", "h264_vaapi"]),
+            };
         }
     }
     // the Pi's encoder is this device; its other video devices are its camera and its scaler

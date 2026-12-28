@@ -12,7 +12,12 @@ use std::rc::Rc;
 /// This page at another of the home's computers.
 pub(crate) fn go_to(url: &str) {
     let l = page::window().location();
-    let rest = format!("{}{}{}", l.pathname().unwrap_or_default(), l.search().unwrap_or_default(), l.hash().unwrap_or_default());
+    let rest = format!(
+        "{}{}{}",
+        l.pathname().unwrap_or_default(),
+        l.search().unwrap_or_default(),
+        l.hash().unwrap_or_default()
+    );
     let _ = l.replace(&format!("{}{rest}", url.trim_end_matches('/')));
 }
 
@@ -56,7 +61,10 @@ pub(crate) async fn connect(known: bool) -> Result<Connected, ConnectErr> {
     };
     let me = me.map_err(|msg| {
         // another computer of the home is in charge: its page says where
-        if let Some(there) = serde_json::from_str::<serde_json::Value>(&msg).ok().and_then(|v| v["moved"].as_str().map(String::from)) {
+        if let Some(there) = serde_json::from_str::<serde_json::Value>(&msg)
+            .ok()
+            .and_then(|v| v["moved"].as_str().map(String::from))
+        {
             go_to(&there);
         }
         ConnectErr::Other { lan: None, msg }
@@ -87,5 +95,10 @@ pub(crate) async fn connect(known: bool) -> Result<Connected, ConnectErr> {
         None => open().await,
     };
     let client = client.map_err(|msg| ConnectErr::Other { lan: Some(lan), msg })?;
-    Ok(Connected { client, lan, account, no_owner: lan && me["no_owner"].as_bool() == Some(true) })
+    Ok(Connected {
+        client,
+        lan,
+        account,
+        no_owner: lan && me["no_owner"].as_bool() == Some(true),
+    })
 }

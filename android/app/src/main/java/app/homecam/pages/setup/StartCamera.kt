@@ -33,7 +33,9 @@ class StartCamera(
         val n = ready.name
         ready.showError(null)
         if (n.isEmpty() || n.length > 60) {
-            ready.showError(ctx.getString(if (n.isEmpty()) R.string.camera_name_required else R.string.camera_name_too_long))
+            ready.showError(
+                ctx.getString(if (n.isEmpty()) R.string.camera_name_required else R.string.camera_name_too_long)
+            )
             ready.askName()
             return
         }

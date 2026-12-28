@@ -11,7 +11,10 @@ use wasm_bindgen_futures::JsFuture;
 pub type Handler = Closure<dyn FnMut(JsValue)>;
 
 /// A readable message from a JS exception or value.
-#[allow(clippy::needless_pass_by_value, reason = "used as map_err(msg), which passes the error by value")]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "used as map_err(msg), which passes the error by value"
+)]
 pub fn msg(e: JsValue) -> String {
     if let Some(e) = e.dyn_ref::<js_sys::Error>() {
         return String::from(e.message());
@@ -21,7 +24,10 @@ pub fn msg(e: JsValue) -> String {
 
 /// Await a promise (of any declared type) and cast its value.
 pub async fn wait<T: JsCast>(p: impl JsCast) -> Res<T> {
-    wait_any(p).await?.dyn_into::<T>().map_err(|v| (texts().unexpected_value)(&format!("{v:?}")))
+    wait_any(p)
+        .await?
+        .dyn_into::<T>()
+        .map_err(|v| (texts().unexpected_value)(&format!("{v:?}")))
 }
 
 pub async fn wait_any(p: impl JsCast) -> Res<JsValue> {
@@ -42,5 +48,7 @@ pub fn bytes(buf: &JsValue) -> Vec<u8> {
 
 /// Call `o.name(arg)` if `o` has such a method; false if it hasn't, or it threw.
 pub fn call(o: &JsValue, name: &str, arg: &JsValue) -> bool {
-    get(o, name).dyn_into::<js_sys::Function>().is_ok_and(|f| f.call1(o, arg).is_ok())
+    get(o, name)
+        .dyn_into::<js_sys::Function>()
+        .is_ok_and(|f| f.call1(o, arg).is_ok())
 }

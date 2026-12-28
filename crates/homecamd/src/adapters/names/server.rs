@@ -16,14 +16,20 @@ pub(crate) async fn post(server: &str, path: &str, body: &str, ca: Option<&Path>
         _ => return Err(format!("names server {server:?}: use https://host").into()),
     };
     let host = rest.rsplit_once(':').map_or(rest.as_str(), |(h, _)| h).to_string();
-    let addr = if rest.contains(':') { rest.clone() } else { format!("{rest}:{}", if tls { 443 } else { 80 }) };
+    let addr = if rest.contains(':') {
+        rest.clone()
+    } else {
+        format!("{rest}:{}", if tls { 443 } else { 80 })
+    };
     let req = format!("POST {path} HTTP/1.1\r\nHost: {rest}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
     let tcp = tokio::time::timeout(Duration::from_secs(10), tokio::net::TcpStream::connect(&addr)).await??;
     let mut raw = vec![];
     let io = async {
         if tls {
             let cfg = Arc::new(crate::adapters::cloud::connect::client_tls(ca)?);
-            let mut s = tokio_rustls::TlsConnector::from(cfg).connect(rustls::pki_types::ServerName::try_from(host.clone())?, tcp).await?;
+            let mut s = tokio_rustls::TlsConnector::from(cfg)
+                .connect(rustls::pki_types::ServerName::try_from(host.clone())?, tcp)
+                .await?;
             s.write_all(req.as_bytes()).await?;
             s.read_to_end(&mut raw).await?;
         } else {
@@ -35,9 +41,15 @@ pub(crate) async fn post(server: &str, path: &str, body: &str, ca: Option<&Path>
     };
     tokio::time::timeout(Duration::from_secs(30), io).await??;
     let text = String::from_utf8_lossy(&raw);
-    let (head, body) = text.split_once("\r\n\r\n").ok_or("the names server's answer has no body")?;
+    let (head, body) = text
+        .split_once("\r\n\r\n")
+        .ok_or("the names server's answer has no body")?;
     let status = head.split_whitespace().nth(1).unwrap_or("");
-    let body = if head.to_ascii_lowercase().contains("transfer-encoding: chunked") { unchunk(body) } else { body.to_string() };
+    let body = if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
+        unchunk(body)
+    } else {
+        body.to_string()
+    };
     if status != "200" {
         return Err(format!("the names server said {status}: {}", body.trim()).into());
     }

@@ -23,7 +23,14 @@ pub(crate) fn ZoneRow(home: HomeCtx, several: bool) -> impl IntoView {
     Effect::new(move |was: Option<String>| {
         let now = tz.get();
         if was.as_ref().is_some_and(|w| *w != now) && home.info.with_untracked(|s| s.tz != now) {
-            patch_home(ctx, home, op, &home.info.with_untracked(|s| s.name.clone()), &now, w().settings_page.time_zone_saved);
+            patch_home(
+                ctx,
+                home,
+                op,
+                &home.info.with_untracked(|s| s.name.clone()),
+                &now,
+                w().settings_page.time_zone_saved,
+            );
         }
         now
     });
@@ -50,13 +57,31 @@ pub(crate) fn NameRow(home: HomeCtx, several: bool) -> impl IntoView {
     let field = StoredValue::new(home.info.with_untracked(|s| format!("home-name-{}", s.id)));
     let save = move || {
         // empty: the old one returns
-        let Some(n) = typed.try_update(Option::take).flatten().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) else { return };
+        let Some(n) = typed
+            .try_update(Option::take)
+            .flatten()
+            .map(|t| t.trim().to_string())
+            .filter(|t| !t.is_empty())
+        else {
+            return;
+        };
         if home.info.with_untracked(|s| s.name != n) {
-            patch_home(ctx, home, op, &n, &home.info.with_untracked(|s| s.tz.clone()), w().settings_page.name_saved);
+            patch_home(
+                ctx,
+                home,
+                op,
+                &n,
+                &home.info.with_untracked(|s| s.tz.clone()),
+                w().settings_page.name_saved,
+            );
         }
     };
     let line = Signal::derive(move || home.info.with(|s| s.name.clone()));
-    let title = if several { w().settings_page.this_homes_name } else { w().settings_page.the_homes_name };
+    let title = if several {
+        w().settings_page.this_homes_name
+    } else {
+        w().settings_page.the_homes_name
+    };
     view! {
         <li>
             <Fold title=Signal::stored(title.to_string()) line=line open=open>
@@ -79,11 +104,15 @@ pub(crate) fn DeleteRow(home: HomeCtx) -> impl IntoView {
     let (open, op) = (RwSignal::new(false), Op::new());
     let erase = Callback::new(move |()| {
         let url = home_url(home, "");
-        op.run(w().settings.delete_failed, async move { http::fetch_method("DELETE", &url, None).await }, move |_| {
-            ctx.frame.say(w().settings_page.home_deleted, false);
-            ctx.refresh();
-            focus_soon("#page-title");
-        });
+        op.run(
+            w().settings.delete_failed,
+            async move { http::fetch_method("DELETE", &url, None).await },
+            move |_| {
+                ctx.frame.say(w().settings_page.home_deleted, false);
+                ctx.refresh();
+                focus_soon("#page-title");
+            },
+        );
     });
     let name = move || home.info.with(|s| s.name.clone());
     view! {

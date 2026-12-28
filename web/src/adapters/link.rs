@@ -1,4 +1,5 @@
-//! Links to a store: a WebSocket to the page's own origin, which is the home computer (on the home network) or the server (the owner, from outside).
+//! Links to a store: a WebSocket to the page's own origin, which is the home computer (on the home network) or
+//! the server (the owner, from outside).
 
 use crate::adapters::clock::sleep;
 use crate::adapters::js;

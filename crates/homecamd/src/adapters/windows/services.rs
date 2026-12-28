@@ -3,7 +3,8 @@
 use std::time::{Duration, Instant};
 
 use windows_service::service::{
-    Service, ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl, ServiceFailureActions, ServiceFailureResetPeriod, ServiceInfo, ServiceStartType, ServiceState, ServiceType,
+    Service, ServiceAccess, ServiceAction, ServiceActionType, ServiceErrorControl, ServiceFailureActions,
+    ServiceFailureResetPeriod, ServiceInfo, ServiceStartType, ServiceState, ServiceType,
 };
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
@@ -14,7 +15,8 @@ pub(crate) const NAME: &str = "OldPhoneHomeCam";
 pub(crate) const TITLE: &str = "Old Phone Home Cam";
 
 fn manager(access: ServiceManagerAccess) -> Result<ServiceManager, String> {
-    ServiceManager::local_computer(None::<&str>, access).map_err(|e| format!("Windows' services: {e} (it takes an administrator)"))
+    ServiceManager::local_computer(None::<&str>, access)
+        .map_err(|e| format!("Windows' services: {e} (it takes an administrator)"))
 }
 
 fn stop(s: &Service) {
@@ -40,7 +42,8 @@ pub(crate) fn install() -> Result<(), String> {
         account_name: Some("NT AUTHORITY\\LocalService".into()),
         account_password: None,
     };
-    let access = ServiceAccess::CHANGE_CONFIG | ServiceAccess::START | ServiceAccess::STOP | ServiceAccess::QUERY_STATUS;
+    let access =
+        ServiceAccess::CHANGE_CONFIG | ServiceAccess::START | ServiceAccess::STOP | ServiceAccess::QUERY_STATUS;
     let all = manager(ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?;
     let s = match all.open_service(NAME, access) {
         Ok(s) => {
@@ -48,10 +51,15 @@ pub(crate) fn install() -> Result<(), String> {
             s.change_config(&info).map_err(|e| format!("the service: {e}"))?;
             s
         }
-        Err(_) => all.create_service(&info, access).map_err(|e| format!("the service: {e}"))?,
+        Err(_) => all
+            .create_service(&info, access)
+            .map_err(|e| format!("the service: {e}"))?,
     };
     let _ = s.set_description("Records your home's cameras and shows them on your Wi-Fi.");
-    let again = ServiceAction { action_type: ServiceActionType::Restart, delay: Duration::from_secs(10) };
+    let again = ServiceAction {
+        action_type: ServiceActionType::Restart,
+        delay: Duration::from_secs(10),
+    };
     let _ = s.update_failure_actions(ServiceFailureActions {
         reset_period: ServiceFailureResetPeriod::After(Duration::from_hours(24)),
         reboot_msg: None,
@@ -59,12 +67,16 @@ pub(crate) fn install() -> Result<(), String> {
         actions: Some(vec![again.clone(), again.clone(), again]),
     });
     let _ = s.set_failure_actions_on_non_crash_failures(true);
-    s.start::<&str>(&[]).map_err(|e| format!("the service didn't start: {e}"))
+    s.start::<&str>(&[])
+        .map_err(|e| format!("the service didn't start: {e}"))
 }
 
 /// The service is gone.
 pub(crate) fn remove() -> Result<(), String> {
-    if let Ok(s) = manager(ServiceManagerAccess::CONNECT)?.open_service(NAME, ServiceAccess::STOP | ServiceAccess::QUERY_STATUS | ServiceAccess::DELETE) {
+    if let Ok(s) = manager(ServiceManagerAccess::CONNECT)?.open_service(
+        NAME,
+        ServiceAccess::STOP | ServiceAccess::QUERY_STATUS | ServiceAccess::DELETE,
+    ) {
         stop(&s);
         s.delete().map_err(|e| format!("the service: {e}"))?;
     }

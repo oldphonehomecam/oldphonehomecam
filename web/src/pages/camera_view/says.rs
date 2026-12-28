@@ -20,10 +20,37 @@ impl V {
         match self.mode.get() {
             Mode::Idle if !self.d.is_today() => {
                 let none = self.d.state.get() == Load::Ready;
-                none.then(|| (note(fill(w().view.no_videos_from_on, &[("name", &self.name.get()), ("date", &day_label(self.d.day.get(), &self.tz(), self.ctx.now.get(), true))]), "", false), true))
+                none.then(|| {
+                    (
+                        note(
+                            fill(
+                                w().view.no_videos_from_on,
+                                &[
+                                    ("name", &self.name.get()),
+                                    (
+                                        "date",
+                                        &day_label(self.d.day.get(), &self.tz(), self.ctx.now.get(), true),
+                                    ),
+                                ],
+                            ),
+                            "",
+                            false,
+                        ),
+                        true,
+                    )
+                })
             }
-            Mode::Idle => Some((self.blocked().unwrap_or_else(|| note(w().view.pick_a_video_below_or, "", false)), true)),
-            Mode::Live => (!frame && slow).then(|| (note(fill(w().view.connecting_to, &[("name", &self.name.get())]), "", false), true)),
+            Mode::Idle => Some((
+                self.blocked()
+                    .unwrap_or_else(|| note(w().view.pick_a_video_below_or, "", false)),
+                true,
+            )),
+            Mode::Live => (!frame && slow).then(|| {
+                (
+                    note(fill(w().view.connecting_to, &[("name", &self.name.get())]), "", false),
+                    true,
+                )
+            }),
             Mode::Past(_) if !frame => slow.then(|| (note(w().view.loading_the_video, "", false), true)),
             Mode::Still(_) | Mode::Past(_) | Mode::Summary(_) => None,
         }
@@ -38,10 +65,21 @@ impl V {
             Mode::Still(p) | Mode::Past(p) => {
                 let mut rest = vec![];
                 if p.open {
-                    rest.push(if is_recording(self.d, &p) { w().view.recording.into() } else { w().view.the_end_is_missing.to_string() });
+                    rest.push(if is_recording(self.d, &p) {
+                        w().view.recording.into()
+                    } else {
+                        w().view.the_end_is_missing.to_string()
+                    });
                 }
                 rest.extend(Some(seen_words(&p, false)).filter(|s| !s.is_empty()));
-                (hm(p.start, &tz), if rest.is_empty() { String::new() } else { fill(w().view.status_suffix, &[("status", &rest.join(w().shared.middle_dot))]) })
+                (
+                    hm(p.start, &tz),
+                    if rest.is_empty() {
+                        String::new()
+                    } else {
+                        fill(w().view.status_suffix, &[("status", &rest.join(w().shared.middle_dot))])
+                    },
+                )
             }
             Mode::Summary(_) => (w().view.the_day_in_10_seconds.into(), String::new()),
             Mode::Idle => (String::new(), String::new()),

@@ -1,6 +1,9 @@
 //! The two lines under the stage: what it shows, and what can be done.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::adapters::android;
 use crate::components::icon;
@@ -18,7 +21,14 @@ pub(crate) fn line_one(v: V) -> impl IntoView {
     let shows = Memo::new(move |_| v.shows());
     let live = move || v.mode.with(|m| *m == Mode::Live) && v.frame.get();
     let on = Memo::new(move |_| v.video_on());
-    let beside = move |later: bool| Memo::new(move |_| on.with(|p| p.as_ref().is_some_and(|p| v.d.beside(p, v.listed().as_deref(), later).is_some())));
+    let beside = move |later: bool| {
+        Memo::new(move |_| {
+            on.with(|p| {
+                p.as_ref()
+                    .is_some_and(|p| v.d.beside(p, v.listed().as_deref(), later).is_some())
+            })
+        })
+    };
     let (earlier, later) = (beside(false), beside(true));
     let any = move || shows.with(|s| !s.0.is_empty() || !s.1.is_empty());
     view! {
@@ -39,7 +49,14 @@ pub(crate) fn line_one(v: V) -> impl IntoView {
 /// What can be done to it: talk while live; save, share or delete a video; and the way to live.
 pub(crate) fn line_two(v: V) -> impl IntoView {
     let ctx = v.ctx;
-    let talks = Memo::new(move |_| ctx.owner.get() && !android::in_app() && v.camera.with(|c| c.as_ref().is_some_and(|c| c.talks && !v.home.camera_fixed_from_here(ctx, &c.id))));
+    let talks = Memo::new(move |_| {
+        ctx.owner.get()
+            && !android::in_app()
+            && v.camera.with(|c| {
+                c.as_ref()
+                    .is_some_and(|c| c.talks && !v.home.camera_fixed_from_here(ctx, &c.id))
+            })
+    });
     let is_live = Memo::new(move |_| v.mode.with(|m| *m == Mode::Live));
     let can_go_live = Memo::new(move |_| !is_live.get() && v.blocked().is_none());
     let on = Memo::new(move |_| v.video_on());
@@ -50,7 +67,8 @@ pub(crate) fn line_two(v: V) -> impl IntoView {
         if let Mode::Summary(_) = v.mode.get() {
             return v.sum.get().map(|s| film_actions(v, s).into_any());
         }
-        (is_live.get() && talks.get()).then(|| view! { <Talk home_id=v.home_id() id=v.id.get() name=v.name /> }.into_any())
+        (is_live.get() && talks.get())
+            .then(|| view! { <Talk home_id=v.home_id() id=v.id.get() name=v.name /> }.into_any())
     };
     view! {
         <div class="line2">
@@ -62,5 +80,10 @@ pub(crate) fn line_two(v: V) -> impl IntoView {
 
 /// A job's message: progress, done, or what went wrong.
 pub(crate) fn job_line(job: Memo<Job>) -> impl IntoView {
-    move || job.with(|j| (!j.line.is_empty()).then(|| view! { <p class=format!("jobmsg {}", j.tone) role="status">{j.line.clone()}</p> }))
+    move || {
+        job.with(|j| {
+            (!j.line.is_empty())
+                .then(|| view! { <p class=format!("jobmsg {}", j.tone) role="status">{j.line.clone()}</p> })
+        })
+    }
 }

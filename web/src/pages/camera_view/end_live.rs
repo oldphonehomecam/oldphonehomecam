@@ -19,12 +19,24 @@ impl V {
             // our server ends it after half an hour, outside the home
             let long = !self.ctx.lan.get_untracked() && clock::mono() - began > 1_780.0;
             Some(if long {
-                note(w().view.live_stops_after_30_minutes, fill(w().view.is_fine, &[("name", &name)]), true)
+                note(
+                    w().view.live_stops_after_30_minutes,
+                    fill(w().view.is_fine, &[("name", &name)]),
+                    true,
+                )
             } else {
-                note(w().view.the_picture_stopped, fill(w().view.nothing_from_for_8_seconds, &[("name", &name)]), true)
+                note(
+                    w().view.the_picture_stopped,
+                    fill(w().view.nothing_from_for_8_seconds, &[("name", &name)]),
+                    true,
+                )
             })
         } else if !opened && quiet > 20.0 {
-            Some(note(fill(w().view.sends_no_live_video, &[("name", &name)]), w().view.its_connected_but_nothing_came, true))
+            Some(note(
+                fill(w().view.sends_no_live_video, &[("name", &name)]),
+                w().view.its_connected_but_nothing_came,
+                true,
+            ))
         } else {
             None
         }
@@ -35,7 +47,10 @@ impl V {
         if c.closed.get() {
             self.resume.set_value(true);
         } else {
-            self.ctx.frame.say(fill(w().view.announce_note, &[("title", &n.title), ("detail", &n.line)]), true);
+            self.ctx.frame.say(
+                fill(w().view.announce_note, &[("title", &n.title), ("detail", &n.line)]),
+                true,
+            );
         }
         self.note.set(Some(n));
     }

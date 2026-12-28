@@ -17,7 +17,11 @@ pub struct StoragePlaces {
 
 impl Default for StoragePlaces {
     fn default() -> Self {
-        Self { camera: false, home: true, cloud: true }
+        Self {
+            camera: false,
+            home: true,
+            cloud: true,
+        }
     }
 }
 
@@ -42,7 +46,13 @@ pub struct Retention {
 
 impl Default for Retention {
     fn default() -> Self {
-        Self { places: StoragePlaces::default(), camera_days: 0, home_days: 0, cloud_days: 0, camera_gb: 8 }
+        Self {
+            places: StoragePlaces::default(),
+            camera_days: 0,
+            home_days: 0,
+            cloud_days: 0,
+            camera_gb: 8,
+        }
     }
 }
 

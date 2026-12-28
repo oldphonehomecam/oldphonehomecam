@@ -2,7 +2,9 @@
 
 /// This computer's name on its network.
 pub fn host_name() -> Option<String> {
-    let n = std::fs::read_to_string("/etc/hostname").or_else(|_| std::fs::read_to_string("/proc/sys/kernel/hostname")).ok()?;
+    let n = std::fs::read_to_string("/etc/hostname")
+        .or_else(|_| std::fs::read_to_string("/proc/sys/kernel/hostname"))
+        .ok()?;
     Some(n.trim().to_string()).filter(|n| !n.is_empty())
 }
 

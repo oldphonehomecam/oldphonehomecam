@@ -1,6 +1,9 @@
 //! When a home's day starts and ends, and what moved in it.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::wording::times::{hm, hms};
@@ -28,7 +31,11 @@ pub(crate) fn vids(mut v: Vec<Recording>, day: Ms, end: Ms, tz: &str) -> Vec<Vid
     v.into_iter()
         .map(|p| {
             let hour = clock(p.start, tz)[3].clamp(0, 23) as usize;
-            let time = if minutes[&(p.camera.clone(), p.start / 60_000)] > 1 { hms(p.start, tz) } else { hm(p.start, tz) };
+            let time = if minutes[&(p.camera.clone(), p.start / 60_000)] > 1 {
+                hms(p.start, tz)
+            } else {
+                hm(p.start, tz)
+            };
             Vid { p, hour, time }
         })
         .collect()
@@ -36,8 +43,15 @@ pub(crate) fn vids(mut v: Vec<Recording>, day: Ms, end: Ms, tz: &str) -> Vec<Vid
 
 /// How long a video is, s: what moved, and what the camera kept before and after it.
 pub(crate) fn video_secs(d: DayVideos, p: &Recording) -> i64 {
-    let before = d.home.info.with_untracked(|s| s.cameras.iter().find(|c| c.id == p.camera).map_or(0, |c| i64::from(c.settings.pre_roll_s)));
-    p.video_end.map_or_else(|| (p.end - p.start) / 1000, |end| (end - p.start) / 1000 + before).max(1)
+    let before = d.home.info.with_untracked(|s| {
+        s.cameras
+            .iter()
+            .find(|c| c.id == p.camera)
+            .map_or(0, |c| i64::from(c.settings.pre_roll_s))
+    });
+    p.video_end
+        .map_or_else(|| (p.end - p.start) / 1000, |end| (end - p.start) / 1000 + before)
+        .max(1)
 }
 
 /// That day's midnight in the home's time zone.

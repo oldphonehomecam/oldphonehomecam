@@ -26,7 +26,12 @@ pub(crate) fn start_encoder(me: &Shared) {
         if cfg.is_none() {
             cfg = best("vp09", w, h, fps).await;
         }
-        let Some(cfg) = cfg else { return me.borrow_mut().fail(Why::Encoder(fill(crate::locales::w().camera.resolution_error, &[("w", &w), ("h", &h)]))) };
+        let Some(cfg) = cfg else {
+            return me.borrow_mut().fail(Why::Encoder(fill(
+                crate::locales::w().camera.resolution_error,
+                &[("w", &w), ("h", &h)],
+            )));
+        };
         let codec = cfg.get_codec();
         let m = me.clone();
         let on_out = Closure::<dyn FnMut(JsValue, JsValue)>::new(move |chunk: JsValue, meta: JsValue| {
@@ -52,6 +57,12 @@ pub(crate) fn start_encoder(me: &Shared) {
         }
         st.rec.new_encoder();
         st.frames = 0;
-        st.enc = Some(Enc { encoder: enc, codec, width: w, height: h, _cbs: (on_out, on_err) });
+        st.enc = Some(Enc {
+            encoder: enc,
+            codec,
+            width: w,
+            height: h,
+            _cbs: (on_out, on_err),
+        });
     });
 }

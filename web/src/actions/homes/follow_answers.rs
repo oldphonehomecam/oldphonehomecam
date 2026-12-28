@@ -57,9 +57,17 @@ pub fn follow_answers(homes: Homes, hush: Signal<bool>) -> RwSignal<bool> {
             None
         } else if down.get() {
             let mut b = if at_home() {
-                Banner::new(Tone::Danger, w().start.the_home_computer_isnt_answering, w().start.check_that_its_on_and)
+                Banner::new(
+                    Tone::Danger,
+                    w().start.the_home_computer_isnt_answering,
+                    w().start.check_that_its_on_and,
+                )
             } else {
-                Banner::new(Tone::Danger, w().start.cant_connect_right_now, w().start.check_your_internet)
+                Banner::new(
+                    Tone::Danger,
+                    w().start.cant_connect_right_now,
+                    w().start.check_your_internet,
+                )
             };
             b.actions.push((w().start.try_now, again));
             Some(b)

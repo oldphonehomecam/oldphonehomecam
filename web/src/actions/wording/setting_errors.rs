@@ -11,7 +11,10 @@ pub(crate) fn why(e: &str) -> String {
     } else if l.contains("offline") {
         w().settings.the_home_computer_is_offline.into()
     } else if let Some(s) = l.split_once("wait ").filter(|_| l.contains("too many")).map(|x| x.1) {
-        fill(w().settings.too_many_wrong_tries_wait, &[("value", &s.trim_end_matches('.'))])
+        fill(
+            w().settings.too_many_wrong_tries_wait,
+            &[("value", &s.trim_end_matches('.'))],
+        )
     } else if l.contains("owner password") || l.contains("owner login") || l.contains("log in") {
         w().settings.your_login_ended_log_in.into()
     } else if l.contains("plan") {

@@ -45,7 +45,9 @@ impl Bar {
     /// A tap on the picture: a mouse plays and pauses, a finger shows and hides the controls,
     /// and twice at a side jumps.
     pub(crate) fn picture(self, e: &leptos::ev::MouseEvent) {
-        let Some(el) = e.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else { return };
+        let Some(el) = e.current_target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()) else {
+            return;
+        };
         if js::get(e, "pointerType").as_string().as_deref() == Some("mouse") {
             return self.toggle();
         }
@@ -65,7 +67,9 @@ impl Bar {
 
     pub(crate) fn full(self) {
         self.poke();
-        let (Some(whole), Some(video)) = (self.whole.get_untracked(), self.video.get_untracked()) else { return };
+        let (Some(whole), Some(video)) = (self.whole.get_untracked(), self.video.get_untracked()) else {
+            return;
+        };
         let doc = page::window().document().expect("a document");
         if js::get(&doc, "fullscreenElement").is_object() {
             js::call(&doc, "exitFullscreen", &JsValue::UNDEFINED);
@@ -78,7 +82,10 @@ impl Bar {
         if e.ctrl_key() || e.meta_key() || e.alt_key() {
             return;
         }
-        let on_button = e.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok()).is_some_and(|t| t.tag_name() == "BUTTON");
+        let on_button = e
+            .target()
+            .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+            .is_some_and(|t| t.tag_name() == "BUTTON");
         match e.key().as_str() {
             " " if on_button => return,
             " " | "k" => self.toggle(),

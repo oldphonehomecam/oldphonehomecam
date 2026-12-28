@@ -27,7 +27,16 @@ pub(crate) fn VideoKept(home: HomeCtx) -> impl IntoView {
     let has_cloud = Memo::new(move |_| home.info.with(|s| s.cloud));
     let cloud_only = Memo::new(move |_| home.is_cloud_only(ctx));
     let keep = s.get(|k| *k);
-    let k = Kept { ctx, home, s, q, off, has_cloud, cloud_only, keep };
+    let k = Kept {
+        ctx,
+        home,
+        s,
+        q,
+        off,
+        has_cloud,
+        cloud_only,
+        keep,
+    };
     let line = Signal::derive(move || k.line());
     view! {
         <Fold title=Signal::stored(w().retention.how_long_theyre_kept.to_string()) line=line open=open id=format!("keep-{}", home.info.with_untracked(|s| s.id.clone()))>
@@ -63,7 +72,11 @@ impl Kept {
     }
 
     pub(crate) fn names() -> [&'static str; 3] {
-        [w().retention.on_each_camera_2, w().retention.at_home_2, w().retention.in_the_cloud_2]
+        [
+            w().retention.on_each_camera_2,
+            w().retention.at_home_2,
+            w().retention.in_the_cloud_2,
+        ]
     }
 
     pub(crate) fn line(self) -> String {
@@ -74,12 +87,22 @@ impl Kept {
             .filter(|&i| on[i] && self.offered(i))
             .map(|i| {
                 if i == 0 {
-                    fill(w().camera_settings.camera_max, &[("label", &(names[0])), ("size", &k.camera_gb)])
+                    fill(
+                        w().camera_settings.camera_max,
+                        &[("label", &(names[0])), ("size", &k.camera_gb)],
+                    )
                 } else {
-                    fill(w().retention.storage_duration, &[("name", &(names[i])), ("duration", &days_words(days[i], i == 2, false))])
+                    fill(
+                        w().retention.storage_duration,
+                        &[("name", &(names[i])), ("duration", &days_words(days[i], i == 2, false))],
+                    )
                 }
             })
             .collect();
-        if parts.is_empty() { w().retention.nowhere.into() } else { parts.join(" · ") }
+        if parts.is_empty() {
+            w().retention.nowhere.into()
+        } else {
+            parts.join(" · ")
+        }
     }
 }

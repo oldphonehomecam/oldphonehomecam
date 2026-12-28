@@ -36,7 +36,9 @@ impl Out for Mem {
 /// A textured room; a bright square crosses it from 20 s to 28 s.
 pub(crate) fn frame(t: f64) -> Vec<u8> {
     let (w, h) = (detect::W, detect::H);
-    let mut f: Vec<u8> = (0..w * h).map(|i| ((i % w) * 7 + (i / w) * 13 + (i * 31 % 17)) as u8 / 2 + 40).collect();
+    let mut f: Vec<u8> = (0..w * h)
+        .map(|i| ((i % w) * 7 + (i / w) * 13 + (i * 31 % 17)) as u8 / 2 + 40)
+        .collect();
     if (20.0..28.0).contains(&t) {
         let x0 = ((t - 20.0) * 30.0) as usize;
         for y in 60..120 {
@@ -57,7 +59,10 @@ fn turning_the_device_is_not_movement() {
     let other_side: Vec<u8> = side.iter().rev().copied().collect();
     for (turned, tall) in [(&standing, true), (&other_side, false)] {
         for tell in [true, false] {
-            let settings = CameraSettings { between: Between::Nothing, ..Default::default() };
+            let settings = CameraSettings {
+                between: Between::Nothing,
+                ..Default::default()
+            };
             let mut r = Rec::new("home", "k-1", settings, Mem::default());
             let mut opened = false;
             for n in 0..(40 * 2) {

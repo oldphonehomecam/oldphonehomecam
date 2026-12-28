@@ -11,7 +11,14 @@ use wasm_bindgen::prelude::*;
 pub(crate) fn keep_screen_on(wake: &Rc<RefCell<Option<JsValue>>>) {
     let wake = wake.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        if let Ok(w) = wait_any(page::window().navigator().wake_lock().request(web_sys::WakeLockType::Screen)).await {
+        if let Ok(w) = wait_any(
+            page::window()
+                .navigator()
+                .wake_lock()
+                .request(web_sys::WakeLockType::Screen),
+        )
+        .await
+        {
             *wake.borrow_mut() = Some(w);
         }
     });

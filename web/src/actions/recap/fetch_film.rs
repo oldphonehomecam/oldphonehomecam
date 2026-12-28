@@ -26,7 +26,15 @@ impl FilmFile {
 
     /// Fetch it once, then go on.
     pub(crate) fn start(self, then: FilmStep) {
-        let Self { url, file, busy, line, ready, gone, .. } = self;
+        let Self {
+            url,
+            file,
+            busy,
+            line,
+            ready,
+            gone,
+            ..
+        } = self;
         if busy.get_untracked() {
             return;
         }
@@ -54,7 +62,13 @@ impl FilmFile {
                     url.set(Some(u));
                     self.done(then);
                 }
-                Err(e) => line.set(Some((fill(w().recap.the_film_didnt_come_try, &[("value", &crate::actions::wording::reasons::reason(&e))]), true))),
+                Err(e) => line.set(Some((
+                    fill(
+                        w().recap.the_film_didnt_come_try,
+                        &[("value", &crate::actions::wording::reasons::reason(&e))],
+                    ),
+                    true,
+                ))),
             }
         });
     }
@@ -69,10 +83,14 @@ impl FilmFile {
 
     pub(crate) fn share(self) {
         let Self { file, line, title, .. } = self;
-        let Some(f) = file.get_value() else { return self.start(FilmStep::Share) };
+        let Some(f) = file.get_value() else {
+            return self.start(FilmStep::Share);
+        };
         spawn_local(async move {
             match files::share(&[f], &title.get_value()).await {
-                Err(e) if !e.contains("Abort") => line.try_set(Some((w().recap.it_couldnt_be_shared_save.to_string(), true))),
+                Err(e) if !e.contains("Abort") => {
+                    line.try_set(Some((w().recap.it_couldnt_be_shared_save.to_string(), true)))
+                }
                 _ => line.try_set(None),
             };
         });

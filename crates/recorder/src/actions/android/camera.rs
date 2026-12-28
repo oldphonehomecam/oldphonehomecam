@@ -17,8 +17,20 @@ pub(crate) const unsafe fn camera<'a>(h: jlong) -> &'a Camera {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_start(mut env: JNIEnv<'_>, _: JClass<'_>, dir: JString<'_>, computer: JString<'_>, home_id: JString<'_>, name: JString<'_>) -> jlong {
-    let (dir, computer, home_id, name) = (text(&mut env, &dir), text(&mut env, &computer), text(&mut env, &home_id), text(&mut env, &name));
+pub extern "system" fn Java_app_homecam_Native_start(
+    mut env: JNIEnv<'_>,
+    _: JClass<'_>,
+    dir: JString<'_>,
+    computer: JString<'_>,
+    home_id: JString<'_>,
+    name: JString<'_>,
+) -> jlong {
+    let (dir, computer, home_id, name) = (
+        text(&mut env, &dir),
+        text(&mut env, &computer),
+        text(&mut env, &home_id),
+        text(&mut env, &name),
+    );
     match Camera::start(dir.as_ref(), &computer, &home_id, &name, true) {
         Ok(c) => Box::into_raw(Box::new(c)) as jlong,
         Err(e) => {
@@ -38,7 +50,14 @@ pub extern "system" fn Java_app_homecam_Native_stop(_: JNIEnv<'_>, _: JClass<'_>
 
 /// `battery`: percent, or -1 if unknown; `charging`: 1, 0, or -1 if unknown.
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_power(_: JNIEnv<'_>, _: JClass<'_>, h: jlong, battery: jint, charging: jint, hot: jboolean) {
+pub extern "system" fn Java_app_homecam_Native_power(
+    _: JNIEnv<'_>,
+    _: JClass<'_>,
+    h: jlong,
+    battery: jint,
+    charging: jint,
+    hot: jboolean,
+) {
     let battery = (0..=100).contains(&battery).then_some(battery as u8);
     let charging = match charging {
         1 => Some(true),
@@ -50,7 +69,12 @@ pub extern "system" fn Java_app_homecam_Native_power(_: JNIEnv<'_>, _: JClass<'_
 }
 
 #[no_mangle]
-pub extern "system" fn Java_app_homecam_Native_computers(mut env: JNIEnv<'_>, _: JClass<'_>, h: jlong, computer: JString<'_>) {
+pub extern "system" fn Java_app_homecam_Native_computers(
+    mut env: JNIEnv<'_>,
+    _: JClass<'_>,
+    h: jlong,
+    computer: JString<'_>,
+) {
     let computer = text(&mut env, &computer);
     // SAFETY: see camera
     unsafe { camera(h) }.set_computer(&computer);

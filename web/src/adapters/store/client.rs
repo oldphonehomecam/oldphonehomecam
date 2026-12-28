@@ -1,4 +1,5 @@
-//! A viewer's connection with a store (the home computer over WebRTC, or the server): requests matched to replies, pieces reassembled and checked, live frames handed to whoever watches.
+//! A viewer's connection with a store (the home computer over WebRTC, or the server): requests matched to
+//! replies, pieces reassembled and checked, live frames handed to whoever watches.
 
 use crate::adapters::link::{In, Incoming, Link};
 use crate::adapters::storage;
@@ -53,7 +54,10 @@ impl Client {
             talks: false,
         })?;
         // everyone who watches wants the homes: no need to wait for the Welcome to ask
-        *c.early.borrow_mut() = Some(c.ask(|id| Msg::Query { id, query: Query::Homes })?);
+        *c.early.borrow_mut() = Some(c.ask(|id| Msg::Query {
+            id,
+            query: Query::Homes,
+        })?);
         // the first message is the Welcome (or an error)
         match inc.recv().await {
             In::Text(m @ Msg::Welcome { .. }) => *c.welcome.borrow_mut() = Some(m),

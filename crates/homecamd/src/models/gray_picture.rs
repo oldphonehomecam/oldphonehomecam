@@ -14,7 +14,12 @@ pub fn gray(jpeg: &[u8]) -> Result<Vec<u8>, Error> {
     let (w, h) = (w as usize, h as usize);
     let y: Vec<u8> = match px.len() / (w * h).max(1) {
         1 => px,
-        3 => px.as_chunks::<3>().0.iter().map(|&[r, g, b]| ((77 * u32::from(r) + 150 * u32::from(g) + 29 * u32::from(b) + 128) >> 8) as u8).collect(),
+        3 => px
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|&[r, g, b]| ((77 * u32::from(r) + 150 * u32::from(g) + 29 * u32::from(b) + 128) >> 8) as u8)
+            .collect(),
         n => return Err(format!("unexpected {n} bytes per pixel").into()),
     };
     Ok(resize(&y, w, h, W, H))

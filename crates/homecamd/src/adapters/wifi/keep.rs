@@ -14,19 +14,39 @@ impl Wifi {
     pub(crate) fn keep(&self, camera: Option<String>, source: Source) -> Result<(String, Vec<String>), String> {
         let mut kept = self.kept.lock().expect("wifi lock");
         // the same video again is the same camera, with a new login
-        let known = camera.or_else(|| kept.iter().find(|(_, k)| k.source.view == source.view).map(|(id, _)| id.clone()));
+        let known = camera.or_else(|| {
+            kept.iter()
+                .find(|(_, k)| k.source.view == source.view)
+                .map(|(id, _)| id.clone())
+        });
         if let Some(id) = known {
-            let old = kept.get(&id).ok_or("the home doesn't have this Wi-Fi camera any more")?.source.clone();
+            let old = kept
+                .get(&id)
+                .ok_or("the home doesn't have this Wi-Fi camera any more")?
+                .source
+                .clone();
             let host = |view: &str| address::parts(view).map(|p| p.0.to_string());
             let mut others = vec![];
             for (other, k) in kept.iter_mut() {
                 let new = if *other == id {
                     // a new login for the same video: its small one is still where it was
-                    let small = source.small.clone().or_else(|| old.small.clone().filter(|_| old.view == source.view));
-                    Source { small, ..source.clone() }
-                } else if old.login != source.login && k.source.login == old.login && host(&k.source.view) == host(&old.view) {
+                    let small = source
+                        .small
+                        .clone()
+                        .or_else(|| old.small.clone().filter(|_| old.view == source.view));
+                    Source {
+                        small,
+                        ..source.clone()
+                    }
+                } else if old.login != source.login
+                    && k.source.login == old.login
+                    && host(&k.source.view) == host(&old.view)
+                {
                     others.push(other.clone());
-                    Source { login: source.login.clone(), ..k.source.clone() }
+                    Source {
+                        login: source.login.clone(),
+                        ..k.source.clone()
+                    }
                 } else {
                     continue;
                 };
@@ -42,7 +62,15 @@ impl Wifi {
         platform::private_dir(&dir).map_err(|e| e.to_string())?;
         let id = recorder::camera_id(&dir)?;
         write_private(&dir.join(FILE), &source).map_err(|e| e.to_string())?;
-        kept.insert(id.clone(), Kept { dir, source, trouble: None, recorder: None });
+        kept.insert(
+            id.clone(),
+            Kept {
+                dir,
+                source,
+                trouble: None,
+                recorder: None,
+            },
+        );
         Ok((id, vec![]))
     }
 }

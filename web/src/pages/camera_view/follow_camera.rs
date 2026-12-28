@@ -1,6 +1,9 @@
 //! The connection, the camera and its settings change under the view: what plays follows.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::adapters::page::focus_soon;
 use crate::locales::{fill, w};
@@ -52,7 +55,8 @@ pub(crate) fn follow_camera(v: V) {
                     v.start_live();
                 }
                 (Some(true), Some(false)) => {
-                    ctx.frame.say(fill(w().view.went_offline, &[("name", &v.name.get())]), false);
+                    ctx.frame
+                        .say(fill(w().view.went_offline, &[("name", &v.name.get())]), false);
                     if idle {
                         v.note.set(None);
                     }

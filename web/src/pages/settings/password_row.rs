@@ -10,14 +10,39 @@ use leptos::prelude::*;
 pub(crate) fn PasswordRow() -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let c = PasswordChange::new(ctx);
-    let PasswordChange { now, new, shown, open, done, busy, .. } = c;
+    let PasswordChange {
+        now,
+        new,
+        shown,
+        open,
+        done,
+        busy,
+        ..
+    } = c;
     let adding = move || !ctx.account.with(|a| a.has_password);
     let submit = move |e: leptos::ev::SubmitEvent| {
         e.prevent_default();
         c.submit();
     };
-    let line = Signal::derive(move || if done.with(String::is_empty) { if adding() { String::new() } else { w().account.for_this_account_and_for.to_string() } } else { done.get() });
-    let title = Signal::derive(move || if adding() { w().auth.add_password } else { w().shared.password }.to_string());
+    let line = Signal::derive(move || {
+        if done.with(String::is_empty) {
+            if adding() {
+                String::new()
+            } else {
+                w().account.for_this_account_and_for.to_string()
+            }
+        } else {
+            done.get()
+        }
+    });
+    let title = Signal::derive(move || {
+        if adding() {
+            w().auth.add_password
+        } else {
+            w().shared.password
+        }
+        .to_string()
+    });
     view! {
         <li><Fold id="account-password" title=title line=line open=open>
             <form novalidate on:submit=submit>
@@ -39,10 +64,19 @@ pub(crate) fn PasswordRow() -> impl IntoView {
 
 impl PasswordChange {
     pub(crate) fn error(self, field: &'static str) -> Option<impl IntoView + use<>> {
-        self.bad.get().filter(|b| b.0 == field).map(|b| view! { <p class="field-error" role="alert" id=format!("{field}-err")>{b.1}</p> })
+        self.bad
+            .get()
+            .filter(|b| b.0 == field)
+            .map(|b| view! { <p class="field-error" role="alert" id=format!("{field}-err")>{b.1}</p> })
     }
 
-    pub(crate) fn input(self, id: &'static str, label: &'static str, complete: &'static str, v: RwSignal<String>) -> impl IntoView {
+    pub(crate) fn input(
+        self,
+        id: &'static str,
+        label: &'static str,
+        complete: &'static str,
+        v: RwSignal<String>,
+    ) -> impl IntoView {
         let Self { shown, bad, busy, .. } = self;
         view! {
             <div class="field">

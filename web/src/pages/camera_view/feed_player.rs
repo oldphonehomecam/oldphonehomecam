@@ -19,7 +19,14 @@ impl V {
     }
 
     /// Fetch what plays next, as long as this video is on the stage.
-    pub(crate) async fn feed(self, c: &Client, pl: &Player, chunks: &[Piece], mut parts: Parts, mine: u32) -> Result<(), VideoProblem> {
+    pub(crate) async fn feed(
+        self,
+        c: &Client,
+        pl: &Player,
+        chunks: &[Piece],
+        mut parts: Parts,
+        mine: u32,
+    ) -> Result<(), VideoProblem> {
         let current = move || self.epoch.try_get_value() == Some(mine);
         while current() {
             let now = pl.now();

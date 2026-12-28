@@ -22,7 +22,8 @@ export async function page(browser) {
   return page;
 }
 
-export const words = (page, where = "body") => page.$eval(where, (e) => e.innerText.replace(/\s+/g, " ").trim()).catch(() => "");
+export const words = (page, where = "body") =>
+  page.$eval(where, (e) => e.innerText.replace(/\s+/g, " ").trim()).catch(() => "");
 
 export const says = (page, wanted, seconds) => until(async () => wanted.test(await words(page)), seconds);
 

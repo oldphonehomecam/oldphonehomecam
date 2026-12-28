@@ -33,15 +33,34 @@ pub(crate) fn reason_words(e: &str, sentence: bool) -> String {
     } else if e == crate::locales::en::WORDS.talk.sound_its_browser_couldnt_play_it {
         w().talk.sound_its_browser_couldnt_play_it.into()
     } else if l.contains("offline") && (l.contains("computer") || l.contains("home")) {
-        if sentence { w().errors.home_offline } else { w().watch.the_home_is_offline }.into()
+        if sentence {
+            w().errors.home_offline
+        } else {
+            w().watch.the_home_is_offline
+        }
+        .into()
     } else if l == "disconnected" {
-        if sentence { w().errors.connection_lost } else { w().watch.the_connection_was_lost }.into()
+        if sentence {
+            w().errors.connection_lost
+        } else {
+            w().watch.the_connection_was_lost
+        }
+        .into()
     } else if l.contains("owner password") || l.contains("owner login") || l.contains("log in") {
-        if sentence { w().errors.owner_ended } else { w().watch.your_owner_login_has_ended }.into()
+        if sentence {
+            w().errors.owner_ended
+        } else {
+            w().watch.your_owner_login_has_ended
+        }
+        .into()
     } else {
         // Preserve the existing display of raw browser and other computer diagnostics.
         let mut c = e.trim_end_matches('.').chars();
         let Some(first) = c.next() else { return String::new() };
-        if sentence { first.to_uppercase().chain(c).collect() } else { first.to_lowercase().chain(c).collect() }
+        if sentence {
+            first.to_uppercase().chain(c).collect()
+        } else {
+            first.to_lowercase().chain(c).collect()
+        }
     }
 }

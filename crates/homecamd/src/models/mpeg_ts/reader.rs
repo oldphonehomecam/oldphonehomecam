@@ -64,10 +64,14 @@ impl Reader {
         let starts = p[1] & 0x40 != 0;
         let pid = u16::from(p[1] & 0x1f) << 8 | u16::from(p[2]);
         let from = if p[3] & 0x20 != 0 { 5 + usize::from(p[4]) } else { 4 };
-        let Some(body) = p.get(from..).filter(|_| p[3] & 0x10 != 0) else { return };
+        let Some(body) = p.get(from..).filter(|_| p[3] & 0x10 != 0) else {
+            return;
+        };
         if pid == 0 && starts {
             // the table of programs: where the (only) one is described
-            self.pmt = table(body).and_then(|t| t.get(10..12)).map(|b| u16::from(b[0] & 0x1f) << 8 | u16::from(b[1]));
+            self.pmt = table(body)
+                .and_then(|t| t.get(10..12))
+                .map(|b| u16::from(b[0] & 0x1f) << 8 | u16::from(b[1]));
         } else if Some(pid) == self.pmt && starts {
             self.stream = table(body).and_then(|t| {
                 let info = usize::from(t.get(10)? & 0x0f) << 8 | usize::from(*t.get(11)?);
@@ -89,12 +93,18 @@ impl Reader {
 
     /// The next frame begins: this one is whole.
     pub(crate) fn done(&mut self, on_frame: &mut impl FnMut(Frame<'_>)) {
-        let Some((pts, dts)) = self.times.take() else { return self.data.clear() };
+        let Some((pts, dts)) = self.times.take() else {
+            return self.data.clear();
+        };
         // the turn of the clock nearest to the last time
         let turns = self.last.map_or(0, |l| (l - dts + WRAP / 2).div_euclid(WRAP));
         let time = dts + turns * WRAP;
         self.last = Some(time);
-        on_frame(Frame { data: &self.data, time: time * 100 / 9, reordered: pts != dts });
+        on_frame(Frame {
+            data: &self.data,
+            time: time * 100 / 9,
+            reordered: pts != dts,
+        });
         self.data.clear();
     }
 }

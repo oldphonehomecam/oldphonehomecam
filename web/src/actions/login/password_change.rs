@@ -1,6 +1,9 @@
 //! Changes the account's password, or adds one.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::login::new_password::{MAX_PASSWORD, MIN_PASSWORD};
@@ -28,9 +31,22 @@ pub(crate) struct PasswordChange {
 
 impl PasswordChange {
     pub(crate) fn new(ctx: Ctx) -> Self {
-        let (now, new, shown) = (RwSignal::new(String::new()), RwSignal::new(String::new()), RwSignal::new(false));
+        let (now, new, shown) = (
+            RwSignal::new(String::new()),
+            RwSignal::new(String::new()),
+            RwSignal::new(false),
+        );
         let (open, done) = (RwSignal::new(false), RwSignal::new(String::new()));
-        Self { ctx, now, new, shown, open, done, bad: RwSignal::new(None), busy: RwSignal::new(false) }
+        Self {
+            ctx,
+            now,
+            new,
+            shown,
+            open,
+            done,
+            bad: RwSignal::new(None),
+            busy: RwSignal::new(false),
+        }
     }
 
     pub(crate) fn fail(self, field: &'static str, why: String) {
@@ -52,7 +68,9 @@ impl PasswordChange {
         }
         match next.chars().count() {
             n if n < MIN_PASSWORD => return self.fail("pw-new", w().account.use_10_characters_or_more.into()),
-            n if n > MAX_PASSWORD => return self.fail("pw-new", fill(w().auth.account_use_at_most, &[("max", &MAX_PASSWORD)])),
+            n if n > MAX_PASSWORD => {
+                return self.fail("pw-new", fill(w().auth.account_use_at_most, &[("max", &MAX_PASSWORD)]));
+            }
             _ => {}
         }
         busy.set(true);
@@ -66,8 +84,12 @@ impl PasswordChange {
                 Ok(body) => self.changed(add, &body),
                 // adding one is allowed only for a while after logging in
                 Err(e) if add && e.status == 401 => self.fail("pw-submit", w().auth.log_in_again_to_add.into()),
-                Err(e) if e.status == 401 && e.body.starts_with("wrong password") => self.fail("pw-now", w().account.that_isnt_the_password_you.into()),
-                Err(e) if e.bad_length() => self.fail("pw-new", fill(w().auth.account_use_at_most, &[("max", &MAX_PASSWORD)])),
+                Err(e) if e.status == 401 && e.body.starts_with("wrong password") => {
+                    self.fail("pw-now", w().account.that_isnt_the_password_you.into());
+                }
+                Err(e) if e.bad_length() => {
+                    self.fail("pw-new", fill(w().auth.account_use_at_most, &[("max", &MAX_PASSWORD)]));
+                }
                 Err(e) => self.fail("pw-submit", e.line().into()),
             }
         });

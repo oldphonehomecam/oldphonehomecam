@@ -23,7 +23,11 @@ pub(crate) fn formatter(tz: &str) -> Option<DateTimeFormat> {
         js::set(&o, k, "numeric");
     }
     js::set(&o, "hourCycle", "h23");
-    let ctor = js_sys::Reflect::get(&js_sys::Reflect::get(&js_sys::global(), &"Intl".into()).unwrap_or_default(), &"DateTimeFormat".into()).unwrap_or_default();
+    let ctor = js_sys::Reflect::get(
+        &js_sys::Reflect::get(&js_sys::global(), &"Intl".into()).unwrap_or_default(),
+        &"DateTimeFormat".into(),
+    )
+    .unwrap_or_default();
     let ctor: js_sys::Function = ctor.unchecked_into();
     let make = |o: &js_sys::Object| js_sys::Reflect::construct(&ctor, &js_sys::Array::of2(&"en-US".into(), o));
     let f = if tz.is_empty() {
@@ -44,7 +48,10 @@ pub(crate) fn clock(ms: Ms, tz: &str) -> [i64; 6] {
     let mut out = [1970, 1, 1, 0, 0, 0];
     let Some(f) = formatter(tz) else { return out };
     for part in f.format_to_parts(&js_sys::Date::new(&(ms as f64).into())).iter() {
-        let v: i64 = js::get(&part, "value").as_string().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let v: i64 = js::get(&part, "value")
+            .as_string()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
         let i = match js::get(&part, "type").as_string().as_deref() {
             Some("year") => 0,
             Some("month") => 1,
@@ -68,7 +75,11 @@ pub(crate) fn midnight(ms: Ms, tz: &str) -> Ms {
 /// `2026-12-05` (`with_time`: `2026-12-05-09-24`), for file names.
 pub(crate) fn stamp(ms: Ms, tz: &str, with_time: bool) -> String {
     let [y, mo, d, h, mi, _] = clock(ms, tz);
-    if with_time { format!("{y}-{mo:02}-{d:02}-{h:02}-{mi:02}") } else { format!("{y}-{mo:02}-{d:02}") }
+    if with_time {
+        format!("{y}-{mo:02}-{d:02}-{h:02}-{mi:02}")
+    } else {
+        format!("{y}-{mo:02}-{d:02}")
+    }
 }
 
 /// The home's date and time with its distance from UTC: `2026-12-21T20:15:03-0300`.
@@ -77,7 +88,11 @@ pub(crate) fn iso(ms: Ms, tz: &str) -> String {
     let [y, mo, d, h, mi, s] = c;
     let min = offset(c, ms) / 60_000;
     let (sign, min) = (if min < 0 { '-' } else { '+' }, min.abs());
-    format!("{y}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}{sign}{:02}{:02}", min / 60, min % 60)
+    format!(
+        "{y}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}{sign}{:02}{:02}",
+        min / 60,
+        min % 60
+    )
 }
 
 /// A [`clock`] reading as if it were UTC, ms.

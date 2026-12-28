@@ -42,7 +42,10 @@ impl Player {
     /// Play a video from 0:00, as its saved file does: the fragments appended from now on move
     /// back by where the video's first fragment (`first`, after `init`) starts.
     pub fn start_at_zero(&self, init: &[u8], first: &[u8]) {
-        let start = media::split(&[init, first].concat()).ok().and_then(|s| s.fragments.first().map(|f| f.start)).unwrap_or(0);
+        let start = media::split(&[init, first].concat())
+            .ok()
+            .and_then(|s| s.fragments.first().map(|f| f.start))
+            .unwrap_or(0);
         js::set(&self.sb, "timestampOffset", -(start as f64) / 1e6);
     }
 

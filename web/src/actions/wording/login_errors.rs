@@ -23,7 +23,11 @@ impl LoginRefusal {
             Self::PasskeyFailed => w().auth.passkey_login_failed.into(),
             Self::Wrong { code: false, left } => fill(w().login.that_password_didnt_work, &[("value", &after(left))]),
             Self::Wrong { code: true, left } => {
-                let more = if left.is_some_and(|l| l <= 2) { format!(" {}", after(left)) } else { String::new() };
+                let more = if left.is_some_and(|l| l <= 2) {
+                    format!(" {}", after(left))
+                } else {
+                    String::new()
+                };
                 fill(w().login.that_code_didnt_work_codes, &[("more", &more)])
             }
             Self::Unreachable if lan => w().login.couldnt_reach_the_home_computer.into(),
@@ -37,7 +41,11 @@ impl LoginRefusal {
 
 /// "You can try again in 8 s." (minutes, rounded up, from a minute).
 pub(crate) fn wait_line(s: u64) -> String {
-    let when = if s < 60 { fill(w().login.wait_seconds, &[("s", &s)]) } else { fill(w().login.wait_minutes, &[("minutes", &s.div_ceil(60))]) };
+    let when = if s < 60 {
+        fill(w().login.wait_seconds, &[("s", &s)])
+    } else {
+        fill(w().login.wait_minutes, &[("minutes", &s.div_ceil(60))])
+    };
     fill(w().login.too_many_wrong_tries_you, &[("when", &when)])
 }
 

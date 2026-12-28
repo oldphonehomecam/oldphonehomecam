@@ -1,6 +1,9 @@
 //! Is everything all right? In a sentence, under the home's name.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::checks::open_checks::Checks;
 use crate::actions::checks::sentence::sentence;
@@ -26,7 +29,9 @@ pub(crate) fn Sentence(
     let what = Memo::new(move |_| n.list.with(|l| sentence(ctx, n.home, l)));
     let moved = Memo::new(move |_| {
         let (day, _) = last?;
-        (what.with(|w| w.0 == "ok") && day.state.get() == crate::models::day_list::Load::Ready).then(|| day.all.with(|v| v.first().cloned())).flatten()
+        (what.with(|w| w.0 == "ok") && day.state.get() == crate::models::day_list::Load::Ready)
+            .then(|| day.all.with(|v| v.first().cloned()))
+            .flatten()
     });
     view! {
         <div class="status-row" class:hidden-all=move || what.with(|w| w.0 == "none")>

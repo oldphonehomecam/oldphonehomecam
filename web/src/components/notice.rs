@@ -4,7 +4,12 @@ use leptos::prelude::*;
 
 /// A page notice (SYSTEM §16): its tone ("ok", "info", "warn", "danger"), line 1, line 2, and
 /// a button.
-pub(crate) fn notice(tone: &'static str, title: String, line: impl Into<String>, action: Option<(&'static str, Callback<()>)>) -> impl IntoView {
+pub(crate) fn notice(
+    tone: &'static str,
+    title: String,
+    line: impl Into<String>,
+    action: Option<(&'static str, Callback<()>)>,
+) -> impl IntoView {
     let line = line.into();
     view! {
         <div class=format!("notice {tone}")>

@@ -18,7 +18,14 @@ use leptos::prelude::*;
 #[component]
 pub(crate) fn PasskeyRow() -> impl IntoView {
     let p = PasskeyList::new(expect_context::<Ctx>());
-    let PasskeyList { open, busy, list, asked, err, .. } = p;
+    let PasskeyList {
+        open,
+        busy,
+        list,
+        asked,
+        err,
+        ..
+    } = p;
     // asked each time the row opens
     Effect::new(move |_| {
         if open.get() {
@@ -53,12 +60,24 @@ pub(crate) fn PasskeyRow() -> impl IntoView {
 
 /// One passkey: its name, when it was added and last used, and Remove (asked first).
 #[component]
-pub(crate) fn PasskeyItem(key: Passkey, list: RwSignal<Vec<Passkey>>, asked: RwSignal<Option<String>>) -> impl IntoView {
+pub(crate) fn PasskeyItem(
+    key: Passkey,
+    list: RwSignal<Vec<Passkey>>,
+    asked: RwSignal<Option<String>>,
+) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let Passkey { id, name, created_at, last_used_at } = key;
+    let Passkey {
+        id,
+        name,
+        created_at,
+        last_used_at,
+    } = key;
     let date = |s: i64| day_label(s.saturating_mul(1000), &clock::browser_tz(), clock::now_ms(), true);
     let added = fill(w().auth.passkey_added_on, &[("date", &date(created_at))]);
-    let used = last_used_at.map_or_else(|| w().auth.passkey_never_used.into(), |s| fill(w().auth.passkey_used_on, &[("date", &date(s))]));
+    let used = last_used_at.map_or_else(
+        || w().auth.passkey_never_used.into(),
+        |s| fill(w().auth.passkey_used_on, &[("date", &date(s))]),
+    );
     let question = fill(w().auth.passkey_remove_question, &[("name", &name)]);
     let button = format!("passkey-{}", storage::random_id(6));
     let opener = format!("#{button}");

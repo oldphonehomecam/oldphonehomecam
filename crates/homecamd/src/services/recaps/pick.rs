@@ -11,10 +11,15 @@ pub(crate) fn pick(moving: &[Recording], n: usize) -> Vec<Recording> {
     let mut chosen: Vec<&Recording> = vec![];
     while !left.is_empty() && chosen.len() < n {
         let value = |p: &Recording| {
-            let near = chosen.iter().map(|c| (p.start - c.start).abs() as f64).fold(SPREAD_MS, f64::min);
+            let near = chosen
+                .iter()
+                .map(|c| (p.start - c.start).abs() as f64)
+                .fold(SPREAD_MS, f64::min);
             p.worth() * (0.25 + 0.75 * (near / SPREAD_MS).min(1.0))
         };
-        let best = (0..left.len()).max_by(|&a, &b| value(left[a]).total_cmp(&value(left[b]))).expect("left is not empty");
+        let best = (0..left.len())
+            .max_by(|&a, &b| value(left[a]).total_cmp(&value(left[b])))
+            .expect("left is not empty");
         chosen.push(left.remove(best));
     }
     let mut out: Vec<Recording> = chosen.into_iter().cloned().collect();

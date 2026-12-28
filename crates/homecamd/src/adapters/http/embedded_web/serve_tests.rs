@@ -38,7 +38,13 @@ async fn serves_br_inflates_for_http_and_returns_304() {
     // SPA fallback -> index.html
     let r_spa = serve(Method::GET, "/watch/kitchen".parse().unwrap(), HeaderMap::new()).await;
     assert_eq!(r_spa.status(), StatusCode::OK);
-    assert_eq!(r_spa.headers().get(header::CONTENT_TYPE).unwrap(), "text/html; charset=utf-8");
+    assert_eq!(
+        r_spa.headers().get(header::CONTENT_TYPE).unwrap(),
+        "text/html; charset=utf-8"
+    );
     let html = to_bytes(r_spa.into_body(), 1 << 20).await.unwrap();
-    assert!(String::from_utf8_lossy(&html).contains("<!doctype html>") || String::from_utf8_lossy(&html).contains("<!DOCTYPE html>"));
+    assert!(
+        String::from_utf8_lossy(&html).contains("<!doctype html>")
+            || String::from_utf8_lossy(&html).contains("<!DOCTYPE html>")
+    );
 }

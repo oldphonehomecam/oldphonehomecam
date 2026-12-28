@@ -1,18 +1,17 @@
-# The most lines of code a file may have, and the files the rule isn't for (each with its reason).
+# The most lines of code a file may have, and the files that may be longer.
 most = 100
 
-[[exempt]]
+# written by a tool, not by us
+[[written]]
 path = '(^|/)gradlew(\.bat)?$'
-why = "written by Gradle"
+by = "Gradle"
 
-[[exempt]]
-path = '^web/Cargo\.toml$'
-why = "the browser features web-sys turns on, one a line"
-
-[[exempt]]
+[[written]]
 path = '(^|/)package-lock\.json$'
-why = "written by npm"
+by = "npm"
 
-[[exempt]]
-path = '^get\.sh$'
-why = "people pipe it from the web into sh: it must be one file"
+# A longer file that would only become two that can't be understood apart. The owner approves each one:
+#   [[exempt]]
+#   path = '^crates/...$'
+#   why = "what makes it one thing"
+#   approved = 2026-12-28

@@ -41,6 +41,9 @@ pub fn apply_retention(store: &mut Store, home_id: &str, retention: &Retention, 
         }
     }
     if freed > 0 {
-        eprintln!("homecamd: {home_id}: let go of {} MB of video by the home's storage setting", freed >> 20);
+        eprintln!(
+            "homecamd: {home_id}: let go of {} MB of video by the home's storage setting",
+            freed >> 20
+        );
     }
 }

@@ -28,7 +28,10 @@ pub use models::{
     out::{Out, Want},
     step::{Pending, Step},
 };
-pub use services::{avcc::avcc, recording::close::recording_of, recording::state::Rec, saving_power::effective, shrink::shrink, upload::Upload};
+pub use services::{
+    avcc::avcc, recording::close::recording_of, recording::state::Rec, saving_power::effective, shrink::shrink,
+    upload::Upload,
+};
 
 // the paths from before; gone once everyone uses the flat ones
 pub mod upload {

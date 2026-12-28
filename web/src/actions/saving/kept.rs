@@ -8,7 +8,12 @@ use crate::locales::{fill, w};
 use leptos::prelude::*;
 
 pub(crate) fn not_kept(store: &impl Store) -> String {
-    if store.at_home() { w().settings.save_home_rejected } else { w().settings.this_wasnt_kept_try_again }.into()
+    if store.at_home() {
+        w().settings.save_home_rejected
+    } else {
+        w().settings.this_wasnt_kept_try_again
+    }
+    .into()
 }
 
 /// After a yes: what the list read from now on doesn't have; none if no list came. A home computer's
@@ -36,8 +41,15 @@ pub(crate) fn lost<S: Store>(store: &S, of: &[S::C], maybe: bool) {
     let ctx = store.ctx();
     let (whose, url) = untrack(|| store.whose());
     let fields: Vec<String> = of.iter().map(|c| c.field().1.to_string()).collect();
-    let what = fill(w().settings.changed_fields, &[("whose", &whose), ("fields", &and(&fields))]);
-    let text = if maybe { fill(w().settings.it_isnt_known_if_this, &[("what", &what)]) } else { fill(w().settings.this_wasnt_saved, &[("what", &what)]) };
+    let what = fill(
+        w().settings.changed_fields,
+        &[("whose", &whose), ("fields", &and(&fields))],
+    );
+    let text = if maybe {
+        fill(w().settings.it_isnt_known_if_this, &[("what", &what)])
+    } else {
+        fill(w().settings.this_wasnt_saved, &[("what", &what)])
+    };
     ctx.frame.say(text.clone(), true);
     let mut b = Banner::new(Tone::Info, text, "");
     let shut = move || ctx.frame.banner.set(None);

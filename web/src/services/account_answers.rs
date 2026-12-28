@@ -19,7 +19,11 @@ pub(crate) fn logged_in(body: &str) -> bool {
 /// nowhere, not even to the server, nor in a `Referer`.
 pub(crate) fn link_token(hash: &str) -> Option<String> {
     let fragment = hash.strip_prefix('#').unwrap_or(hash);
-    fragment.split('&').find_map(|pair| pair.strip_prefix("t=")).filter(|t| !t.is_empty()).map(String::from)
+    fragment
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("t="))
+        .filter(|t| !t.is_empty())
+        .map(String::from)
 }
 
 /// Adding or removing a passkey takes a login of the last 10 minutes: this one is older.

@@ -1,6 +1,9 @@
 //! The day the page shows: of which home, its videos, and what the server made of it.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_times::day_ms;
 use crate::actions::day::day_videos::DayVideos;
@@ -38,7 +41,13 @@ pub(crate) struct ShownDay {
 impl ShownDay {
     pub(crate) fn new(ctx: Ctx, recaps: Recaps, home: HomeCtx) -> Self {
         let tz = move || home.info.with_untracked(|s| s.tz.clone());
-        let day = Memo::new(move |was: Option<&String>| recaps.open.with(|o| o.as_ref().map(|o| o.1.clone())).or_else(|| was.cloned()).unwrap_or_default());
+        let day = Memo::new(move |was: Option<&String>| {
+            recaps
+                .open
+                .with(|o| o.as_ref().map(|o| o.1.clone()))
+                .or_else(|| was.cloned())
+                .unwrap_or_default()
+        });
         let ms = Memo::new(move |_| day_ms(&day.get(), &tz()).unwrap_or_else(|| midnight(clock::now_ms(), &tz())));
         let d = DayVideos::follow(ctx, home, ms.get_untracked());
         Effect::new(move |_| {
@@ -47,7 +56,16 @@ impl ShownDay {
                 d.day.set(ms);
             }
         });
-        Self { ctx, recaps, home, day, ms, d, only: recaps.only.into(), recap: RwSignal::new(None::<DayRecap>) }
+        Self {
+            ctx,
+            recaps,
+            home,
+            day,
+            ms,
+            d,
+            only: recaps.only.into(),
+            recap: RwSignal::new(None::<DayRecap>),
+        }
     }
 
     /// The day's title, on the page and on the browser's tab.
@@ -63,7 +81,15 @@ impl ShownDay {
     }
 
     pub(crate) fn follow_recap(self) {
-        let Self { ctx, recaps, home, day, d, recap, .. } = self;
+        let Self {
+            ctx,
+            recaps,
+            home,
+            day,
+            d,
+            recap,
+            ..
+        } = self;
         Effect::new(move |_| {
             ctx.connects.track();
             let (day, home_id) = (day.get(), home.info.with_untracked(|s| s.id.clone()));
@@ -79,8 +105,16 @@ impl ShownDay {
             }
             spawn_local(async move {
                 // an older home computer, or none that sums up its days: nothing is said
-                let Ok(r) = read_recap(ctx, home_id, day.clone()).await else { return };
-                if day == recaps.open.with_untracked(|o| o.as_ref().map(|o| o.1.clone())).unwrap_or_default() && recap.try_with_untracked(|was| *was != r) == Some(true) {
+                let Ok(r) = read_recap(ctx, home_id, day.clone()).await else {
+                    return;
+                };
+                if day
+                    == recaps
+                        .open
+                        .with_untracked(|o| o.as_ref().map(|o| o.1.clone()))
+                        .unwrap_or_default()
+                    && recap.try_with_untracked(|was| *was != r) == Some(true)
+                {
                     recap.set(r);
                 }
             });
@@ -98,7 +132,10 @@ impl ShownDay {
         if to >= self.d.today() && !self.several() {
             recaps.back();
         } else {
-            recaps.go(stamp(to, &home.info.with_untracked(|s| s.tz.clone()), false), recaps.only.get_untracked());
+            recaps.go(
+                stamp(to, &home.info.with_untracked(|s| s.tz.clone()), false),
+                recaps.only.get_untracked(),
+            );
             focus_soon(".week [aria-current]");
         }
     }
@@ -106,8 +143,14 @@ impl ShownDay {
     /// Whose videos these are, and how many.
     pub(crate) fn head(self) -> impl IntoView {
         let Self { d, only, .. } = self;
-        let n = d.all.with(|v| v.iter().filter(|v| only.with(|c| c.as_ref().is_none_or(|c| *c == v.p.camera))).count());
-        let who = only.get().map_or_else(|| w().recap.all_cameras.to_string(), |c| d.name_of(&c));
+        let n = d.all.with(|v| {
+            v.iter()
+                .filter(|v| only.with(|c| c.as_ref().is_none_or(|c| *c == v.p.camera)))
+                .count()
+        });
+        let who = only
+            .get()
+            .map_or_else(|| w().recap.all_cameras.to_string(), |c| d.name_of(&c));
         view! { <div class="sec-head"><h2 translate="no">{who}</h2><span class="hint">{(d.state.get() == Load::Ready && n > 0).then(|| videos(n, false))}</span></div> }
     }
 }

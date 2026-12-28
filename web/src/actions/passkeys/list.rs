@@ -1,6 +1,9 @@
 //! The account's passkeys: read, added, removed.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::passkeys::browser_answer::PasskeyError;
@@ -15,7 +18,9 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 
 pub(crate) async fn load_passkeys() -> Result<Vec<Passkey>, &'static str> {
-    let body = request("GET", "/api/passkeys", None).await.map_err(|e| refused(&e, w().auth.passkey_list_failed))?;
+    let body = request("GET", "/api/passkeys", None)
+        .await
+        .map_err(|e| refused(&e, w().auth.passkey_list_failed))?;
     serde_json::from_str(&body).map_err(|e| {
         leptos::logging::log!("passkeys: {e}");
         w().auth.passkey_list_failed
@@ -37,7 +42,14 @@ pub(crate) struct PasskeyList {
 impl PasskeyList {
     pub(crate) fn new(ctx: Ctx) -> Self {
         let (open, busy) = (RwSignal::new(false), RwSignal::new(false));
-        Self { ctx, open, busy, list: RwSignal::new(vec![]), asked: RwSignal::new(None), err: RwSignal::new("") }
+        Self {
+            ctx,
+            open,
+            busy,
+            list: RwSignal::new(vec![]),
+            asked: RwSignal::new(None),
+            err: RwSignal::new(""),
+        }
     }
 
     pub(crate) fn load(self) {
@@ -56,7 +68,9 @@ impl PasskeyList {
     }
 
     pub(crate) fn add(self) {
-        let Self { ctx, busy, asked, err, .. } = self;
+        let Self {
+            ctx, busy, asked, err, ..
+        } = self;
         if busy.get_untracked() {
             return;
         }

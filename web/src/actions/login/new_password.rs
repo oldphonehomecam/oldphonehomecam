@@ -97,7 +97,13 @@ impl PasswordChoice {
     }
 
     pub(crate) fn answered(self, r: Result<String, Refusal>) {
-        let Self { reset, expired, on_done, on_log_in, .. } = self;
+        let Self {
+            reset,
+            expired,
+            on_done,
+            on_log_in,
+            ..
+        } = self;
         match r {
             Ok(body) => {
                 self.next.set(String::new());
@@ -107,7 +113,9 @@ impl PasswordChoice {
                     _ => on_done.run(()),
                 }
             }
-            Err(e) if e.bad_length() => self.fail("pw-choose", fill(w().auth.password_too_long, &[("max", &MAX_PASSWORD)])),
+            Err(e) if e.bad_length() => {
+                self.fail("pw-choose", fill(w().auth.password_too_long, &[("max", &MAX_PASSWORD)]));
+            }
             Err(e) if reset && e.status == 400 => {
                 expired.set(true);
                 focus_soon("#pw-expired");

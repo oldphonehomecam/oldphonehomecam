@@ -11,17 +11,44 @@ impl ThisCamera {
     pub(crate) fn stage(self) -> impl IntoView {
         let msg = move || {
             let (t, l) = match self.preview.get() {
-                Preview::Opening if self.stuck.get() => (w().camera_trouble.the_camera_hasnt_opened, w().camera_trouble.if_you_chose_allow_try.to_string()),
-                Preview::Opening if self.slow.get() => (w().camera_page.opening_the_camera, w().camera_trouble.if_your_browser_asks_to.to_string()),
+                Preview::Opening if self.stuck.get() => (
+                    w().camera_trouble.the_camera_hasnt_opened,
+                    w().camera_trouble.if_you_chose_allow_try.to_string(),
+                ),
+                Preview::Opening if self.slow.get() => (
+                    w().camera_page.opening_the_camera,
+                    w().camera_trouble.if_your_browser_asks_to.to_string(),
+                ),
                 Preview::Opening | Preview::Showing => return None,
-                Preview::No(NoCamera::Blocked) => (w().camera_trouble.cant_use_the_camera, w().camera_trouble.allow_the_camera_for_this.to_string()),
-                Preview::No(NoCamera::Missing) => (w().camera_trouble.no_camera_found, w().camera_trouble.this_device_has_no_camera.to_string()),
-                Preview::No(NoCamera::Busy) => (w().camera_trouble.the_camera_is_busy, w().camera_trouble.another_app_is_using_it.to_string()),
-                Preview::No(NoCamera::Other(e)) => (w().camera_trouble.cant_use_the_camera, fill(w().camera_trouble.preview_error, &[("error", &e)])),
-                Preview::No(NoCamera::Insecure) => (w().camera_trouble.this_address_cant_use_the, w().camera_trouble.browsers_allow_the_camera_only.to_string()),
+                Preview::No(NoCamera::Blocked) => (
+                    w().camera_trouble.cant_use_the_camera,
+                    w().camera_trouble.allow_the_camera_for_this.to_string(),
+                ),
+                Preview::No(NoCamera::Missing) => (
+                    w().camera_trouble.no_camera_found,
+                    w().camera_trouble.this_device_has_no_camera.to_string(),
+                ),
+                Preview::No(NoCamera::Busy) => (
+                    w().camera_trouble.the_camera_is_busy,
+                    w().camera_trouble.another_app_is_using_it.to_string(),
+                ),
+                Preview::No(NoCamera::Other(e)) => (
+                    w().camera_trouble.cant_use_the_camera,
+                    fill(w().camera_trouble.preview_error, &[("error", &e)]),
+                ),
+                Preview::No(NoCamera::Insecure) => (
+                    w().camera_trouble.this_address_cant_use_the,
+                    w().camera_trouble.browsers_allow_the_camera_only.to_string(),
+                ),
             };
             let insecure = self.preview.get() == Preview::No(NoCamera::Insecure);
-            let secure = insecure.then(|| self.home.get().and_then(|f| crate::actions::homes::camera_address::camera_href(&f))).flatten();
+            let secure = insecure
+                .then(|| {
+                    self.home
+                        .get()
+                        .and_then(|f| crate::actions::homes::camera_address::camera_href(&f))
+                })
+                .flatten();
             let again = (self.blocked() && !insecure) || (self.stuck.get() && self.preview.get() == Preview::Opening);
             Some(view! {
                 <div class="msg" id="camera-msg">

@@ -1,6 +1,9 @@
 //! What keeps the first page current while it shows, and where it opens.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::recap::recaps::Recaps;
@@ -42,7 +45,11 @@ impl Listening {
                     ctx.refresh();
                 }
                 // left for long: today starts at its top again
-                if hidden_at.get_value() > 0 && clock::now_ms() - hidden_at.get_value() > 1_800_000 && address().is_none() && recaps.open.with_untracked(Option::is_none) {
+                if hidden_at.get_value() > 0
+                    && clock::now_ms() - hidden_at.get_value() > 1_800_000
+                    && address().is_none()
+                    && recaps.open.with_untracked(Option::is_none)
+                {
                     page::window().scroll_to_with_x_and_y(0.0, 0.0);
                 }
             } else {
@@ -70,8 +77,11 @@ pub(crate) fn scroll_to_home(ctx: Ctx, several: Memo<bool>) {
             to_home.set_value(None);
         }
         request_animation_frame(move || {
-            if let Some(el) = page::window().document().and_then(|d| d.query_selector(&format!("section.home[data-home=\"{id}\"]")).ok().flatten())
-                && el.previous_element_sibling().is_some_and(|e| e.class_name() == "home")
+            if let Some(el) = page::window().document().and_then(|d| {
+                d.query_selector(&format!("section.home[data-home=\"{id}\"]"))
+                    .ok()
+                    .flatten()
+            }) && el.previous_element_sibling().is_some_and(|e| e.class_name() == "home")
             {
                 el.scroll_into_view();
             }

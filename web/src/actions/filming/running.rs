@@ -36,7 +36,9 @@ impl Drop for Running {
             t.set_onended(None);
             t.stop();
         }
-        let _ = page::window().document().map(|d| d.remove_event_listener_with_callback("visibilitychange", self.on_visible.as_ref().unchecked_ref()));
+        let _ = page::window().document().map(|d| {
+            d.remove_event_listener_with_callback("visibilitychange", self.on_visible.as_ref().unchecked_ref())
+        });
         if let Some(w) = self.wake.borrow_mut().take()
             && let Ok(f) = js::get(&w, "release").dyn_into::<js_sys::Function>()
         {

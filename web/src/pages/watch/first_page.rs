@@ -36,7 +36,11 @@ pub fn Watch() -> impl IntoView {
     let recaps = Recaps::new();
     provide_context(recaps);
     // the day page shown, by home: a new day keeps the page, another home makes a new one
-    let recap_home = Memo::new(move |_| recaps.open.with(|o| o.as_ref().map(|o| o.0.info.with(|s| s.id.clone()))));
+    let recap_home = Memo::new(move |_| {
+        recaps
+            .open
+            .with(|o| o.as_ref().map(|o| o.0.info.with(|s| s.id.clone())))
+    });
     let slow = RwSignal::new(false);
     let adding = Adding::new();
 
@@ -74,13 +78,33 @@ pub fn Watch() -> impl IntoView {
     let lines = RwSignal::new(Vec::<(String, Checks)>::new());
     provide_context(Lines(lines));
     let gate = move || need_login.get() || free_gate.get();
-    let title = Signal::derive(move || ctx.homes.with(|v| if let [one] = v.as_slice() { one.name.clone() } else { w().shared.your_cameras.into() }));
+    let title = Signal::derive(move || {
+        ctx.homes.with(|v| {
+            if let [one] = v.as_slice() {
+                one.name.clone()
+            } else {
+                w().shared.your_cameras.into()
+            }
+        })
+    });
     let close_notice = Callback::new(move |()| {
         screen.notice.set(None);
         focus_soon("#page-title");
     });
     let add = Callback::new(move |to| adding.open(to));
-    let page = FirstPage { ctx, screen, several, left_camera, lines, title, open, show, close_notice, add, home_made: adding.to_new_home(ctx) };
+    let page = FirstPage {
+        ctx,
+        screen,
+        several,
+        left_camera,
+        lines,
+        title,
+        open,
+        show,
+        close_notice,
+        add,
+        home_made: adding.to_new_home(ctx),
+    };
 
     view! {
         // the owner's log-in panel, above whichever screen shows

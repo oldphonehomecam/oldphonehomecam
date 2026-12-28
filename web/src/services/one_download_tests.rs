@@ -14,8 +14,12 @@ fn first(d: &Downloads<u32>, key: &str) -> crate::services::one_download::Ticket
 fn who_asks_while_it_is_on_its_way_gets_the_same_answer() {
     let d = Downloads::new();
     let ticket = first(&d, "a");
-    let Turn::Wait(answer) = d.ask("a") else { panic!("a second download of a") };
-    let Turn::Download(other) = d.ask("b") else { panic!("b waits for a") };
+    let Turn::Wait(answer) = d.ask("a") else {
+        panic!("a second download of a")
+    };
+    let Turn::Download(other) = d.ask("b") else {
+        panic!("b waits for a")
+    };
     ticket.finish(&7);
     assert_eq!(answer.now_or_never(), Some(Ok(7)));
     drop(other);
@@ -27,7 +31,9 @@ fn who_asks_while_it_is_on_its_way_gets_the_same_answer() {
 fn a_download_given_up_lets_the_waiting_ask_again() {
     let d = Downloads::new();
     let ticket = first(&d, "a");
-    let Turn::Wait(answer) = d.ask("a") else { panic!("a second download of a") };
+    let Turn::Wait(answer) = d.ask("a") else {
+        panic!("a second download of a")
+    };
     drop(ticket);
     assert!(matches!(answer.now_or_never(), Some(Err(_))));
     assert!(matches!(d.ask("a"), Turn::Download(_)));

@@ -1,6 +1,9 @@
 //! The things to check, and the sheet that lists them.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::checks::problems::problems;
 use crate::actions::homes::ctx::Ctx;
@@ -19,8 +22,19 @@ pub(crate) struct Checks {
 
 impl Checks {
     pub(crate) fn new(ctx: Ctx, home: HomeCtx) -> Self {
-        let list = Memo::new(move |_| if ctx.connected.get() { home.health.with(|h| h.as_ref().map_or_default(|h| problems(ctx, home, h, &home.tz()))) } else { vec![] });
-        Self { home, list, sheet: Layer::new() }
+        let list = Memo::new(move |_| {
+            if ctx.connected.get() {
+                home.health
+                    .with(|h| h.as_ref().map_or_default(|h| problems(ctx, home, h, &home.tz())))
+            } else {
+                vec![]
+            }
+        });
+        Self {
+            home,
+            list,
+            sheet: Layer::new(),
+        }
     }
 
     pub(crate) fn show(self, ctx: Ctx) {

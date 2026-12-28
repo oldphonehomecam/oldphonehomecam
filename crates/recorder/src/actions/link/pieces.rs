@@ -9,7 +9,12 @@ use crate::models::out::Out;
 use crate::services::upload::Upload;
 
 /// Send what the home computer wants: offered now, or a kept video someone is watching.
-pub(super) fn send_wanted(sh: &Shared, ws: &mut WebSocket<Stream>, up: &mut Upload<Piece>, wanted: Vec<(String, Option<Piece>)>) -> Result<(), String> {
+pub(super) fn send_wanted(
+    sh: &Shared,
+    ws: &mut WebSocket<Stream>,
+    up: &mut Upload<Piece>,
+    wanted: Vec<(String, Option<Piece>)>,
+) -> Result<(), String> {
     for (h, offered) in wanted {
         let bytes = match offered {
             Some(p) => sh.outbox.read(&p).ok(),

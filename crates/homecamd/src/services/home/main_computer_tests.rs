@@ -7,14 +7,21 @@ use crate::services::home::main_computer::leads;
 
 #[test]
 fn the_best_one_that_is_ready_is_in_charge() {
-    let one = |main: bool, joined, ready, charge| Standing { rank: (!main, joined, format!("k-{joined}")), ready, charge };
+    let one = |main: bool, joined, ready, charge| Standing {
+        rank: (!main, joined, format!("k-{joined}")),
+        ready,
+        charge,
+    };
     let (now, later, patience) = (Duration::ZERO, Duration::from_secs(10), Duration::from_secs(10));
     let (main, spare) = (one(true, 1, true, true), one(false, 2, true, false));
     assert!(leads(&main, std::slice::from_ref(&spare), now, patience));
     assert!(!leads(&spare, std::slice::from_ref(&main), later, patience));
     // the main one is gone
     assert!(leads(&spare, &[], now, patience));
-    assert!(!leads(&one(false, 2, false, false), &[], later, patience), "not before it is ready itself");
+    assert!(
+        !leads(&one(false, 2, false, false), &[], later, patience),
+        "not before it is ready itself"
+    );
     // and the next in line takes over, not both
     let third = one(false, 3, true, false);
     assert!(!leads(&third, std::slice::from_ref(&spare), later, patience));

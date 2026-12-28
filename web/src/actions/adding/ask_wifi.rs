@@ -1,6 +1,9 @@
 //! Asks the home computer about Wi-Fi cameras.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::wording::reasons::reason;
@@ -28,18 +31,38 @@ pub(crate) fn trouble_words(t: WifiTrouble) -> &'static str {
 }
 
 /// Look at what the camera at `address` sees: on to the names, or `answer` why not.
-pub(crate) fn look_at(ctx: Ctx, go: Callback<WifiStep>, address: String, name: String, login: WifiLogin, answer: Callback<String>) {
+pub(crate) fn look_at(
+    ctx: Ctx,
+    go: Callback<WifiStep>,
+    address: String,
+    name: String,
+    login: WifiLogin,
+    answer: Callback<String>,
+) {
     spawn_local(async move {
-        let look = ask_wifi::<WifiLook>(ctx, WifiAct::Look { address, login: login.clone() }).await;
+        let look = ask_wifi::<WifiLook>(
+            ctx,
+            WifiAct::Look {
+                address,
+                login: login.clone(),
+            },
+        )
+        .await;
         answer.run(match look {
-            Ok(WifiLook { mut views, trouble: None }) if !views.is_empty() => {
+            Ok(WifiLook {
+                mut views,
+                trouble: None,
+            }) if !views.is_empty() => {
                 if let [one] = &mut views[..] {
                     one.name = name;
                 }
                 go.run(WifiStep::Name { views, login });
                 return;
             }
-            Ok(l) => fill(w().wifi.error, &[("error", &trouble_words(l.trouble.unwrap_or(WifiTrouble::NoVideo)))]),
+            Ok(l) => fill(
+                w().wifi.error,
+                &[("error", &trouble_words(l.trouble.unwrap_or(WifiTrouble::NoVideo)))],
+            ),
             Err(e) => fill(w().wifi.couldnt_connect, &[("value", &reason(&e))]),
         });
     });

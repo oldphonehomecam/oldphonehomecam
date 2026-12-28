@@ -37,11 +37,25 @@ impl Camera {
     pub fn start(dir: &Path, computer: &str, home_id: &str, name: &str, talks: bool) -> Result<Self, String> {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let key = DeviceKey::load(&dir.join("camera.key"))?;
-        let settings: CameraSettings = std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let outbox = Arc::new(Outbox::open(dir.join("outbox").join(home_id).join(&key.id), home_id, &key.id)?);
+        let settings: CameraSettings = std::fs::read(dir.join("settings.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        let outbox = Arc::new(Outbox::open(
+            dir.join("outbox").join(home_id).join(&key.id),
+            home_id,
+            &key.id,
+        )?);
         let open_file = dir.join("open.json");
-        let saved: Option<Recording> = std::fs::read(&open_file).ok().and_then(|b| serde_json::from_slice(&b).ok());
-        let out = NativeOut { outbox: outbox.clone(), open_file, live: None, failed: String::new() };
+        let saved: Option<Recording> = std::fs::read(&open_file)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok());
+        let out = NativeOut {
+            outbox: outbox.clone(),
+            open_file,
+            live: None,
+            failed: String::new(),
+        };
         let mut rec = Rec::new(home_id, &key.id, settings, out);
         rec.recover(saved);
         let sh = Arc::new(Shared {
@@ -59,7 +73,10 @@ impl Camera {
         });
         sh.outbox_ready();
         let s = sh.clone();
-        let link = std::thread::Builder::new().name("homecam-link".into()).spawn(move || run(&s)).map_err(|e| e.to_string())?;
+        let link = std::thread::Builder::new()
+            .name("homecam-link".into())
+            .spawn(move || run(&s))
+            .map_err(|e| e.to_string())?;
         Ok(Self { sh, link: Some(link) })
     }
 

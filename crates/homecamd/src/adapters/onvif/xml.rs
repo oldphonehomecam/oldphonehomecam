@@ -4,7 +4,10 @@
 pub(crate) fn url(u: &str) -> Option<(&str, u16, &str)> {
     let rest = u.strip_prefix("http://")?;
     let (hp, path) = rest.find('/').map_or((rest, "/"), |i| rest.split_at(i));
-    let (h, p) = hp.rsplit_once(':').and_then(|(h, p)| Some((h, p.parse().ok()?))).unwrap_or((hp, 80));
+    let (h, p) = hp
+        .rsplit_once(':')
+        .and_then(|(h, p)| Some((h, p.parse().ok()?)))
+        .unwrap_or((hp, 80));
     Some((h, p, path))
 }
 
@@ -14,15 +17,22 @@ pub(crate) fn tagged<'a>(xml: &'a str, name: &str) -> Vec<(String, &'a str)> {
     let mut out = vec![];
     let mut at = 0;
     while let Some(i) = xml[at..].find('<').map(|i| at + i) {
-        let Some(end) = xml[i..].find('>').map(|n| i + n) else { break };
+        let Some(end) = xml[i..].find('>').map(|n| i + n) else {
+            break;
+        };
         let tag = &xml[i + 1..end];
         at = end + 1;
         let full = tag.split([' ', '\t', '\r', '\n', '/']).next().unwrap_or("");
         if full.is_empty() || full.rsplit(':').next() != Some(name) || tag.ends_with('/') {
             continue;
         }
-        let Some(close) = xml[at..].find(&format!("</{full}>")).map(|n| at + n) else { continue };
-        let token = tag.split_once("token=").and_then(|(_, t)| t.get(1..)?.split(['"', '\'']).next()).unwrap_or("");
+        let Some(close) = xml[at..].find(&format!("</{full}>")).map(|n| at + n) else {
+            continue;
+        };
+        let token = tag
+            .split_once("token=")
+            .and_then(|(_, t)| t.get(1..)?.split(['"', '\'']).next())
+            .unwrap_or("");
         out.push((unescape(token), &xml[at..close]));
         at = close;
     }
@@ -38,5 +48,10 @@ pub(crate) fn text(xml: &str, name: &str) -> Option<String> {
 }
 
 pub(crate) fn unescape(s: &str) -> String {
-    s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&#38;", "&").replace("&amp;", "&")
+    s.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#38;", "&")
+        .replace("&amp;", "&")
 }

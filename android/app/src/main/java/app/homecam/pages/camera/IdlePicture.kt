@@ -45,7 +45,10 @@ class IdlePicture(private val screen: Screen, private val stage: Stage, private 
         boundForQr = screen.scanningQr
         val wantQr = screen.scanningQr
         val future = ProcessCameraProvider.getInstance(ctx)
-        future.addListener({ if (CameraService.running == null) show(future, wantQr) }, ContextCompat.getMainExecutor(ctx))
+        future.addListener(
+            { if (CameraService.running == null) show(future, wantQr) },
+            ContextCompat.getMainExecutor(ctx)
+        )
     }
 
     private fun show(future: ListenableFuture<ProcessCameraProvider>, wantQr: Boolean) {

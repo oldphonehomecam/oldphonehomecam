@@ -15,7 +15,10 @@ pub(crate) const LAN_LOGIN: &str = "lan_login:";
 pub(crate) fn new_login(a: &ThisComputer) -> String {
     let token = token::token();
     let expires = unix() + 30 * 86400;
-    let _ = a.store.lock().expect("store lock").set(&format!("{LAN_LOGIN}{}", token::token_hash(&token)), &expires.to_string());
+    let _ = a.store.lock().expect("store lock").set(
+        &format!("{LAN_LOGIN}{}", token::token_hash(&token)),
+        &expires.to_string(),
+    );
     token
 }
 
@@ -29,7 +32,9 @@ impl Conn {
         if wait > 0 {
             return Err(format!("too many wrong tries: wait {wait} s"));
         }
-        let ok = computer.get("owner").is_some_and(|v| password::verify_password(&v, password));
+        let ok = computer
+            .get("owner")
+            .is_some_and(|v| password::verify_password(&v, password));
         computer.limiter.record(ip, ok);
         if !ok {
             tokio::time::sleep(Duration::from_millis(800)).await;

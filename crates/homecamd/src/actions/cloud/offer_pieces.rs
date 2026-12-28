@@ -37,17 +37,40 @@ impl Link<'_> {
         let retention = computer.retention();
         let (todo, cameras) = {
             let st = computer.store.lock().expect("store lock");
-            (st.unforwarded(200).unwrap_or_default(), st.cameras(&computer.home_id).unwrap_or_default())
+            (
+                st.unforwarded(200).unwrap_or_default(),
+                st.cameras(&computer.home_id).unwrap_or_default(),
+            )
         };
         // video not kept on the server goes there as an entry only (held): watching it from
         // outside pulls it from here through the server, which keeps nothing
-        let in_cloud = |p: &domain::Piece| !p.kind.is_video() || cameras.iter().find(|c| c.id == p.camera).is_none_or(|c| retention.places_for(&c.settings).cloud);
-        let pieces: Vec<_> = todo.into_iter().filter(|p| !self.inflight.contains(&p.hash)).take(40).map(|p| if in_cloud(&p) { p } else { domain::Piece { held: true, ..p } }).collect();
+        let in_cloud = |p: &domain::Piece| {
+            !p.kind.is_video()
+                || cameras
+                    .iter()
+                    .find(|c| c.id == p.camera)
+                    .is_none_or(|c| retention.places_for(&c.settings).cloud)
+        };
+        let pieces: Vec<_> = todo
+            .into_iter()
+            .filter(|p| !self.inflight.contains(&p.hash))
+            .take(40)
+            .map(|p| {
+                if in_cloud(&p) {
+                    p
+                } else {
+                    domain::Piece { held: true, ..p }
+                }
+            })
+            .collect();
         if pieces.is_empty() {
             return true;
         }
         self.progress = Instant::now();
         self.inflight.extend(pieces.iter().map(|p| p.hash.clone()));
-        self.tx.send(LinkOut::Text(Msg::Have { pieces }.to_json())).await.is_ok()
+        self.tx
+            .send(LinkOut::Text(Msg::Have { pieces }.to_json()))
+            .await
+            .is_ok()
     }
 }

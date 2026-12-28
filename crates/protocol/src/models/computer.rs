@@ -30,7 +30,10 @@ pub struct Secrets {
 /// Not into any log.
 impl std::fmt::Debug for Secrets {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Secrets").field("cloud", &self.cloud.is_some()).field("files", &self.files.len()).finish()
+        f.debug_struct("Secrets")
+            .field("cloud", &self.cloud.is_some())
+            .field("files", &self.files.len())
+            .finish()
     }
 }
 

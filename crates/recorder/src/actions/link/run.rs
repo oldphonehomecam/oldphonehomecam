@@ -16,7 +16,11 @@ pub(crate) fn run(sh: &Arc<Shared>) {
     let stopped = || sh.stop.load(Ordering::Relaxed);
     let mut i = 0;
     while !stopped() {
-        let computer = sh.computer.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let computer = sh
+            .computer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let addrs: Vec<&str> = computer.split_whitespace().filter(|a| endpoint(a).is_ok()).collect();
         let wait = match addrs.get(i % addrs.len().max(1)) {
             None => {

@@ -1,6 +1,9 @@
 //! The stage: the video, or a picture, with what is on it.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::wording::times::hm;
 use crate::adapters::clock;
@@ -17,8 +20,17 @@ use leptos::task::spawn_local;
 pub(crate) fn stage(v: V) -> impl IntoView {
     let msg = Memo::new(move |_| v.message());
     let is_past = move || v.mode.with(|m| matches!(m, Mode::Past(_) | Mode::Summary(_)));
-    let of_a_day = move || v.mode.with(|m| matches!(m, Mode::Still(_) | Mode::Past(_) | Mode::Summary(_)));
-    let poster = move || if of_a_day() { v.poster.get() } else { v.ctx.pics.latest.with(|m| m.get(&v.id.get()).map(|p| p.0.clone())) };
+    let of_a_day = move || {
+        v.mode
+            .with(|m| matches!(m, Mode::Still(_) | Mode::Past(_) | Mode::Summary(_)))
+    };
+    let poster = move || {
+        if of_a_day() {
+            v.poster.get()
+        } else {
+            v.ctx.pics.latest.with(|m| m.get(&v.id.get()).map(|p| p.0.clone()))
+        }
+    };
     let dim = move || msg.with(|m| m.as_ref().is_some_and(|m| m.1));
     let off = move || msg.with(Option::is_some) && v.mode.with(|m| *m == Mode::Idle);
     let live = Memo::new(move |_| v.mode.with(|m| *m == Mode::Live) && v.frame.get() && msg.with(Option::is_none));
@@ -28,8 +40,17 @@ pub(crate) fn stage(v: V) -> impl IntoView {
         }
         v.frame.set(true);
         match v.mode.get_untracked() {
-            Mode::Live => v.ctx.frame.say(fill(w().view.ann_live, &[("name", &v.name.get_untracked())]), false),
-            Mode::Past(p) => v.ctx.frame.say(fill(w().view.ann_playing, &[("time", &hm(p.start, &v.tz())), ("name", &v.name.get_untracked())]), false),
+            Mode::Live => v
+                .ctx
+                .frame
+                .say(fill(w().view.ann_live, &[("name", &v.name.get_untracked())]), false),
+            Mode::Past(p) => v.ctx.frame.say(
+                fill(
+                    w().view.ann_playing,
+                    &[("time", &hm(p.start, &v.tz())), ("name", &v.name.get_untracked())],
+                ),
+                false,
+            ),
             _ => {}
         }
     };

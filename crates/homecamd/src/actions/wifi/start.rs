@@ -20,8 +20,14 @@ pub(crate) fn start_all(computer: &Arc<ThisComputer>) {
 /// Start one's recorder (its last one is stopped).
 pub(crate) fn start(computer: &Arc<ThisComputer>, id: &str) {
     // cameras here send to this computer's own page, which knows who is in charge of the home
-    let Some(http) = computer.serves.0 else { return eprintln!("homecamd: Wi-Fi cameras need the page at HTTP_ADDR") };
-    let ip = if http.ip().is_unspecified() { IpAddr::from([127, 0, 0, 1]) } else { http.ip() };
+    let Some(http) = computer.serves.0 else {
+        return eprintln!("homecamd: Wi-Fi cameras need the page at HTTP_ADDR");
+    };
+    let ip = if http.ip().is_unspecified() {
+        IpAddr::from([127, 0, 0, 1])
+    } else {
+        http.ip()
+    };
     let to = format!("http://{ip}:{}", http.port());
     let mut kept = computer.wifi.kept.lock().expect("wifi lock");
     let Some(k) = kept.get_mut(id) else { return };

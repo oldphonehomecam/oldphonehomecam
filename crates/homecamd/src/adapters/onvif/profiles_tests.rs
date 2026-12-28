@@ -11,13 +11,22 @@ pub(crate) const RECORDER: &str = r#"<trt:GetProfilesResponse>
 
 #[test]
 fn one_video_per_picture_up_to_1080_lines() {
-    assert_eq!(best(RECORDER), [("hd1".into(), Some("low1".into())), ("big2".into(), None)]);
+    assert_eq!(
+        best(RECORDER),
+        [("hd1".into(), Some("low1".into())), ("big2".into(), None)]
+    );
     assert_eq!(best(""), []);
     // H.265 in the best size, and H.264 good enough: that one can be kept as it is
     let p = |t: &str, e: &str, h: u32| {
         format!("<Profiles token=\"{t}\"><SourceToken>s</SourceToken><VideoEncoderConfiguration><Encoding>{e}</Encoding><Height>{h}</Height></VideoEncoderConfiguration></Profiles>")
     };
     let one = |ps: &[String]| best(&ps.concat())[0].clone();
-    assert_eq!(one(&[p("a", "H265", 1080), p("b", "H264", 720), p("c", "H264", 360)]), ("b".into(), Some("c".into())));
-    assert_eq!(one(&[p("a", "H265", 1080), p("b", "H264", 480)]), ("a".into(), Some("b".into())));
+    assert_eq!(
+        one(&[p("a", "H265", 1080), p("b", "H264", 720), p("c", "H264", 360)]),
+        ("b".into(), Some("c".into()))
+    );
+    assert_eq!(
+        one(&[p("a", "H265", 1080), p("b", "H264", 480)]),
+        ("a".into(), Some("b".into()))
+    );
 }

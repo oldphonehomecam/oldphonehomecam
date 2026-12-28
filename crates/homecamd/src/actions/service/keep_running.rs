@@ -17,7 +17,12 @@ pub(crate) struct Kept {
     pub(crate) next: Instant,
 }
 
-pub(crate) fn start(programs: &Path, name: &str, env: &BTreeMap<String, String>, logs: &Path) -> std::io::Result<Child> {
+pub(crate) fn start(
+    programs: &Path,
+    name: &str,
+    env: &BTreeMap<String, String>,
+    logs: &Path,
+) -> std::io::Result<Child> {
     let out = log(logs, name)?;
     let mut cmd = Command::new(programs.join(format!("homecamd{}", std::env::consts::EXE_SUFFIX)));
     cmd.arg(name);
@@ -30,7 +35,11 @@ pub(crate) fn start(programs: &Path, name: &str, env: &BTreeMap<String, String>,
     if bundled_ffmpeg.exists() {
         cmd.env("FFMPEG", bundled_ffmpeg);
     }
-    cmd.envs(env).env("END_WITH_PARENT", "1").stdin(Stdio::piped()).stdout(out.try_clone()?).stderr(out);
+    cmd.envs(env)
+        .env("END_WITH_PARENT", "1")
+        .stdin(Stdio::piped())
+        .stdout(out.try_clone()?)
+        .stderr(out);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -45,11 +54,19 @@ pub(crate) fn start(programs: &Path, name: &str, env: &BTreeMap<String, String>,
 /// settings, read again at each start; `logs`: where what they say goes.
 pub fn keep(programs: &Path, file: &Path, logs: &Path, stop: &Receiver<()>) -> Result<(), String> {
     std::fs::create_dir_all(logs).map_err(|e| format!("{}: {e}", logs.display()))?;
-    let read = || std::fs::read_to_string(file).map(|t| settings(&t)).map_err(|e| format!("{}: {e}", file.display()));
+    let read = || {
+        std::fs::read_to_string(file)
+            .map(|t| settings(&t))
+            .map_err(|e| format!("{}: {e}", file.display()))
+    };
     if read()?.get("KEEP_AWAKE").is_none_or(|v| v != "no") {
         platform::keep_awake();
     }
-    let mut all = PROGRAMS.map(|name| Kept { name, child: None, next: Instant::now() });
+    let mut all = PROGRAMS.map(|name| Kept {
+        name,
+        child: None,
+        next: Instant::now(),
+    });
     loop {
         for k in &mut all {
             if k.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) || Instant::now() < k.next {
@@ -57,7 +74,10 @@ pub fn keep(programs: &Path, file: &Path, logs: &Path, stop: &Receiver<()>) -> R
             }
             // one that fails at once is not started all the time
             k.next = Instant::now() + Duration::from_secs(5);
-            k.child = read().and_then(|env| start(programs, k.name, &env, logs).map_err(|e| e.to_string())).inspect_err(|e| eprintln!("homecamd service: {}: {e}", k.name)).ok();
+            k.child = read()
+                .and_then(|env| start(programs, k.name, &env, logs).map_err(|e| e.to_string()))
+                .inspect_err(|e| eprintln!("homecamd service: {}: {e}", k.name))
+                .ok();
         }
         match stop.recv_timeout(Duration::from_secs(1)) {
             Err(RecvTimeoutError::Timeout) => {}

@@ -6,7 +6,13 @@ use leptos::prelude::*;
 
 /// The camera's own login. `submit` gets it, and how to say what went wrong.
 #[component]
-pub(crate) fn WifiLoginForm(login_name: String, label: &'static str, busy_label: &'static str, submit: Callback<(WifiLogin, Callback<String>)>, on_back: Callback<()>) -> impl IntoView {
+pub(crate) fn WifiLoginForm(
+    login_name: String,
+    label: &'static str,
+    busy_label: &'static str,
+    submit: Callback<(WifiLogin, Callback<String>)>,
+    on_back: Callback<()>,
+) -> impl IntoView {
     let login_name = RwSignal::new(login_name);
     let password = RwSignal::new(String::new());
     let (shown, busy, error) = (RwSignal::new(false), RwSignal::new(false), RwSignal::new(String::new()));
@@ -21,7 +27,13 @@ pub(crate) fn WifiLoginForm(login_name: String, label: &'static str, busy_label:
             busy.try_set(false);
             error.try_set(why);
         });
-        submit.run((WifiLogin { login_name: login_name.with_untracked(|u| u.trim().to_string()), password: password.get_untracked() }, answer));
+        submit.run((
+            WifiLogin {
+                login_name: login_name.with_untracked(|u| u.trim().to_string()),
+                password: password.get_untracked(),
+            },
+            answer,
+        ));
     };
     view! {
         <form novalidate on:submit=send>

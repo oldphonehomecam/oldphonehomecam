@@ -13,10 +13,42 @@ pub(crate) struct Latest {
 
 /// The last of these frames as a JPEG, at most 1920 wide.
 pub(crate) fn picture(ffmpeg: &str, latest: Latest) -> Option<Vec<u8>> {
-    let last = format!("select='eq(n,{})',scale='min(1920,iw)':-2:out_range=full,format=yuv420p", latest.frames.checked_sub(1)?);
+    let last = format!(
+        "select='eq(n,{})',scale='min(1920,iw)':-2:out_range=full,format=yuv420p",
+        latest.frames.checked_sub(1)?
+    );
     let mut child = Command::new(ffmpeg)
-        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-filter_threads", "1", "-threads", "1", "-f", "h264", "-i", "pipe:0", "-vf", &last])
-        .args(["-frames:v", "1", "-color_range", "pc", "-threads", "1", "-c:v", "mjpeg", "-q:v", "4", "-f", "mjpeg", "pipe:1"])
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            "-filter_threads",
+            "1",
+            "-threads",
+            "1",
+            "-f",
+            "h264",
+            "-i",
+            "pipe:0",
+            "-vf",
+            &last,
+        ])
+        .args([
+            "-frames:v",
+            "1",
+            "-color_range",
+            "pc",
+            "-threads",
+            "1",
+            "-c:v",
+            "mjpeg",
+            "-q:v",
+            "4",
+            "-f",
+            "mjpeg",
+            "pipe:1",
+        ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

@@ -33,8 +33,17 @@ impl V {
         };
         untrack(|| {
             let v = match &then {
-                Then::Video(id, _) => self.d.of(None).into_iter().find(|v| v.p.id == *id && v.p.camera == self.id.get()),
-                Then::Newest => self.d.of(Some(&self.id.get())).into_iter().next().or_else(|| self.all.get().then(|| self.d.of(None).into_iter().next()).flatten()),
+                Then::Video(id, _) => self
+                    .d
+                    .of(None)
+                    .into_iter()
+                    .find(|v| v.p.id == *id && v.p.camera == self.id.get()),
+                Then::Newest => self
+                    .d
+                    .of(Some(&self.id.get()))
+                    .into_iter()
+                    .next()
+                    .or_else(|| self.all.get().then(|| self.d.of(None).into_iter().next()).flatten()),
             };
             match (v, &then) {
                 (Some(v), then) => {
@@ -45,7 +54,8 @@ impl V {
                 (None, _) if !self.d.read_now() => {}
                 (None, Then::Video(..)) => {
                     self.then.set_value(None);
-                    self.note.set(Some(note(w().view.this_video_is_gone, w().view.it_was_deleted, false)));
+                    self.note
+                        .set(Some(note(w().view.this_video_is_gone, w().view.it_was_deleted, false)));
                 }
                 (None, Then::Newest) => self.then.set_value(None),
             }

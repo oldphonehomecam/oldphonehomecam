@@ -7,7 +7,10 @@ use windows_sys::Win32::NetworkManagement::IpHelper::{GetAdaptersAddresses, IP_A
 use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR_IN, SOCKADDR_IN6};
 
 /// The network's mask at `ip`, an address of this computer.
-#[allow(clippy::cast_ptr_alignment, reason = "Windows places each address as its own type needs")]
+#[allow(
+    clippy::cast_ptr_alignment,
+    reason = "Windows places each address as its own type needs"
+)]
 pub fn netmask(ip: IpAddr) -> Option<IpAddr> {
     let mut size = 32 * 1024u32;
     // u64s: the list needs their alignment
@@ -38,11 +41,17 @@ pub fn netmask(ip: IpAddr) -> Option<IpAddr> {
                     let found = match sa.sa_family {
                         AF_INET => {
                             let s = &*u.Address.lpSockaddr.cast::<SOCKADDR_IN>();
-                            (IpAddr::from(s.sin_addr.S_un.S_addr.to_ne_bytes()), IpAddr::from(u32::MAX.checked_shl(32 - bits.min(32)).unwrap_or(0).to_be_bytes()))
+                            (
+                                IpAddr::from(s.sin_addr.S_un.S_addr.to_ne_bytes()),
+                                IpAddr::from(u32::MAX.checked_shl(32 - bits.min(32)).unwrap_or(0).to_be_bytes()),
+                            )
                         }
                         AF_INET6 => {
                             let s = &*u.Address.lpSockaddr.cast::<SOCKADDR_IN6>();
-                            (IpAddr::from(s.sin6_addr.u.Byte), IpAddr::from(u128::MAX.checked_shl(128 - bits.min(128)).unwrap_or(0).to_be_bytes()))
+                            (
+                                IpAddr::from(s.sin6_addr.u.Byte),
+                                IpAddr::from(u128::MAX.checked_shl(128 - bits.min(128)).unwrap_or(0).to_be_bytes()),
+                            )
                         }
                         _ => (IpAddr::from([0, 0, 0, 0]), IpAddr::from([0, 0, 0, 0])),
                     };

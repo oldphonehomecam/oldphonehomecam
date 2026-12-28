@@ -78,7 +78,10 @@ impl Pics {
             m.insert(camera_id.to_string(), (url.to_string(), at));
         });
         if let Some(Some(prev_h)) = old_hash {
-            let still_used = self.latest_hash.try_with_value(|m| m.values().any(|v| v == &prev_h)).unwrap_or(false);
+            let still_used = self
+                .latest_hash
+                .try_with_value(|m| m.values().any(|v| v == &prev_h))
+                .unwrap_or(false);
             if !still_used && let Some(Some(old_url)) = self.by_hash.try_update_value(|m| m.remove(&prev_h)) {
                 let _ = web_sys::Url::revoke_object_url(&old_url);
             }

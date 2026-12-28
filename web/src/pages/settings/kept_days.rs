@@ -12,7 +12,12 @@ impl Kept {
     /// The most each camera keeps.
     pub(crate) fn space(self) -> AnyView {
         let Self { s, off, .. } = self;
-        let list = || [4, 8, 16, 32].iter().map(|g| (*g, fill(w().retention.size_gb, &[("g", &g)]), "")).collect::<Vec<_>>();
+        let list = || {
+            [4, 8, 16, 32]
+                .iter()
+                .map(|g| (*g, fill(w().retention.size_gb, &[("g", &g)]), ""))
+                .collect::<Vec<_>>()
+        };
         view! {
             <div class="indent">{choices(w().retention.at_most_on_each_camera, list, s.get(|k| k.camera_gb), |g| fill(w().retention.size_gb, &[("g", &g)]), off, move |g| s.choose(RetentionSet::Gb(g)))}</div>
             {s.note(36)}
@@ -29,7 +34,11 @@ impl Kept {
         let cloud = i == 2;
         let list = move || {
             let most = if cloud { cloud_cap(ctx) } else { None };
-            let mut v: Vec<(u32, String, &'static str)> = [7, 30, 90].into_iter().filter(|d| most.is_none_or(|c| *d < c)).map(|d| (d, fill(w().retention.days, &[("d", &d)]), "")).collect();
+            let mut v: Vec<(u32, String, &'static str)> = [7, 30, 90]
+                .into_iter()
+                .filter(|d| most.is_none_or(|c| *d < c))
+                .map(|d| (d, fill(w().retention.days, &[("d", &d)]), ""))
+                .collect();
             match most {
                 Some(c) => v.push((c, fill(w().retention.as_long_as_possible_days, &[("c", &c)]), "")),
                 None => v.push((0, days_words(0, cloud, true), "")),
@@ -48,11 +57,24 @@ impl Kept {
             let (d, days) = if most == Some(d) { (0, d) } else { (d, d) };
             let c = RetentionSet::Days(i, d);
             if days > 0 && (was == 0 || days < was) {
-                let text = fill(if cloud { w().retention.age_cloud } else { w().retention.age_home }, &[("age", &days_words(days, cloud, false))]);
-                q.ask(33 + i as u8, text, (w().retention.delete_and_save, w().settings.saving), format!("#keep-place-{i}"), move || {
-                    s.choose_asked(c.clone());
-                    q.close();
-                });
+                let text = fill(
+                    if cloud {
+                        w().retention.age_cloud
+                    } else {
+                        w().retention.age_home
+                    },
+                    &[("age", &days_words(days, cloud, false))],
+                );
+                q.ask(
+                    33 + i as u8,
+                    text,
+                    (w().retention.delete_and_save, w().settings.saving),
+                    format!("#keep-place-{i}"),
+                    move || {
+                        s.choose_asked(c.clone());
+                        q.close();
+                    },
+                );
             } else {
                 s.choose(c);
             }

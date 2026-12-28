@@ -16,7 +16,17 @@ class QrFrames(private val wanted: () -> Boolean, private val onCode: (PairQr) -
     override fun analyze(image: ImageProxy) {
         try {
             if (!wanted()) return
-            val source = PlanarYUVLuminanceSource(brightness(image), image.width, image.height, 0, 0, image.width, image.height, false)
+            val source =
+                PlanarYUVLuminanceSource(
+                    brightness(image),
+                    image.width,
+                    image.height,
+                    0,
+                    0,
+                    image.width,
+                    image.height,
+                    false
+                )
             val result = runCatching { reader.decode(BinaryBitmap(HybridBinarizer(source))) }.getOrNull() ?: return
             onCode(pairingCode(result.text) ?: return)
         } finally {

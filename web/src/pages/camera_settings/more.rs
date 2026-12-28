@@ -1,6 +1,9 @@
 //! A camera's voice, and the settings few people change.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::settings::camera_set::CameraSet;
 use crate::components::choices::choices;
@@ -32,14 +35,25 @@ pub(crate) fn voice(f: CameraForm) -> impl IntoView {
 
 /// "10 s", "1 min"
 pub(crate) fn secs(s: u32) -> String {
-    if s >= 60 && s.is_multiple_of(60) { fill(w().retention.min, &[("value", &(s / 60))]) } else { fill(w().camera_settings.s, &[("s", &s)]) }
+    if s >= 60 && s.is_multiple_of(60) {
+        fill(w().retention.min, &[("value", &(s / 60))])
+    } else {
+        fill(w().camera_settings.s, &[("s", &s)])
+    }
 }
 
 pub(crate) fn more(f: CameraForm) -> impl IntoView {
     let open = RwSignal::new(false);
     let s = f.s;
-    let list = |v: &'static [u32], word: fn(u32) -> String| move || v.iter().map(|n| (*n, word(*n), "")).collect::<Vec<_>>();
-    let every = || [10, 60, 300].iter().map(|n| (Between::Pictures { every_s: *n }, secs(*n), "")).chain([(Between::Nothing, w().retention.none.to_string(), "")]).collect::<Vec<_>>();
+    let list =
+        |v: &'static [u32], word: fn(u32) -> String| move || v.iter().map(|n| (*n, word(*n), "")).collect::<Vec<_>>();
+    let every = || {
+        [10, 60, 300]
+            .iter()
+            .map(|n| (Between::Pictures { every_s: *n }, secs(*n), ""))
+            .chain([(Between::Nothing, w().retention.none.to_string(), "")])
+            .collect::<Vec<_>>()
+    };
     let odd = |b: &Between| match b {
         Between::Pictures { every_s } => secs(*every_s),
         Between::Nothing => w().retention.none.into(),

@@ -51,7 +51,11 @@ impl Client {
             Some(f) => self.live.borrow_mut().insert(key, f),
             None => self.live.borrow_mut().remove(&key),
         };
-        let _ = self.link.send(&Msg::Watch { home_id: home_id.into(), camera: camera.into(), on });
+        let _ = self.link.send(&Msg::Watch {
+            home_id: home_id.into(),
+            camera: camera.into(),
+            on,
+        });
     }
 
     /// End the connection: its link closes, and with it the routing of what comes back.

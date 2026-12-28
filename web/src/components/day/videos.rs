@@ -1,6 +1,9 @@
 //! A day's videos, by hour.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::wording::videos::videos;
@@ -22,15 +25,31 @@ pub(crate) fn Videos(
     #[prop(optional)]
     said: bool,
 ) -> impl IntoView {
-    let place = Signal::derive(move || camera.with(Option::is_none) && d.home.info.with(|s| s.cameras.iter().filter(|c| !c.pending).count() > 1));
+    let place = Signal::derive(move || {
+        camera.with(Option::is_none)
+            && d.home
+                .info
+                .with(|s| s.cameras.iter().filter(|c| !c.pending).count() > 1)
+    });
     let list = Memo::new(move |_| {
         let v = camera.with(|c| d.of(c.as_deref()));
         d.whole.with(|w| groups(&v, w, if d.is_today() { NEWEST } else { 0 }))
     });
     let hours = Memo::new(move |_| list.with(|g| g.iter().map(|g| g.hour).collect::<Vec<_>>()));
     let news = Memo::new(move |_| camera.with(|c| d.news(c.as_deref())));
-    let l = VideoList { d, camera, playing, open, all, said, place, list };
-    let shapes = || (0..6).map(|_| view! { <div class="vid"><span class="pic sk"></span><span class="cap"><i class="sk"></i></span></div> }).collect_view();
+    let l = VideoList {
+        d,
+        camera,
+        playing,
+        open,
+        all,
+        said,
+        place,
+        list,
+    };
+    let shapes = || {
+        (0..6).map(|_| view! { <div class="vid"><span class="pic sk"></span><span class="cap"><i class="sk"></i></span></div> }).collect_view()
+    };
     view! {
         {move || (news.get() > 0).then(|| {
             let n = news.get();

@@ -1,6 +1,9 @@
 //! A camera on the first page: its tile, live a tap away.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::homes::ctx::Ctx;
@@ -18,7 +21,15 @@ pub(crate) fn Tile(home: HomeCtx, id: String, today: DayVideos, open: Callback<S
     let t = TileNow::new(expect_context::<Ctx>(), home, &id, today);
     let TileNow { camera, pic, off, .. } = t;
     let name = move || camera.with(|c| c.name.clone());
-    let url = Memo::new(move |_| pic.with(|p| if let Pic::Shown(u, _) = p { Some(u.clone()) } else { None }));
+    let url = Memo::new(move |_| {
+        pic.with(|p| {
+            if let Pic::Shown(u, _) = p {
+                Some(u.clone())
+            } else {
+                None
+            }
+        })
+    });
     view! {
         <button type="button" class="bare tile" class:offline=off data-camera=id.clone() title=name aria-label=move || t.label() on:click=move |_| open.run(id.clone())>
             <span class="pic" class:sk=move || pic.with(|p| *p == Pic::Loading)>

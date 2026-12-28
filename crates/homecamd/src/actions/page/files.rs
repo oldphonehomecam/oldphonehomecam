@@ -17,25 +17,47 @@ use crate::adapters::files::video_folder::{inside, parts};
 use crate::adapters::network::same_network;
 
 /// `/files` and `/files/<path>`.
-pub(crate) async fn files(State(computer): State<Arc<ThisComputer>>, ConnectInfo(caller): ConnectInfo<SocketAddr>, req: Request) -> Response {
+pub(crate) async fn files(
+    State(computer): State<Arc<ThisComputer>>,
+    ConnectInfo(caller): ConnectInfo<SocketAddr>,
+    req: Request,
+) -> Response {
     if !(caller.ip().is_loopback() || same_network(computer.lan_ip(), caller.ip())) {
         return (StatusCode::FORBIDDEN, "The video files open only on the home network.").into_response();
     }
     let path = req.uri().path().to_string();
-    let Some(rel) = path.strip_prefix("/files") else { return StatusCode::NOT_FOUND.into_response() };
+    let Some(rel) = path.strip_prefix("/files") else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
     if rel.is_empty() {
         return Redirect::permanent("/files/").into_response();
     }
-    let Some(parts) = parts(rel) else { return StatusCode::NOT_FOUND.into_response() };
-    let base = computer.store.lock().expect("store lock").root().join(&computer.home_id);
-    let Some(full) = inside(&base, &parts) else { return StatusCode::NOT_FOUND.into_response() };
+    let Some(parts) = parts(rel) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let base = computer
+        .store
+        .lock()
+        .expect("store lock")
+        .root()
+        .join(&computer.home_id);
+    let Some(full) = inside(&base, &parts) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
     if full.is_dir() {
         if !rel.ends_with('/') {
             return Redirect::permanent(&format!("{path}/")).into_response();
         }
         let names = camera_names(&computer);
         return match listing(&full, &parts, &names) {
-            Ok(html) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8"), (header::CACHE_CONTROL, "no-cache")], html).into_response(),
+            Ok(html) => (
+                [
+                    (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                    (header::CACHE_CONTROL, "no-cache"),
+                ],
+                html,
+            )
+                .into_response(),
             Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
         };
     }
@@ -45,5 +67,10 @@ pub(crate) async fn files(State(computer): State<Arc<ThisComputer>>, ConnectInfo
 }
 
 pub(crate) fn camera_names(computer: &ThisComputer) -> Vec<(String, String)> {
-    computer.home_info().cameras.into_iter().map(|c| (c.id, c.name)).collect()
+    computer
+        .home_info()
+        .cameras
+        .into_iter()
+        .map(|c| (c.id, c.name))
+        .collect()
 }

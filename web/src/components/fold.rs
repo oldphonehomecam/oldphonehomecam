@@ -11,9 +11,19 @@ pub(crate) fn row_words(title: Signal<String>, line: Signal<String>) -> impl Int
 
 /// A row that opens in place (▾): what it is, how it is set now, and its form.
 #[component]
-pub(crate) fn Fold(#[prop(into)] title: Signal<String>, #[prop(into)] line: Signal<String>, open: RwSignal<bool>, #[prop(optional, into)] id: String, children: ChildrenFn) -> impl IntoView {
+pub(crate) fn Fold(
+    #[prop(into)] title: Signal<String>,
+    #[prop(into)] line: Signal<String>,
+    open: RwSignal<bool>,
+    #[prop(optional, into)] id: String,
+    children: ChildrenFn,
+) -> impl IntoView {
     let children = StoredValue::new(children);
-    let id = StoredValue::new(if id.is_empty() { format!("set-{}", storage::random_id(6)) } else { id });
+    let id = StoredValue::new(if id.is_empty() {
+        format!("set-{}", storage::random_id(6))
+    } else {
+        id
+    });
     view! {
         <button type="button" class="bare srow" id=id.get_value() aria-expanded=move || open.get().to_string() on:click=move |_| open.update(|o| *o = !*o)>
             {row_words(title, line)}<span class="chev">{icon::next()}</span>

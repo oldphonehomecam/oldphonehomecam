@@ -25,7 +25,11 @@ impl ThisComputer {
             deletes::drop_deleted(&mut st, &self.home_id, camera, recording).map_err(|e| e.to_string())?
         };
         if fresh {
-            let m = Msg::Forget { camera: camera.into(), recording: recording.into() }.to_json();
+            let m = Msg::Forget {
+                camera: camera.into(),
+                recording: recording.into(),
+            }
+            .to_json();
             if to_cloud {
                 self.to_cloud(LinkOut::Text(m.clone())).await;
             }
@@ -40,6 +44,9 @@ impl ThisComputer {
     /// The deletes of the last days, of one camera or all, as messages to send on a (re)connect.
     pub(crate) fn recent_forgets(&self, camera: Option<&str>) -> Vec<String> {
         let all = deletes::recent_deletes(&mut self.store.lock().expect("store lock"), &self.home_id);
-        all.into_iter().filter(|(id, _)| camera.is_none_or(|c| c == id)).map(|(camera, recording)| Msg::Forget { camera, recording }.to_json()).collect()
+        all.into_iter()
+            .filter(|(id, _)| camera.is_none_or(|c| c == id))
+            .map(|(camera, recording)| Msg::Forget { camera, recording }.to_json())
+            .collect()
     }
 }

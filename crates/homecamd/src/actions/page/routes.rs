@@ -42,5 +42,6 @@ pub(crate) fn app(computer: Arc<ThisComputer>, web: Option<PathBuf>) -> Router {
             app = app.fallback(crate::adapters::http::embedded_web::serve::serve);
         }
     }
-    app.layer(axum::middleware::from_fn_with_state(computer.clone(), elsewhere)).with_state(computer)
+    app.layer(axum::middleware::from_fn_with_state(computer.clone(), elsewhere))
+        .with_state(computer)
 }

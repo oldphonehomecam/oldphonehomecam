@@ -27,14 +27,24 @@ impl ForAll {
             let cameras = self.cameras(&c);
             let n = cameras.len();
             (n > 1 && cameras.iter().any(|c| !c.2)).then(|| {
-                let words = if n == 2 { w().settings.use_for_both_cameras.into() } else { fill(w().settings.use_for_all_cameras, &[("n", &n)]) };
-                view! { <button type="button" class="quiet" on:click=move |_| self.give(&c)>{words}</button> }.into_any()
+                let words = if n == 2 {
+                    w().settings.use_for_both_cameras.into()
+                } else {
+                    fill(w().settings.use_for_all_cameras, &[("n", &n)])
+                };
+                view! { <button type="button" class="quiet" on:click=move |_| self.give(&c)>{words}</button> }
+                    .into_any()
             })
         };
         let all = move || match self.how.get() {
             All::Idle => None,
-            All::Doing => Some(view! { <p class="saved"><span class="hint">{w().settings.saving_for_all}</span></p> }.into_any()),
-            All::Undone => Some(view! { <p class="saved"><span class="done">{icon::fine()}{w().settings.back_as_they_were}</span></p> }.into_any()),
+            All::Doing => {
+                Some(view! { <p class="saved"><span class="hint">{w().settings.saving_for_all}</span></p> }.into_any())
+            }
+            All::Undone => Some(
+                view! { <p class="saved"><span class="done">{icon::fine()}{w().settings.back_as_they_were}</span></p> }
+                    .into_any(),
+            ),
             All::Done(n, missing) => Some(self.done(n, &missing, untrack(mine))),
         };
         view! {
@@ -46,7 +56,8 @@ impl ForAll {
     pub(crate) fn done(self, n: usize, missing: &[String], own: Option<ChoiceNote<CameraSet>>) -> AnyView {
         let (again, undo) = (own.as_ref().map(|n| n.want.clone()), own.and_then(|n| n.undo));
         let words = if missing.is_empty() {
-            view! { <span class="done">{icon::fine()}{fill(w().settings.saved_for_all_cameras, &[("n", &n)])}</span> }.into_any()
+            view! { <span class="done">{icon::fine()}{fill(w().settings.saved_for_all_cameras, &[("n", &n)])}</span> }
+                .into_any()
         } else {
             view! { <span class="field-error">{fill(w().settings.done_on_no_answer, &[("n", &n), ("value", &and(missing))])}</span> }.into_any()
         };

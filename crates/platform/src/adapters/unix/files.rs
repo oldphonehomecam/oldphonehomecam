@@ -8,7 +8,8 @@ use std::path::Path;
 
 /// (free, total) bytes of the disk holding `path`.
 pub fn disk_space(path: &Path) -> io::Result<(u64, u64)> {
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
     // SAFETY: statvfs is plain old data (all zeros is a valid value), and statvfs() only writes
     // into it, given a NUL-terminated path
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
@@ -23,7 +24,12 @@ pub fn disk_space(path: &Path) -> io::Result<(u64, u64)> {
 
 /// A file to write from its start, for this user's eyes only (an old one too).
 pub fn private_file(path: &Path) -> io::Result<File> {
-    let f = OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(path)?;
+    let f = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
     f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
     Ok(f)
 }

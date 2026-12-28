@@ -26,7 +26,13 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("try") if args.len() >= 3 => {
-            try_picture(Path::new(&args[1]), model_url().as_deref(), Path::new(&args[2]), &args[3..]).unwrap_or_else(|e| die(&e.to_string()));
+            try_picture(
+                Path::new(&args[1]),
+                model_url().as_deref(),
+                Path::new(&args[2]),
+                &args[3..],
+            )
+            .unwrap_or_else(|e| die(&e.to_string()));
         }
         None => {
             // recording and the home computer come first
@@ -35,7 +41,8 @@ fn main() {
                 platform::end_with_parent(|| std::process::exit(0));
             }
             let settings = Settings::read().unwrap_or_else(|e| die(&format!("{e}\n\n{USAGE}")));
-            let mut st = Store::open_with(&settings.root, settings.index.as_deref()).unwrap_or_else(|e| die(&e.to_string()));
+            let mut st =
+                Store::open_with(&settings.root, settings.index.as_deref()).unwrap_or_else(|e| die(&e.to_string()));
             recognise_recordings(&mut st, &settings);
         }
         _ => die(USAGE),

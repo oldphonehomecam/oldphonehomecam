@@ -35,5 +35,10 @@ pub struct Frame {
 
 /// A box in block coordinates as fractions of the frame: x, y, w, h.
 pub fn box_fraction(b: &[usize; 4]) -> [f64; 4] {
-    [(b[0] * B) as f64 / W as f64, (b[1] * B) as f64 / H as f64, ((b[2] - b[0] + 1) * B) as f64 / W as f64, ((b[3] - b[1] + 1) * B) as f64 / H as f64]
+    [
+        (b[0] * B) as f64 / W as f64,
+        (b[1] * B) as f64 / H as f64,
+        ((b[2] - b[0] + 1) * B) as f64 / W as f64,
+        ((b[3] - b[1] + 1) * B) as f64 / H as f64,
+    ]
 }

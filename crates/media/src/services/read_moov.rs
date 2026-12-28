@@ -14,17 +14,29 @@ pub(super) fn read_moov(moov: &[u8]) -> Option<TrakInfo> {
     let mdia = child(trak, *b"mdia")?;
     let mdhd = child(mdia, *b"mdhd")?;
     let timescale = timescale(mdhd)?;
-    let default_duration = child(moov, *b"mvex").and_then(|m| child(m, *b"trex")).and_then(|t| be32(t, 12)).unwrap_or(0);
-    let stsd = child(mdia, *b"minf").and_then(|m| child(m, *b"stbl")).and_then(|s| child(s, *b"stsd"));
+    let default_duration = child(moov, *b"mvex")
+        .and_then(|m| child(m, *b"trex"))
+        .and_then(|t| be32(t, 12))
+        .unwrap_or(0);
+    let stsd = child(mdia, *b"minf")
+        .and_then(|m| child(m, *b"stbl"))
+        .and_then(|s| child(s, *b"stsd"));
     let track = stsd.and_then(|s| {
         let (kind, _, entry) = boxes(s.get(8..)?).next()?;
-        let (width, height) = (u16::from_be_bytes(entry.get(24..26)?.try_into().ok()?), u16::from_be_bytes(entry.get(26..28)?.try_into().ok()?));
+        let (width, height) = (
+            u16::from_be_bytes(entry.get(24..26)?.try_into().ok()?),
+            u16::from_be_bytes(entry.get(26..28)?.try_into().ok()?),
+        );
         let config = entry.get(78..)?;
         let codec = match &kind {
-            b"avc1" | b"avc3" => Codec::Avc { avcc: child(config, *b"avcC")?.to_vec() },
+            b"avc1" | b"avc3" => Codec::Avc {
+                avcc: child(config, *b"avcC")?.to_vec(),
+            },
             b"vp09" => {
                 let c = child(config, *b"vpcC")?;
-                Codec::Vp9 { codec: format!("vp09.{:02}.{:02}.{:02}", c.get(4)?, c.get(5)?, c.get(6)? >> 4) }
+                Codec::Vp9 {
+                    codec: format!("vp09.{:02}.{:02}.{:02}", c.get(4)?, c.get(5)?, c.get(6)? >> 4),
+                }
             }
             b"av01" => {
                 let c = child(config, *b"av1C")?;
@@ -38,11 +50,21 @@ pub(super) fn read_moov(moov: &[u8]) -> Option<TrakInfo> {
                 } else {
                     8
                 };
-                Codec::Av1 { codec: format!("av01.{profile}.{level:02}{}.{depth:02}", if tier == 1 { 'H' } else { 'M' }), av1c: Some(c.to_vec()) }
+                Codec::Av1 {
+                    codec: format!(
+                        "av01.{profile}.{level:02}{}.{depth:02}",
+                        if tier == 1 { 'H' } else { 'M' }
+                    ),
+                    av1c: Some(c.to_vec()),
+                }
             }
             _ => return None,
         };
         Some(Track { codec, width, height })
     });
-    Some(TrakInfo { timescale, default_duration, track })
+    Some(TrakInfo {
+        timescale,
+        default_duration,
+        track,
+    })
 }

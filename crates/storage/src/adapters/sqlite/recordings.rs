@@ -12,11 +12,15 @@ impl Store {
     pub fn recordings(&self, home_id: &str, camera: &str, from: Ms, to: Ms) -> Result<Vec<Recording>> {
         let mut st = self.db.prepare_cached("SELECT json FROM recordings WHERE home_id = ?1 AND camera = ?2 AND start < ?4 AND end >= ?3 ORDER BY start")?;
         let rows = st.query_map(params![home_id, camera, from, to], |r| r.get::<_, String>(0))?;
-        Ok(rows.filter_map(|j| j.ok().and_then(|j| serde_json::from_str(&j).ok())).collect())
+        Ok(rows
+            .filter_map(|j| j.ok().and_then(|j| serde_json::from_str(&j).ok()))
+            .collect())
     }
 
     pub fn recording(&self, home_id: &str, camera: &str, id: &str) -> Result<Option<Recording>> {
-        let mut st = self.db.prepare_cached("SELECT json FROM recordings WHERE home_id = ?1 AND camera = ?2 AND id = ?3")?;
+        let mut st = self
+            .db
+            .prepare_cached("SELECT json FROM recordings WHERE home_id = ?1 AND camera = ?2 AND id = ?3")?;
         let j: Option<String> = st.query_row(params![home_id, camera, id], |r| r.get(0)).optional()?;
         Ok(j.and_then(|j| serde_json::from_str(&j).ok()))
     }

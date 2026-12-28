@@ -34,7 +34,14 @@ use web_sys::{HtmlVideoElement, MediaStreamTrack};
 
 /// Start recording `stream` (from [`open_camera`]) on `video`. The camera's id comes from this
 /// browser's camera key. The recording owns the stream: stopping it closes the stream.
-pub async fn start_filming(home_id: String, name: String, video: HtmlVideoElement, stream: web_sys::MediaStream, status: Status, fresh: bool) -> Result<Running, StartError> {
+pub async fn start_filming(
+    home_id: String,
+    name: String,
+    video: HtmlVideoElement,
+    stream: web_sys::MediaStream,
+    status: Status,
+    fresh: bool,
+) -> Result<Running, StartError> {
     let release = camera_lock().await?.ok_or(StartError::OtherTab)?;
     // let go of the lock if anything below fails
     let mut guard = Release(Some(release.clone()));
@@ -53,7 +60,18 @@ pub async fn start_filming(home_id: String, name: String, video: HtmlVideoElemen
     wasm_bindgen_futures::spawn_local(writer(outbox.clone(), rx, status));
     let mut rec = Rec::new(&home_id, &camera, settings, WebOut { jobs, link: None });
     rec.recover(saved_json::<Recording>(OPEN_KEY));
-    let me: Shared = Rc::new(RefCell::new(Filming { encoding: rec.encode, rec, video: video.clone(), t0: mono(), next_frame: 0.0, last_frame: mono(), frames: 0, enc: None, stopped: false, status }));
+    let me: Shared = Rc::new(RefCell::new(Filming {
+        encoding: rec.encode,
+        rec,
+        video: video.clone(),
+        t0: mono(),
+        next_frame: 0.0,
+        last_frame: mono(),
+        frames: 0,
+        enc: None,
+        stopped: false,
+        status,
+    }));
     start_encoder(&me);
 
     let ctx = detector_canvas()?;
@@ -68,12 +86,26 @@ pub async fn start_filming(home_id: String, name: String, video: HtmlVideoElemen
     let sensors = Sensors::start(&me);
     wasm_bindgen_futures::spawn_local(uploader(me.clone(), outbox, name, key, Speaker::new(), fresh));
     guard.0 = None;
-    Ok(Running { _tick: tick, _watchdog: watchdog, _sensors: sensors, stream, me, wake, on_visible, _on_ended: on_ended, release })
+    Ok(Running {
+        _tick: tick,
+        _watchdog: watchdog,
+        _sensors: sensors,
+        stream,
+        me,
+        wake,
+        on_visible,
+        _on_ended: on_ended,
+        release,
+    })
 }
 
 /// Show the camera's stream in the page's video, once it has a picture; its video track.
 pub(crate) async fn play_here(video: &HtmlVideoElement, stream: &web_sys::MediaStream) -> Res<MediaStreamTrack> {
-    let track: MediaStreamTrack = stream.get_video_tracks().get(0).dyn_into().map_err(|_| w().camera.stopped_no_video.to_string())?;
+    let track: MediaStreamTrack = stream
+        .get_video_tracks()
+        .get(0)
+        .dyn_into()
+        .map_err(|_| w().camera.stopped_no_video.to_string())?;
     video.set_src_object(Some(stream));
     video.set_muted(true);
     let _ = wait_any(video.play().map_err(msg)?).await;

@@ -1,6 +1,9 @@
 //! The login form's state, shared by the page and the panel.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::frame::Frame;
 use crate::actions::homes::ctx::Ctx;
@@ -53,7 +56,10 @@ impl LoginFields {
 
     /// The error about the field (read out at once), if any.
     pub(crate) fn error(self) -> String {
-        self.err.with(|e| e.filter(|e| !matches!(e, LoginRefusal::Wait(_))).map_or_default(|e| e.line(self.at_home.is_some())))
+        self.err.with(|e| {
+            e.filter(|e| !matches!(e, LoginRefusal::Wait(_)))
+                .map_or_default(|e| e.line(self.at_home.is_some()))
+        })
     }
 
     /// The wait's counting line, or "You can try again now." once it's over.
@@ -67,7 +73,11 @@ impl LoginFields {
 
     /// The email field is what's wrong.
     pub(crate) fn email_invalid(self) -> &'static str {
-        if self.err.with(|e| *e == Some(LoginRefusal::EmailNeeded)) { "true" } else { "false" }
+        if self.err.with(|e| *e == Some(LoginRefusal::EmailNeeded)) {
+            "true"
+        } else {
+            "false"
+        }
     }
 
     pub(crate) fn invalid(self, code: bool) -> &'static str {

@@ -30,7 +30,11 @@ impl Connection {
                     }
                 });
             });
-        } else if ctx.frame.banner.with_untracked(|b| b.as_ref().is_some_and(|b| b.tone != Tone::Info)) {
+        } else if ctx
+            .frame
+            .banner
+            .with_untracked(|b| b.as_ref().is_some_and(|b| b.tone != Tone::Info))
+        {
             self.banner(None);
         }
     }
@@ -69,11 +73,19 @@ impl Connection {
         self.free_gate.set(false);
         let lan = lan.or_else(|| self.lan_page.get_value()).unwrap_or(false);
         self.banner(Some(if lan {
-            let more = if lost { w().watch.check_that_its_on_this } else { w().watch.check_that_its_on_and };
+            let more = if lost {
+                w().watch.check_that_its_on_this
+            } else {
+                w().watch.check_that_its_on_and
+            };
             Banner::new(Tone::Danger, w().watch.the_home_computer_isnt_answering, more)
         } else {
             leptos::logging::log!("connect: {e}");
-            Banner::new(Tone::Warn, w().watch.cant_reach_the_server_right, w().watch.check_your_internet_this_page)
+            Banner::new(
+                Tone::Warn,
+                w().watch.cant_reach_the_server_right,
+                w().watch.check_your_internet_this_page,
+            )
         }));
         lan
     }

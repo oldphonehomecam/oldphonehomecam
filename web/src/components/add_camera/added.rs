@@ -14,11 +14,21 @@ use leptos::task::spawn_local;
 
 /// It's in: how to try it, where it is (when the cloud asks), and its first video when that comes.
 #[component]
-pub(crate) fn Added(home: HomeCtx, id: String, name: String, done: Callback<()>, another: Callback<()>) -> impl IntoView {
+pub(crate) fn Added(
+    home: HomeCtx,
+    id: String,
+    name: String,
+    done: Callback<()>,
+    another: Callback<()>,
+) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let name = StoredValue::new(name);
     let since = clock::now_ms() - 60_000;
-    let d = DayVideos::follow(ctx, home, midnight(clock::now_ms(), &home.info.with_untracked(|s| s.tz.clone())));
+    let d = DayVideos::follow(
+        ctx,
+        home,
+        midnight(clock::now_ms(), &home.info.with_untracked(|s| s.tz.clone())),
+    );
     // somebody tapped in this window: that doesn't hold a new video back here
     Effect::new(move |_| {
         if d.news(None) > 0 {
@@ -27,11 +37,20 @@ pub(crate) fn Added(home: HomeCtx, id: String, name: String, done: Callback<()>,
     });
     let camera = id.clone();
     let first = Memo::new(move |was: Option<&Option<domain::Recording>>| {
-        was.cloned().flatten().or_else(|| d.all.with(|v| v.iter().rev().find(|v| v.p.camera == camera && v.p.start >= since && v.p.picture.is_some()).map(|v| v.p.clone())))
+        was.cloned().flatten().or_else(|| {
+            d.all.with(|v| {
+                v.iter()
+                    .rev()
+                    .find(|v| v.p.camera == camera && v.p.start >= since && v.p.picture.is_some())
+                    .map(|v| v.p.clone())
+            })
+        })
     });
     let pic = RwSignal::new(None::<String>);
     Effect::new(move |_| {
-        let Some(hash) = first.get().and_then(|p| p.picture) else { return };
+        let Some(hash) = first.get().and_then(|p| p.picture) else {
+            return;
+        };
         let Some(c) = ctx.client.get_untracked() else { return };
         spawn_local(async move {
             if let Ok(url) = ctx.pics.url_res(&c, &hash).await {

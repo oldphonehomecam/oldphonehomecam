@@ -16,7 +16,9 @@ pub(crate) const LEAST_S: f64 = 0.4;
 
 impl Talking {
     pub(crate) fn send(self) {
-        let Some(mic) = self.mic.try_update_value(Option::take).flatten() else { return };
+        let Some(mic) = self.mic.try_update_value(Option::take).flatten() else {
+            return;
+        };
         self.held.set(false);
         self.now.set(TalkNow::Sending);
         spawn_local(async move {
@@ -31,7 +33,11 @@ impl Talking {
                     self.line.try_set(Some((done.clone(), false)));
                     self.now.try_set(TalkNow::Idle);
                     sleep(4_000).await;
-                    if self.line.try_with_untracked(|l| l.as_ref().is_some_and(|l| l.0 == done)) == Some(true) {
+                    if self
+                        .line
+                        .try_with_untracked(|l| l.as_ref().is_some_and(|l| l.0 == done))
+                        == Some(true)
+                    {
                         self.line.set(None);
                     }
                 }
@@ -45,14 +51,26 @@ impl Talking {
 
     /// What was said is on its way, and starts to play; how long it is, seconds.
     pub(crate) async fn sent(self, mic: Mic) -> Res<f64> {
-        let pcm = mic.finish().await.map_err(|e| fill(w().talk.couldnt_record_it_try_again, &[("value", &reason(&e))]))?;
+        let pcm = mic
+            .finish()
+            .await
+            .map_err(|e| fill(w().talk.couldnt_record_it_try_again, &[("value", &reason(&e))]))?;
         let secs = pcm.len() as f64 / f64::from(RATE);
         if secs < LEAST_S {
             return Err(w().talk.that_was_too_short_hold.into());
         }
-        let c = self.ctx.client.try_get_untracked().flatten().ok_or_else(|| w().talk.not_connected_try_again_when)?;
-        let (Some(home_id), Some(id)) = (self.home_id.try_get_value(), self.id.try_get_value()) else { return Err(String::new()) };
-        play_on(&c, home_id, id, &pcm, None).await.map_err(|e| fill(w().talk.it_wasnt_played, &[("e", &e)]))?;
+        let c = self
+            .ctx
+            .client
+            .try_get_untracked()
+            .flatten()
+            .ok_or_else(|| w().talk.not_connected_try_again_when)?;
+        let (Some(home_id), Some(id)) = (self.home_id.try_get_value(), self.id.try_get_value()) else {
+            return Err(String::new());
+        };
+        play_on(&c, home_id, id, &pcm, None)
+            .await
+            .map_err(|e| fill(w().talk.it_wasnt_played, &[("e", &e)]))?;
         Ok(secs)
     }
 }

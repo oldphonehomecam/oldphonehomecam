@@ -31,7 +31,15 @@ pub(crate) fn ResetPage() -> impl IntoView {
     let done = Callback::new(move |()| {
         frame.cloud_signed_in.set(true);
         frame.say(w().shared.logged_in, false);
-        navigate.with_value(|go| go("/watch", NavigateOptions { replace: true, ..NavigateOptions::default() }));
+        navigate.with_value(|go| {
+            go(
+                "/watch",
+                NavigateOptions {
+                    replace: true,
+                    ..NavigateOptions::default()
+                },
+            );
+        });
     });
     // saved, and the person logs in with it and the code, right here; a reload finds the login
     let log_in = RwSignal::new(false);
@@ -40,7 +48,8 @@ pub(crate) fn ResetPage() -> impl IntoView {
         log_in.set(true);
         frame.say(w().auth.reset_log_in_with_code, false);
     });
-    move || match (cloud.get(), log_in.get()) {
+    move || {
+        match (cloud.get(), log_in.get()) {
         (Some(true), true) => view! { <LoginPage why=Signal::stored(Some(w().auth.reset_log_in_with_code)) on_done=done /> }.into_any(),
         (Some(true), false) => view! {
             <div class="login-page">
@@ -51,5 +60,6 @@ pub(crate) fn ResetPage() -> impl IntoView {
         .into_any(),
         (Some(false), _) => w().page.route_not_found.into_any(),
         (None, _) => ().into_any(),
+    }
     }
 }

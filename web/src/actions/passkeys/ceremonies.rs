@@ -1,4 +1,5 @@
-//! Passkeys (WebAuthn): the server gives the options, the browser asks the person (fingerprint, face, PIN), and the server checks the answer. Binary fields travel as base64url without padding.
+//! Passkeys (WebAuthn): the server gives the options, the browser asks the person (fingerprint, face, PIN), and
+//! the server checks the answer. Binary fields travel as base64url without padding.
 
 use crate::actions::passkeys::browser_answer::{PasskeyError, browser_error, bytes_at, credential, text_of};
 use crate::actions::passkeys::device_name::device_name;
@@ -8,7 +9,10 @@ use crate::adapters::server_request::request;
 use js_sys::Array;
 use serde_json::json;
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{AuthenticatorAssertionResponse, AuthenticatorAttestationResponse, CredentialCreationOptions, CredentialRequestOptions};
+use web_sys::{
+    AuthenticatorAssertionResponse, AuthenticatorAttestationResponse, CredentialCreationOptions,
+    CredentialRequestOptions,
+};
 
 /// The server's options for the browser, binary fields decoded.
 pub(crate) async fn options(url: &str) -> Result<JsValue, PasskeyError> {

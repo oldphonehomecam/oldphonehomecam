@@ -24,7 +24,10 @@ pub(crate) fn short_weekday(ms: Ms, tz: &str) -> &'static str {
 /// A calendar date without the weekday or year.
 pub(crate) fn month_day(ms: Ms, tz: &str) -> String {
     let [_, m, d, ..] = clock(ms, tz);
-    fill(w().dates.date_month_day, &[("day", &d), ("month", &w().dates.months_short[month(m)])])
+    fill(
+        w().dates.date_month_day,
+        &[("day", &d), ("month", &w().dates.months_short[month(m)])],
+    )
 }
 
 pub(crate) const fn weekday(y: i64, m: i64, d: i64) -> usize {
@@ -37,10 +40,26 @@ pub(crate) fn month(m: i64) -> usize {
 
 pub(crate) fn day_words([y, m, d, ..]: [i64; 6], long: bool, year: bool) -> String {
     let (template, weekdays, months) = match (long, year) {
-        (true, true) => (w().dates.date_long_year, &w().dates.weekdays_long, &w().dates.months_long),
+        (true, true) => (
+            w().dates.date_long_year,
+            &w().dates.weekdays_long,
+            &w().dates.months_long,
+        ),
         (true, false) => (w().dates.date_long, &w().dates.weekdays_long, &w().dates.months_long),
-        (false, true) => (w().dates.date_short_year, &w().dates.weekdays_short, &w().dates.months_short),
+        (false, true) => (
+            w().dates.date_short_year,
+            &w().dates.weekdays_short,
+            &w().dates.months_short,
+        ),
         (false, false) => (w().dates.date_short, &w().dates.weekdays_short, &w().dates.months_short),
     };
-    fill(template, &[("weekday", &weekdays[weekday(y, m, d)]), ("day", &d), ("month", &months[month(m)]), ("year", &y)])
+    fill(
+        template,
+        &[
+            ("weekday", &weekdays[weekday(y, m, d)]),
+            ("day", &d),
+            ("month", &months[month(m)]),
+            ("year", &y),
+        ],
+    )
 }

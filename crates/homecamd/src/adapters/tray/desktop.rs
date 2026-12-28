@@ -6,7 +6,19 @@ pub(crate) const CAMERA_UNIT: &str = "homecam-camera.service";
 
 /// The webcam's unit: None if it isn't installed here.
 pub(crate) fn camera_state() -> Option<bool> {
-    let out = Command::new("systemctl").args(["--user", "show", CAMERA_UNIT, "-p", "LoadState", "-p", "ActiveState", "--value"]).output().ok()?;
+    let out = Command::new("systemctl")
+        .args([
+            "--user",
+            "show",
+            CAMERA_UNIT,
+            "-p",
+            "LoadState",
+            "-p",
+            "ActiveState",
+            "--value",
+        ])
+        .output()
+        .ok()?;
     let out = String::from_utf8_lossy(&out.stdout);
     let mut lines = out.lines();
     let (load, active) = (lines.next()?, lines.next()?);

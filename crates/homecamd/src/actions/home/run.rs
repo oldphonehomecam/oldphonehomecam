@@ -29,16 +29,33 @@ pub async fn run(cfg: Config) -> Result<(), Error> {
         let Some(http) = cfg.http else { return };
         loop {
             let several = computer.several();
-            let _said = announce_home(&computer.home_id, &computer.home_name(), several.as_deref(), computer.lan_ip(), http, https);
+            let _said = announce_home(
+                &computer.home_id,
+                &computer.home_name(),
+                several.as_deref(),
+                computer.lan_ip(),
+                http,
+                https,
+            );
             computer.renamed.notified().await;
         }
     });
     let named = while_in_charge(&computer, || async {
         let Some((server, ca, by_name)) = &naming else { return };
-        keep_name(computer.clone(), server.clone(), cfg.ca.clone(), ca.clone(), cfg.store.clone(), by_name.clone()).await;
+        keep_name(
+            computer.clone(),
+            server.clone(),
+            cfg.ca.clone(),
+            ca.clone(),
+            cfg.store.clone(),
+            by_name.clone(),
+        )
+        .await;
     });
     let linked = while_in_charge(&computer, || async {
-        let Some((server, token)) = computer.cloud.lock().expect("cloud lock").clone() else { return };
+        let Some((server, token)) = computer.cloud.lock().expect("cloud lock").clone() else {
+            return;
+        };
         if let Err(e) = keep_linked(computer.clone(), server, token, cfg.ca.clone()).await {
             eprintln!("homecamd: cloud link: {e}");
         }

@@ -20,11 +20,19 @@ pub(crate) fn icon(look: Look, size: i32) -> Icon {
             #[allow(clippy::cast_precision_loss)]
             let d = (x as f32 + 0.5 - c).hypot(y as f32 + 0.5 - c);
             // coverage: inside the disc, or within the ring's band, with a 1 px soft edge
-            let edge = if filled { r - d } else { w / 2.0 - (d - (r - w / 2.0)).abs() };
+            let edge = if filled {
+                r - d
+            } else {
+                w / 2.0 - (d - (r - w / 2.0)).abs()
+            };
             let a = (edge + 0.5).clamp(0.0, 1.0);
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             data.extend([(a * 255.0).round() as u8, rgb[0], rgb[1], rgb[2]]);
         }
     }
-    Icon { width: size, height: size, data }
+    Icon {
+        width: size,
+        height: size,
+        data,
+    }
 }

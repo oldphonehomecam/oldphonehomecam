@@ -40,7 +40,8 @@ class CameraLayout(private val ui: Ui, private val stage: View, parts: List<View
         } else {
             LinearLayout.LayoutParams(0, fill, 1.2f).apply { setMargins(ui.dp(16), ui.dp(12), ui.dp(8), ui.dp(12)) }
         }
-        scroll.layoutParams = if (standing) LinearLayout.LayoutParams(fill, 0, 1.3f) else LinearLayout.LayoutParams(0, fill, 1f)
+        scroll.layoutParams =
+            if (standing) LinearLayout.LayoutParams(fill, 0, 1.3f) else LinearLayout.LayoutParams(0, fill, 1f)
         scroll.setPadding(if (standing) ui.dp(8) else 0, 0, 0, 0)
     }
 }

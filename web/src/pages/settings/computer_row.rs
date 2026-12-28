@@ -1,6 +1,9 @@
 //! A home's computer, and a code to link one.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::actions::homes::home_ctx::HomeCtx;
@@ -58,18 +61,36 @@ impl ComputerCode {
                 asking.set(false);
             }
         });
-        Self { ctx, home, open, op, token, copied, asking, has }
+        Self {
+            ctx,
+            home,
+            open,
+            op,
+            token,
+            copied,
+            asking,
+            has,
+        }
     }
 
     pub(crate) fn make(self) {
         let Self { op, token, .. } = self;
         self.asking.set(false);
         let url = home_url(self.home, "/token");
-        op.run(w().settings.make_code_failed, async move { http::fetch_method("POST", &url, None).await }, move |body| {
-            let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
-            let origin = page::window().location().origin().unwrap_or_default();
-            token.set(v["computer_token"].as_str().map(|t| format!("CLOUD_URL={origin}\nHOME_ID={}\nCOMPUTER_TOKEN={t}", v["id"].as_str().unwrap_or_default())));
-        });
+        op.run(
+            w().settings.make_code_failed,
+            async move { http::fetch_method("POST", &url, None).await },
+            move |body| {
+                let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+                let origin = page::window().location().origin().unwrap_or_default();
+                token.set(v["computer_token"].as_str().map(|t| {
+                    format!(
+                        "CLOUD_URL={origin}\nHOME_ID={}\nCOMPUTER_TOKEN={t}",
+                        v["id"].as_str().unwrap_or_default()
+                    )
+                }));
+            },
+        );
     }
 
     /// The code `t`, and where it goes.
@@ -86,7 +107,9 @@ impl ComputerCode {
     }
 
     pub(crate) fn ask(self) -> impl IntoView {
-        let Self { ctx, op, asking, has, .. } = self;
+        let Self {
+            ctx, op, asking, has, ..
+        } = self;
         view! {
             <p class="hint">{w().settings_page.a_linux_computer_at_home}</p>
             <Show when=move || asking.get() fallback=move || view! {

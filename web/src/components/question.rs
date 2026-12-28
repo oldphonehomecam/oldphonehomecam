@@ -31,7 +31,13 @@ pub(crate) struct Question {
 
 impl Question {
     pub(crate) fn new() -> Self {
-        let q = Self { layer: Layer::new(), asked: RwSignal::new(None), busy: RwSignal::new(false), err: RwSignal::new(String::new()), then: StoredValue::new(None) };
+        let q = Self {
+            layer: Layer::new(),
+            asked: RwSignal::new(None),
+            busy: RwSignal::new(false),
+            err: RwSignal::new(String::new()),
+            then: StoredValue::new(None),
+        };
         let layer = q.layer.on_close(move || {
             let from = q.asked.try_update(Option::take).flatten().map(|a| a.from);
             q.busy.try_set(false);
@@ -46,8 +52,22 @@ impl Question {
     }
 
     /// `act`: the yes, in a word or two, and while it's being done. `yes` ends with [`Self::close`].
-    pub(crate) fn ask(self, at: u8, text: String, (act, acting): (&'static str, &'static str), from: String, yes: impl Fn() + Send + Sync + 'static) {
-        let q = Asked { at, text, act, acting, yes: Callback::new(move |()| yes()), from };
+    pub(crate) fn ask(
+        self,
+        at: u8,
+        text: String,
+        (act, acting): (&'static str, &'static str),
+        from: String,
+        yes: impl Fn() + Send + Sync + 'static,
+    ) {
+        let q = Asked {
+            at,
+            text,
+            act,
+            acting,
+            yes: Callback::new(move |()| yes()),
+            from,
+        };
         self.err.set(String::new());
         self.asked.set(Some(q));
         self.layer.open();

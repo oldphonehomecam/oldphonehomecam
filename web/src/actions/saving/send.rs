@@ -74,10 +74,21 @@ impl<S: Store> Saver<S> {
                 };
                 self.settle(batch);
                 for c in batch {
-                    let how = if left.contains(c) { How::Failed(not_kept(store)) } else { How::Saved(untrack(|| store.later(c))) };
+                    let how = if left.contains(c) {
+                        How::Failed(not_kept(store))
+                    } else {
+                        How::Saved(untrack(|| store.later(c)))
+                    };
                     self.mark(std::slice::from_ref(c), &how);
                 }
-                ctx.frame.say(if left.is_empty() { w().settings.saved.into() } else { not_kept(store) }, !left.is_empty());
+                ctx.frame.say(
+                    if left.is_empty() {
+                        w().settings.saved.into()
+                    } else {
+                        not_kept(store)
+                    },
+                    !left.is_empty(),
+                );
             }
             Err(e) if cut_off(&e) => {
                 self.unknown(batch);
@@ -86,7 +97,8 @@ impl<S: Store> Saver<S> {
             Err(e) => {
                 self.settle(batch);
                 self.mark(batch, &How::Failed(why(&e)));
-                ctx.frame.say(fill(w().settings.that_wasnt_saved, &[("value", &why(&e))]), true);
+                ctx.frame
+                    .say(fill(w().settings.that_wasnt_saved, &[("value", &why(&e))]), true);
             }
         }
         Next::Batch
@@ -95,8 +107,13 @@ impl<S: Store> Saver<S> {
     pub(crate) fn wait_long(self, mine: u32, batch: Vec<S::C>) {
         spawn_local(async move {
             clock::sleep(15_000).await;
-            if self.turn.try_get_value() == Some(mine) && self.busy.get_value() && self.sent.with_value(|s| *s == batch) {
-                self.notes.update(|v| v.iter_mut().filter(|n| n.how == How::Saving && batch.contains(&n.want)).for_each(|n| n.how = How::Slow));
+            if self.turn.try_get_value() == Some(mine) && self.busy.get_value() && self.sent.with_value(|s| *s == batch)
+            {
+                self.notes.update(|v| {
+                    v.iter_mut()
+                        .filter(|n| n.how == How::Saving && batch.contains(&n.want))
+                        .for_each(|n| n.how = How::Slow);
+                });
             }
         });
     }

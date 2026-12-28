@@ -85,13 +85,23 @@ impl DayRecap {
     /// The hour (of the day, from 0) with the most movement across the home, if any moved.
     pub fn busiest_hour(&self) -> Option<usize> {
         let n = self.cameras.iter().map(|c| c.hours.len()).max()?;
-        let per = (0..n).map(|h| self.cameras.iter().map(|c| c.hours.get(h).copied().unwrap_or(0)).sum::<Ms>());
-        per.enumerate().filter(|(_, m)| *m > 0).max_by_key(|(h, m)| (*m, std::cmp::Reverse(*h))).map(|(h, _)| h)
+        let per = (0..n).map(|h| {
+            self.cameras
+                .iter()
+                .map(|c| c.hours.get(h).copied().unwrap_or(0))
+                .sum::<Ms>()
+        });
+        per.enumerate()
+            .filter(|(_, m)| *m > 0)
+            .max_by_key(|(h, m)| (*m, std::cmp::Reverse(*h)))
+            .map(|(h, _)| h)
     }
 
     /// The camera with the most movement, when more than one camera moved.
     pub fn most_active(&self) -> Option<&CameraRecap> {
         let moved = self.cameras.iter().filter(|c| c.moving_ms > 0).count();
-        (moved > 1).then(|| self.cameras.iter().max_by_key(|c| c.moving_ms)).flatten()
+        (moved > 1)
+            .then(|| self.cameras.iter().max_by_key(|c| c.moving_ms))
+            .flatten()
     }
 }

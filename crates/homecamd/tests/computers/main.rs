@@ -37,10 +37,22 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
         st.set("home_name", "Home").unwrap();
     }
     main.start(None);
-    soon("the only computer is in charge at once", async || main.in_charge().await).await;
+    soon("the only computer is in charge at once", async || {
+        main.in_charge().await
+    })
+    .await;
     let phone = Phone::new(&main.dir);
-    assert!(matches!(phone.connect(&main).await.1, Msg::Error { .. }), "waits for the owner");
-    main.owner().await.act(Action::ApproveCamera { camera: phone.key.id.clone() }).await.unwrap();
+    assert!(
+        matches!(phone.connect(&main).await.1, Msg::Error { .. }),
+        "waits for the owner"
+    );
+    main.owner()
+        .await
+        .act(Action::ApproveCamera {
+            camera: phone.key.id.clone(),
+        })
+        .await
+        .unwrap();
     let (mut camera, m) = phone.connect(&main).await;
     assert!(matches!(m, Msg::Welcome { .. }));
     let first = phone.records(&mut camera, DAY).await;
@@ -51,7 +63,14 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     {
         let st = main.store();
         let p = st.piece(&lost).unwrap().unwrap();
-        std::fs::remove_file(main.dir.join("home").join(&p.camera).join(p.day_path()).join(p.file_name())).unwrap();
+        std::fs::remove_file(
+            main.dir
+                .join("home")
+                .join(&p.camera)
+                .join(p.day_path())
+                .join(p.file_name()),
+        )
+        .unwrap();
     }
 
     joining::the_owner_lets_it_in(&main, &mut spare, &first).await;

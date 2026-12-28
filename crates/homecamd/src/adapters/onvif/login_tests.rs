@@ -13,7 +13,10 @@ fn a_camera_with_a_wrong_clock() {
 
 #[test]
 fn the_password_goes_out_only_as_a_digest() {
-    let l = WifiLogin { login_name: "a<b".into(), password: "secret-word".into() };
+    let l = WifiLogin {
+        login_name: "a<b".into(),
+        password: "secret-word".into(),
+    };
     let h = Login { login: &l, ahead: 0 }.header();
     assert!(h.contains("a&lt;b") && h.contains("PasswordDigest") && !h.contains("secret-word"));
 }

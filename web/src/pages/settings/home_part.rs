@@ -43,16 +43,29 @@ pub(crate) fn HomePart(id: String, screen: CameraScreen, news: News) -> impl Int
         ctx.refresh();
     });
     // one screen per camera; a new list keeps it
-    let open = Memo::new(move |_| screen.open.get().filter(|id| cameras.with(|v| v.iter().any(|c| c.id == *id && !c.pending))));
+    let open = Memo::new(move |_| {
+        screen
+            .open
+            .get()
+            .filter(|id| cameras.with(|v| v.iter().any(|c| c.id == *id && !c.pending)))
+    });
     let one = move |id: String| {
-        let camera = Memo::new(move |was: Option<&Option<Camera>>| cameras.with(|v| v.iter().find(|c| c.id == id).cloned()).or_else(|| was.cloned().flatten()));
+        let camera = Memo::new(move |was: Option<&Option<Camera>>| {
+            cameras
+                .with(|v| v.iter().find(|c| c.id == id).cloned())
+                .or_else(|| was.cloned().flatten())
+        });
         let name = Memo::new(move |_| camera.with(|c| c.as_ref().map_or_default(|c| c.name.clone())));
         Effect::new(move |_| set_title(&fill(w().page.title_camera_settings, &[("name", &name.get())])));
         view! { <CameraSettingsPage home=home camera=camera name=name back=Callback::new(move |()| screen.back()) back_to=w().settings.title gone=gone /> }
     };
     let why = Memo::new(move |_| home_off(ctx, home));
     let add_url = move || format!("/watch?home_id={}#add", info.with(|s| s.id.clone()));
-    let disk = Memo::new(move |_| home.health.with(|h| h.as_ref().map(|h| h.disk.clone())).filter(|d| d.total > 0));
+    let disk = Memo::new(move |_| {
+        home.health
+            .with(|h| h.as_ref().map(|h| h.disk.clone()))
+            .filter(|d| d.total > 0)
+    });
     view! {
         <div style:display=move || if screen.open.with(Option::is_some) { "none" } else { "" }>
             <Show when=move || several.get()>

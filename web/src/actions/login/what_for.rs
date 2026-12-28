@@ -12,7 +12,11 @@ pub(crate) fn what_for() -> String {
         return w().login.to_open_your_settings.into();
     }
     let hash = hash();
-    let part = |name: &str| hash.trim_start_matches('#').split('&').find_map(|p| p.strip_prefix(name).and_then(|p| p.strip_prefix('=')).map(String::from));
+    let part = |name: &str| {
+        hash.trim_start_matches('#')
+            .split('&')
+            .find_map(|p| p.strip_prefix(name).and_then(|p| p.strip_prefix('=')).map(String::from))
+    };
     let to_day = part("recap").or_else(|| part("day")).and_then(|d| {
         let tz = clock::browser_tz();
         day_ms(&d, &tz).map(|ms| crate::actions::wording::days::day_title(ms, &tz, clock::now_ms(), true))

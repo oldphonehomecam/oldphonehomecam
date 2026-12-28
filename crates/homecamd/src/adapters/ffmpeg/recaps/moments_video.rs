@@ -22,7 +22,11 @@ pub(crate) fn video(work: &Path, f: &Fonts, moments: &[Moment]) -> Result<Vec<u8
         let window = c.secs.min(per * MAX_SPEED);
         let speed = (window / per).max(1.0);
         let start = (c.peak_s - window / 2.0).clamp(0.0, (c.secs - window).max(0.0));
-        let label = if speed > 1.05 { format!("{}  ×{}", c.label, format!("{speed:.1}").trim_end_matches(".0")) } else { c.label.clone() };
+        let label = if speed > 1.05 {
+            format!("{}  ×{}", c.label, format!("{speed:.1}").trim_end_matches(".0"))
+        } else {
+            c.label.clone()
+        };
         fs::write(work.join(format!("moment{i}.txt")), label)?;
         // time from frame numbers: the moment own timestamps can't be trusted to start at zero
         let fps_src = c.frames as f64 / c.secs.max(0.1);
@@ -35,7 +39,27 @@ pub(crate) fn video(work: &Path, f: &Fonts, moments: &[Moment]) -> Result<Vec<u8
         );
         // nearly lossless and quick to write; encoded for real once, below
         let part = format!("part{i}.mkv");
-        ffmpeg(work, &["-threads", "2", "-i", &c.file, "-filter_complex", &g, "-map", "[out]", "-c:v", "mjpeg", "-q:v", "2", "-threads", "2", &part].map(String::from))?;
+        ffmpeg(
+            work,
+            &[
+                "-threads",
+                "2",
+                "-i",
+                &c.file,
+                "-filter_complex",
+                &g,
+                "-map",
+                "[out]",
+                "-c:v",
+                "mjpeg",
+                "-q:v",
+                "2",
+                "-threads",
+                "2",
+                &part,
+            ]
+            .map(String::from),
+        )?;
         let _ = writeln!(list, "file '{part}'");
     }
     fs::write(work.join("parts.txt"), list)?;

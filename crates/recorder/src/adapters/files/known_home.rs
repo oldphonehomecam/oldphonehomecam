@@ -35,7 +35,8 @@ impl Known {
 
     /// The home, which this camera is connected to, says these are all its computers.
     pub fn learn(dir: &Path, home_id: &str, certificates: Vec<String>) {
-        let known = Self::load(dir, home_id).filter(|k| k.certificates.iter().any(|c| certificates.contains(c)) && k.certificates != certificates);
+        let known = Self::load(dir, home_id)
+            .filter(|k| k.certificates.iter().any(|c| certificates.contains(c)) && k.certificates != certificates);
         if let Some(Err(e)) = known.map(|k| Self { certificates, ..k }.save(dir, home_id)) {
             eprintln!("recorder: can't remember the home's computers: {e}");
         }

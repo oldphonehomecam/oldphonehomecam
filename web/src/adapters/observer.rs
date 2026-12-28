@@ -14,7 +14,12 @@ pub struct Observer {
 
 impl Observer {
     /// `kind` with `options`, watching `els`; `f` gets the entries.
-    pub fn new(kind: &str, options: &JsValue, els: &[&web_sys::Element], f: impl FnMut(js_sys::Array) + 'static) -> Option<Self> {
+    pub fn new(
+        kind: &str,
+        options: &JsValue,
+        els: &[&web_sys::Element],
+        f: impl FnMut(js_sys::Array) + 'static,
+    ) -> Option<Self> {
         let f = Closure::<dyn FnMut(js_sys::Array)>::new(f);
         let ctor = get(&js_sys::global(), kind).dyn_into::<js_sys::Function>().ok()?;
         let obs = Reflect::construct(&ctor, &js_sys::Array::of2(f.as_ref(), options)).ok()?;

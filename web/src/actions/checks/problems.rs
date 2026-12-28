@@ -1,6 +1,9 @@
 //! What needs a look in a home, the worst first.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::computer_offline::computer_offline;
 use crate::actions::homes::ctx::Ctx;
@@ -19,15 +22,31 @@ pub(crate) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
     let cloud_only = home.is_cloud_only(ctx);
     let ended = plan_ended(ctx);
     let gone = computer_offline(ctx, home);
-    let mut l = Look { ctx, home, h, tz, up: ended.is_none() && gone.is_none(), v: vec![] };
+    let mut l = Look {
+        ctx,
+        home,
+        h,
+        tz,
+        up: ended.is_none() && gone.is_none(),
+        v: vec![],
+    };
     if let Some(until) = &ended {
         l.plan(until);
     }
     if let Some((at, others)) = gone {
         l.computer_gone(at, others);
     }
-    if home.info.with(|s| !s.retention.places.camera && !s.retention.places.home && !s.retention.places.cloud) {
-        l.add(true, w().health.no_video_is_being_kept.into(), String::new(), w().health.choose_where_to_keep_it, Lead::Kept);
+    if home
+        .info
+        .with(|s| !s.retention.places.camera && !s.retention.places.home && !s.retention.places.cloud)
+    {
+        l.add(
+            true,
+            w().health.no_video_is_being_kept.into(),
+            String::new(),
+            w().health.choose_where_to_keep_it,
+            Lead::Kept,
+        );
     }
     // cameras: offline ones, then those that send no picture, then those about to stop
     let up = l.up;
@@ -39,16 +58,32 @@ pub(crate) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
         l.no_picture(c);
     }
     if ctx.quota_hit.get() {
-        l.add(false, fill(w().health.this_months_viewing_is_used, &[("value", &next_month(ctx))]), w().health.the_cameras_go_on_recording.into(), "", Lead::Nowhere);
+        l.add(
+            false,
+            fill(w().health.this_months_viewing_is_used, &[("value", &next_month(ctx))]),
+            w().health.the_cameras_go_on_recording.into(),
+            "",
+            Lead::Nowhere,
+        );
     }
     for c in cameras.iter().filter(|c| c.online) {
         l.power(c);
     }
     if ctx.no_owner.get() {
-        l.add(false, w().health.anyone_on_this_wi_fi.into(), w().health.this_home_has_no_owner.into(), w().health.set_it_on_the_home, Lead::Nowhere);
+        l.add(
+            false,
+            w().health.anyone_on_this_wi_fi.into(),
+            w().health.this_home_has_no_owner.into(),
+            w().health.set_it_on_the_home,
+            Lead::Nowhere,
+        );
     }
     // with several computers: one that is off, while the home goes on
-    for c in h.computers.iter().filter(|c| h.computer_online && c.code.is_none() && !c.online) {
+    for c in h
+        .computers
+        .iter()
+        .filter(|c| h.computer_online && c.code.is_none() && !c.online)
+    {
         l.spare_gone(c);
     }
     if !cloud_only && gone.is_none() {
@@ -72,17 +107,36 @@ pub(crate) struct Look<'a> {
 
 impl Look<'_> {
     pub(crate) fn add(&mut self, broken: bool, headline: String, detail: String, todo: &str, lead: Lead) {
-        self.v.push(Problem { broken, headline, short_headline: None, detail, todo: todo.into(), lead });
+        self.v.push(Problem {
+            broken,
+            headline,
+            short_headline: None,
+            detail,
+            todo: todo.into(),
+            lead,
+        });
     }
 
     /// The account's plan ended; its videos go on the day `until`.
     pub(crate) fn plan(&mut self, until: &str) {
         let (what, more) = if android::in_app() {
-            (w().health.this_account_is_paused, w().camera_health.its_cameras_dont_record_and)
+            (
+                w().health.this_account_is_paused,
+                w().camera_health.its_cameras_dont_record_and,
+            )
         } else {
             (w().health.your_plan_ended, w().camera_health.cameras_dont_record_to_the)
         };
-        self.add(false, fill(w().health.videos_in_the_cloud_stay, &[("what", &what), ("until", &until)]), more.into(), "", Lead::Nowhere);
+        self.add(
+            false,
+            fill(
+                w().health.videos_in_the_cloud_stay,
+                &[("what", &what), ("until", &until)],
+            ),
+            more.into(),
+            "",
+            Lead::Nowhere,
+        );
     }
 
     /// The home computer is offline since `at`; `others`: the cameras that go on without it.
@@ -93,8 +147,18 @@ impl Look<'_> {
             n if crate::locales::lang().one(n as i64) => fill(w().camera_health.cloud_cameras_one, &[("n", &n)]),
             n => fill(w().camera_health.cloud_cameras_other, &[("n", &n)]),
         };
-        let headline = time.as_ref().map_or_else(|| w().health.home_computer_offline.to_string(), |time| fill(w().health.home_computer_offline_since, &[("time", time)]));
+        let headline = time.as_ref().map_or_else(
+            || w().health.home_computer_offline.to_string(),
+            |time| fill(w().health.home_computer_offline_since, &[("time", time)]),
+        );
         let short_headline = time.map(|time| fill(w().health.home_computer_offline_short, &[("time", &time)]));
-        self.v.push(Problem { broken: true, headline, short_headline, detail: more, todo: w().camera_health.check_that_its_on_and.into(), lead: Lead::Nowhere });
+        self.v.push(Problem {
+            broken: true,
+            headline,
+            short_headline,
+            detail: more,
+            todo: w().camera_health.check_that_its_on_and.into(),
+            lead: Lead::Nowhere,
+        });
     }
 }

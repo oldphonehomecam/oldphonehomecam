@@ -1,4 +1,5 @@
-//! A home with several computers (docs/design/09-settings.md, Home computers), in Settings. With one computer none of this shows.
+//! A home with several computers (docs/design/09-settings.md, Home computers), in Settings. With one computer
+//! none of this shows.
 
 use crate::actions::homes::computers::{ComputerSay, computer_line, computers_of};
 use crate::actions::homes::ctx::Ctx;
@@ -14,10 +15,21 @@ use protocol::ComputerAct;
 pub(crate) fn ComputerRows(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let all = computers_of(home);
-    let ids = Memo::new(move |_| all.with(|v| v.iter().filter(|c| c.code.is_none()).map(|c| (c.id.clone(), c.main)).collect::<Vec<_>>()));
+    let ids = Memo::new(move |_| {
+        all.with(|v| {
+            v.iter()
+                .filter(|c| c.code.is_none())
+                .map(|c| (c.id.clone(), c.main))
+                .collect::<Vec<_>>()
+        })
+    });
     let row = move |(id, main): (String, bool)| {
         let id = StoredValue::new(id);
-        let this = Memo::new(move |was: Option<&ComputerHealth>| all.with(|v| v.iter().find(|c| id.with_value(|i| c.id == *i)).cloned()).or_else(|| was.cloned()).unwrap_or_default());
+        let this = Memo::new(move |was: Option<&ComputerHealth>| {
+            all.with(|v| v.iter().find(|c| id.with_value(|i| c.id == *i)).cloned())
+                .or_else(|| was.cloned())
+                .unwrap_or_default()
+        });
         let say = ComputerSay::new(ctx, home);
         let open = RwSignal::new(false);
         let text = Signal::derive(move || this.with(|c| computer_line(ctx, c, &home.tz())));

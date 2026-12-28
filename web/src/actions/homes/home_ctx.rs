@@ -1,6 +1,9 @@
 //! One home as its parts see it: its listing and its health, kept current.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::homes::ctx::Ctx;
 use crate::adapters::interval::Interval;
@@ -26,20 +29,41 @@ impl HomeCtx {
     /// The home `id` of the list, its health read on each connect, on coming back to the page,
     /// then every minute while the page is in view.
     pub(crate) fn follow(ctx: Ctx, id: String) -> Self {
-        let first = ctx.homes.with_untracked(|v| v.iter().find(|s| s.id == id).cloned()).unwrap_or_else(|| HomeInfo {
-            id: id.clone(),
-            name: String::new(),
-            tz: String::new(),
-            cameras: vec![],
-            codecs: vec![],
-            retention: domain::Retention::default(),
-            cloud: false,
-            hour12: false,
+        let first = ctx
+            .homes
+            .with_untracked(|v| v.iter().find(|s| s.id == id).cloned())
+            .unwrap_or_else(|| HomeInfo {
+                id: id.clone(),
+                name: String::new(),
+                tz: String::new(),
+                cameras: vec![],
+                codecs: vec![],
+                retention: domain::Retention::default(),
+                cloud: false,
+                hour12: false,
+            });
+        let info = Memo::new(move |prev: Option<&HomeInfo>| {
+            ctx.homes
+                .with(|v| v.iter().find(|s| s.id == id).cloned())
+                .or_else(|| prev.cloned())
+                .unwrap_or_else(|| first.clone())
         });
-        let info = Memo::new(move |prev: Option<&HomeInfo>| ctx.homes.with(|v| v.iter().find(|s| s.id == id).cloned()).or_else(|| prev.cloned()).unwrap_or_else(|| first.clone()));
-        let home = Self { info, health: RwSignal::new(None), checking: RwSignal::new(false), check_failed: RwSignal::new(false) };
+        let home = Self {
+            info,
+            health: RwSignal::new(None),
+            checking: RwSignal::new(false),
+            check_failed: RwSignal::new(false),
+        };
         // a camera that came or went shows on its card: the bell says the same
-        let online = Memo::new(move |_| info.with(|s| s.cameras.iter().filter(|c| c.online).map(|c| c.id.clone()).collect::<Vec<_>>()));
+        let online = Memo::new(move |_| {
+            info.with(|s| {
+                s.cameras
+                    .iter()
+                    .filter(|c| c.online)
+                    .map(|c| c.id.clone())
+                    .collect::<Vec<_>>()
+            })
+        });
         Effect::new(move |_| {
             ctx.connects.track();
             // read, not only tracked: a memo nobody read doesn't wake its followers

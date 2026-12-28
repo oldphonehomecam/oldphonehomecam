@@ -16,8 +16,13 @@ use crate::adapters::http::browser::browser;
 /// keeps out a web page that gave its own name this computer's address.
 pub(crate) fn may_set_up(a: &ThisComputer, caller: SocketAddr, headers: &HeaderMap) -> bool {
     let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
-    let here = matches!(host.rsplit_once(':').map_or(host, |(h, _)| h), "localhost" | "127.0.0.1");
-    here && browser(a.public.is_some(), caller, headers).ip().is_loopback() && a.get("owner").is_none() && !a.has_cloud()
+    let here = matches!(
+        host.rsplit_once(':').map_or(host, |(h, _)| h),
+        "localhost" | "127.0.0.1"
+    );
+    here && browser(a.public.is_some(), caller, headers).ip().is_loopback()
+        && a.get("owner").is_none()
+        && !a.has_cloud()
 }
 
 #[derive(serde::Deserialize)]
@@ -28,7 +33,12 @@ pub(crate) struct Setup {
 
 /// The home's name and owner password, the first time. (Asked as JSON, which another home's page can't
 /// send here.) Answers with the owner's login.
-pub(crate) async fn setup(State(a): State<Arc<ThisComputer>>, ConnectInfo(caller): ConnectInfo<SocketAddr>, headers: HeaderMap, axum::Json(s): axum::Json<Setup>) -> Response {
+pub(crate) async fn setup(
+    State(a): State<Arc<ThisComputer>>,
+    ConnectInfo(caller): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    axum::Json(s): axum::Json<Setup>,
+) -> Response {
     let no = |code: StatusCode, why: &str| (code, why.to_string()).into_response();
     if !may_set_up(&a, caller, &headers) {
         return no(StatusCode::FORBIDDEN, "this is done once, on the home computer itself");

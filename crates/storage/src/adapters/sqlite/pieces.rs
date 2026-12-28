@@ -28,7 +28,9 @@ impl Store {
     }
 
     pub fn piece(&self, hash: &str) -> Result<Option<Piece>> {
-        let mut st = self.db.prepare_cached(&format!("SELECT {PIECE_COLS} FROM pieces WHERE hash = ?1"))?;
+        let mut st = self
+            .db
+            .prepare_cached(&format!("SELECT {PIECE_COLS} FROM pieces WHERE hash = ?1"))?;
         Ok(st.query_row([hash], row_piece).optional()?)
     }
 
@@ -55,13 +57,19 @@ impl Store {
 
     /// The first and last `t0` of a kind of piece: of one camera, or of the whole store.
     pub fn span(&self, home_id: &str, camera: Option<&str>, kind: Kind) -> Result<(Option<Ms>, Option<Ms>)> {
-        Ok(self
-            .db
-            .query_row("SELECT min(t0), max(t0) FROM pieces WHERE home_id = ?1 AND (?2 IS NULL OR camera = ?2) AND kind = ?3", params![home_id, camera, kind.name()], |r| Ok((r.get(0)?, r.get(1)?)))?)
+        Ok(self.db.query_row(
+            "SELECT min(t0), max(t0) FROM pieces WHERE home_id = ?1 AND (?2 IS NULL OR camera = ?2) AND kind = ?3",
+            params![home_id, camera, kind.name()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
     }
 
     /// The oldest video whose bytes this store holds (held entries, kept elsewhere, left out).
     pub fn oldest_stored_video(&self, home_id: &str) -> Result<Option<Ms>> {
-        Ok(self.db.query_row("SELECT min(t0) FROM pieces WHERE home_id = ?1 AND kind = 'chunk' AND path != ''", params![home_id], |r| r.get(0))?)
+        Ok(self.db.query_row(
+            "SELECT min(t0) FROM pieces WHERE home_id = ?1 AND kind = 'chunk' AND path != ''",
+            params![home_id],
+            |r| r.get(0),
+        )?)
     }
 }

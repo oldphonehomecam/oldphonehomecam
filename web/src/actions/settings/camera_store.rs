@@ -14,7 +14,11 @@ use protocol::Action;
 
 /// A camera as an owner action names it: through the cloud, with its home.
 pub(crate) fn camera_ref(c: &Client, home_id: &str, id: &str) -> String {
-    if c.is_lan() { id.to_string() } else { format!("{home_id}/{id}") }
+    if c.is_lan() {
+        id.to_string()
+    } else {
+        format!("{home_id}/{id}")
+    }
 }
 
 #[derive(Clone)]
@@ -27,7 +31,14 @@ pub(crate) struct CameraStore {
 
 impl CameraStore {
     pub(crate) fn camera<T>(&self, f: impl FnOnce(&Camera) -> T) -> Option<T> {
-        self.ctx.homes.with(|v| v.iter().find(|s| s.id == self.home_id)?.cameras.iter().find(|c| c.id == self.id).map(f))
+        self.ctx.homes.with(|v| {
+            v.iter()
+                .find(|s| s.id == self.home_id)?
+                .cameras
+                .iter()
+                .find(|c| c.id == self.id)
+                .map(f)
+        })
     }
 }
 
@@ -44,11 +55,19 @@ impl Store for CameraStore {
 
     async fn send(&self, (name, settings): (String, CameraSettings)) -> Res<()> {
         let c = self.ctx.client.get_untracked().ok_or("disconnected")?;
-        c.act(Action::SetCamera { camera: camera_ref(&c, &self.home_id, &self.id), name, settings }).await
+        c.act(Action::SetCamera {
+            camera: camera_ref(&c, &self.home_id, &self.id),
+            name,
+            settings,
+        })
+        .await
     }
 
     fn whose(&self) -> (String, String) {
-        (self.camera(|c| c.name.clone()).unwrap_or_default(), format!("{}#camera={}", android::settings_url(), self.id))
+        (
+            self.camera(|c| c.name.clone()).unwrap_or_default(),
+            format!("{}#camera={}", android::settings_url(), self.id),
+        )
     }
 
     fn at_home(&self) -> bool {
@@ -57,7 +76,12 @@ impl Store for CameraStore {
 
     fn later(&self, c: &CameraSet) -> Option<String> {
         // the rest is the home's, not the camera's
-        let its = !matches!(c, CameraSet::Name(_) | CameraSet::Own(_) | CameraSet::Away(_) | CameraSet::Look(_));
-        self.camera(|c| (!c.online).then(|| c.name.clone())).flatten().filter(|_| its)
+        let its = !matches!(
+            c,
+            CameraSet::Name(_) | CameraSet::Own(_) | CameraSet::Away(_) | CameraSet::Look(_)
+        );
+        self.camera(|c| (!c.online).then(|| c.name.clone()))
+            .flatten()
+            .filter(|_| its)
     }
 }

@@ -17,9 +17,17 @@ pub(crate) fn FirstCamera(home: HomeCtx, id: String) -> impl IntoView {
     let several = move || ctx.homes.with(|v| v.len() > 1);
     let id = StoredValue::new(id);
     let wifi = Layer::new().on_close(move || focus_soon(id.with_value(|i| format!("#{i}"))));
-    let (home_id, name) = home.info.with_untracked(|s| (StoredValue::new(s.id.clone()), StoredValue::new(s.name.clone())));
+    let (home_id, name) = home
+        .info
+        .with_untracked(|s| (StoredValue::new(s.id.clone()), StoredValue::new(s.name.clone())));
     let steps = Memo::new(move |_| ctx.owner.get() && !ctx.is_read_only());
-    let title = move || if several() { w().pair.no_cameras_here_yet } else { w().pair.make_your_first_camera };
+    let title = move || {
+        if several() {
+            w().pair.no_cameras_here_yet
+        } else {
+            w().pair.make_your_first_camera
+        }
+    };
     move || {
         if steps.get() {
             view! {

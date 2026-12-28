@@ -1,6 +1,9 @@
 //! What a login does to the first page, and the owner's control over it.
 
-#![allow(clippy::large_types_passed_by_value, reason = "handles of signals are Copy, and move into each closure")]
+#![allow(
+    clippy::large_types_passed_by_value,
+    reason = "handles of signals are Copy, and move into each closure"
+)]
 
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::frame::{OwnerCtl, Tone};
@@ -27,7 +30,11 @@ pub(crate) fn greet_owner(ctx: Ctx, panel: Layer, screen: Screen) -> Callback<()
             }
         });
         frame.say(w().watch.logged_in_as_the_owner, false);
-        focus_soon(if screen.open.with_untracked(Option::is_some) { "#camera-title" } else { "#page-title" });
+        focus_soon(if screen.open.with_untracked(Option::is_some) {
+            "#camera-title"
+        } else {
+            "#page-title"
+        });
     })
 }
 
@@ -85,7 +92,9 @@ pub(crate) fn owner_control(ctx: Ctx, conn: &Connection) -> Layer {
         frame.owner.set(ctl);
         frame.lan.set(ctx.lan.get());
         if ready || need_login.get() {
-            frame.cloud_signed_in.set(!ctx.lan.get() && ctx.owner.get() && !need_login.get());
+            frame
+                .cloud_signed_in
+                .set(!ctx.lan.get() && ctx.owner.get() && !need_login.get());
         }
     });
     frame.owner_click.set(Some(Callback::new(move |()| {
