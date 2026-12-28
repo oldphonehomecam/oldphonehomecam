@@ -183,7 +183,7 @@ each within 3 s of the last.
   Android lets a camera start only from the screen.
 - **Its key** is a file in the app's private folder.
 
-**Browser camera** (`web/src/camera.rs`):
+**Browser camera** (`web/src/actions/filming/`):
 
 - WebCodecs encoding, the detector in WebAssembly, the outbox in the browser's private storage
   (OPFS, persistent).
@@ -508,7 +508,7 @@ time-lapse of its pictures.
 ## Saved videos
 
 The page writes a video's details into the file as someone saves or shares it (`media::describe`,
-`web/src/watch/saved.rs`), so older videos get them too and stored pieces stay as they are.
+`web/src/actions/playback/about_video.rs`), so older videos get them too and stored pieces stay as they are.
 
 | Detail | A recording | A recap |
 |---|---|---|
