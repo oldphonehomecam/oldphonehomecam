@@ -12,3 +12,7 @@ why = "the browser features web-sys turns on, one a line"
 [[exempt]]
 path = '(^|/)package-lock\.json$'
 why = "written by npm"
+
+[[exempt]]
+path = '^get\.sh$'
+why = "people pipe it from the web into sh: it must be one file"

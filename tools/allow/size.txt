@@ -36,7 +36,6 @@ crates/homecamd/src/tray/mod.rs 267
 crates/homecamd/tests/computers.rs 302
 crates/homecamd/tests/encrypted.rs 127
 crates/protocol/src/models/message.rs 130
-get.sh 148
 install.sh 400
 web/src/camera.rs 850
 web/src/campage.rs 704
