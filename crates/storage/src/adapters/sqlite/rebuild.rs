@@ -11,7 +11,7 @@ use crate::adapters::sqlite::store::Store;
 
 impl Store {
     /// Rebuild the index from the files (after a lost or damaged index.sqlite).
-    pub fn rebuild(&mut self) -> Result<u64> {
+    pub fn rebuild(&self) -> Result<u64> {
         let mut n = 0;
         let root = self.root.clone();
         for home_id in read_dirs(&root)? {
@@ -27,7 +27,7 @@ impl Store {
                                 let Some(p) = Piece::parse_file_name(&home_id, &camera, &day, &name, size) else {
                                     continue;
                                 };
-                                if self.has(&p.hash)? {
+                                if self.pieces().has(&p.hash)? {
                                     continue;
                                 }
                                 let bytes = if p.kind == Kind::Recording {
@@ -36,7 +36,7 @@ impl Store {
                                     vec![]
                                 };
                                 let rel = PathBuf::from(&home_id).join(&camera).join(&day).join(&name);
-                                self.index(&p, &rel.to_string_lossy(), &bytes)?;
+                                self.pieces().index(&p, &rel.to_string_lossy(), &bytes)?;
                                 n += 1;
                             }
                         }

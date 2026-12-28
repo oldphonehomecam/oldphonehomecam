@@ -19,8 +19,9 @@ pub fn cli_main(args: &[String]) {
     match args.first().map(String::as_str) {
         Some("password") => {
             let pw = read_password();
-            let mut st = open_store(&store_dir(COMPUTER_USAGE));
-            st.set("owner", &password::hash_password(&pw))
+            let st = open_store(&store_dir(COMPUTER_USAGE));
+            st.settings()
+                .set("owner", &password::hash_password(&pw))
                 .unwrap_or_else(|e| die(&e.to_string()));
             eprintln!(
                 "homecamd computer: owner password set on this home computer (restart it to apply to open connections)"
@@ -32,13 +33,15 @@ pub fn cli_main(args: &[String]) {
             if name.is_empty() || name.chars().count() > 60 {
                 die("give the home a name of 1 to 60 characters");
             }
-            let mut st = open_store(&store_dir(COMPUTER_USAGE));
-            st.set("home_name", name).unwrap_or_else(|e| die(&e.to_string()));
+            let st = open_store(&store_dir(COMPUTER_USAGE));
+            st.settings()
+                .set("home_name", name)
+                .unwrap_or_else(|e| die(&e.to_string()));
             eprintln!("homecamd computer: this home is now named {name:?}");
         }
         Some("rejoin") => {
-            let mut st = open_store(&store_dir(COMPUTER_USAGE));
-            st.delete_key("out").unwrap_or_else(|e| die(&e.to_string()));
+            let st = open_store(&store_dir(COMPUTER_USAGE));
+            st.settings().delete("out").unwrap_or_else(|e| die(&e.to_string()));
             eprintln!("homecamd computer: asks to join again once restarted");
         }
         Some("find") => {

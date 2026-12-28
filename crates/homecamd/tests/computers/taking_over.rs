@@ -72,7 +72,7 @@ pub async fn the_main_one_is_back(
     soon("it is up", async || main.status().await.is_object()).await;
     assert!(!main.in_charge().await, "not before it has caught up");
     soon("the main one is in charge again", async || main.in_charge().await).await;
-    assert!(main.store().has(third).unwrap(), "with what it missed");
+    assert!(main.store().pieces().has(third).unwrap(), "with what it missed");
     soon("the spare steps back", async || !spare.in_charge().await).await;
     let t = tokio::time::timeout(Duration::from_secs(3), async {
         while !matches!(camera.0.next().await, None | Some(Err(_) | Ok(Message::Close(_)))) {}
@@ -81,15 +81,12 @@ pub async fn the_main_one_is_back(
     assert!(t.is_ok(), "and lets its cameras go");
     let st = main.store();
     assert!(
-        !st.has(first).unwrap(),
+        !st.pieces().has(first).unwrap(),
         "what the owner deleted meanwhile is gone here too"
     );
+    let cameras = st.cameras().list("home").unwrap();
     assert_eq!(
-        st.cameras("home")
-            .unwrap()
-            .iter()
-            .map(|c: &Camera| c.name.as_str())
-            .collect::<Vec<_>>(),
+        cameras.iter().map(|c: &Camera| c.name.as_str()).collect::<Vec<_>>(),
         ["Front door"]
     );
     let (camera, m) = phone.connect(main).await;

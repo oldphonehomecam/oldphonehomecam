@@ -11,12 +11,7 @@ use crate::adapters::http::connection::Out;
 impl ThisComputer {
     /// Someone wants a video held on its camera: ask the camera, and pass its frames to them.
     pub(crate) async fn pull(&self, hash: &str, who: Waiter) -> Result<(), Reason> {
-        let piece = self
-            .store
-            .lock()
-            .expect("store lock")
-            .piece(hash)
-            .map_err(Reason::failed)?;
+        let piece = self.store().pieces().get(hash).map_err(Reason::failed)?;
         let Some(p) = piece.filter(|p| p.held) else {
             return Err(Reason::VideoGone);
         };

@@ -25,9 +25,9 @@ impl ThisComputer {
     pub(crate) fn thrown_out(&self) {
         eprintln!("homecamd: the owner took this computer out of the home. It keeps its copy of the videos and does nothing more; to join again: ./install.sh --join");
         {
-            let mut st = self.store.lock().expect("store lock");
-            let _ = st.set("out", "1");
-            let _ = st.start_over();
+            let st = self.store();
+            let _ = st.settings().set("out", "1");
+            let _ = st.changes().start_over();
         }
         for f in FILES.iter().chain(&[SERVER_FILE]) {
             let _ = std::fs::remove_file(self.computers.dir.join(f));

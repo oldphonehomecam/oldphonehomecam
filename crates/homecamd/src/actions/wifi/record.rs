@@ -83,9 +83,11 @@ pub(crate) async fn note(computer: &ThisComputer, id: &str, trouble: Option<Wifi
         Some(t) => {
             eprintln!("homecamd: Wi-Fi camera {id} gives no video ({t:?})");
             if was.is_none() {
-                let mut st = computer.store.lock().expect("store lock");
-                if let Some(c) = st.camera(&computer.home_id, id).ok().flatten() {
-                    let _ = st.upsert_camera(&computer.home_id, id, &c.name, None, Some(now_ms()));
+                let st = computer.store();
+                if let Some(c) = st.cameras().get(&computer.home_id, id).ok().flatten() {
+                    let _ = st
+                        .cameras()
+                        .upsert(&computer.home_id, id, &c.name, None, Some(now_ms()));
                 }
             }
         }

@@ -80,15 +80,11 @@ impl Talk<'_> {
                 for h in &hashes {
                     self.inflight.remove(h);
                 }
-                let _ = computer
-                    .store
-                    .lock()
-                    .expect("store lock")
-                    .computer_has(self.id, &hashes);
+                let _ = computer.store().computers().has(self.id, &hashes);
                 self.offer();
             }
             ComputerMsg::Sent { hashes } => {
-                let _ = computer.store.lock().expect("store lock").mark_forwarded(&hashes);
+                let _ = computer.store().forwarding().sent(&hashes);
                 // still on their way here, some
                 self.sent.extend(hashes.into_iter().filter(|h| self.inbox.waits_for(h)));
             }
@@ -107,15 +103,11 @@ impl Talk<'_> {
 
     /// So that one that takes over can say when a camera was last there. To the minute is enough.
     pub(crate) fn last_seen(&self, cameras: Vec<(String, Ms)>) {
-        let mut st = self.computer.store.lock().expect("store lock");
+        let (st, home) = (self.computer.store(), &self.computer.home_id);
         for (id, seen) in cameras {
-            if let Some(c) = st
-                .camera(&self.computer.home_id, &id)
-                .ok()
-                .flatten()
-                .filter(|c| c.seen + 60_000 < seen)
-            {
-                let _ = st.upsert_camera(&self.computer.home_id, &id, &c.name, None, Some(seen));
+            let known = st.cameras().get(home, &id).ok().flatten();
+            if let Some(c) = known.filter(|c| c.seen + 60_000 < seen) {
+                let _ = st.cameras().upsert(home, &id, &c.name, None, Some(seen));
             }
         }
     }

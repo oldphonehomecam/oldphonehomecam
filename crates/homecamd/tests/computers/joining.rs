@@ -11,8 +11,8 @@ use crate::{soon, DAY};
 /// joining: nothing until the owner compares the code
 pub async fn the_owner_lets_it_in(main: &Computer, spare: &mut Computer, first: &str) {
     // it was something else before: that must not come along
-    spare.store().set("retention", r#"{"home_days":1}"#).unwrap();
-    spare.store().set("owner", "another password").unwrap();
+    spare.store().settings().set("retention", r#"{"home_days":1}"#).unwrap();
+    spare.store().settings().set("owner", "another password").unwrap();
     spare.start(Some(main.https));
     soon("the spare shows a code", async || {
         spare.status().await["joining"]["code"].is_string()
@@ -32,7 +32,7 @@ pub async fn the_owner_lets_it_in(main: &Computer, spare: &mut Computer, first: 
         "both show the same"
     );
     assert!(
-        !spare.in_charge().await && !spare.store().has(first).unwrap(),
+        !spare.in_charge().await && !spare.store().pieces().has(first).unwrap(),
         "nothing before that"
     );
     assert!(spare.ws().await.is_none(), "and no camera gets in there");
@@ -47,20 +47,33 @@ pub async fn the_owner_lets_it_in(main: &Computer, spare: &mut Computer, first: 
 /// the copy, and what comes next
 pub async fn it_gets_a_copy(main: &Computer, spare: &Computer, phone: &Phone, camera: &mut Ws, first: &str) -> String {
     soon("the spare has the recordings", async || {
-        spare.store().has(first).unwrap()
+        spare.store().pieces().has(first).unwrap()
     })
     .await;
     let second = phone.records(camera, DAY + 60_000).await;
-    soon("and the new ones", async || spare.store().has(&second).unwrap()).await;
+    soon("and the new ones", async || {
+        spare.store().pieces().has(&second).unwrap()
+    })
+    .await;
     let st = spare.store();
-    assert_eq!(st.get("home_name").unwrap().as_deref(), Some("Home"));
+    assert_eq!(st.settings().get("home_name").unwrap().as_deref(), Some("Home"));
     assert_eq!(
-        (st.get("retention").unwrap(), main.store().get("retention").unwrap()),
+        (
+            st.settings().get("retention").unwrap(),
+            main.store().settings().get("retention").unwrap()
+        ),
         (None, None),
         "none of its old settings"
     );
-    assert!(st.get(&format!("camera_ok:{}", phone.key.id)).unwrap().is_some());
-    assert_eq!(st.recordings("home", &phone.key.id, 0, i64::MAX).unwrap().len(), 3);
+    assert!(st
+        .settings()
+        .get(&format!("camera_ok:{}", phone.key.id))
+        .unwrap()
+        .is_some());
+    assert_eq!(
+        st.recordings().list("home", &phone.key.id, 0, i64::MAX).unwrap().len(),
+        3
+    );
     soon("the main one knows it has all", async || {
         main.health().await.computers.iter().all(|c| c.behind == 0)
     })
@@ -75,7 +88,7 @@ pub async fn it_gets_a_copy(main: &Computer, spare: &Computer, phone: &Phone, ca
     soon(
         "the main one knows the spare's certificate, for the cameras",
         async || {
-            let rows = main.store().get_prefix("computer:").unwrap();
+            let rows = main.store().settings().with_prefix("computer:").unwrap();
             rows.len() == 2
                 && rows.iter().all(|(_, c)| {
                     serde_json::from_str::<serde_json::Value>(c).unwrap()["certificate"]
@@ -86,7 +99,7 @@ pub async fn it_gets_a_copy(main: &Computer, spare: &Computer, phone: &Phone, ca
     )
     .await;
     soon("when the camera was last there", async || {
-        spare.store().cameras("home").unwrap()[0].seen > 0
+        spare.store().cameras().list("home").unwrap()[0].seen > 0
     })
     .await;
     it_sends_people_on(main, spare).await;

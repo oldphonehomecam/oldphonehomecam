@@ -36,7 +36,7 @@ impl Talk<'_> {
                 }
                 Some(h) = self.gone.recv() => {
                     self.inflight.remove(&h);
-                    let _ = self.computer.store.lock().expect("store lock").computer_has(self.id, &[h]);
+                    let _ = self.computer.store().computers().has(self.id, &[h]);
                     self.offer();
                 }
                 Ok(()) = charge.changed() => self.beat(),

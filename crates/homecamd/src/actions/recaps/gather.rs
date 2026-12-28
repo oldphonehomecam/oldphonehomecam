@@ -59,7 +59,7 @@ pub(crate) fn gather(
     }
     let moments = moments(st, home_id, camera, day, hour12, chosen, work)?;
     let stills = if moving.is_empty() {
-        st.pieces(home_id, camera, Kind::Still, day.start, day.end)?
+        st.pieces().list(home_id, camera, Kind::Still, day.start, day.end)?
     } else {
         vec![]
     };
@@ -93,7 +93,7 @@ fn moments(
     best.sort_by_key(|p| p.start);
     let mut moments = vec![];
     for p in &best {
-        let pieces: Vec<Piece> = st.recording_video(home_id, camera, &p.id)?;
+        let pieces: Vec<Piece> = st.recordings().video(home_id, camera, &p.id)?;
         let Some(mp4) = video_bytes(st, &pieces)? else { continue };
         let chunks: Vec<&Piece> = pieces.iter().filter(|x| x.kind == Kind::Chunk).collect();
         let (Some(first), Some(last), Ok(split)) = (chunks.first(), chunks.last(), media::split(&mp4)) else {
@@ -107,7 +107,7 @@ fn moments(
         let peak_at = p
             .picture
             .as_deref()
-            .and_then(|h| st.piece(h).ok().flatten())
+            .and_then(|h| st.pieces().get(h).ok().flatten())
             .map_or(p.start, |x| x.t0);
         let file = format!("moment{}.mp4", moments.len());
         fs::write(work.join(&file), &mp4)?;

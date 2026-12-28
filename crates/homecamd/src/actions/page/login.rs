@@ -14,7 +14,7 @@ use crate::models::owner_login::LAN_LOGIN;
 pub(crate) fn new_login(a: &ThisComputer) -> String {
     let token = token::token();
     let expires = unix() + 30 * 86400;
-    let _ = a.store.lock().expect("store lock").set(
+    let _ = a.store().settings().set(
         &format!("{LAN_LOGIN}{}", token::token_hash(&token)),
         &expires.to_string(),
     );

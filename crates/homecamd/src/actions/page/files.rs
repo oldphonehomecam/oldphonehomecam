@@ -37,12 +37,7 @@ pub(crate) async fn files(
     let Some(parts) = parts(rel) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let base = computer
-        .store
-        .lock()
-        .expect("store lock")
-        .root()
-        .join(&computer.home_id);
+    let base = computer.store().root().join(&computer.home_id);
     let Some(full) = inside(&base, &parts) else {
         return StatusCode::NOT_FOUND.into_response();
     };

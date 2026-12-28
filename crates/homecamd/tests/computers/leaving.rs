@@ -17,15 +17,19 @@ pub async fn the_owner_takes_it_out(main: &Computer, spare: &Computer, id: Strin
         .await
         .unwrap();
     soon("the spare is out", async || {
-        spare.store().get("out").unwrap().is_some() && spare.store().get("owner").unwrap().is_none()
+        spare.store().settings().get("out").unwrap().is_some()
+            && spare.store().settings().get("owner").unwrap().is_none()
     })
     .await;
     let st = spare.store();
     assert_eq!(
-        (st.get("owner").unwrap(), st.get_prefix("computer:").unwrap()),
+        (
+            st.settings().get("owner").unwrap(),
+            st.settings().with_prefix("computer:").unwrap()
+        ),
         (None, vec![])
     );
-    assert!(st.has(second).unwrap());
+    assert!(st.pieces().has(second).unwrap());
     tokio::time::sleep(TIMES.dead * 2).await;
     assert!(!spare.in_charge().await && main.in_charge().await);
     assert_eq!(main.health().await.computers, []);

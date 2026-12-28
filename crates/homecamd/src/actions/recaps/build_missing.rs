@@ -21,7 +21,8 @@ pub fn run_once(store: &Mutex<Store>, home_id: &str, tz: &TimeZone, now: Timesta
     let today = now.to_zoned(tz.clone()).date();
     let cameras: Vec<_> = {
         let st = store.lock().expect("store lock");
-        st.cameras(home_id)?
+        st.cameras()
+            .list(home_id)?
             .into_iter()
             .filter(|c| approvals::approved(&st, &c.id))
             .collect()
@@ -29,16 +30,19 @@ pub fn run_once(store: &Mutex<Store>, home_id: &str, tz: &TimeZone, now: Timesta
     let work_root = store.lock().expect("store lock").root().join("recap-work");
     for camera in &cameras {
         let keep_from = now.as_millisecond() - KEEP_VIDEO_DAYS * 86_400_000;
-        store
-            .lock()
-            .expect("store lock")
-            .delete_recaps(home_id, &camera.id, Kind::RecapVideo, 0, keep_from)?;
+        store.lock().expect("store lock").pieces().delete_recaps(
+            home_id,
+            &camera.id,
+            Kind::RecapVideo,
+            0,
+            keep_from,
+        )?;
         // every finished day since the camera's first footage, newest first
         let first = {
             let st = store.lock().expect("store lock");
             [Kind::Recording, Kind::Still]
                 .iter()
-                .filter_map(|k| st.span(home_id, Some(&camera.id), *k).ok()?.0)
+                .filter_map(|k| st.pieces().span(home_id, Some(&camera.id), *k).ok()?.0)
                 .min()
         };
         let Some(first) = first else { continue };
@@ -51,17 +55,17 @@ pub fn run_once(store: &Mutex<Store>, home_id: &str, tz: &TimeZone, now: Timesta
             let basis = {
                 let st = store.lock().expect("store lock");
                 let now = Basis::of(&st, home_id, &camera.id, &day)?;
-                let built: Option<Basis> = st.get(&key)?.and_then(|v| serde_json::from_str(&v).ok());
+                let built: Option<Basis> = st.settings().get(&key)?.and_then(|v| serde_json::from_str(&v).ok());
                 if built.is_some_and(|b| !b.grew(&now)) {
                     continue;
                 }
                 now
             };
             let built = in_work(&work_root, |w| build(store, home_id, &camera.id, &camera.name, &day, w));
-            let mut st = store.lock().expect("store lock");
+            let st = store.lock().expect("store lock");
             match built {
                 Ok(Some(b)) => {
-                    keep(&mut st, home_id, &camera.id, &day, &b.picture, b.video.as_deref(), now)?;
+                    keep(&st, home_id, &camera.id, &day, &b.picture, b.video.as_deref(), now)?;
                     eprintln!(
                         "homecamd: recap of {} for {}: {}, picture {} KB, video {} KB",
                         camera.name,
@@ -73,7 +77,8 @@ pub fn run_once(store: &Mutex<Store>, home_id: &str, tz: &TimeZone, now: Timesta
                 }
                 Ok(None) => {
                     for kind in [Kind::Recap, Kind::RecapVideo] {
-                        st.delete_recaps(home_id, &camera.id, kind, day.start, day.start + 1)?;
+                        st.pieces()
+                            .delete_recaps(home_id, &camera.id, kind, day.start, day.start + 1)?;
                     }
                 }
                 Err(e) => {
@@ -82,7 +87,7 @@ pub fn run_once(store: &Mutex<Store>, home_id: &str, tz: &TimeZone, now: Timesta
                     continue;
                 }
             }
-            st.set(&key, &serde_json::to_string(&basis)?)?;
+            st.settings().set(&key, &serde_json::to_string(&basis)?)?;
         }
     }
     Ok(())

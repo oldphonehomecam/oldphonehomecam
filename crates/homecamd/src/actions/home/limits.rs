@@ -13,8 +13,8 @@ pub(crate) fn keep_to_limits(computer: &Arc<ThisComputer>) {
     let a = computer.clone();
     shared::repeat::every(Duration::from_secs(600), move || {
         let retention = a.retention();
-        let mut st = a.store.lock().expect("store lock");
-        let cameras = st.cameras(&a.home_id).unwrap_or_default();
-        shared::retention::apply_retention(&mut st, &a.home_id, &retention, &cameras, shared::retention::Here::Home);
+        let st = a.store();
+        let cameras = st.cameras().list(&a.home_id).unwrap_or_default();
+        shared::retention::apply_retention(&st, &a.home_id, &retention, &cameras, shared::retention::Here::Home);
     });
 }

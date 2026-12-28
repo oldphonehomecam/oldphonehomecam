@@ -14,6 +14,40 @@ pub struct Store {
     pub(crate) db: Connection,
 }
 
+/// One handle per subject of the store: `store.pieces().has(hash)`, `store.settings().set(k, v)`.
+macro_rules! subjects {
+    ($($(#[$doc:meta])* $name:ident => $method:ident),* $(,)?) => {$(
+        $(#[$doc])*
+        pub struct $name<'a> {
+            pub(crate) store: &'a Store,
+        }
+
+        impl Store {
+            $(#[$doc])*
+            pub const fn $method(&self) -> $name<'_> {
+                $name { store: self }
+            }
+        }
+    )*};
+}
+
+subjects!(
+    /// The pieces: their files and index entries.
+    Pieces => pieces,
+    /// The recordings' records.
+    Recordings => recordings,
+    /// The home's cameras and their settings.
+    Cameras => cameras,
+    /// Settings and other values by key.
+    Settings => settings,
+    /// When each setting last changed, for the home's other computers.
+    Changes => changes,
+    /// What the next store has not acknowledged yet.
+    Forwarding => forwarding,
+    /// The home's other computers and what each still lacks.
+    Computers => computers,
+);
+
 impl Store {
     pub fn open(root: &Path) -> Result<Self> {
         Self::open_with(root, None)

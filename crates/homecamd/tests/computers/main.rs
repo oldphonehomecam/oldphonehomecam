@@ -33,9 +33,11 @@ async fn soon(what: &str, mut ok: impl AsyncFnMut() -> bool) {
 async fn a_spare_computer_joins_takes_over_and_gives_back() {
     let (mut main, mut spare) = (Computer::new("main"), Computer::new("spare"));
     {
-        let mut st = main.store();
-        st.set("owner", &password::hash_password("a long password")).unwrap();
-        st.set("home_name", "Home").unwrap();
+        let st = main.store();
+        st.settings()
+            .set("owner", &password::hash_password("a long password"))
+            .unwrap();
+        st.settings().set("home_name", "Home").unwrap();
     }
     main.start(None);
     soon("the only computer is in charge at once", async || {
@@ -63,7 +65,7 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     let lost = phone.records(&mut camera, DAY - 60_000).await;
     {
         let st = main.store();
-        let p = st.piece(&lost).unwrap().unwrap();
+        let p = st.pieces().get(&lost).unwrap().unwrap();
         std::fs::remove_file(
             main.dir
                 .join("home")

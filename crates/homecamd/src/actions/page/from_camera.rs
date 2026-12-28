@@ -51,11 +51,7 @@ impl Conn {
                 let res = tokio::task::spawn_blocking(move || -> Result<(), String> {
                     let prepared =
                         storage::Store::prepare_put(&a.store_root, &piece, &bytes).map_err(|e| e.to_string())?;
-                    a.store
-                        .lock()
-                        .expect("store lock")
-                        .commit_put(prepared)
-                        .map_err(|e| e.to_string())?;
+                    a.store().pieces().commit_put(prepared).map_err(|e| e.to_string())?;
                     Ok(())
                 })
                 .await
@@ -93,9 +89,11 @@ impl Conn {
         }
         {
             // last seen now (unless the owner removed it meanwhile)
-            let mut st = computer.store.lock().expect("store lock");
-            if let Some(c) = st.camera(&computer.home_id, &self.device).ok().flatten() {
-                let _ = st.upsert_camera(&computer.home_id, &self.device, &c.name, None, Some(now_ms()));
+            let st = computer.store();
+            if let Some(c) = st.cameras().get(&computer.home_id, &self.device).ok().flatten() {
+                let _ = st
+                    .cameras()
+                    .upsert(&computer.home_id, &self.device, &c.name, None, Some(now_ms()));
             }
         }
         eprintln!("homecamd: camera {} disconnected", self.device);

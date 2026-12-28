@@ -57,7 +57,7 @@ impl Conn {
         }
         // from outside the home network (a home behind a proxy, `PUBLIC_URL`), only a camera the
         // owner approved already, here or by joining through the server: no waiting list
-        if !self.lan && !approvals::approved(&computer.store.lock().expect("store lock"), &id) {
+        if !self.lan && !approvals::approved(&computer.store(), &id) {
             return self.refuse(Reason::NotAtHome).await;
         }
         let (name, settings, approved, new) = computer.camera_joins(&id, &label);

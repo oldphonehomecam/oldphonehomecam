@@ -33,7 +33,7 @@ impl Link<'_> {
                 for h in &hashes {
                     self.inflight.remove(h);
                 }
-                let _ = computer.store.lock().expect("store lock").mark_forwarded(&hashes);
+                let _ = computer.store().forwarding().sent(&hashes);
                 computer.tell_sent(&hashes);
                 computer.forward.notify_one();
             }

@@ -9,7 +9,7 @@ use crate::models::owner_login::LAN_LOGIN;
 
 impl ThisComputer {
     pub(crate) fn get(&self, key: &str) -> Option<String> {
-        self.store.lock().expect("store lock").get(key).ok().flatten()
+        self.store().settings().value(key)
     }
 
     /// Where the home's video is kept (the owner's storage setting).
@@ -22,10 +22,9 @@ impl ThisComputer {
     /// Where one camera's video is kept.
     pub(crate) fn places(&self, camera: &str) -> StoragePlaces {
         let settings = self
-            .store
-            .lock()
-            .expect("store lock")
-            .camera(&self.home_id, camera)
+            .store()
+            .cameras()
+            .get(&self.home_id, camera)
             .ok()
             .flatten()
             .map_or_else(CameraSettings::default, |c| c.settings);
@@ -46,26 +45,26 @@ impl ThisComputer {
     }
 
     pub(crate) fn hour12(&self) -> bool {
-        home_time::hour12(&self.store.lock().expect("store lock"))
+        home_time::hour12(&self.store())
     }
 
     /// The owner's password verifier, from the server; a new password ends the LAN logins of
     /// the old one.
     pub(crate) fn set_owner(&self, verifier: &str) {
-        let mut st = self.store.lock().expect("store lock");
-        if st.get("owner").ok().flatten().as_deref() != Some(verifier) {
-            for (k, _) in st.get_prefix(LAN_LOGIN).unwrap_or_default() {
-                let _ = st.delete_key(&k);
+        let st = self.store();
+        if st.settings().value("owner").as_deref() != Some(verifier) {
+            for (k, _) in st.settings().with_prefix(LAN_LOGIN).unwrap_or_default() {
+                let _ = st.settings().delete(&k);
             }
         }
-        let _ = st.set("owner", verifier);
+        let _ = st.settings().set("owner", verifier);
     }
 
     /// The home's name, timezone and clock, as the server has them.
     pub(crate) fn set_home(&self, name: &str, tz: &str, hour12: bool) {
-        let mut st = self.store.lock().expect("store lock");
-        let _ = st.set("home_name", name);
-        let _ = st.set("home_tz", tz);
-        let _ = st.set(home_time::HOUR12, if hour12 { "1" } else { "0" });
+        let st = self.store();
+        let _ = st.settings().set("home_name", name);
+        let _ = st.settings().set("home_tz", tz);
+        let _ = st.settings().set(home_time::HOUR12, if hour12 { "1" } else { "0" });
     }
 }

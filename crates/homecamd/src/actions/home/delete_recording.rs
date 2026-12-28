@@ -13,16 +13,16 @@ impl ThisComputer {
     pub(crate) async fn forget(&self, camera: &str, recording: &str, to_cloud: bool) -> Result<(), Reason> {
         let fresh = {
             let tz = home_time::zone(&self.home_tz());
-            let mut st = self.store.lock().expect("store lock");
+            let st = self.store();
             // that day's recap is built again without it
             if !deletes::is_deleted(&st, &self.home_id, camera, recording) {
-                if let Ok(Some(p)) = st.recording(&self.home_id, camera, recording) {
-                    if let Err(e) = recap_marks::forget(&mut st, camera, p.start, &tz) {
+                if let Ok(Some(p)) = st.recordings().get(&self.home_id, camera, recording) {
+                    if let Err(e) = recap_marks::forget(&st, camera, p.start, &tz) {
                         eprintln!("homecamd: recap of {camera}: {e}");
                     }
                 }
             }
-            deletes::drop_deleted(&mut st, &self.home_id, camera, recording).map_err(Reason::failed)?
+            deletes::drop_deleted(&st, &self.home_id, camera, recording).map_err(Reason::failed)?
         };
         if fresh {
             let m = Msg::Forget {
@@ -43,7 +43,7 @@ impl ThisComputer {
 
     /// The deletes of the last days, of one camera or all, as messages to send on a (re)connect.
     pub(crate) fn recent_forgets(&self, camera: Option<&str>) -> Vec<String> {
-        let all = deletes::recent_deletes(&mut self.store.lock().expect("store lock"), &self.home_id);
+        let all = deletes::recent_deletes(&self.store(), &self.home_id);
         all.into_iter()
             .filter(|(id, _)| camera.is_none_or(|c| c == id))
             .map(|(camera, recording)| Msg::Forget { camera, recording }.to_json())

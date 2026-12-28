@@ -16,14 +16,19 @@ pub fn query(store: &Mutex<Store>, q: &protocol::Query) -> Result<serde_json::Va
             camera,
             from,
             to,
-        } => serde_json::to_value(st.recordings(home_id, camera, *from, *to).map_err(Reason::failed)?),
+        } => serde_json::to_value(
+            st.recordings()
+                .list(home_id, camera, *from, *to)
+                .map_err(Reason::failed)?,
+        ),
         Query::Stills {
             home_id,
             camera,
             from,
             to,
         } => serde_json::to_value(
-            st.pieces(home_id, camera, Kind::Still, *from, *to)
+            st.pieces()
+                .list(home_id, camera, Kind::Still, *from, *to)
                 .map_err(Reason::failed)?,
         ),
         Query::Recaps {
@@ -33,10 +38,12 @@ pub fn query(store: &Mutex<Store>, q: &protocol::Query) -> Result<serde_json::Va
             to,
         } => {
             let mut v = st
-                .pieces(home_id, camera, Kind::Recap, *from, *to)
+                .pieces()
+                .list(home_id, camera, Kind::Recap, *from, *to)
                 .map_err(Reason::failed)?;
             v.extend(
-                st.pieces(home_id, camera, Kind::RecapVideo, *from, *to)
+                st.pieces()
+                    .list(home_id, camera, Kind::RecapVideo, *from, *to)
                     .map_err(Reason::failed)?,
             );
             serde_json::to_value(v)
@@ -45,7 +52,11 @@ pub fn query(store: &Mutex<Store>, q: &protocol::Query) -> Result<serde_json::Va
             home_id,
             camera,
             recording,
-        } => serde_json::to_value(st.recording_video(home_id, camera, recording).map_err(Reason::failed)?),
+        } => serde_json::to_value(
+            st.recordings()
+                .video(home_id, camera, recording)
+                .map_err(Reason::failed)?,
+        ),
         Query::Homes | Query::Fetch { .. } | Query::Health { .. } | Query::DayRecap { .. } => {
             return Err(Reason::BadRequest)
         }

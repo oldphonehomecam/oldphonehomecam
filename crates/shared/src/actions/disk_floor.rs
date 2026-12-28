@@ -9,7 +9,7 @@ use crate::actions::repeat::every;
 /// The disk floor once an hour, off the async threads (`store` picks the store out of `owner`).
 pub fn floor_hourly<T: Send + Sync + 'static>(owner: std::sync::Arc<T>, store: fn(&T) -> &std::sync::Mutex<Store>) {
     every(Duration::from_secs(3600), move || {
-        enforce_floor(&mut store(&owner).lock().expect("store lock"));
+        enforce_floor(&store(&owner).lock().expect("store lock"));
     });
 }
 
@@ -21,17 +21,17 @@ pub fn disk(store: &Store, home_id: &str) -> domain::Disk {
         total,
         free,
         floor: default_floor(total),
-        oldest_video: store.oldest_stored_video(home_id).ok().flatten(),
+        oldest_video: store.pieces().oldest_video(home_id).ok().flatten(),
     }
 }
 
 /// Keep the store's disk above its floor: delete the oldest recordings if it is below.
-pub fn enforce_floor(store: &mut Store) {
+pub fn enforce_floor(store: &Store) {
     let root = store.root().to_path_buf();
     let floor = disk_space(&root).map(|(_, total)| default_floor(total));
     match floor
         .map_err(storage::Error::from)
-        .and_then(|f| store.enforce_floor(f, || disk_space(&root).map(|(free, _)| free)))
+        .and_then(|f| store.pieces().keep_floor(f, || disk_space(&root).map(|(free, _)| free)))
     {
         Ok(0) => {}
         Ok(n) => eprintln!("homecamd: disk floor: deleted {} MB of the oldest recordings", n >> 20),

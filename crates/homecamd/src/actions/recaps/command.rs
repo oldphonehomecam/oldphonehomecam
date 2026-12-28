@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use jiff::civil::Date;
 use jiff::Timestamp;
 use shared::home_time;
+use storage::Store;
 
 use crate::actions::recaps::build_missing::run_once;
 use crate::actions::recaps::by_hand::{add, to_files};
@@ -49,24 +50,10 @@ pub fn cli_main(args: &[String]) {
         Some("once") if args.len() == 1 => {
             platform::lowest_priority();
             let (store, home_id) = (open(&store_dir(RECAPS_USAGE)), home_id(RECAPS_USAGE));
-            if store
-                .lock()
-                .expect("store lock")
-                .get("in_charge")
-                .ok()
-                .flatten()
-                .as_deref()
-                == Some("0")
-            {
+            if setting(&store, "in_charge").as_deref() == Some("0") {
                 return;
             }
-            let tz = store
-                .lock()
-                .expect("store lock")
-                .get("home_tz")
-                .ok()
-                .flatten()
-                .unwrap_or_default();
+            let tz = setting(&store, "home_tz").unwrap_or_default();
             if let Err(e) = run_once(&store, &home_id, &home_time::zone(&tz), Timestamp::now()) {
                 die(&e.to_string());
             }
@@ -89,25 +76,11 @@ pub fn cli_main(args: &[String]) {
             let (store, home_id) = (open(&store_dir(RECAPS_USAGE)), home_id(RECAPS_USAGE));
             eprintln!("homecamd recaps: day recaps for home {home_id}");
             loop {
-                if store
-                    .lock()
-                    .expect("store lock")
-                    .get("in_charge")
-                    .ok()
-                    .flatten()
-                    .as_deref()
-                    == Some("0")
-                {
+                if setting(&store, "in_charge").as_deref() == Some("0") {
                     std::thread::sleep(std::time::Duration::from_secs(60));
                     continue;
                 }
-                let tz = store
-                    .lock()
-                    .expect("store lock")
-                    .get("home_tz")
-                    .ok()
-                    .flatten()
-                    .unwrap_or_default();
+                let tz = setting(&store, "home_tz").unwrap_or_default();
                 if let Err(e) = run_once(&store, &home_id, &home_time::zone(&tz), Timestamp::now()) {
                     eprintln!("homecamd recaps: {e}");
                 }
@@ -116,4 +89,9 @@ pub fn cli_main(args: &[String]) {
         }
         _ => die(RECAPS_USAGE),
     }
+}
+
+/// A value of the store's settings, if it has one.
+fn setting(store: &Mutex<Store>, key: &str) -> Option<String> {
+    store.lock().expect("store lock").settings().value(key)
 }

@@ -11,12 +11,7 @@ use crate::models::computers::{Computer, RECORD};
 
 /// The home's computers by id, this one too; none while it is the only one.
 pub(crate) fn records(computer: &ThisComputer) -> HashMap<String, Computer> {
-    let rows = computer
-        .store
-        .lock()
-        .expect("store lock")
-        .get_prefix(RECORD)
-        .unwrap_or_default();
+    let rows = computer.store().settings().with_prefix(RECORD).unwrap_or_default();
     rows.into_iter()
         .filter_map(|(k, v)| Some((k[RECORD.len()..].to_string(), serde_json::from_str(&v).ok()?)))
         .collect()
@@ -24,7 +19,9 @@ pub(crate) fn records(computer: &ThisComputer) -> HashMap<String, Computer> {
 
 /// Has this computer company, or does it look for it? Decides whether it may be in charge at once.
 pub(crate) fn alone(store: &storage::Store, joins: bool) -> bool {
-    !joins && store.get_prefix(RECORD).is_ok_and(|r| r.len() < 2) && store.get("out").is_ok_and(|o| o.is_none())
+    !joins
+        && store.settings().with_prefix(RECORD).is_ok_and(|r| r.len() < 2)
+        && store.settings().get("out").is_ok_and(|o| o.is_none())
 }
 
 impl ThisComputer {
@@ -36,9 +33,9 @@ impl ThisComputer {
     /// Another computer (which signed for `key`) is in the home from now on.
     pub(crate) fn let_in(&self, id: &str, key: &str, name: &str, at: SocketAddr) -> Result<(), Error> {
         let me = &self.computers;
-        let mut st = self.store.lock().expect("store lock");
-        st.track()?;
-        if st.get(&format!("{RECORD}{}", me.key.id))?.is_none() {
+        let st = self.store();
+        st.changes().track()?;
+        if st.settings().get(&format!("{RECORD}{}", me.key.id))?.is_none() {
             let own = Computer {
                 key: me.key.public.clone(),
                 name: me.name.clone(),
@@ -46,10 +43,11 @@ impl ThisComputer {
                 at: self.answers_at().ok_or("no HTTPS page")?,
                 certificate: me.certificate.clone(),
             };
-            st.set(&format!("{RECORD}{}", me.key.id), &serde_json::to_string(&own)?)?;
+            st.settings()
+                .set(&format!("{RECORD}{}", me.key.id), &serde_json::to_string(&own)?)?;
         }
-        if st.get("main")?.is_none() {
-            st.set("main", &me.key.id)?;
+        if st.settings().get("main")?.is_none() {
+            st.settings().set("main", &me.key.id)?;
         }
         let c = Computer {
             key: key.into(),
@@ -58,8 +56,9 @@ impl ThisComputer {
             at: at.to_string(),
             certificate: String::new(),
         };
-        st.set(&format!("{RECORD}{id}"), &serde_json::to_string(&c)?)?;
-        st.add_computer(id)?;
+        st.settings()
+            .set(&format!("{RECORD}{id}"), &serde_json::to_string(&c)?)?;
+        st.computers().add(id)?;
         drop(st);
         eprintln!("homecamd: {name} ({id}) is one of this home's computers now");
         self.health_changed.notify_one();
@@ -72,14 +71,14 @@ impl ThisComputer {
         if known.is_empty() {
             return;
         }
-        let mut st = self.store.lock().expect("store lock");
-        let r = st.track().and_then(|()| {
+        let st = self.store();
+        let r = st.changes().track().and_then(|()| {
             for id in known.keys().filter(|id| **id != self.computers.key.id) {
-                st.add_computer(id)?;
+                st.computers().add(id)?;
             }
-            for id in st.computers()? {
+            for id in st.computers().list()? {
                 if !known.contains_key(&id) {
-                    st.remove_computer(&id)?;
+                    st.computers().remove(&id)?;
                 }
             }
             Ok(())

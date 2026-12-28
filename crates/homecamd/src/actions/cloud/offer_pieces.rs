@@ -36,10 +36,10 @@ impl Link<'_> {
         let computer = self.computer;
         let retention = computer.retention();
         let (todo, cameras) = {
-            let st = computer.store.lock().expect("store lock");
+            let st = computer.store();
             (
-                st.unforwarded(200).unwrap_or_default(),
-                st.cameras(&computer.home_id).unwrap_or_default(),
+                st.forwarding().pending(200).unwrap_or_default(),
+                st.cameras().list(&computer.home_id).unwrap_or_default(),
             )
         };
         // video not kept on the server goes there as an entry only (held): watching it from

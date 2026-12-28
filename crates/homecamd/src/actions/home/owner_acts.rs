@@ -15,7 +15,7 @@ impl ThisComputer {
                 if !retention.places.somewhere(self.has_cloud()) {
                     return Err(Reason::NoPlace);
                 }
-                let r = self.store.lock().expect("store lock").set(
+                let r = self.store().settings().set(
                     "retention",
                     &serde_json::to_string(&retention).expect("retention serializes"),
                 );
@@ -27,10 +27,9 @@ impl ThisComputer {
                     return Err(Reason::NoPlace);
                 }
                 let r = self
-                    .store
-                    .lock()
-                    .expect("store lock")
-                    .upsert_camera(&self.home_id, &camera, &name, Some(&settings), None)
+                    .store()
+                    .cameras()
+                    .upsert(&self.home_id, &camera, &name, Some(&settings), None)
                     .map(|_| ());
                 if r.is_ok() {
                     self.sight_changed.notify_one();
@@ -55,10 +54,10 @@ impl ThisComputer {
             Action::RemoveCamera { camera } => {
                 self.wifi.remove(&camera).await;
                 let r = {
-                    let mut st = self.store.lock().expect("store lock");
-                    let _ = st.delete_key(&approved_key(&camera));
-                    let _ = st.set(&removed_key(&camera), "1");
-                    st.remove_camera(&self.home_id, &camera)
+                    let st = self.store();
+                    let _ = st.settings().delete(&approved_key(&camera));
+                    let _ = st.settings().set(&removed_key(&camera), "1");
+                    st.cameras().remove(&self.home_id, &camera)
                 };
                 // and off it goes: it has to be approved again to come back
                 let connection = self.cameras.lock().expect("cameras lock").remove(&camera);
@@ -76,7 +75,7 @@ impl ThisComputer {
                 r
             }
             Action::ApproveCamera { camera } => {
-                let r = self.store.lock().expect("store lock").set(&approved_key(&camera), "1");
+                let r = self.store().settings().set(&approved_key(&camera), "1");
                 self.sight_changed.notify_one();
                 r
             }

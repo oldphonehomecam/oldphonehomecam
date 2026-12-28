@@ -9,8 +9,8 @@ use crate::actions::state::this_computer::ThisComputer;
 impl ThisComputer {
     pub(crate) fn home_info(&self) -> HomeInfo {
         let online: Vec<String> = self.cameras.lock().expect("cameras lock").keys().cloned().collect();
-        let st = self.store.lock().expect("store lock");
-        let mut cameras = st.cameras(&self.home_id).unwrap_or_default();
+        let st = self.store();
+        let mut cameras = st.cameras().list(&self.home_id).unwrap_or_default();
         let recognises = crate::adapters::programs::recognition().is_some();
         // a camera is online while connected; a Wi-Fi camera's recorder always is, so there it counts
         // whether the camera gives video
@@ -38,8 +38,8 @@ impl ThisComputer {
         let computers = self.computers();
         let cameras = self.home_info().cameras;
         let power = self.power.lock().expect("power lock").clone();
-        let st = self.store.lock().expect("store lock");
-        let span = |camera: Option<&str>, kind| st.span(&self.home_id, camera, kind).unwrap_or_default();
+        let st = self.store();
+        let span = |camera: Option<&str>, kind| st.pieces().span(&self.home_id, camera, kind).unwrap_or_default();
         let cameras = cameras
             .into_iter()
             .map(|c| CameraHealth {
@@ -62,7 +62,7 @@ impl ThisComputer {
             cloud_disk: None,
             cloud_linked: self.has_cloud().then(|| self.link.lock().expect("link lock").is_some()),
             unsent: if self.has_cloud() {
-                st.unforwarded_count().unwrap_or(0)
+                st.forwarding().count().unwrap_or(0)
             } else {
                 0
             },

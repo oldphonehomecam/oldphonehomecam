@@ -58,7 +58,11 @@ impl Home {
     }
 
     pub fn approve(&self, camera: &str) {
-        Store::open(&self.dir).unwrap().set(&approved_key(camera), "1").unwrap();
+        Store::open(&self.dir)
+            .unwrap()
+            .settings()
+            .set(&approved_key(camera), "1")
+            .unwrap();
     }
 
     pub fn stop(&mut self) {

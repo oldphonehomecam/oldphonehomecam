@@ -7,11 +7,11 @@ use domain::{Piece, Recording};
 use rusqlite::params;
 
 use crate::adapters::error::{Error, Result};
-use crate::adapters::sqlite::store::Store;
+use crate::adapters::sqlite::store::Pieces;
 use crate::models::record::record;
 use crate::models::safe_id::safe_id;
 
-impl Store {
+impl Pieces<'_> {
     pub(super) fn rel_path(p: &Piece) -> PathBuf {
         PathBuf::from(&p.home_id)
             .join(&p.camera)
@@ -21,7 +21,7 @@ impl Store {
 
     /// List a piece whose bytes stay on the camera ([`Piece::held`]; video only). Returns
     /// `false` if it was already there.
-    pub fn put_held(&mut self, p: &Piece) -> Result<bool> {
+    pub fn put_held(&self, p: &Piece) -> Result<bool> {
         if !safe_id(&p.home_id)
             || !safe_id(&p.camera)
             || p.recording.as_deref().is_some_and(|x| !safe_id(x))
@@ -37,7 +37,7 @@ impl Store {
     }
 
     /// Store a piece. Returns `false` if it was already there. The bytes must match the hash.
-    pub fn put(&mut self, p: &Piece, bytes: &[u8]) -> Result<bool> {
+    pub fn put(&self, p: &Piece, bytes: &[u8]) -> Result<bool> {
         if !safe_id(&p.home_id) || !safe_id(&p.camera) || p.recording.as_deref().is_some_and(|x| !safe_id(x)) {
             return Err(Error::Corrupt(format!("unsafe id in piece {}", p.hash)));
         }
@@ -48,7 +48,7 @@ impl Store {
             return Ok(false);
         }
         let rel = Self::rel_path(p);
-        let path = self.root.join(&rel);
+        let path = self.store.root.join(&rel);
         fs::create_dir_all(path.parent().expect("piece paths have a parent"))?;
         let tmp = path.with_extension("part");
         fs::write(&tmp, bytes)?;
@@ -60,19 +60,19 @@ impl Store {
         if p.kind.is_recap() {
             // a rebuild replaces the day's older recap
             let rows =
-                self.rows("SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND kind = ?3 AND t0 = ?4 AND seq < ?5", params![p.home_id, p.camera, p.kind.name(), p.t0, p.seq])?;
+                self.store.rows("SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND kind = ?3 AND t0 = ?4 AND seq < ?5", params![p.home_id, p.camera, p.kind.name(), p.t0, p.seq])?;
             self.delete_rows(&rows)?;
         }
         Ok(true)
     }
 
-    pub(crate) fn index(&mut self, p: &Piece, rel: &str, bytes: &[u8]) -> Result<()> {
+    pub(crate) fn index(&self, p: &Piece, rel: &str, bytes: &[u8]) -> Result<()> {
         let rec = record(p, bytes);
         self.index_with_record(p, rel, rec.as_ref())
     }
 
-    pub(super) fn index_with_record(&mut self, p: &Piece, rel: &str, rec: Option<&(Recording, String)>) -> Result<()> {
-        let tx = self.db.transaction()?;
+    pub(super) fn index_with_record(&self, p: &Piece, rel: &str, rec: Option<&(Recording, String)>) -> Result<()> {
+        let tx = self.store.db.unchecked_transaction()?;
         tx.execute(
             "INSERT OR IGNORE INTO pieces (hash, home_id, camera, kind, t0, t1, recording, seq, size, path) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
             params![p.hash, p.home_id, p.camera, p.kind.name(), p.t0, p.t1, p.recording, p.seq, p.size as i64, rel],

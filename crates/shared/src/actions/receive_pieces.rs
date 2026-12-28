@@ -28,7 +28,7 @@ impl Inbox {
         held: impl Fn(&Piece) -> bool,
     ) -> (Vec<String>, Vec<String>) {
         let (mut want, mut ack) = (vec![], vec![]);
-        let mut st = store.lock().expect("store lock");
+        let st = store.lock().expect("store lock");
         for p in pieces {
             if !allowed(&p) || p.size > max_size(p.kind) {
                 continue;
@@ -43,13 +43,13 @@ impl Inbox {
             }
             if p.kind.is_video() && held(&p) {
                 let p = Piece { held: true, ..p };
-                match st.put_held(&p) {
+                match st.pieces().put_held(&p) {
                     Ok(_) => ack.push(p.hash),
                     Err(e) => eprintln!("homecamd: index: {e}"),
                 }
                 continue;
             }
-            match st.has(&p.hash) {
+            match st.pieces().has(&p.hash) {
                 Ok(true) => ack.push(p.hash),
                 Ok(false) => {
                     want.push(p.hash.clone());
@@ -103,6 +103,7 @@ impl Inbox {
         store
             .lock()
             .expect("store lock")
+            .pieces()
             .put(&piece, &bytes)
             .map_err(|e| e.to_string())?;
         Ok(Some(hash))

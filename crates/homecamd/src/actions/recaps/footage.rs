@@ -15,7 +15,10 @@ impl Basis {
             .collect();
         Ok(Self {
             recordings,
-            stills: store.pieces(home_id, camera, Kind::Still, day.start, day.end)?.len(),
+            stills: store
+                .pieces()
+                .list(home_id, camera, Kind::Still, day.start, day.end)?
+                .len(),
         })
     }
 }
@@ -23,12 +26,14 @@ impl Basis {
 /// The day's movement recordings whose picture this store has (old days lose pieces to the disk
 /// floor, video first).
 pub(crate) fn moving(store: &Store, home_id: &str, camera: &str, day: &Day) -> Result<Vec<Recording>, Error> {
-    let mut v = store.recordings(home_id, camera, day.start, day.end)?;
+    let mut v = store.recordings().list(home_id, camera, day.start, day.end)?;
     v.retain(|p| {
         p.start >= day.start
             && !p.open
             && p.is_movement()
-            && p.picture.as_deref().is_some_and(|h| store.has(h).unwrap_or(false))
+            && p.picture
+                .as_deref()
+                .is_some_and(|h| store.pieces().has(h).unwrap_or(false))
     });
     Ok(v)
 }
@@ -37,7 +42,7 @@ pub(crate) fn moving(store: &Store, home_id: &str, camera: &str, day: &Day) -> R
 pub(crate) fn video_bytes(store: &Store, pieces: &[Piece]) -> Result<Option<Vec<u8>>, Error> {
     let mut mp4 = vec![];
     for x in pieces {
-        match store.read(&x.hash)? {
+        match store.pieces().read(&x.hash)? {
             Some(b) => mp4.extend(b),
             None => return Ok(None),
         }
@@ -47,6 +52,7 @@ pub(crate) fn video_bytes(store: &Store, pieces: &[Piece]) -> Result<Option<Vec<
 
 pub(crate) fn bytes(store: &Store, hash: &str) -> Result<Vec<u8>, Error> {
     store
+        .pieces()
         .read(hash)?
         .ok_or_else(|| format!("piece {hash} is missing").into())
 }

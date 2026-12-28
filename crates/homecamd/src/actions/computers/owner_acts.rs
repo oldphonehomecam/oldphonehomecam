@@ -29,9 +29,10 @@ impl ThisComputer {
                     return Err(Reason::IsInCharge);
                 }
                 {
-                    let mut st = self.store.lock().expect("store lock");
-                    st.delete_key(&format!("{RECORD}{id}"))
-                        .and_then(|()| st.remove_computer(id))
+                    let st = self.store();
+                    st.settings()
+                        .delete(&format!("{RECORD}{id}"))
+                        .and_then(|()| st.computers().remove(id))
                         .map_err(Reason::failed)?;
                 }
                 let gone = me.live.lock().expect("live lock").remove(id);
@@ -43,11 +44,7 @@ impl ThisComputer {
                 if !records(self).contains_key(id) {
                     return Err(Reason::NoSuchComputer);
                 }
-                self.store
-                    .lock()
-                    .expect("store lock")
-                    .set("main", id)
-                    .map_err(Reason::failed)?;
+                self.store().settings().set("main", id).map_err(Reason::failed)?;
             }
         }
         self.health_changed.notify_one();

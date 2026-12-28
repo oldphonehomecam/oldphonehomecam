@@ -65,7 +65,7 @@ fn a_camera_sends_encrypted_and_to_its_own_home_only() {
     });
     std::thread::sleep(Duration::from_secs(11));
     assert!(!on(&status(&camera).0));
-    let seen = Store::open(&other.dir).unwrap().cameras("home").unwrap();
+    let seen = Store::open(&other.dir).unwrap().cameras().list("home").unwrap();
     assert!(seen.is_empty(), "it never said who it is there: {seen:?}");
     other.stop();
 

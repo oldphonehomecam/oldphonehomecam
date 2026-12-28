@@ -24,12 +24,7 @@ impl ThisComputer {
 
     /// Codec families every viewer seen in the last 30 days can decode (H.264 if none known).
     pub(crate) fn codecs(&self) -> Vec<String> {
-        let rows = self
-            .store
-            .lock()
-            .expect("store lock")
-            .get_prefix("viewer:")
-            .unwrap_or_default();
+        let rows = self.store().settings().with_prefix("viewer:").unwrap_or_default();
         let since = now_ms() - 30 * 86_400_000;
         let mut common: Option<HashSet<String>> = None;
         for (_, v) in rows {
@@ -56,10 +51,6 @@ impl ThisComputer {
     /// Remember what a viewer plays (for the codec choice).
     pub(crate) fn saw_viewer(&self, device: &str, codecs: &[String]) {
         let v = serde_json::json!({ "codecs": codecs, "seen": now_ms() });
-        let _ = self
-            .store
-            .lock()
-            .expect("store lock")
-            .set(&format!("viewer:{device}"), &v.to_string());
+        let _ = self.store().settings().set(&format!("viewer:{device}"), &v.to_string());
     }
 }

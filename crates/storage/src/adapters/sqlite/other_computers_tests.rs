@@ -11,27 +11,28 @@ pub(crate) fn store(name: &str) -> Store {
     Store::open(&d).unwrap()
 }
 
-pub(super) fn put(s: &mut Store, kind: Kind, t0: Ms, bytes: &[u8]) -> String {
+pub(super) fn put(s: &Store, kind: Kind, t0: Ms, bytes: &[u8]) -> String {
     let p = Piece::new("home", "camera", kind, t0, t0 + 1, None, 0, bytes);
-    s.put(&p, bytes).unwrap();
+    s.pieces().put(&p, bytes).unwrap();
     p.hash
 }
 
 #[test]
 fn a_new_computer_gets_everything_newest_first_and_then_what_comes() {
-    let mut s = store("queue");
-    let old = put(&mut s, Kind::Chunk, 1000, b"old");
-    let new = put(&mut s, Kind::Chunk, 9000, b"new");
-    let pic = put(&mut s, Kind::Picture, 500, b"pic");
-    s.track().unwrap();
-    let first = put(&mut s, Kind::Chunk, 9500, b"alone");
-    assert_eq!(s.computer_lacks("k-b").unwrap(), 0, "no other computer");
-    s.add_computer("k-b").unwrap();
-    s.track().unwrap();
-    s.add_computer("k-b").unwrap();
-    s.mark_forwarded(std::slice::from_ref(&new)).unwrap();
+    let s = store("queue");
+    let old = put(&s, Kind::Chunk, 1000, b"old");
+    let new = put(&s, Kind::Chunk, 9000, b"new");
+    let pic = put(&s, Kind::Picture, 500, b"pic");
+    s.changes().track().unwrap();
+    let first = put(&s, Kind::Chunk, 9500, b"alone");
+    assert_eq!(s.computers().lacks("k-b").unwrap(), 0, "no other computer");
+    s.computers().add("k-b").unwrap();
+    s.changes().track().unwrap();
+    s.computers().add("k-b").unwrap();
+    s.forwarding().sent(std::slice::from_ref(&new)).unwrap();
     let next = |s: &Store| {
-        s.for_computer("k-b", 10)
+        s.computers()
+            .pieces_for("k-b", 10)
             .unwrap()
             .into_iter()
             .map(|(p, f)| (p.hash, f))
@@ -46,16 +47,16 @@ fn a_new_computer_gets_everything_newest_first_and_then_what_comes() {
             (old.clone(), false)
         ]
     );
-    s.computer_has("k-b", &[pic, first]).unwrap();
-    let live = put(&mut s, Kind::Chunk, 9900, b"live");
+    s.computers().has("k-b", &[pic, first]).unwrap();
+    let live = put(&s, Kind::Chunk, 9900, b"live");
     assert_eq!(
         next(&s).iter().map(|x| &x.0).collect::<Vec<_>>(),
         [&live, &new, &old],
         "what comes now goes before the old"
     );
-    s.delete_video("home", "camera", 5000, false, false).unwrap();
-    assert_eq!(s.computer_lacks("k-b").unwrap(), 2, "one deleted here isn't sent");
-    s.remove_computer("k-b").unwrap();
-    put(&mut s, Kind::Chunk, 9950, b"after");
-    assert_eq!(s.computer_lacks("k-b").unwrap(), 0);
+    s.pieces().delete_video("home", "camera", 5000, false, false).unwrap();
+    assert_eq!(s.computers().lacks("k-b").unwrap(), 2, "one deleted here isn't sent");
+    s.computers().remove("k-b").unwrap();
+    put(&s, Kind::Chunk, 9950, b"after");
+    assert_eq!(s.computers().lacks("k-b").unwrap(), 0);
 }

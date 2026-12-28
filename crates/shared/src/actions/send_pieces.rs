@@ -26,6 +26,7 @@ pub fn fetch(store: &Mutex<Store>, hash: &str) -> Result<Option<Vec<Vec<u8>>>, S
     let bytes = store
         .lock()
         .expect("store lock")
+        .pieces()
         .read(hash)
         .map_err(|e| e.to_string())?;
     Ok(bytes.map(|b| protocol::piece_frames(hash, &b).collect()))
@@ -43,6 +44,7 @@ pub async fn stream_piece<T: Send + 'static>(
     let Some(path) = store
         .lock()
         .expect("store lock")
+        .pieces()
         .path(hash)
         .map_err(|e| e.to_string())?
     else {

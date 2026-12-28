@@ -23,7 +23,7 @@ impl ThisComputer {
         let known = records(self);
         let main = self.get("main").unwrap_or_default();
         let live = me.live.lock().expect("live lock");
-        let st = self.store.lock().expect("store lock");
+        let st = self.store();
         let mut v: Vec<(Ms, ComputerHealth)> = known
             .into_iter()
             .map(|(id, c)| {
@@ -39,7 +39,7 @@ impl ThisComputer {
                     },
                     online,
                     seen: if own { now_ms() } else { l.map_or(0, |l| l.heard_ms) },
-                    behind: if own { 0 } else { st.computer_lacks(&id).unwrap_or(0) },
+                    behind: if own { 0 } else { st.computers().lacks(&id).unwrap_or(0) },
                     disk: if own {
                         disk_floor::disk(&st, &self.home_id)
                     } else {

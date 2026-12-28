@@ -26,14 +26,11 @@ fn now_ms() -> Ms {
 }
 
 fn approved(st: &Store, camera: &str) -> bool {
-    !camera.starts_with("k-") || st.get(&format!("camera_ok:{camera}")).ok().flatten().is_some()
+    !camera.starts_with("k-") || st.settings().is_set(&format!("camera_ok:{camera}"))
 }
 
 fn is_deleted(st: &Store, home_id: &str, camera: &str, recording: &str) -> bool {
-    st.get(&format!("deleted:{home_id}/{camera}/{recording}"))
-        .ok()
-        .flatten()
-        .is_some()
+    st.settings().is_set(&format!("deleted:{home_id}/{camera}/{recording}"))
 }
 
 /// Finished recordings of the last day that nobody looked at, on cameras that want it.
@@ -41,18 +38,19 @@ fn waiting(st: &Store, home_id: &str, unreadable: &HashSet<String>) -> Result<Ve
     let now = now_ms();
     let mut out = vec![];
     for c in st
-        .cameras(home_id)?
+        .cameras()
+        .list(home_id)?
         .iter()
         .filter(|c| c.settings.recognise && approved(st, &c.id))
     {
-        let new = st.recordings(home_id, &c.id, now - BACK, now)?;
+        let new = st.recordings().list(home_id, &c.id, now - BACK, now)?;
         out.extend(new.into_iter().filter(|p| {
             p.is_movement()
                 && !p.open
                 && p.recognition.is_none()
                 && p.picture
                     .as_ref()
-                    .is_some_and(|h| !unreadable.contains(h) && st.has(h).unwrap_or(false))
+                    .is_some_and(|h| !unreadable.contains(h) && st.pieces().has(h).unwrap_or(false))
         }));
     }
     // what happened last first
@@ -61,9 +59,9 @@ fn waiting(st: &Store, home_id: &str, unreadable: &HashSet<String>) -> Result<Ve
 }
 
 /// The record again, with what was seen: nothing, if the owner deleted it or it changed meanwhile.
-fn keep(st: &mut Store, was: &Recording, recognition: Recognition) -> Result<(), Error> {
+fn keep(st: &Store, was: &Recording, recognition: Recognition) -> Result<(), Error> {
     if is_deleted(st, &was.home_id, &was.camera, &was.id)
-        || st.recording(&was.home_id, &was.camera, &was.id)?.as_ref() != Some(was)
+        || st.recordings().get(&was.home_id, &was.camera, &was.id)?.as_ref() != Some(was)
     {
         return Ok(());
     }
@@ -73,7 +71,7 @@ fn keep(st: &mut Store, was: &Recording, recognition: Recognition) -> Result<(),
         ..was.clone()
     };
     let json = serde_json::to_vec(&p)?;
-    st.put(
+    st.pieces().put(
         &Piece::new(
             &p.home_id,
             &p.camera,
@@ -89,7 +87,7 @@ fn keep(st: &mut Store, was: &Recording, recognition: Recognition) -> Result<(),
     Ok(())
 }
 
-fn pass(st: &mut Store, settings: &Settings, models: &Path, unreadable: &mut HashSet<String>) -> Result<(), Error> {
+fn pass(st: &Store, settings: &Settings, models: &Path, unreadable: &mut HashSet<String>) -> Result<(), Error> {
     let waiting = waiting(st, &settings.home_id, unreadable)?;
     if waiting.is_empty() {
         return Ok(());
@@ -99,6 +97,7 @@ fn pass(st: &mut Store, settings: &Settings, models: &Path, unreadable: &mut Has
     for p in waiting {
         let hash = p.picture.clone().unwrap_or_default();
         let picture = st
+            .pieces()
             .read(&hash)
             .ok()
             .flatten()
@@ -123,7 +122,7 @@ fn pass(st: &mut Store, settings: &Settings, models: &Path, unreadable: &mut Has
 }
 
 /// Runs until the program ends.
-pub fn recognise_recordings(st: &mut Store, settings: &Settings) -> ! {
+pub fn recognise_recordings(st: &Store, settings: &Settings) -> ! {
     let mut unreadable = HashSet::new();
     let mut wait = EVERY;
     loop {

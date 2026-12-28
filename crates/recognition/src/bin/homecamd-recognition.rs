@@ -41,9 +41,9 @@ fn main() {
                 platform::end_with_parent(|| std::process::exit(0));
             }
             let settings = Settings::read().unwrap_or_else(|e| die(&format!("{e}\n\n{USAGE}")));
-            let mut st =
+            let st =
                 Store::open_with(&settings.root, settings.index.as_deref()).unwrap_or_else(|e| die(&e.to_string()));
-            recognise_recordings(&mut st, &settings);
+            recognise_recordings(&st, &settings);
         }
         _ => die(USAGE),
     }

@@ -14,7 +14,7 @@ pub fn recap_key(camera: &str, date: jiff::civil::Date) -> String {
 }
 
 /// The owner deleted something recorded at `at`: that day's recap is built again.
-pub fn forget(store: &mut Store, camera: &str, at: Ms, tz: &TimeZone) -> Result<(), Error> {
+pub fn forget(store: &Store, camera: &str, at: Ms, tz: &TimeZone) -> Result<(), Error> {
     let date = Timestamp::from_millisecond(at)?.to_zoned(tz.clone()).date();
-    Ok(store.delete_key(&recap_key(camera, date))?)
+    Ok(store.settings().delete(&recap_key(camera, date))?)
 }

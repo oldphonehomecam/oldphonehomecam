@@ -12,13 +12,13 @@ use crate::Store;
 #[test]
 fn floor_deletes_video_before_pictures_and_owner_delete_is_local() {
     let root = tmp("floor");
-    let mut s = Store::open(&root).unwrap();
+    let s = Store::open(&root).unwrap();
     let (a, b) = (1_796_000_000_000, 1_796_100_000_000);
-    put_recording(&mut s, a, 1);
-    put_recording(&mut s, b, 2);
+    put_recording(&s, a, 1);
+    put_recording(&s, b, 2);
     // pretend each deleted piece frees one unit; we need 5 units, video alone has 8
     let before = s_count(&root);
-    s.enforce_floor(5, || Ok(before - s_count(&root))).unwrap();
+    s.pieces().keep_floor(5, || Ok(before - s_count(&root))).unwrap();
     let kinds: Vec<String> = {
         let mut st = s.db.prepare("SELECT kind FROM pieces ORDER BY t0").unwrap();
         st.query_map([], |r| r.get(0)).unwrap().map(|x| x.unwrap()).collect()
@@ -27,9 +27,9 @@ fn floor_deletes_video_before_pictures_and_owner_delete_is_local() {
         kinds.iter().filter(|k| *k == "picture" || *k == "recording").count() == 6,
         "{kinds:?}"
     );
-    assert_eq!(s.recordings("home", "kitchen", 0, Ms::MAX).unwrap().len(), 2);
-    s.delete_recording("home", "kitchen", &Recording::id_for(b)).unwrap();
-    assert_eq!(s.recordings("home", "kitchen", 0, Ms::MAX).unwrap().len(), 1);
+    assert_eq!(s.recordings().list("home", "kitchen", 0, Ms::MAX).unwrap().len(), 2);
+    s.recordings().delete("home", "kitchen", &Recording::id_for(b)).unwrap();
+    assert_eq!(s.recordings().list("home", "kitchen", 0, Ms::MAX).unwrap().len(), 1);
     fs::remove_dir_all(&root).unwrap();
 }
 

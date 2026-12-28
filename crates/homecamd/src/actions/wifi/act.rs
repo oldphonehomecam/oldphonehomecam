@@ -73,14 +73,15 @@ pub(crate) async fn act(computer: &Arc<ThisComputer>, what: WifiAct) -> Result<s
             )?;
             {
                 // the owner adds it: nothing left to approve
-                let mut st = computer.store.lock().expect("store lock");
-                let known = st.camera(&computer.home_id, &id).ok().flatten();
+                let st = computer.store();
+                let known = st.cameras().get(&computer.home_id, &id).ok().flatten();
                 if known.is_none() || !again {
-                    st.upsert_camera(&computer.home_id, &id, name, None, Some(now_ms()))
+                    st.cameras()
+                        .upsert(&computer.home_id, &id, name, None, Some(now_ms()))
                         .map_err(Reason::failed)?;
                 }
-                let _ = st.delete_key(&removed_key(&id));
-                st.set(&approved_key(&id), "1").map_err(Reason::failed)?;
+                let _ = st.settings().delete(&removed_key(&id));
+                st.settings().set(&approved_key(&id), "1").map_err(Reason::failed)?;
             }
             for id in others.iter().chain([&id]) {
                 start(computer, id);

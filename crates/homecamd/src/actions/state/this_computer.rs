@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use domain::{Ms, Power};
 use shared::live::Live;
@@ -55,6 +55,13 @@ pub(crate) struct ThisComputer {
     pub(crate) renamed: Notify,
     /// the ready-made cameras this computer records
     pub(crate) wifi: crate::adapters::wifi::cameras::Wifi,
+}
+
+impl ThisComputer {
+    /// The store, while the caller holds it.
+    pub(crate) fn store(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().expect("store lock")
+    }
 }
 
 /// Who waits for a video pulled from a camera.

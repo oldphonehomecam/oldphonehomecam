@@ -13,5 +13,5 @@ pub const HOUR12: &str = "home_hour12";
 
 /// How this home's times are written.
 pub fn hour12(st: &Store) -> bool {
-    st.get(HOUR12).ok().flatten().is_some_and(|v| v == "1")
+    st.settings().value(HOUR12).is_some_and(|v| v == "1")
 }

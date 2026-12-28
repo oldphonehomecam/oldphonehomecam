@@ -52,7 +52,7 @@ pub(crate) async fn setup(
         return Err(Reason::PasswordLength.into());
     }
     a.set_owner(&password::hash_password(&s.password));
-    let _ = a.store.lock().expect("store lock").set("home_name", name);
+    let _ = a.store().settings().set("home_name", name);
     a.renamed.notify_one();
     Ok(Json(SetUp {
         login: new_login(&a),

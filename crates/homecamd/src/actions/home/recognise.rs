@@ -9,12 +9,7 @@ use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::programs::recognition;
 
 pub(crate) fn wanted(computer: &ThisComputer) -> bool {
-    let cameras = computer
-        .store
-        .lock()
-        .expect("store lock")
-        .cameras(&computer.home_id)
-        .unwrap_or_default();
+    let cameras = computer.store().cameras().list(&computer.home_id).unwrap_or_default();
     cameras.iter().any(|c| c.settings.recognise)
 }
 

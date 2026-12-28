@@ -38,10 +38,9 @@ impl ThisComputer {
             .cloned()
             .ok_or(Reason::CameraOffline)?;
         let own = self
-            .store
-            .lock()
-            .expect("store lock")
-            .camera(&self.home_id, camera)
+            .store()
+            .cameras()
+            .get(&self.home_id, camera)
             .ok()
             .flatten()
             .and_then(|c| c.settings.voice);

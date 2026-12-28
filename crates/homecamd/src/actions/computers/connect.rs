@@ -83,7 +83,7 @@ pub(crate) async fn connect(computer: &Arc<ThisComputer>, at: SocketAddr, key: O
                     ComputerMsg::Waiting => {}
                     ComputerMsg::In => break,
                     ComputerMsg::Refused { why } => {
-                        let _ = computer.store.lock().expect("store lock").set("out", "1");
+                        let _ = computer.store().settings().set("out", "1");
                         return Err(why.into());
                     }
                     _ => return Err("no answer".into()),
@@ -94,7 +94,7 @@ pub(crate) async fn connect(computer: &Arc<ThisComputer>, at: SocketAddr, key: O
         _ => return Err("no answer".into()),
     }
     if !member {
-        computer.store.lock().expect("store lock").start_over()?;
+        computer.store().changes().start_over()?;
     }
     talk(computer, &camera_key::camera_id(&theirs), w).await;
     Ok(())

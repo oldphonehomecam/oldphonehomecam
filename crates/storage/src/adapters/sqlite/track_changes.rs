@@ -1,7 +1,7 @@
 //! SQLite triggers note what other computers of the home need, whichever program writes.
 
 use crate::adapters::error::Result;
-use crate::adapters::sqlite::store::Store;
+use crate::adapters::sqlite::store::Changes;
 use crate::models::shared_settings::{SHARED, SHARED_PREFIXES};
 
 const TABLES: &str = include_str!("computers.sql");
@@ -26,16 +26,16 @@ fn note(key: &str, gone: u8) -> String {
     )
 }
 
-impl Store {
+impl Changes<'_> {
     /// Start keeping what other computers need. Safe to call again.
-    pub fn track(&mut self) -> Result<()> {
+    pub fn track(&self) -> Result<()> {
         let (new, old) = (shared_sql("NEW"), shared_sql("OLD"));
         let (set, del) = (note("'k:' || NEW.key", 0), note("'k:' || OLD.key", 1));
         let (camera_set, camera_del) = (
             note("'c:' || NEW.home_id || '/' || NEW.id", 0),
             note("'c:' || OLD.home_id || '/' || OLD.id", 1),
         );
-        let tx = self.db.transaction()?;
+        let tx = self.store.db.unchecked_transaction()?;
         tx.execute_batch(TABLES)?;
         // the kv ones are made anew: they name what's shared, and a new version may share more
         tx.execute_batch(&format!(
@@ -64,9 +64,9 @@ impl Store {
     /// Joining a home: its settings are this store's from now on. What was set here before goes,
     /// and so does that it was ever set or deleted, or it would count as newer there. Recordings
     /// stay.
-    pub fn start_over(&mut self) -> Result<()> {
+    pub fn start_over(&self) -> Result<()> {
         self.track()?;
-        let tx = self.db.transaction()?;
+        let tx = self.store.db.unchecked_transaction()?;
         tx.execute_batch(&format!("DELETE FROM kv WHERE {}; DELETE FROM cameras; DELETE FROM computers; DELETE FROM to_computer; DELETE FROM changed;", shared_sql("kv")))?;
         tx.commit()?;
         Ok(())

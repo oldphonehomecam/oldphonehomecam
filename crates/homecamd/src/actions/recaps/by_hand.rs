@@ -22,21 +22,13 @@ pub fn add(store: &Mutex<Store>, home_id: &str, camera: &str, date: &str, tz: &s
     let day = Day::of(date.parse()?, &home_time::zone(tz))?;
     let picture = fs::read(dir.join("recap.jpg"))?;
     let video = fs::read(dir.join("recap.mp4")).ok();
-    let mut st = store.lock().expect("store lock");
-    if st.camera(home_id, camera)?.is_none() {
+    let st = store.lock().expect("store lock");
+    if st.cameras().get(home_id, camera)?.is_none() {
         return Err(format!("no camera {camera} in home {home_id}").into());
     }
-    keep(
-        &mut st,
-        home_id,
-        camera,
-        &day,
-        &picture,
-        video.as_deref(),
-        Timestamp::now(),
-    )?;
+    keep(&st, home_id, camera, &day, &picture, video.as_deref(), Timestamp::now())?;
     let basis = Basis::of(&st, home_id, camera, &day)?;
-    st.set(
+    st.settings().set(
         &recap_marks::recap_key(camera, day.date),
         &serde_json::to_string(&basis)?,
     )?;
@@ -61,7 +53,8 @@ pub fn to_files(
     let label = store
         .lock()
         .expect("store lock")
-        .camera(home_id, camera)?
+        .cameras()
+        .get(home_id, camera)?
         .map_or_else(|| camera.to_string(), |c| c.name);
     let b = in_work(&out.join("work"), |w| build(store, home_id, camera, &label, &day, w))?
         .ok_or("nothing recorded that day")?;

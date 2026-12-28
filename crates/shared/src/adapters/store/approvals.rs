@@ -6,7 +6,7 @@ use storage::Store;
 /// owner approved them (or joined before there was an owner); the kitchen's old recorder,
 /// which wrote into the store itself, always.
 pub fn approved(st: &Store, camera: &str) -> bool {
-    !camera.starts_with("k-") || st.get(&approved_key(camera)).ok().flatten().is_some()
+    !camera.starts_with("k-") || st.settings().is_set(&approved_key(camera))
 }
 
 pub fn approved_key(camera: &str) -> String {

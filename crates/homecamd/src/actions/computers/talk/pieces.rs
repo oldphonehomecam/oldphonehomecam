@@ -13,13 +13,13 @@ impl Talk<'_> {
         let offered: Vec<String> = pieces.iter().map(|p| p.hash.clone()).collect();
         // on a full disk, old video would only push out newer
         let since = {
-            let mut st = computer.store.lock().expect("store lock");
-            let _ = st.computer_has(self.id, &offered);
+            let st = computer.store();
+            let _ = st.computers().has(self.id, &offered);
             let full =
                 || storage::disk_space(st.root()).is_ok_and(|(free, total)| free < storage::default_floor(total));
             if full() {
-                disk_floor::enforce_floor(&mut st);
-                st.oldest_stored_video(&computer.home_id).ok().flatten()
+                disk_floor::enforce_floor(&st);
+                st.pieces().oldest_video(&computer.home_id).ok().flatten()
             } else {
                 None
             }
@@ -31,7 +31,7 @@ impl Talk<'_> {
             .inbox
             .have(&computer.store, pieces, |p| p.home_id == computer.home_id, |p| p.held);
         ack.extend(late.into_iter().map(|p| p.hash));
-        let _ = computer.store.lock().expect("store lock").mark_forwarded(sent);
+        let _ = computer.store().forwarding().sent(sent);
         self.sent.extend(sent.iter().filter(|h| want.contains(h)).cloned());
         if !want.is_empty() {
             self.w.say(&ComputerMsg::Want { hashes: want });
@@ -50,10 +50,10 @@ impl Talk<'_> {
             Ok(Some(hash)) => {
                 let one = [hash];
                 {
-                    let mut st = computer.store.lock().expect("store lock");
-                    let _ = st.computer_has(self.id, &one);
+                    let st = computer.store();
+                    let _ = st.computers().has(self.id, &one);
                     if self.sent.remove(&one[0]) {
-                        let _ = st.mark_forwarded(&one);
+                        let _ = st.forwarding().sent(&one);
                     }
                 }
                 self.w.say(&ComputerMsg::Ack { hashes: one.into() });

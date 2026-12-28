@@ -7,12 +7,12 @@ use domain::{Piece, Recording};
 use rusqlite::params;
 
 use crate::adapters::error::{Error, Result};
-use crate::adapters::sqlite::store::Store;
+use crate::adapters::sqlite::store::{Pieces, Store};
 use crate::models::record::record;
 use crate::models::safe_id::safe_id;
 
 /// A piece already validated (ids, size, SHA-256) and written to a temporary `.part` file
-/// outside the store lock, ready to be committed atomically by [`Store::commit_put`].
+/// outside the store lock, ready to be committed atomically by [`Pieces::commit_put`].
 pub struct PreparedPiece {
     pub(super) piece: Piece,
     pub(super) rel: PathBuf,
@@ -42,7 +42,7 @@ impl Store {
         if !p.matches(bytes) {
             return Err(Error::Corrupt(format!("piece {} does not match its bytes", p.hash)));
         }
-        let rel = Self::rel_path(p);
+        let rel = Pieces::rel_path(p);
         let final_path = root.join(&rel);
         fs::create_dir_all(final_path.parent().expect("piece paths have a parent"))?;
         let seq = PART_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -58,10 +58,12 @@ impl Store {
             committed: false,
         })
     }
+}
 
-    /// Commit a piece prepared by [`Self::prepare_put`] into the store. Returns `false` if it was
+impl Pieces<'_> {
+    /// Commit a piece prepared by [`Store::prepare_put`] into the store. Returns `false` if it was
     /// already present (or past a closed video / older recap), cleaning up the temp file.
-    pub fn commit_put(&mut self, mut prepared: PreparedPiece) -> Result<bool> {
+    pub fn commit_put(&self, mut prepared: PreparedPiece) -> Result<bool> {
         let p = &prepared.piece;
         if self.has(&p.hash)? || self.past_video(p)? || self.older_recap(p)? {
             return Ok(false);
@@ -75,7 +77,7 @@ impl Store {
         if p.kind.is_recap() {
             // a rebuild replaces the day's older recap
             let rows =
-                self.rows("SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND kind = ?3 AND t0 = ?4 AND seq < ?5", params![p.home_id, p.camera, p.kind.name(), p.t0, p.seq])?;
+                self.store.rows("SELECT hash, path FROM pieces WHERE home_id = ?1 AND camera = ?2 AND kind = ?3 AND t0 = ?4 AND seq < ?5", params![p.home_id, p.camera, p.kind.name(), p.t0, p.seq])?;
             self.delete_rows(&rows)?;
         }
         Ok(true)

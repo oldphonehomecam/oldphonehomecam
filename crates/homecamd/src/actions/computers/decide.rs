@@ -25,7 +25,7 @@ pub(crate) fn decide(computer: &ThisComputer) {
                 certificate: me.certificate.clone(),
                 ..own.clone()
             };
-            let _ = computer.store.lock().expect("store lock").set(
+            let _ = computer.store().settings().set(
                 &format!("{RECORD}{}", me.key.id),
                 &serde_json::to_string(&own).expect("a record serializes"),
             );
@@ -87,7 +87,7 @@ pub(crate) fn decide(computer: &ThisComputer) {
     // for the recaps, their own program: the one in charge makes them
     let said = if lead { "1" } else { "0" };
     if (known.len() > 1 || !lead) && computer.get("in_charge").as_deref() != Some(said) {
-        let _ = computer.store.lock().expect("store lock").set("in_charge", said);
+        let _ = computer.store().settings().set("in_charge", said);
     }
     if changed {
         eprintln!(

@@ -33,9 +33,9 @@ impl Talk<'_> {
         let charge = computer.in_charge();
         let online: Vec<String> = computer.cameras.lock().expect("cameras lock").keys().cloned().collect();
         let (behind, disk, cameras) = {
-            let st = computer.store.lock().expect("store lock");
+            let st = computer.store();
             let cameras = if charge {
-                st.cameras(&computer.home_id).unwrap_or_default()
+                st.cameras().list(&computer.home_id).unwrap_or_default()
             } else {
                 vec![]
             };
@@ -45,7 +45,7 @@ impl Talk<'_> {
                 .map(|(seen, id)| (id, seen))
                 .collect();
             (
-                st.computer_lacks(self.id).unwrap_or(0),
+                st.computers().lacks(self.id).unwrap_or(0),
                 disk_floor::disk(&st, &computer.home_id),
                 cameras,
             )
@@ -65,12 +65,7 @@ impl Talk<'_> {
     }
 
     pub(crate) fn tell_changes(&mut self) {
-        let r = self
-            .computer
-            .store
-            .lock()
-            .expect("store lock")
-            .changes(&self.computer.home_id, self.told);
+        let r = self.computer.store().changes().since(&self.computer.home_id, self.told);
         match r {
             Ok((changes, last)) => {
                 self.told = last;
@@ -93,10 +88,10 @@ impl Talk<'_> {
         }
         let retention = computer.retention();
         let (next, cameras) = {
-            let st = computer.store.lock().expect("store lock");
+            let st = computer.store();
             (
-                st.for_computer(self.id, 80).unwrap_or_default(),
-                st.cameras(&computer.home_id).unwrap_or_default(),
+                st.computers().pieces_for(self.id, 80).unwrap_or_default(),
+                st.cameras().list(&computer.home_id).unwrap_or_default(),
             )
         };
         // video the home doesn't keep is only listed there too
