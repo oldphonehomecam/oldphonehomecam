@@ -62,24 +62,24 @@ text and keeps focus; after each submit the field goes back to hidden. Submit: e
 nothing sent; else the button reads "Logging in…" (disabled, `aria-busy`), the field is read-only,
 and the password is sent. A second Enter while busy does nothing.
 
-**Answers** from `POST /api/login {password, code?}`, in plain text so the Android app can show
-them as they are:
+**Answers** from `POST /api/login {password, code?}`: a refusal is a code with its details
+(`Reason` in the `protocol` crate), and each app shows its own words for it:
 
 | Case | Status | Body |
 |---|---|---|
 | right (and right code, or no two-step) | 200 | `ok` + the cookie (30 days, HttpOnly, SameSite=Strict, Secure on HTTPS) |
-| right password, code needed | 401 | `code needed` (not a wrong try) |
-| wrong password | 401 | `wrong password: n tries left` (5 − wrong tries, at least 0) |
-| wrong code | 401 | `wrong code: n tries left` (a wrong try) |
-| waiting | 429 | `too many wrong tries: wait s s` |
+| right password, code needed | 401 | `{"code": "code_needed"}` (not a wrong try) |
+| wrong password | 401 | `{"code": "wrong_password", "left": n}` (5 − wrong tries, at least 0) |
+| wrong code | 401 | `{"code": "wrong_code", "left": n}` (a wrong try) |
+| waiting | 429 | `{"code": "wait", "seconds": s}` |
 
 The refusal is slowed (800 ms) and the wait doubles with each wrong try past the limit. The home
-computer's owner panel answers with the same words. A code with a space or dash is accepted.
+computer's owner panel answers with the same codes. A code with a space or dash is accepted.
 
 **Wrong.** The error with the tries left; the field is cleared, hidden and focused. **Failed**
 (network, server): the error; what was typed stays; focus on the button.
 
-**Code.** On `code needed` the code step shows, its line is said politely and focus goes to the
+**Code.** On `code_needed` the code step shows, its line is said politely and focus goes to the
 code field. Not 6 digits → error, nothing sent. Wrong → error, field cleared and focused. "Use
 another password" → back to an empty, focused password field (the password is forgotten).
 
@@ -113,8 +113,6 @@ unsaved settings come back with "Not saved". **Fresh visit**: no notice.
 | No answer | "⚠ Couldn't reach the server. Check your internet and try again." |
 | Server error or unreadable answer | "⚠ The server had a problem. Try again in a moment." |
 | Caps Lock (hint) | "Caps Lock is on." |
-
-An older server's "wrong password or code" reads as wrong without tries left.
 
 Fixed words: "Log in" (not Sign in), "owner password", "the 6-digit code", "authenticator app"
 (never TOTP, OTP, 2FA), "Your login has ended" (not session expired), "You stay logged in on this
