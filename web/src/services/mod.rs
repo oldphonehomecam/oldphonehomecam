@@ -17,6 +17,9 @@ pub(crate) mod file_name;
 pub(crate) mod login_refusals;
 #[cfg(test)]
 mod login_refusals_tests;
+pub(crate) mod one_download;
+#[cfg(test)]
+mod one_download_tests;
 pub(crate) mod parts;
 pub(crate) mod play_time;
 pub(crate) mod qr_path;
