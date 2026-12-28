@@ -141,6 +141,7 @@ scrolled into view if needed.
 
 **Jobs** run per row, one at a time, and keep running across selection, day changes and live;
 their message stays on their own row.
+
 - Save video: "Saving…"; "Getting the video ready: 40%"; then "✓ Saved to your downloads." (4 s).
   File `<camera>-<YYYY-MM-DD-HH-MM>.mp4`; summary `<camera>-<YYYY-MM-DD>-recap.mp4|jpg`.
   The video says in its own details when it was filmed, by which camera and in which home (see

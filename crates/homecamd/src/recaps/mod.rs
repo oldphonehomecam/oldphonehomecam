@@ -514,8 +514,7 @@ fn keep(st: &mut Store, site: &str, camera: &str, day: &Day, picture: &[u8], vid
 }
 
 /// Add a recap made elsewhere (`recap.jpg`, and `recap.mp4` if there is one, in `dir`) for a day
-/// from before the store had footage, e.g. built from old recordings with `homecamd replay` and
-/// `homecamd recap`. The day counts as built from what the store has of it now, so the agent's
+/// from before the store had footage. The day counts as built from what the store has of it now, so the agent's
 /// pass leaves it alone until more footage arrives.
 pub fn add(store: &Mutex<Store>, site: &str, camera: &str, date: &str, tz: &str, dir: &Path) -> Result<(), Error> {
     let day = Day::of(date.parse()?, &marks::zone(tz))?;

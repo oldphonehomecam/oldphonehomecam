@@ -11,7 +11,7 @@ what moves. Your video stays in your house, on your own computer.
   PC through the browser, and Wi-Fi cameras and recorders that work with RTSP or ONVIF. [Every device, and how to install it](https://oldphonehomecam.com/install/).
 - **Nothing lost when the Wi-Fi drops,** and **recording is never hidden.**
 
-Website: https://oldphonehomecam.com
+Website: <https://oldphonehomecam.com>
 
 ## Set it up
 
@@ -44,7 +44,8 @@ Then open the address it prints on a phone on the same Wi-Fi. Update later with
 - [docs/QA.md](docs/QA.md) and [docs/QA-SPECS.md](docs/QA-SPECS.md): the test rounds on real
   devices.
 - Rust (`crates/`), the web app in Leptos (`web/`), the Android app in Kotlin (`android/`).
-  `./check.sh` runs formatting, strict clippy and the tests.
+  `./check.sh` runs the linters for every file type and the tests
+  (its tools: `mise install`; the commit hook: `lefthook install`).
 
 An optional paid service, run by us, adds watching from outside, a copy away from home, and a
 home without a computer. It isn't part of this repository; everything here works without it.

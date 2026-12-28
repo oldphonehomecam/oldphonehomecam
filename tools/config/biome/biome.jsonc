@@ -1,0 +1,10 @@
+{
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 160 },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      // it compares selectors that never meet on one element; the order of the files is the cascade
+      "style": { "noDescendingSpecificity": "off" }
+    }
+  }
+}

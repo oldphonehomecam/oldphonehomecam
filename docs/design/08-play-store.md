@@ -26,7 +26,7 @@ Turn an old Android phone into a home security camera that keeps what moves.
 
 **Full description** (4,000 max):
 
-```
+```text
 Your old phone is a home camera now.
 
 Old Phone Home Cam turns the Android phone in your drawer into a home security camera. It keeps video only while something moves, with the 10 seconds before it, and a picture a minute the rest of the time. Your video goes to a computer in your own house, not to someone else's cloud.
@@ -74,7 +74,7 @@ Transforme um Android antigo em câmera de segurança que grava o que se move.
 
 **Full description:**
 
-```
+```text
 Seu celular antigo agora é uma câmera para a sua casa.
 
 O Old Phone Home Cam transforma aquele Android esquecido na gaveta em uma câmera de segurança. Ele grava vídeo só enquanto algo se move, com os 10 segundos de antes, e uma foto por minuto no resto do tempo. Seus vídeos vão para um computador dentro da sua casa, não para a nuvem de outra pessoa.
@@ -118,8 +118,8 @@ Grave só onde for permitido e avise as pessoas que aparecem na imagem.
 
 - **Category:** House & Home. **Tags:** security camera, home camera, webcam. Not "baby
   monitor": it has no sound or alerts, so it isn't built for that.
-- **Contact:** contact@oldphonehomecam.com (Play shows it publicly; also the content rating's contact); website
-  https://oldphonehomecam.com; privacy policy https://oldphonehomecam.com/privacy (from
+- **Contact:** <contact@oldphonehomecam.com> (Play shows it publicly; also the content rating's contact); website
+  <https://oldphonehomecam.com>; privacy policy <https://oldphonehomecam.com/privacy> (from
   [legal/privacy.md](../legal/privacy.md), naming the organization).
 - **Price:** free; contains ads: no; in-app purchases: no.
 
@@ -144,8 +144,9 @@ YouTube can be the review video below.
 ## Console forms (drafted answers)
 
 **App access** ("Sign in details"; at most 500 characters there):
+
 1. Camera tab: allow the camera, tap "I have a cloud account", then "Use a custom server".
-2. Server address https://demo.oldphonehomecam.com, owner password: the reviewer password (in the
+2. Server address <https://demo.oldphonehomecam.com>, owner password: the reviewer password (in the
    Console, never in the repo), then "Sign in & pair".
 3. Type a camera name, tap "Start camera", allow notifications.
 4. It records, also with the screen off. "Stop camera" is in the app and in the notification.
@@ -177,6 +178,7 @@ doesn't apply. The cloud account itself is for adults, as the terms say.
 | Analytics, crash reports, ads | None |
 
 **Foreground service, camera:**
+
 - *What it does:* the app is a home security camera. The camera service records while the
   screen is off, keeping video when something moves and a picture a minute, and sends it to the
   user's home computer.
@@ -217,4 +219,4 @@ restricts it): the app opens Android's battery list instead. No microphone, no l
       there.
 - [x] **The privacy policy online** at oldphonehomecam.com/privacy, with the organization's
       name filled in.
-- [x] **The public repo:** https://github.com/oldphonehomecam/oldphonehomecam.
+- [x] **The public repo:** <https://github.com/oldphonehomecam/oldphonehomecam>.

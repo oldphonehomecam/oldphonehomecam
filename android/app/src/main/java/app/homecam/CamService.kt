@@ -48,8 +48,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
-import org.json.JSONObject
 import kotlin.math.abs
+import org.json.JSONObject
 
 /**
  * The camera, recording in the background: a foreground service, so it keeps going with the
@@ -80,29 +80,38 @@ class CamService : LifecycleService() {
     private val frames = Executors.newSingleThreadExecutor()
     private var provider: ProcessCameraProvider? = null
     private var preview: Preview.SurfaceProvider? = null
+
     /** the bound use cases, turned with the screen (frames come out upright, however the phone stands) */
     private var analysis: ImageAnalysis? = null
     private var shown: Preview? = null
     private val turns = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(id: Int) {}
+
         override fun onDisplayRemoved(id: Int) {}
-        override fun onDisplayChanged(id: Int) { if (id == Display.DEFAULT_DISPLAY) screenTurned() }
+
+        override fun onDisplayChanged(id: Int) {
+            if (id == Display.DEFAULT_DISPLAY) screenTurned()
+        }
     }
+
     @Volatile private var encode = Pair(0, 0)
     private var encoder: Encoder? = null
     private var speaker: Speaker? = null
     private var nextFrameUs = 0L
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
+
     @Volatile var status: String = "{}"
         private set
     private var ticks = 0
     private var name = ""
     private var shownText = ""
+
     /** the camera is open; seconds it hasn't been (another app took it) */
     @Volatile private var cameraOpen = true
     private var wasOpen = false
     private var closedTicks = 0
+
     /** seconds the home can't be reached, and the look for it on this Wi-Fi meanwhile */
     private var awayTicks = 0
     private var looking: Discover? = null
@@ -123,7 +132,12 @@ class CamService : LifecycleService() {
         site = prefs.getString("site", "") ?: ""
         name = prefs.getString("name", "") ?: ""
         try {
-            ServiceCompat.startForeground(this, 1, notification(getString(R.string.camera_on), getString(R.string.notification_connecting)), if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0)
+            ServiceCompat.startForeground(
+                this,
+                1,
+                notification(getString(R.string.camera_on), getString(R.string.notification_connecting)),
+                if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
+            )
         } catch (e: RuntimeException) {
             // Android restarting it in the background (or the camera no longer allowed): a camera
             // starts only from the screen
@@ -144,9 +158,16 @@ class CamService : LifecycleService() {
         // a restart), and the screen and Restarted say so
         prefs.edit().putBoolean("on", true).putInt("boot", Restarted().bootCount(this)).remove("ended").apply()
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).cancel(Restarted.ID)
-        wake = (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homecam:camera").apply { acquire() }
+        wake =
+            (getSystemService(POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "homecam:camera").apply {
+                acquire()
+            }
         @Suppress("DEPRECATION")
-        wifi = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "homecam:upload").apply { acquire() }
+        wifi =
+            (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager).createWifiLock(
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                "homecam:upload"
+            ).apply { acquire() }
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(turns, main)
         if (standing.canDetectOrientation()) standing.enable()
         ProcessCameraProvider.getInstance(this).addListener({
@@ -193,7 +214,13 @@ class CamService : LifecycleService() {
         val scale = b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
         val plugged = b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1) ?: -1
         val pct = if (level >= 0 && scale > 0) level * 100 / scale else -1
-        val charging = if (plugged < 0) -1 else if (plugged > 0) 1 else 0
+        val charging = if (plugged < 0) {
+            -1
+        } else if (plugged > 0) {
+            1
+        } else {
+            0
+        }
         val hot = if (Build.VERSION.SDK_INT >= 29) {
             (getSystemService(POWER_SERVICE) as PowerManager).currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
         } else {
@@ -222,7 +249,8 @@ class CamService : LifecycleService() {
     }
 
     /** How the screen is turned now (a phone's natural side is ROTATION_0). */
-    private fun rotation(): Int = (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+    private fun rotation(): Int =
+        (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
 
     /** How the phone stands, from its motion sensor, as a screen rotation: what is recorded
      *  follows the phone, not the screen (off, or showing the home screen or the lock screen,
@@ -240,10 +268,15 @@ class CamService : LifecycleService() {
                 val side = ((deg + 45) / 90) % 4
                 val off = abs(deg - side * 90).let { minOf(it, 360 - it) }
                 // within 30° of a side, so a phone near the edge between two doesn't flap
-                if (stands == -1 || off <= 30) stands = intArrayOf(Surface.ROTATION_0, Surface.ROTATION_270, Surface.ROTATION_180, Surface.ROTATION_90)[side]
+                if (stands == -1 ||
+                    off <= 30
+                ) {
+                    stands = intArrayOf(Surface.ROTATION_0, Surface.ROTATION_270, Surface.ROTATION_180, Surface.ROTATION_90)[side]
+                }
             }
         }
     }
+
     /** the side the frames should turn to, and the seconds it has held */
     private var wanted = -1
     private var wantedFor = 0
@@ -319,9 +352,15 @@ class CamService : LifecycleService() {
         val front = getSharedPreferences("homecam", MODE_PRIVATE).getBoolean("front", false)
         val lens = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         val cases = mutableListOf<androidx.camera.core.UseCase>(analysis)
-        shown = preview?.let { p -> Preview.Builder().setResolutionSelector(res).setTargetRotation(rotation()).build().also { it.surfaceProvider = p } }
+        shown =
+            preview?.let { p ->
+                Preview.Builder().setResolutionSelector(res).setTargetRotation(rotation()).build().also { it.surfaceProvider = p }
+            }
         shown?.let { cases.add(it) }
-        frames.execute { encoder?.stop(); encoder = null }
+        frames.execute {
+            encoder?.stop()
+            encoder = null
+        }
         prov.unbindAll()
         val camera = prov.bindToLifecycle(this, lens, *cases.toTypedArray())
         camera.cameraInfo.cameraState.removeObservers(this)
@@ -388,12 +427,14 @@ class CamService : LifecycleService() {
     private fun notification(headline: String, line: String): Notification {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         nm.deleteNotificationChannel("camera")
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.camera_on), NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = getString(R.string.notification_camera_channel_description)
-            setSound(null, null)
-            enableVibration(false)
-            setShowBadge(false)
-        })
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL, getString(R.string.camera_on), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = getString(R.string.notification_camera_channel_description)
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
+        )
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, CamService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
@@ -432,8 +473,14 @@ private class Speaker(private val handle: Long, private val audio: AudioManager,
     private fun play(v: ShortArray) {
         val n = v.size - 1
         val track = AudioTrack.Builder()
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-            .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(RATE).setChannelMask(
+                    AudioFormat.CHANNEL_OUT_MONO
+                ).build()
+            )
             .setTransferMode(AudioTrack.MODE_STATIC)
             .setBufferSizeInBytes(n * 2)
             .build()
@@ -442,7 +489,8 @@ private class Speaker(private val handle: Long, private val audio: AudioManager,
         try {
             check(track.write(v, 1, n) == n) { "not all of it fits" }
             // not a headset someone left connected
-            track.preferredDevice = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            track.preferredDevice =
+                audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, wanted, 0)
             track.play()
             Native.voiced(handle, "")
@@ -469,7 +517,9 @@ private class Speaker(private val handle: Long, private val audio: AudioManager,
 /** The hardware H.264 encoder: frames in, Annex B out to the core (a thread drains it). */
 private class Encoder(val handle: Long, val w: Int, val h: Int, val fps: Int) {
     private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+
     @Volatile private var on = true
+
     /** when the last key frame was, or was asked for */
     @Volatile private var keyUs = 0L
     private val drain: Thread
@@ -482,7 +532,16 @@ private class Encoder(val handle: Long, val w: Int, val h: Int, val fps: Int) {
     init {
         val f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h)
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-        f.setInteger(MediaFormat.KEY_BIT_RATE, if (h > 720) 4_000_000 else if (h > 480) 2_500_000 else 1_200_000)
+        f.setInteger(
+            MediaFormat.KEY_BIT_RATE,
+            if (h > 720) {
+                4_000_000
+            } else if (h > 480) {
+                2_500_000
+            } else {
+                1_200_000
+            }
+        )
         f.setInteger(MediaFormat.KEY_FRAME_RATE, fps)
         f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
         codec.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -508,7 +567,11 @@ private class Encoder(val handle: Long, val w: Int, val h: Int, val fps: Int) {
     private fun drainLoop() {
         val info = MediaCodec.BufferInfo()
         while (on) {
-            val i = try { codec.dequeueOutputBuffer(info, 20_000) } catch (e: IllegalStateException) { break }
+            val i = try {
+                codec.dequeueOutputBuffer(info, 20_000)
+            } catch (e: IllegalStateException) {
+                break
+            }
             if (i < 0) continue
             val buf = codec.getOutputBuffer(i)
             if (buf != null && info.size > 0) {
@@ -530,7 +593,9 @@ private class Encoder(val handle: Long, val w: Int, val h: Int, val fps: Int) {
     fun stop() {
         on = false
         drain.join(500)
-        try { codec.stop() } catch (_: IllegalStateException) {}
+        try {
+            codec.stop()
+        } catch (_: IllegalStateException) {}
         codec.release()
     }
 }

@@ -1,0 +1,10 @@
+{
+  "config": {
+    // long lines are links and tables
+    "MD013": false,
+    "MD060": false,
+    // a few tables and screenshots need HTML
+    "MD033": false,
+    "MD024": { "siblings_only": true }
+  }
+}

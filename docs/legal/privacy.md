@@ -3,6 +3,7 @@
 Last updated: [DATE]
 
 **In short:**
+
 - With the free services, your video stays on your own computer. My server only gives your
   home a free secure address. For that it keeps a random id and a hash of a secret, never video.
 - On the cloud plan, I store your home's video and pictures for you, for up to 180 days,
@@ -67,7 +68,7 @@ and nothing about you.
 
 **Let's Encrypt.** Your home talks to Let's Encrypt directly, not through me, and sends it no
 email address. Let's Encrypt sees your home's public internet address. Its own privacy policy
-applies: https://letsencrypt.org/privacy/.
+applies: <https://letsencrypt.org/privacy/>.
 
 ## 4. The cloud plan
 
@@ -75,6 +76,7 @@ The cloud plan either keeps a copy of your home, or runs your home for you (your
 straight to my server). Either way, my server keeps:
 
 **Your footage** (you decide; I store it for you):
+
 - **video,** recorded while something moves. There's no sound: the apps don't record audio;
 - **pictures:** one a minute while nothing moves, and one for each video;
 - **video records:** when each video started and ended, and which camera took it;
@@ -113,7 +115,7 @@ Stripe takes payments on its own page. I never see or store your card number. St
 your name, email, country, your plan, and whether and when you paid. It may show me your card's
 brand and last 4 digits. I use this to run your account and keep the tax records the law asks
 for. Stripe uses data for its own purposes too, such as fraud checks, under
-https://stripe.com/privacy.
+<https://stripe.com/privacy>.
 
 ## 6. The website, the app and support
 
@@ -200,6 +202,7 @@ cameras.
 ## 11. Your rights
 
 Everyone gets the same rights, wherever they live. You can ask me to:
+
 - show you the data I have about you, and give you a copy you can take elsewhere;
 - correct it;
 - delete it;

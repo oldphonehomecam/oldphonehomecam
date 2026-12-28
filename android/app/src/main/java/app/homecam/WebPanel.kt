@@ -52,7 +52,7 @@ class WebPanel(
     private val ctx: Activity,
     private val ui: Ui,
     private val onOpenCamera: (site: String?) -> Unit,
-    private val onRouteChanged: (path: String) -> Unit = {},
+    private val onRouteChanged: (path: String) -> Unit = {}
 ) {
     private val main = Handler(Looper.getMainLooper())
     private var allowedHost: String = ""
@@ -60,6 +60,7 @@ class WebPanel(
 
     /** The video shown over the whole screen, how to tell the page it closed, and how the screen turned before. */
     private class Full(val box: View, val closed: WebChromeClient.CustomViewCallback, val turned: Int)
+
     private var full: Full? = null
 
     private val progressBar = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -103,7 +104,10 @@ class WebPanel(
 
             // without these two, a web view turns its videos' full screen button off
             override fun onShowCustomView(video: View, closed: CustomViewCallback) = showFull(video, closed)
-            override fun onHideCustomView() { leaveFull() }
+
+            override fun onHideCustomView() {
+                leaveFull()
+            }
         }
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -156,7 +160,9 @@ class WebPanel(
         errorLine.text = ctx.getString(R.string.web_update_help, major)
         errorAction.text = ctx.getString(R.string.web_update_action)
         errorAction.setOnClickListener {
-            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${v.packageName}"))) }
+            runCatching {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=${v.packageName}")))
+            }
         }
         progressBar.visibility = View.GONE
         errorBox.visibility = View.VISIBLE
@@ -228,10 +234,23 @@ class WebPanel(
     }
 
     fun canGoBack(): Boolean = webView.canGoBack()
-    fun goBack() { webView.goBack() }
-    fun onPause() { webView.onPause() }
-    fun onResume() { webView.onResume() }
-    fun destroy() { leaveFull(); webView.destroy() }
+
+    fun goBack() {
+        webView.goBack()
+    }
+
+    fun onPause() {
+        webView.onPause()
+    }
+
+    fun onResume() {
+        webView.onResume()
+    }
+
+    fun destroy() {
+        leaveFull()
+        webView.destroy()
+    }
 
     private inner class DownloadBridge {
         @JavascriptInterface
@@ -259,13 +278,11 @@ class WebPanel(
 
         /** The app's saved per-app language tags (empty when following the phone). */
         @JavascriptInterface
-        fun appLanguage(): String =
-            AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        fun appLanguage(): String = AppCompatDelegate.getApplicationLocales().toLanguageTags()
 
         /** The phone's system language tags, unaffected by the per-app locale. */
         @JavascriptInterface
-        fun systemLanguage(): String =
-            Resources.getSystem().configuration.locales.toLanguageTags()
+        fun systemLanguage(): String = Resources.getSystem().configuration.locales.toLanguageTags()
 
         /** Switch the app's per-app locale (empty string = Automatic / follow the phone). */
         @JavascriptInterface
@@ -323,7 +340,19 @@ class WebPanel(
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).apply { mkdirs() }
         val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
         // never over another file
-        val file = generateSequence(0) { it + 1 }.map { File(dir, if (it == 0) name else "${name.take(dot)}-$it${name.drop(dot)}") }.first { !it.exists() }
+        val file =
+            generateSequence(0) { it + 1 }.map {
+                File(
+                    dir,
+                    if (it ==
+                        0
+                    ) {
+                        name
+                    } else {
+                        "${name.take(dot)}-$it${name.drop(dot)}"
+                    }
+                )
+            }.first { !it.exists() }
         file.writeBytes(bytes)
         // and the gallery finds it
         MediaScannerConnection.scanFile(ctx, arrayOf(file.path), null, null)
@@ -350,13 +379,18 @@ class WebPanel(
             true
         }.getOrDefault(false)
         main.post {
-            Toast.makeText(ctx, if (ok) ctx.getString(R.string.web_video_saved, safeName) else ctx.getString(R.string.web_video_not_saved, safeName), Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                ctx,
+                if (ok) ctx.getString(R.string.web_video_saved, safeName) else ctx.getString(R.string.web_video_not_saved, safeName),
+                Toast.LENGTH_SHORT
+            ).show()
         }
     }
 
     private companion object {
         /** the request for the permission to save */
         const val SAVE = 5
+
         /** what the pages need (WebAssembly, colours): Chrome 111, of 2023 */
         const val OLDEST_WEB_VIEW = 111
     }

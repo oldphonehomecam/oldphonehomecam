@@ -1,0 +1,88 @@
+# The words the dictionary (docs/DICTIONARY.md) replaces, for tools/rules/terms.py. A word counts
+# inside names too: siteId, SITE_ID and site-id all hold "site". Both repos follow this list.
+
+# files where old words stay: what happened then, other people's words, words of other languages
+skip = [
+  '^docs/dictionary\.toml$',
+  '^docs/DICTIONARY\.md$',
+  '^docs/(QA|PROOFS|ROADMAP|SPEED-RESEARCH)\.md$',
+  '^docs/design/',
+  '^LICENSE$',
+  '(^|/)gradlew',
+  '\.lock$',
+  '(^|/)(de|es|fr|pt)\.rs$',
+  '/values-\w+/',
+  '^tools/allow/',
+]
+
+# where such a word means something else, or is a name we don't choose (regular expressions)
+fine = [
+  # the product
+  '(?i)old[- ]?phone[- ]?home[- ]?cams?',
+  '(?i)web ?cams?\b',
+  '(?i)rpi-?cam',
+  '(?i)web-?sites?',
+  # HTTP, browsers, passkeys
+  '(?i)user[-_ ]?agent',
+  '(?i)same-?site',
+  '(?i)cross-site',
+  '(?i)session_?storage',
+  '(?i)user[-_]?(select|verification|verified|present|handle|gesture)',
+  '(?i)get_?user_?media\w*',
+  'clip-path|clipToOutline|ClipData|clipData|overflow(-[xy])?: clip',
+  'PublicKeyCredentialUserEntity|"user"|\buser:',
+  # systemd, Linux, Windows, Docker
+  '--user\b|systemd user|user (services?|units?)|\.config/systemd/user|%u\b|USER=|\$USER|graphical-session\S*',
+  '(?i)windows-user|<user>|<windows-user>',
+  # AI agents that install or change the program
+  'AGENTS\.md|AI agents?',
+  '(?i)self-hosted',
+]
+
+[[term]]
+use = "home"
+not = ["site", "sites"]
+
+[[term]]
+use = "account"
+not = ["user", "users", "uid", "uids"]
+
+[[term]]
+use = "computer"
+not = ["agent", "agents", "peer", "peers"]
+
+[[term]]
+use = "camera"
+not = ["cam", "cams"]
+
+[[term]]
+use = "cloud"
+not = ["hosted"]
+
+[[term]]
+use = "recording"
+not = ["period", "periods"]
+
+[[term]]
+use = "video"
+not = ["clip", "clips"]
+
+[[term]]
+use = "picture"
+not = ["thumb", "thumbs", "thumbnail", "snapshot", "snapshots"]
+
+[[term]]
+use = "outbox"
+not = ["uplink"]
+
+[[term]]
+use = "orientation"
+not = ["stand", "stands"]
+
+[[term]]
+use = "login (a signed-in device) or connection (an open socket)"
+not = ["session", "sessions"]
+
+[[term]]
+use = "viewer"
+not = ["watcher", "watchers"]

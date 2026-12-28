@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 proto = { path = "../proto" }
-store = { path = "../store", features = ["db"] }
+store = { path = "../store" }
 jpeg-decoder = { version = "0.3.2", default-features = false }
 os = { path = "../os" }
 rten = "0.28"

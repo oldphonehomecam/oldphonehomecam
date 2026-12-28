@@ -16,7 +16,9 @@ fi
 CONF="${XDG_CONFIG_HOME:-$HOME/.config}/homecam"
 # this machine's settings, as install.sh wrote them
 ENV_FILE="${HOMECAM_ENV:-$CONF/homecam.env}"
-[[ -f $ENV_FILE ]] || { echo "No settings in $ENV_FILE: set this home up with $ROOT/install.sh" >&2; exit 1; }
+[[ -f $ENV_FILE ]] || {
+  echo "No settings in $ENV_FILE: set this home up with $ROOT/install.sh" >&2; exit 1
+}
 # Preserve explicit caller overrides for common runtime settings
 declare -A _caller=()
 for _k in STORE_DIR SITE INDEX_FILE AGENT_HTTP AGENT_HTTPS NAMES_SERVER WEB_DIR PUBLIC_URL; do

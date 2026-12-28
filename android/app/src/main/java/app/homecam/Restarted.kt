@@ -21,7 +21,8 @@ class Restarted : BroadcastReceiver() {
     }
 
     /** How many times the phone has started; -1 where Android doesn't say. */
-    fun bootCount(ctx: Context): Int = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
+    fun bootCount(ctx: Context): Int =
+        android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1)
 
     override fun onReceive(ctx: Context, intent: Intent) {
         val prefs = ctx.getSharedPreferences("homecam", Context.MODE_PRIVATE)
@@ -33,21 +34,42 @@ class Restarted : BroadcastReceiver() {
         }
         prefs.edit().putBoolean("on", false).putString("ended", if (update) "update" else "restart").apply()
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.createNotificationChannel(NotificationChannel("stopped", ctx.getString(R.string.notification_stopped_channel), NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = ctx.getString(R.string.notification_stopped_channel_description)
-        })
+        nm.createNotificationChannel(
+            NotificationChannel(
+                "stopped",
+                ctx.getString(R.string.notification_stopped_channel),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = ctx.getString(R.string.notification_stopped_channel_description)
+            }
+        )
         val start = PendingIntent.getActivity(
-            ctx, ID,
-            Intent(ctx, MainActivity::class.java).putExtra(START, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ctx,
+            ID,
+            Intent(ctx, MainActivity::class.java).putExtra(START, true).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            ),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val name = prefs.getString("name", "") ?: ""
-        nm.notify(ID, NotificationCompat.Builder(ctx, "stopped")
-            .setContentTitle(if (name.isEmpty()) ctx.getString(R.string.notification_camera_off) else ctx.getString(R.string.notification_camera_off_named, name))
-            .setContentText(ctx.getString(if (update) R.string.notification_app_updated else R.string.notification_phone_restarted))
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentIntent(start)
-            .setAutoCancel(true)
-            .build())
+        nm.notify(
+            ID,
+            NotificationCompat.Builder(ctx, "stopped")
+                .setContentTitle(
+                    if (name.isEmpty()) {
+                        ctx.getString(R.string.notification_camera_off)
+                    } else {
+                        ctx.getString(
+                            R.string.notification_camera_off_named,
+                            name
+                        )
+                    }
+                )
+                .setContentText(ctx.getString(if (update) R.string.notification_app_updated else R.string.notification_phone_restarted))
+                .setSmallIcon(android.R.drawable.ic_menu_camera)
+                .setContentIntent(start)
+                .setAutoCancel(true)
+                .build()
+        )
     }
 }

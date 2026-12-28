@@ -44,9 +44,9 @@ import com.google.zxing.BinaryBitmap
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
-import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
+import org.json.JSONObject
 
 /**
  * The app's one screen: this phone as a camera for either your Cloud Account (default, 1 QR scan
@@ -55,6 +55,7 @@ import kotlin.concurrent.thread
  */
 class MainActivity : AppCompatActivity() {
     private enum class Mode { Cloud, Local }
+
     private enum class Tab { Watch, Camera, Account }
 
     private lateinit var ui: Ui
@@ -131,7 +132,9 @@ class MainActivity : AppCompatActivity() {
     private var showCustomServer = false
     private var showManualAgent = false
     private var needCode = false
+
     @Volatile private var scanningQr = false
+
     @Volatile private var qrBusy = false
 
     /** a home this Wi-Fi announced, and whether the first look (8 s) is over */
@@ -153,8 +156,16 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(saved)
         ui = Ui(this)
         mode = if (prefs.getString("mode", "local") == "cloud") Mode.Cloud else Mode.Local
-        discover = Discover(this) { f -> if (found == null) { found = f; runOnUiThread { refresh() } } }
-        scroll = ScrollView(this).apply { isFillViewport = true; addView(column()) }
+        discover = Discover(this) { f ->
+            if (found == null) {
+                found = f
+                runOnUiThread { refresh() }
+            }
+        }
+        scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(column())
+        }
         stageView = stage()
         root = LinearLayout(this).apply {
             setBackgroundColor(ui.bg)
@@ -166,7 +177,7 @@ class MainActivity : AppCompatActivity() {
             this,
             ui,
             onOpenCamera = { site -> runOnUiThread { openCameraForSite(site) } },
-            onRouteChanged = { path -> syncTabFromRoute(path) },
+            onRouteChanged = { path -> syncTabFromRoute(path) }
         )
         lanWatchBox = buildLanWatchBox()
         val content = FrameLayout(this).apply {
@@ -182,22 +193,28 @@ class MainActivity : AppCompatActivity() {
             addView(bottomBar(), LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         ViewCompat.setOnApplyWindowInsetsListener(shell) { v, insets ->
-            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            val b =
+                insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
+                )
             v.setPadding(b.left, b.top, b.right, b.bottom)
             insets
         }
         setContentView(shell)
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (webPanel.leaveFull()) return
-                if (tab != Tab.Camera && webPanel.canGoBack()) {
-                    webPanel.goBack()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (webPanel.leaveFull()) return
+                    if (tab != Tab.Camera && webPanel.canGoBack()) {
+                        webPanel.goBack()
+                    } else {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
             }
-        })
+        )
         val savedTab = saved?.getString("tab")
         val initialTab = when {
             savedTab != null -> when (savedTab) {
@@ -205,7 +222,9 @@ class MainActivity : AppCompatActivity() {
                 "account" -> if (mode == Mode.Cloud) Tab.Account else Tab.Watch
                 else -> Tab.Camera
             }
+
             CamService.running != null || intent?.getBooleanExtra(Restarted.START, false) == true -> Tab.Camera
+
             // a new phone is here to become a camera
             else -> when (prefs.getString("tab", "camera")) {
                 "watch" -> Tab.Watch
@@ -269,7 +288,10 @@ class MainActivity : AppCompatActivity() {
             discover.stop()
             discover.start()
             refreshLanWatch()
-            main.postDelayed({ looked = true; refresh() }, 8_000)
+            main.postDelayed({
+                looked = true
+                refresh()
+            }, 8_000)
         }
         lanGuide = guideButton()
         val switchCloud = ui.button(getString(R.string.setup_cloud_account), Ui.Kind.Quiet) {
@@ -321,7 +343,10 @@ class MainActivity : AppCompatActivity() {
                 discover.stop()
                 discover.start()
                 refreshLanWatch()
-                main.postDelayed({ looked = true; refresh() }, 8_000)
+                main.postDelayed({
+                    looked = true
+                    refresh()
+                }, 8_000)
             }
         } else {
             lanWatchTitle.text = getString(R.string.watch_searching)
@@ -387,11 +412,13 @@ class MainActivity : AppCompatActivity() {
                     webPanel.open("${serverOrigin()}/watch")
                 }
             }
+
             Tab.Account -> {
                 lanWatchBox.visibility = View.GONE
                 webPanel.view.visibility = View.VISIBLE
                 webPanel.open("${serverOrigin()}/account")
             }
+
             Tab.Camera -> {
                 lanWatchBox.visibility = View.GONE
                 webPanel.view.visibility = View.GONE
@@ -461,21 +488,37 @@ class MainActivity : AppCompatActivity() {
 
     private val turns = object : DisplayManager.DisplayListener {
         private var last = -1
+
         override fun onDisplayAdded(id: Int) {}
+
         override fun onDisplayRemoved(id: Int) {}
+
         override fun onDisplayChanged(id: Int) {
             val r = (getSystemService(DISPLAY_SERVICE) as DisplayManager).getDisplay(id)?.rotation ?: return
             if (id != Display.DEFAULT_DISPLAY || r == last) return
             last = r
-            if (CamService.running == null) { previewOn = false; refresh() }
+            if (CamService.running == null) {
+                previewOn = false
+                refresh()
+            }
         }
     }
 
     private fun stage(): View {
-        preview = PreviewView(this).apply { scaleType = PreviewView.ScaleType.FIT_CENTER; contentDescription = getString(R.string.camera_preview_description) }
+        preview =
+            PreviewView(this).apply {
+                scaleType = PreviewView.ScaleType.FIT_CENTER
+                contentDescription = getString(R.string.camera_preview_description)
+            }
         badge = ui.badge()
-        watching = ui.badge().apply { text = getString(R.string.camera_viewer_badge); visibility = View.GONE }
-        lens = ui.button(getString(R.string.camera_switch_front), Ui.Kind.OnPicture) { switchLens() }.apply { background = ui.round(ui.scrim, 6, 1, Color.argb(178, 255, 255, 255)) }
+        watching = ui.badge().apply {
+            text = getString(R.string.camera_viewer_badge)
+            visibility = View.GONE
+        }
+        lens =
+            ui.button(getString(R.string.camera_switch_front), Ui.Kind.OnPicture) {
+                switchLens()
+            }.apply { background = ui.round(ui.scrim, 6, 1, Color.argb(178, 255, 255, 255)) }
         msgTitle = ui.text("", 18f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
         msgLine = ui.text("", 16f, Color.WHITE).apply { gravity = Gravity.CENTER }
         msgButton = ui.button("", Ui.Kind.OnPicture) {}
@@ -523,7 +566,11 @@ class MainActivity : AppCompatActivity() {
         // Cloud setup: Scan QR (primary, 0 typing) OR password sign-in (default server built-in)
         scanQrBtn = ui.button(getString(R.string.setup_scan_qr), Ui.Kind.Primary) { startQrScan() }
         cancelScanBtn = ui.button(getString(R.string.setup_cancel_qr), Ui.Kind.Secondary) { stopQrScan() }.apply { visibility = View.GONE }
-        val (srvBox, srv) = ui.field(getString(R.string.setup_server_address), getString(R.string.setup_default_server, Join.DEFAULT_SERVER), uri = true)
+        val (srvBox, srv) = ui.field(
+            getString(R.string.setup_server_address),
+            getString(R.string.setup_default_server, Join.DEFAULT_SERVER),
+            uri = true
+        )
         serverBox = srvBox.apply { visibility = View.GONE }
         server = srv.apply { setText(prefs.getString("server", Join.DEFAULT_SERVER)?.ifBlank { Join.DEFAULT_SERVER }) }
         val (passBox, pw) = ui.field(getString(R.string.setup_owner_password), getString(R.string.setup_password_help), password = true)
@@ -600,16 +647,26 @@ class MainActivity : AppCompatActivity() {
             addView(switchHome, ui.gap(top = 4, w = ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
-        battery = ui.notice(Ui.Tone.Info, getString(R.string.camera_battery_optimization), getString(R.string.camera_battery_optimization_help), ui.button(getString(R.string.camera_open_battery_settings)) {
-            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        })
+        battery =
+            ui.notice(
+                Ui.Tone.Info,
+                getString(R.string.camera_battery_optimization),
+                getString(R.string.camera_battery_optimization_help),
+                ui.button(getString(R.string.camera_open_battery_settings)) {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            )
 
         return ui.column().apply {
             addView(offNotice, ui.gap(bottom = 4))
             addView(setupBox, ui.gap(top = 4))
             addView(readyBox, ui.gap(top = 12))
             addView(battery, ui.gap(top = 16))
-            for (t in listOf(getString(R.string.camera_tip_place), getString(R.string.camera_tip_point), getString(R.string.camera_screen_off_help))) {
+            for (t in listOf(
+                getString(R.string.camera_tip_place),
+                getString(R.string.camera_tip_point),
+                getString(R.string.camera_screen_off_help)
+            )) {
                 addView(ui.muted(getString(R.string.camera_tip_bullet, t), 14f), ui.gap(top = 8))
             }
         }
@@ -621,12 +678,27 @@ class MainActivity : AppCompatActivity() {
         val status = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            addView(ui.dot(ui.live), LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { topMargin = ui.dp(9); marginEnd = ui.dp(12) })
-            addView(ui.column().apply { addView(headline); addView(sub, ui.gap(top = 2)) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(
+                ui.dot(ui.live),
+                LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply {
+                    topMargin = ui.dp(9)
+                    marginEnd = ui.dp(12)
+                }
+            )
+            addView(
+                ui.column().apply {
+                    addView(headline)
+                    addView(sub, ui.gap(top = 2))
+                },
+                LinearLayout.LayoutParams(0, -2, 1f)
+            )
         }
         notices = ui.column()
         foldHint = ui.text(getString(R.string.camera_details_show), 14f, ui.accent, bold = true)
-        foldBody = ui.column().apply { visibility = View.GONE; setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(12)) }
+        foldBody = ui.column().apply {
+            visibility = View.GONE
+            setPadding(ui.dp(16), 0, ui.dp(16), ui.dp(12))
+        }
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -636,14 +708,25 @@ class MainActivity : AppCompatActivity() {
             isFocusable = true
             addView(ui.text(getString(R.string.camera_details), bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(foldHint)
-            setOnClickListener { detailsOpen = !detailsOpen; detailsKey = ""; refresh() }
+            setOnClickListener {
+                detailsOpen = !detailsOpen
+                detailsKey = ""
+                refresh()
+            }
         }
         return ui.column().apply {
             addView(status)
             addView(ui.button(getString(R.string.camera_stop), Ui.Kind.Danger) { stopCamera() }, ui.gap(top = 12))
             addView(ui.muted(getString(R.string.camera_screen_off_help), 14f), ui.gap(top = 8))
             addView(notices, ui.gap(top = 4))
-            addView(ui.column().apply { background = ui.round(ui.surface, 14); addView(head); addView(foldBody) }, ui.gap(top = 16))
+            addView(
+                ui.column().apply {
+                    background = ui.round(ui.surface, 14)
+                    addView(head)
+                    addView(foldBody)
+                },
+                ui.gap(top = 16)
+            )
         }
     }
 
@@ -657,7 +740,10 @@ class MainActivity : AppCompatActivity() {
         }
         (getSystemService(DISPLAY_SERVICE) as DisplayManager).registerDisplayListener(turns, main)
         discover.start()
-        main.postDelayed({ looked = true; refresh() }, 8_000)
+        main.postDelayed({
+            looked = true
+            refresh()
+        }, 8_000)
         loop()
     }
 
@@ -713,17 +799,32 @@ class MainActivity : AppCompatActivity() {
             wasOn = on
             @Suppress("DEPRECATION")
             root.announceForAccessibility(if (on) getString(R.string.camera_announce_on) else getString(R.string.camera_announce_off))
-            if (on) title.post { title.requestFocus(); title.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED) } else previewOn = false
+            if (on) {
+                title.post {
+                    title.requestFocus()
+                    title.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED)
+                }
+            } else {
+                previewOn = false
+            }
         }
         offGroup.visibility = if (on) View.GONE else View.VISIBLE
         onGroup.visibility = if (on) View.VISIBLE else View.GONE
-        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (on) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
+        }
         val home = prefs.getString("home", "") ?: ""
         title.text = if (on) prefs.getString("name", "") else getString(R.string.camera_setup_title)
         lead.text = if (home.isNotEmpty() && isPaired()) {
             val label = if (prefs.getString("mode", "local") == "cloud") R.string.camera_for_cloud_home else R.string.camera_for_wifi_home
             getString(label, home)
-        } else ""
+        } else {
+            ""
+        }
         lead.visibility = if (lead.text.isEmpty()) View.GONE else View.VISIBLE
         if (svc != null) showOn(JSONObject(svc.status)) else showOff()
     }
@@ -747,7 +848,15 @@ class MainActivity : AppCompatActivity() {
             notices.removeAllViews()
             for (n in shown.notices) notices.addView(ui.notice(n.tone, n.title, n.line), ui.gap(top = 12))
             if (noNotify) {
-                notices.addView(ui.notice(Ui.Tone.Warn, getString(R.string.camera_notifications_off), getString(R.string.camera_notifications_help), ui.button(getString(R.string.camera_allow_notifications)) { allowNotifications() }), ui.gap(top = 12))
+                notices.addView(
+                    ui.notice(
+                        Ui.Tone.Warn,
+                        getString(R.string.camera_notifications_off),
+                        getString(R.string.camera_notifications_help),
+                        ui.button(getString(R.string.camera_allow_notifications)) { allowNotifications() }
+                    ),
+                    ui.gap(top = 12)
+                )
             }
         }
         foldHint.text = if (detailsOpen) getString(R.string.camera_details_hide) else getString(R.string.camera_details_show)
@@ -771,7 +880,11 @@ class MainActivity : AppCompatActivity() {
             offNotice.removeAllViews()
             when {
                 ended == null -> {}
-                ended.isEmpty() -> offNotice.addView(ui.notice(Ui.Tone.Info, getString(R.string.camera_off_notice), getString(R.string.camera_off_help)))
+
+                ended.isEmpty() -> offNotice.addView(
+                    ui.notice(Ui.Tone.Info, getString(R.string.camera_off_notice), getString(R.string.camera_off_help))
+                )
+
                 else -> offNotice.addView(ui.notice(Ui.Tone.Danger, getString(R.string.camera_stopped_notice), Words.stopped(this, ended)))
             }
         }
@@ -809,7 +922,8 @@ class MainActivity : AppCompatActivity() {
         badge.text = if (scanningQr) getString(R.string.setup_qr_aim) else getString(R.string.camera_not_recording)
         badge.setCompoundDrawablesRelative(null, null, null, null)
         lens.visibility = if (previewOn && lenses > 1 && msg.visibility == View.GONE) View.VISIBLE else View.GONE
-        lens.text = if (prefs.getBoolean("front", false)) getString(R.string.camera_switch_back) else getString(R.string.camera_switch_front)
+        lens.text =
+            if (prefs.getBoolean("front", false)) getString(R.string.camera_switch_back) else getString(R.string.camera_switch_front)
     }
 
     private fun liveDot() = GradientDrawable().apply {
@@ -823,11 +937,19 @@ class MainActivity : AppCompatActivity() {
         if (allowed && prefs.contains("denied_camera")) prefs.edit().remove("denied_camera").apply()
         if (!allowed) {
             if (prefs.getBoolean("denied_camera", false) && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-                stageMessage(getString(R.string.camera_permission_blocked), getString(R.string.camera_permission_settings_help), getString(R.string.camera_open_settings)) {
+                stageMessage(
+                    getString(R.string.camera_permission_blocked),
+                    getString(R.string.camera_permission_settings_help),
+                    getString(R.string.camera_open_settings)
+                ) {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }
             } else {
-                stageMessage(getString(R.string.camera_permission_needed), getString(R.string.camera_permission_help), getString(R.string.camera_allow)) { askCamera() }
+                stageMessage(
+                    getString(R.string.camera_permission_needed),
+                    getString(R.string.camera_permission_help),
+                    getString(R.string.camera_allow)
+                ) { askCamera() }
             }
             return
         }
@@ -846,7 +968,7 @@ class MainActivity : AppCompatActivity() {
                     stageMessage(getString(R.string.camera_missing), getString(R.string.camera_missing_help), null) {}
                     return@addListener
                 }
-                val useFront = prefs.getBoolean("front", false) && front || !back
+                val useFront = (prefs.getBoolean("front", false) && front) || !back
                 val selector = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
                 val prev = Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider }
                 prov.unbindAll()
@@ -882,8 +1004,12 @@ class MainActivity : AppCompatActivity() {
             val stride = yPlane.rowStride
             val w = image.width
             val h = image.height
-            val rowData = if (stride == w) data else ByteArray(w * h).also { out ->
-                for (r in 0 until h) System.arraycopy(data, r * stride, out, r * w, w)
+            val rowData = if (stride == w) {
+                data
+            } else {
+                ByteArray(w * h).also { out ->
+                    for (r in 0 until h) System.arraycopy(data, r * stride, out, r * w, w)
+                }
             }
             val source = PlanarYUVLuminanceSource(rowData, w, h, 0, 0, w, h, false)
             val result = runCatching { reader.decode(BinaryBitmap(HybridBinarizer(source))) }.getOrNull() ?: return
@@ -1044,7 +1170,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun busy() = stageMessage(getString(R.string.camera_busy), getString(R.string.camera_busy_help), getString(R.string.try_again)) { previewOn = false; refresh() }
+    private fun busy() =
+        stageMessage(getString(R.string.camera_busy), getString(R.string.camera_busy_help), getString(R.string.try_again)) {
+            previewOn = false
+            refresh()
+        }
 
     private fun stageMessage(t: String, line: String, button: String?, action: () -> Unit) {
         msg.visibility = View.VISIBLE
@@ -1133,7 +1263,9 @@ class MainActivity : AppCompatActivity() {
                 start.text = getString(R.string.camera_start)
                 when {
                     home != null -> go(secureFirst(home, addr), home.getString("id"), home.getString("name"), "local")
+
                     savedSite.isNotEmpty() && !editHome -> go(addresses(listOf(addr, savedAgent)), savedSite, savedHome, "local")
+
                     else -> {
                         showManualAgent = true
                         showError(nameErr, getString(R.string.setup_home_unreachable))
@@ -1144,11 +1276,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun addresses(list: List<String>): String = list.flatMap { it.split(' ') }.filter { it.isNotBlank() }.distinct().joinToString(" ")
+    private fun addresses(list: List<String>): String =
+        list.flatMap { it.split(' ') }.filter { it.isNotBlank() }.distinct().joinToString(" ")
 
-    private fun named(a: String): Boolean = a.startsWith("https://") && a.removePrefix("https://").substringBefore(':').any { it.isLetter() }
+    private fun named(a: String): Boolean =
+        a.startsWith("https://") && a.removePrefix("https://").substringBefore(':').any { it.isLetter() }
 
-    private fun secureFirst(home: JSONObject, a: String): String = addresses(listOfNotNull(home.optString("secure").takeIf { named(it) }, a))
+    private fun secureFirst(home: JSONObject, a: String): String =
+        addresses(listOfNotNull(home.optString("secure").takeIf { named(it) }, a))
 
     private fun find(a: String): JSONObject? {
         if (a.isEmpty()) return null

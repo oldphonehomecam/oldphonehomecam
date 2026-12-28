@@ -1,0 +1,36 @@
+[files]
+# other languages: their words aren't English
+extend-exclude = [
+  "**/values-*/*",
+  "**/words/de.rs",
+  "**/words/es.rs",
+  "**/words/fr.rs",
+  "**/words/pt.rs",
+  "**/account_mail.rs",
+  "**/icons/*",
+  "docs/design/08-play-store.md",
+]
+ignore-hidden = false
+
+[default]
+extend-ignore-re = [
+  "hel1",    # a Hetzner place
+  "-DOUT",
+  "\"abd\"", # a wrong answer in a test
+]
+
+[default.extend-words]
+proxys = "proxys" # "the proxy's" in a test's name
+ein = "ein"       # German, in tests
+# MP4 boxes, a passkey's key format, the network of the recognition model, NSIS's own words
+trak = "trak"
+trun = "trun"
+cose = "cose"
+nd = "nd"
+cpy = "cpy"
+# a passkey's wire name for "for", a Stripe product type
+fo = "fo"
+softwares = "softwares"
+# "you're" and "they're" as names in code
+youre = "youre"
+theyre = "theyre"

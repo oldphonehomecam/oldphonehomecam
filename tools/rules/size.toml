@@ -1,0 +1,10 @@
+# The most lines of code a file may have, and the files the rule isn't for (each with its reason).
+most = 100
+
+[[exempt]]
+path = '(^|/)gradlew(\.bat)?$'
+why = "written by Gradle"
+
+[[exempt]]
+path = '^web/Cargo\.toml$'
+why = "the browser features web-sys turns on, one a line"

@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "the made-up tokens of tests"
+regexes = ["0123456789abcdef0123456789abcdef", "attacker-pw-123"]

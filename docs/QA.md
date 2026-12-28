@@ -1,10 +1,12 @@
+# QA results
+
 The cases every regression runs are in [QA-SPECS.md](QA-SPECS.md); this file keeps the results of each round.
 
-# QA round 1 (2026-12-10)
+## QA round 1 (2026-12-10)
 
 Exploratory testing in headless Chrome against a test server and agent on the laptop, with a fake camera playing real kitchen footage, plus a scripted hostile LAN client. The kitchen recorder and its store were not touched. Plan: 28 cases in camera, viewer and agent/server groups; the ones run are below, the rest are listed at the end.
 
-## Findings, most severe first
+### Findings, most severe first
 
 | # | Case | What happens | Severity | Fix direction |
 |---|---|---|---|---|
@@ -26,7 +28,7 @@ Exploratory testing in headless Chrome against a test server and agent on the la
 | 16 | Times and days in the viewer | Uses the browser's timezone, not the home's. | Low | Use the site's `tz` |
 | 17 | Small UI points | Home lists a site as a bare bold name; "Waiting to send: 0 pieces, 14.1 MB" counts the open period's bytes but not its pieces; "avc1.640c1f" shown to users; cards without a still have uneven heights; a still that fails to decode shows a broken image. | Low | Wording and layout |
 
-## What held
+### What held
 
 - Owner actions (delete a period, remove a camera, settings) are refused without the password, on the LAN and from outside.
 - A piece whose bytes don't match its hash is rejected and logged; a camera can't file pieces under another camera's id.
@@ -35,11 +37,11 @@ Exploratory testing in headless Chrome against a test server and agent on the la
 - Two live viewers at once work; when one leaves, the other keeps playing.
 - The agent link to the server comes back within seconds after a server restart.
 
-## Not run yet
+### Not run yet
 
 Permission denied or no camera (A6); long agent outage with a full outbox (A7); camera names: empty, long, unicode, HTML (A8); settings changed while recording (A11); camera clock wrong (A12); switching camera while live (B4); a period across midnight (B5); playback with missing pieces after retention (B9, C4); many periods in a day (B10); wrong agent token and two agents for one site (C2); several cameras and viewers at once (C6). And everything that needs real devices: phones, Safari, Firefox, a real public server, IPv6, carrier NAT.
 
-# Round 2: after the fixes (2026-12-10)
+## Round 2: after the fixes (2026-12-10)
 
 Same setup (test server, agent with `AGENT_HTTPS`, headless Chrome with a fake camera playing kitchen footage). Every finding above was fixed; this is how each was checked.
 
@@ -64,24 +66,24 @@ Same setup (test server, agent with `AGENT_HTTPS`, headless Chrome with a fake c
 | 17 | Home wording, file counts, no codec strings, even cards with a placeholder, a broken picture falls back to it. | Seen in the pages above. |
 | also | Clips across a recording segment boundary had timestamps that jumped back (28 s of video played as 10 s). Parts are now joined end to start. | Replayed the 10:14 visit: 300 frames, 590.1 to 620.0 s, one timeline. |
 
-## New in round 2, fixed
+### New in round 2, fixed
 
 - A viewer on the home network stopped retrying when the agent went down: it fell back to the server, which asked for a login. It now keeps retrying the agent and offers the login.
 - The owner's login on the home network lasted one connection; a reload asked again. It is now a 30-day session token kept by the browser (a new password ends them).
 - Removing a camera left its session connected and uploading.
 - A camera waiting for approval flipped back to "looking for the home's agent", and its "waiting to send" count didn't update.
 
-## Known limits
+### Known limits
 
 - A removed or never-approved camera keeps asking (every 5 s) and shows up again as waiting. There is no "block".
 - After Stop, the closing record of a period waits on the device until the next start; until then viewers see that period as "cut short".
 - Not run in either round: permission denied (A6), long outage with a full outbox (A7), odd camera names (A8), settings changed while recording (A11), wrong camera clock (A12), switching camera while live (B4), a period across midnight (B5), playback with missing pieces (B9, C4), many periods in a day (B10), wrong agent token and two agents for one site (C2), load (C6), and everything on real devices.
 
-# Round 3: full regression with our server (2026-12-13)
+## Round 3: full regression with our server (2026-12-13)
 
 The first run of [QA-SPECS.md](QA-SPECS.md), after the kitchen linked to `https://api.oldphonehomecam.com`. Code at 885c6aa, then the fixes below. Envs: AUTO, PAIR (test server and agent, headless Chrome with kitchen footage), HOME (the kitchen), SRV (our server, seen from outside), EMU (the Android app). Started from the owner's report: past periods seen from outside loaded forever.
 
-## Found and fixed in this round
+### Found and fixed in this round
 
 | # | Case | What happened | Severity | Fix |
 |---|---|---|---|---|
@@ -90,7 +92,7 @@ The first run of [QA-SPECS.md](QA-SPECS.md), after the kitchen linked to `https:
 | 3 | F9 | On the agent's own page with the agent down, a network error was retried up to 30 s apart with the browser's words ("Failed to fetch"). The delay also grew without a cap and overflowed after about 3 minutes down, after which it retried without pause. | Medium | Every error on the agent's page: "the home's agent is not answering: trying again", at most 10 s apart, the delay capped (5225083) |
 | 4 | J1 | A leftover failed unit (`homecam-finalize.timer`, removed on 2026-12-12) | Low | `systemctl --user reset-failed` |
 
-## Open findings
+### Open findings
 
 | # | Case | What happens | Severity | Suggestion |
 |---|---|---|---|---|
@@ -104,7 +106,7 @@ The first run of [QA-SPECS.md](QA-SPECS.md), after the kitchen linked to `https:
 | 12 | A3 | The app is 332 KB with brotli (the README said about 250 KB). | Low | README updated |
 | 13 | E4 | The home router (192.168.1.1) cached the old answer for the server's name for hours, so the kitchen couldn't link. Worked around with a hosts file for the agent only (drop-in, to remove once the cache expires). A home whose router caches like this waits hours after a DNS change. | Ops | Nothing in the product; keep the server's address stable |
 
-## Results
+### Results
 
 | Case | Result |
 |---|---|
@@ -169,7 +171,7 @@ The first run of [QA-SPECS.md](QA-SPECS.md), after the kitchen linked to `https:
 
 Not run this round: C9 (the agent's login limit; the server's passed), C12, F5, F10 (quality and keep override; rename passed), F14, G2 (inconclusive in headless Chrome; passed in round 2), G3, D4, I5; and DEV: G7, H7 (the owner's phone with `https://api.oldphonehomecam.com`).
 
-## Fixed after round 3 (2026-12-13)
+### Fixed after round 3 (2026-12-13)
 
 | # | Fix | Checked |
 |---|---|---|
@@ -178,15 +180,14 @@ Not run this round: C9 (the agent's login limit; the server's passed), C12, F5, 
 | 7 | A camera can be marked Retired in its settings: it keeps its recordings, Health shows it as "retired" and no longer counts it while offline. | Offline camera: "1 thing to check"; after Retired: "all good". |
 | 8 | "video since" counts only video the store holds (a server that only lists the home's video shows none). | Unit test (held entries). |
 
-
-# Round 4: the Android app on a real phone, priority 1 (2026-12-14)
+## Round 4: the Android app on a real phone, priority 1 (2026-12-14)
 
 The H cases of [QA-SPECS.md](QA-SPECS.md) marked Pri 1, on PHONE (a Pixel, Android 17, over USB
 with adb) joined to HOME as "Phone". Code at 7e017d0. Every phone setting a case changed was put
 back (rotation, permissions, battery, Doze, standby bucket, Wi-Fi). Removing "Phone" (H15) kept
 its videos; it was approved again after.
 
-## Findings, most severe first
+### Findings, most severe first
 
 | # | Case | What happens | Severity | Fix direction |
 |---|---|---|---|---|
@@ -200,7 +201,7 @@ its videos; it was approved again after.
 | 8 | H51 | The notification sits folded at the bottom of the shade, under chat apps; Stop shows only after Expand. | Low | Fine for Android; check the channel importance keeps it in the main section |
 | 9 | H40 | (Code) Past the 2 GiB cap the oldest video is dropped without a word; the screen shows only "Waiting to send N MB". | Low | Say when old video was dropped |
 
-## Results
+### Results
 
 | Case | Result |
 |---|---|
@@ -225,7 +226,7 @@ its videos; it was approved again after.
 | H42 Address changes, H50 Phone restarts | fail by code reading (findings 4, 5) |
 | H37 All night | pass, shortened to 1 h 10 min (2026-12-15, 18:34–19:44 UTC; the phone was needed back): one process throughout; 1,242 pieces with no gap over the 60 s still interval, even across five agent restarts (it recorded on and sent later); battery peaked at 40.9 °C while charging 77→100% and held at 40.7 °C full, thermal status moderate, below the app's "hot" (severe); app memory 123–131 MB, steady. Not seen: a whole night |
 
-## Fixed after round 4
+### Fixed after round 4
 
 | # | Fix | Checked on the phone |
 |---|---|---|
@@ -238,7 +239,7 @@ its videos; it was approved again after.
 New, low: with the phone at an angle where the screen doesn't turn (flat, or leaning far back), the
 frames follow the screen, not the phone, so the picture can come out sideways.
 
-## Round 5: the Android app, priority 2 (2026-12-15)
+### Round 5: the Android app, priority 2 (2026-12-15)
 
 Same phone and home as round 4, over adb. Results:
 
@@ -258,6 +259,7 @@ Same phone and home as round 4, over adb. Results:
 | H57 | pass | A standing phone's video (1080×1440, 142 s) plays whole with bars on the sides; the card pictures are cropped, not stretched. |
 
 Found along the way:
+
 - **Sideways video with auto-rotate off (high):** what was recorded followed the screen, and with
   auto-rotate off (this phone's setting) the screen never turns: a phone placed on its side
   recorded a sideways video. Now it follows the phone's motion sensor (a side counts after 2 s);
@@ -281,14 +283,14 @@ on the server), H26 and H38 (by hand), H32 (15 minutes of
 movement in view), H43 (it sends over mobile data). H37 (a long run) ran later the same day,
 shortened (see above).
 
-# Round 6: December 2026 redesign, five languages & full automated PAIR regression (2026-12-27)
+## Round 6: December 2026 redesign, five languages & full automated PAIR regression (2026-12-27)
 
 Ran against the expanded [QA-SPECS.md](QA-SPECS.md) (A–Q) at commit `334e7f4` (with `oldphonehomecam_server`
 at `c9ae0cc`). Envs: AUTO (all Rust workspace, server, and web tests + i18n parity validation),
 PAIR (throwaway local `homecamd-agent` + `homecamd-server` + headless Chrome with fake camera +
 hostile WebSocket client), and read-only SRV (`https://api.oldphonehomecam.com`).
 
-## Found and fixed before/during this round
+### Found and fixed before/during this round
 
 | # | Case | What happened | Severity | Fix |
 |---|---|---|---|---|
@@ -297,7 +299,7 @@ hostile WebSocket client), and read-only SRV (`https://api.oldphonehomecam.com`)
 | 3 | L5 | `gb()` hardcoded `,` as thousands separator even when `size_gb` used `,` as decimal separator (`1,234,5 GB`); `mb()` hardcoded `.`; `watch_put_away` and `day_new` lacked singular/plural variants; `camera.rs` trimmed translated `camera_refused` instead of the wire prefix. | Medium | Added `decimal_sep` / `thousands_sep`, split `watch_put_away_*` and `day_new_*`, fixed wire prefix strip in `camera.rs`, and completed two-pass native proofreading across all 5 languages (`823b4b3`). |
 | 4 | N1–N3 | `crates/homecamd/tests/computers.rs` (and `encrypted.rs`) put test stores in `std::env::temp_dir()` (`/tmp`). On hosts where `/tmp` is a tmpfs with < 20 GB free, the 20 GB disk floor pruned freshly synced test periods mid-test and failed `a_spare_computer_joins_takes_over_and_gives_back`. | Low | Added `test_base_dir()` in `computers.rs` and `encrypted.rs` to check `disk_space` > `default_floor` before using `temp_dir()`, falling back to `target/` otherwise. |
 
-## Results
+### Results
 
 | Case | Env | Result |
 |---|---|---|

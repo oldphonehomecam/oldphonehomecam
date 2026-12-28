@@ -1,25 +1,37 @@
 #!/usr/bin/env bash
-# The checks every change passes: formatting, strict clippy (warnings are errors) on the
-# workspace, the web app and the Android core (when the NDK is there), and the tests. Run before
-# each commit.
+# Every check a change passes, for every type of file:
+#   ./check.sh                  all of them
+#   ./check.sh fast             the quick ones (the git hook runs these before each commit)
+#   ./check.sh rust shell ...   only these (the files in tools/check)
+# The tools come from mise.toml (`mise install`), Rust from rust-toolchain.toml. The rules are in
+# tools/config and tools/rules. CHECK_ROOT: another repo to check with the same rules.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-# clippy runs on rustup's stable toolchain (the newest lints, the wasm32 and Android targets),
-# in its own target folder so it does not rebuild the release binaries
-TC="${RUSTUP_STABLE:-$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin}"
-clippy() { PATH="$TC:$PATH" RUSTC="$TC/rustc" "$TC/cargo" clippy -q --target-dir "$ROOT/target/stable" "$@"; }
-
+TOOLS="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)/tools"
+ROOT="${CHECK_ROOT:-$(dirname "$TOOLS")}"
+export TOOLS ROOT CONFIG="$TOOLS/config"
 cd "$ROOT"
-cargo fmt --all --check
-clippy --workspace --all-targets --all-features -- -D warnings
-cargo test -q --workspace --all-features
-(cd web && PATH="$TC:$PATH" RUSTC="$TC/rustc" "$TC/cargo" fmt --check)
-(cd web && PATH="$TC:$PATH" RUSTC="$TC/rustc" "$TC/cargo" clippy -q -- -D warnings)
-# the Android-only code (camcore's JNI side) compiles only for Android
-NDK="$(ls -d "${ANDROID_HOME:-$HOME/Android/sdk}"/ndk/* 2>/dev/null | sort -V | tail -1)"
-if [ -n "$NDK" ]; then
-  BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-  CC_x86_64_linux_android="$BIN/x86_64-linux-android29-clang" AR_x86_64_linux_android="$BIN/llvm-ar" \
-    clippy -p camcore --lib --target x86_64-linux-android -- -D warnings
+command -v mise >/dev/null || {
+  echo "check: mise is missing (https://mise.jdx.dev); it installs the tools in mise.toml"
+  exit 1
+}
+eval "$(mise env -s bash)"
+# rustup's own programs, before any other Rust on this machine
+unset RUSTUP_TOOLCHAIN
+export PATH="$HOME/.cargo/bin:$PATH"
+
+fast=(rules format shell docs data secrets)
+all=("${fast[@]}" rust web android)
+case "${1:-all}" in
+  all) set -- "${all[@]}" ;;
+  fast) set -- "${fast[@]}" ;;
+esac
+failed=()
+for name in "$@"; do
+  echo "== $name"
+  bash "$TOOLS/check/$name.sh" || failed+=("$name")
+done
+if ((${#failed[@]})); then
+  echo "check: failed: ${failed[*]}"
+  exit 1
 fi
 echo "check: all good"

@@ -1,0 +1,6 @@
+# Lints only one workspace has, each with its reason.
+["web/Cargo.toml"]
+# the browser has one thread: futures run with spawn_local and need not be Send
+future_not_send = "allow"
+# Leptos #[component] makes an empty enum per component
+empty_enums = "allow"

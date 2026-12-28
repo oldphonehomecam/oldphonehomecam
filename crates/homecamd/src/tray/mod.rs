@@ -104,7 +104,7 @@ impl Tray for Sign {
     fn tool_tip(&self) -> ToolTip {
         ToolTip { title: self.headline(), description: self.home_line(), ..Default::default() }
     }
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _xdg_token: Option<String>) {
         open(&self.page);
     }
     fn menu(&self) -> Vec<MenuItem<Self>> {
@@ -114,7 +114,7 @@ impl Tray for Sign {
             m.push(
                 StandardItem {
                     label: label.into(),
-                    activate: Box::new(move |s: &mut Self| {
+                    activate: Box::new(move |s: &mut Self, _| {
                         systemctl(verb);
                         s.state.camera = Some(!on);
                     }),
@@ -125,7 +125,7 @@ impl Tray for Sign {
         }
         m.push(MenuItem::Separator);
         m.push(StandardItem { label: self.home_line(), enabled: false, ..Default::default() }.into());
-        m.push(StandardItem { label: "Open the home's page".into(), enabled: self.state.home.is_some(), activate: Box::new(|s: &mut Self| open(&s.page)), ..Default::default() }.into());
+        m.push(StandardItem { label: "Open the home's page".into(), enabled: self.state.home.is_some(), activate: Box::new(|s: &mut Self, _| open(&s.page)), ..Default::default() }.into());
         m
     }
 }

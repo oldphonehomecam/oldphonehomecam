@@ -1,0 +1,5 @@
+# The one Rust version everything is built and checked with. rustup installs it by itself.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+targets = ["wasm32-unknown-unknown"]

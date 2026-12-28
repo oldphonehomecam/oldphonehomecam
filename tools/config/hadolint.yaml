@@ -1,0 +1,4 @@
+# Debian and Alpine drop old versions of a package, so a pinned one stops building: the image's
+# own version is what is pinned.
+# DL3003: Debian's source folders hold a version in their name, which WORKDIR can't look up.
+ignored: [DL3003, DL3008, DL3018]

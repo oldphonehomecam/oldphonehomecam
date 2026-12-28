@@ -1,0 +1,19 @@
+# On top of detekt's own defaults. ktlint decides the layout.
+style:
+  MaxLineLength:
+    active: false
+  # sizes and times read better in place, with the unit in the name
+  MagicNumber:
+    active: false
+  # early returns are how the checks at a function's start read
+  ReturnCount:
+    max: 4
+    excludeGuardClauses: true
+performance:
+  # short lists of permissions and codecs
+  SpreadOperator:
+    active: false
+empty-blocks:
+  # Android's listeners make us name calls we don't need
+  EmptyFunctionBlock:
+    ignoreOverridden: true

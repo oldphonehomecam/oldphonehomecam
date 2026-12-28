@@ -138,6 +138,7 @@ a secure address, and browser cameras get no warning. If not, it still works; br
 once on the camera page.
 
 Then tell the person what to do next:
+
 1. On a phone or laptop on the same Wi-Fi, open the address install.sh printed
    (`http://<this computer's address>:8766/`).
 2. **To watch:** "Watch", then "Owner log in" with the owner password.
@@ -190,6 +191,9 @@ the new one over the old one and run `./install.sh`. `bin/package` makes them.
   screen's spec is in [docs/design/](docs/design/README.md).
 - Rust workspace (`crates/`), the web app in Leptos (`web/`, built by `web/build.sh`), the
   Android app in Kotlin (`android/`).
-- Before a commit: `./check.sh` (format, strict clippy, tests) must say "all good".
+- Before a commit: `./check.sh` must say "all good": linters for every file type, at most 100 lines
+  of code a file, the words of [docs/DICTIONARY.md](docs/DICTIONARY.md), who may use whom, the tests.
+  Its tools come from `mise.toml` (`mise install`); `lefthook install` turns on the commit hook.
+  Files over a limit today are listed in `tools/allow/`; those lists only shrink.
 - Words people see follow [docs/design/SYSTEM.md](docs/design/SYSTEM.md) §11: plain sentences,
   "home computer", "picture", "video".

@@ -1,0 +1,7 @@
+line-length = 120
+
+[lint]
+select = ["ALL"]
+# D203 and D213 fight D211 and D212; the scripts print (T201), run programs (S60x), are no package
+# (INP001) and carry no copyright line each (CPY001)
+ignore = ["COM812", "CPY001", "D203", "D213", "INP001", "S603", "S607", "T201"]

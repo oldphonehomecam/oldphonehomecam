@@ -1,0 +1,4 @@
+{
+  "Exclude": ["\\.lock$", "LICENSE$", "gradlew", "\\.md$", "\\.svg$"],
+  "Disable": { "IndentSize": true, "MaxLineLength": true }
+}

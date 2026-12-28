@@ -1,10 +1,10 @@
 package app.homecam
 
 import androidx.annotation.StringRes
-import org.json.JSONArray
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Joining a home through the homecam server, for a phone that cannot find the home's agent (it is
@@ -17,6 +17,7 @@ object Join {
     const val DEFAULT_SERVER = "https://api.oldphonehomecam.com"
 
     class DisplayError(@StringRes val text: Int, vararg val args: Any) : IllegalStateException()
+
     class CodeNeeded : IllegalStateException()
 
     /** A home on the server: [lan] are its agent's addresses on the home network. */
@@ -53,7 +54,7 @@ object Join {
             site = obj.getString("site"),
             siteName = obj.optString("site_name", obj.getString("site")),
             wsPath = obj.optString("ws_path", "/ws/camera?site=${obj.getString("site")}"),
-            lan = (0 until lanArr.length()).map { lanArr.getString(it) },
+            lan = (0 until lanArr.length()).map { lanArr.getString(it) }
         )
     }
 
@@ -130,17 +131,15 @@ object Join {
 
     private data class Resp(val status: Int, val body: String, val cookies: List<String>)
 
-    private fun read(c: HttpURLConnection): Resp {
-        return try {
-            val status = c.responseCode
-            val stream = if (status < 400) c.inputStream else c.errorStream
-            Resp(status, stream?.bufferedReader()?.use { it.readText() } ?: "", c.headerFields["Set-Cookie"].orEmpty())
-        } catch (e: java.io.IOException) {
-            val detail = e.message.toString().trimEnd()
-            if (detail.isEmpty()) throw DisplayError(R.string.setup_server_unreachable_no_detail)
-            throw DisplayError(R.string.setup_server_unreachable, detail.removeSuffix("."))
-        } finally {
-            c.disconnect()
-        }
+    private fun read(c: HttpURLConnection): Resp = try {
+        val status = c.responseCode
+        val stream = if (status < 400) c.inputStream else c.errorStream
+        Resp(status, stream?.bufferedReader()?.use { it.readText() } ?: "", c.headerFields["Set-Cookie"].orEmpty())
+    } catch (e: java.io.IOException) {
+        val detail = e.message.toString().trimEnd()
+        if (detail.isEmpty()) throw DisplayError(R.string.setup_server_unreachable_no_detail)
+        throw DisplayError(R.string.setup_server_unreachable, detail.removeSuffix("."))
+    } finally {
+        c.disconnect()
     }
 }

@@ -23,12 +23,26 @@ add_pass() {
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --dir) DIR="$2"; shift 2 ;;
-    --version) VERSION="$2"; shift 2 ;;
-    --with-see) WITH_SEE=1; shift ;;
-    --name) OPT_NAME="$2"; add_pass "$1"; add_pass "$2"; shift 2 ;;
-    --store) OPT_STORE="$2"; add_pass "$1"; add_pass "$2"; shift 2 ;;
-    -h|--help)
+    --dir)
+      DIR="$2"; shift 2
+      ;;
+    --version)
+      VERSION="$2"; shift 2
+      ;;
+    --with-see)
+      WITH_SEE=1; shift
+      ;;
+    --name)
+      OPT_NAME="$2"
+      add_pass "$1"
+      add_pass "$2"; shift 2
+      ;;
+    --store)
+      OPT_STORE="$2"
+      add_pass "$1"
+      add_pass "$2"; shift 2
+      ;;
+    -h | --help)
       sed -n '2,9s/^# \{0,1\}//p' "$0"
       exit 0
       ;;
@@ -39,16 +53,20 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ "$(uname -s)" = "Linux" ] || { echo "Old Phone Home Cam's Linux installer runs on Linux only." >&2; exit 1; }
+[ "$(uname -s)" = "Linux" ] || {
+  echo "Old Phone Home Cam's Linux installer runs on Linux only." >&2; exit 1
+}
 if command -v getconf >/dev/null 2>&1 && [ "$(getconf LONG_BIT)" != "64" ]; then
   echo "This system is 32-bit; Old Phone Home Cam requires a 64-bit Linux system." >&2
   exit 1
 fi
 
 case "$(uname -m)" in
-  x86_64|amd64) ARCH="x86_64" ;;
-  aarch64|arm64) ARCH="arm64" ;;
-  *) echo "Unsupported CPU architecture: $(uname -m) (need x86_64 or aarch64)" >&2; exit 1 ;;
+  x86_64 | amd64) ARCH="x86_64" ;;
+  aarch64 | arm64) ARCH="arm64" ;;
+  *)
+    echo "Unsupported CPU architecture: $(uname -m) (need x86_64 or aarch64)" >&2; exit 1
+    ;;
 esac
 
 fetch() {

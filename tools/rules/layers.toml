@@ -1,0 +1,32 @@
+# Who may use whom (docs/ARCHITECTURE.md, Layers). A layer uses itself and the ones listed here.
+# A program's own start (main.rs, lib.rs, bin/) may use all.
+[layers]
+models = []
+locales = []
+config = ["models"]
+services = ["models"]
+adapters = ["models", "config"]
+actions = ["models", "config", "services", "adapters", "locales"]
+components = ["models", "config", "services", "adapters", "locales", "actions"]
+pages = ["models", "config", "services", "adapters", "locales", "actions", "components"]
+
+# what decides must not touch the outside: no files, network, clock, database, browser
+[pure]
+layers = ["models", "services"]
+words = [
+  'std::(fs|net|process|thread|env)\b',
+  '\b(SystemTime|Instant|Timestamp|Zoned)::now\b',
+  '\b(rusqlite|tokio|axum|web_sys|js_sys|gloo_\w+|leptos)::',
+  '\bimport (android|androidx)\.',
+]
+
+# the shared crates, from the bottom up: each may use the ones listed
+[crates]
+domain = []
+detect = []
+media = ["domain"]
+platform = []
+protocol = ["domain", "detect"]
+recorder = ["domain", "protocol", "detect", "media", "platform"]
+storage = ["domain", "protocol", "platform"]
+recognition = ["domain", "protocol", "storage", "platform"]

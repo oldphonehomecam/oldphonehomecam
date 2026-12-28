@@ -87,13 +87,15 @@ It has recorded my kitchen every day since December 2026, and it's free for anyo
 
 *Two short paths side by side.*
 
-**Free, on your own computer**
+### Free, on your own computer
+
 1. Paste the setup prompt into your AI agent, on a Linux computer that stays on.
 2. Open the app on an old Android phone, or the camera page on any laptop, and press Start.
    Approve it once.
 3. Watch on any phone or computer at home: live, the day's videos and a recap of each day.
 
-**With my cloud, no computer needed**
+### With my cloud, no computer needed
+
 1. Subscribe: $3 a month or $29 a year, the first month free.
 2. Open the app on your old phones and press Start.
 3. Watch from anywhere.
@@ -156,13 +158,14 @@ works, and what to do if something's wrong. Commands have a Copy button.
 
 *The main button's target: the prompt in a copy box.*
 
-```
+```text
 Set up Old Phone Home Cam on this Linux computer as my home camera hub.
 Clone https://github.com/<org>/<repo> and follow "Setting up a home"
 in its AGENTS.md, step by step.
 ```
 
 What it does:
+
 - asks you what to call the home and where to keep the video;
 - checks what the computer has and installs what's missing (you run the one command that needs
   your computer's password);

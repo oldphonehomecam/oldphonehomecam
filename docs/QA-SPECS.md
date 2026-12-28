@@ -11,7 +11,7 @@ found (the bug's case stays, as a regression check).
 
 | Env | What | How to reach it |
 |---|---|---|
-| **AUTO** | The code's own checks | `./check.sh` (fmt, strict clippy on the workspace, the web app and Android's camcore, all tests); `eval/run.sh` (detection on real kitchen footage) |
+| **AUTO** | The code's own checks | `./check.sh` (linters for every file type, our own rules, all tests) |
 | **PAIR** | A throwaway test server (`127.0.0.1:3095`) and agent (`:3096` http, `:3097` https) from `target/release`, stores in `~/.cache/homecam-e2e-*`, headless Chrome with a fake camera playing kitchen footage | the QA harness scripts (outside the repo); both stopped by PID after |
 | **HOME** | The kitchen, our real home: `homecam-agent` (`:8766`), `homecam-camera`, `homecam-recaps`, `homecam-prune.timer` | `http://home-computer:8766/watch`; `journalctl --user -u homecam-*` |
 | **SRV** | Our server: `https://api.oldphonehomecam.com` (VPS, Caddy in front, `homecam-server` unit), linked to the kitchen | a browser outside the home network (or headless Chrome mapping the name to the VPS) |
@@ -31,8 +31,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 
 | # | Case | Env | Expected |
 |---|---|---|---|
-| A1 | `./check.sh` | AUTO | "check: all good": fmt clean, no clippy warning (pedantic and nursery, newest stable), every test passes |
-| A2 | `eval/run.sh` | AUTO | At or above the baseline: 27/29 kitchen visits, 0 false alarms, the light-change clips quiet |
+| A1 | `./check.sh` | AUTO | "check: all good" |
 | A3 | `web/build.sh` | AUTO | `web/dist` built; the app is about 330 KB compressed |
 | A4 | The Android APK builds (`build-rust.sh`, `gradlew assembleRelease`) | AUTO | `app-release.apk` built |
 | A5 | The server builds for the VPS (glibc 2.39) | AUTO | the binary runs there (`--help` or the unit starts) |

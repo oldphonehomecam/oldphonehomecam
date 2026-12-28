@@ -8,7 +8,8 @@
 # Or with port mapping:
 #   docker run -d --name homecam -p 8766:8766 -p 8767:8767 -v homecam-data:/data --restart=unless-stopped homecam
 
-FROM rust:1-bookworm AS web-builder
+ARG RUST=1.100.1
+FROM rust:${RUST}-bookworm AS web-builder
 ARG WASM_BINDGEN_VER=0.2.130
 RUN apt-get update && apt-get install -y --no-install-recommends binaryen brotli gzip \
  && rm -rf /var/lib/apt/lists/* \
@@ -20,12 +21,11 @@ COPY crates/ crates/
 COPY web/ web/
 RUN RUSTUP_TOOLCHAIN_DIR="$(dirname "$(rustup which rustc)")/.." /src/web/build.sh /web-dist
 
-FROM rust:1-alpine AS bin-builder
+FROM rust:${RUST}-alpine AS bin-builder
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates/ crates/
-COPY eval/ eval/
 COPY --from=web-builder /web-dist /web-dist
 RUN HOMECAM_WEB_DIR=/web-dist RUSTFLAGS="-C target-feature=+crt-static" \
     cargo build --release --locked -p homecamd --bin homecamd --features embed-web \

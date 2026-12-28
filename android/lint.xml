@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Android Lint: every warning is an error, except these. -->
+<lint>
+    <!-- new versions come out all the time: updating is its own work -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="OldTargetApi" severity="ignore" />
+    <!-- older Androids skip what they don't know -->
+    <issue id="UnusedAttribute" severity="ignore" />
+    <issue id="InlinedApi" severity="ignore" />
+    <!-- the count is shown apart from these words, and "other" covers "many" -->
+    <issue id="ImpliedQuantity" severity="ignore" />
+    <issue id="MissingQuantity" severity="ignore" />
+    <!-- "seit dem Start" is right -->
+    <issue id="Typos" severity="ignore" />
+    <!-- the icon is square on purpose, as on the web -->
+    <issue id="IconLauncherShape" severity="ignore" />
+    <!-- the camera's screen stays upright: its picture turns by itself -->
+    <issue id="DiscouragedApi" severity="ignore" />
+    <!-- a camera records until it's turned off -->
+    <issue id="WakelockTimeout" severity="ignore" />
+    <!-- goes with the split into layers -->
+    <issue id="UseKtx" severity="informational" />
+</lint>

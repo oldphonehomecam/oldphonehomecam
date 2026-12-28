@@ -1,6 +1,6 @@
 [workspace]
 exclude = ["web"]
-members = ["crates/camcore", "crates/detect", "crates/homecamd", "crates/media", "crates/os", "crates/proto", "crates/see", "crates/store", "eval"]
+members = ["crates/camcore", "crates/detect", "crates/homecamd", "crates/media", "crates/os", "crates/proto", "crates/see", "crates/store"]
 resolver = "2"
 
 # Strict lints (2026-12-12): clippy's pedantic and nursery groups, minus the few that fight this
@@ -37,6 +37,8 @@ suboptimal_flops = "allow"
 # style choices: long first doc paragraphs, if-let over map_or_else, pub(crate) in private modules
 too_long_first_doc_paragraph = "allow"
 option_if_let_else = "allow"
+# `assert!(x.is_empty())` says it well enough
+assert_is_empty = "allow"
 # known false positives: the variance formula; locks whose scope already ends after their last use
 suspicious_operation_groupings = "allow"
 significant_drop_tightening = "allow"

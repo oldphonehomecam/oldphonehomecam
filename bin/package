@@ -10,6 +10,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 OUT="$ROOT/target/package"
+RUST=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$ROOT/rust-toolchain.toml")
 (($#)) || set -- arm64 x86_64 windows
 mkdir -p "$OUT/cargo"
 
@@ -26,23 +27,27 @@ commit=$(git -C "$ROOT" rev-parse --short HEAD)
 windows() {
   local target=x86_64-pc-windows-gnu version app="$work/windows/app" ff
   version=$(sed -n '/^\[workspace.package\]/,/^$/s/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml")
-  docker build -q -t homecam-win-build -f "$ROOT/windows/build.Dockerfile" "$ROOT/windows" >/dev/null
+  docker build -q --build-arg "RUST=$RUST" -t homecam-win-build -f "$ROOT/windows/build.Dockerfile" "$ROOT/windows" >/dev/null
   docker build -q -t homecam-win-ffmpeg -f "$ROOT/windows/ffmpeg.Dockerfile" "$ROOT/windows" >/dev/null
   docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/src:ro" -v "$OUT/cargo:/cargo" -w /src \
-    -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR=/cargo/win \
+    -e "RUSTUP_TOOLCHAIN=$RUST" -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR=/cargo/win \
     homecam-win-build cargo build --release --locked --target $target -p homecamd -p see
   mkdir -p "$app"
   for role in agent camera recaps see service; do cp "$OUT/cargo/win/$target/release/homecamd-$role.exe" "$app/"; done
   docker run --rm -u "$(id -u):$(id -g)" -v "$app:/app" homecam-win-ffmpeg cp /out/bin/ffmpeg.exe /app/
   ff=$(docker run --rm homecam-win-ffmpeg cat /out/sources.txt | sed 's#.*/##; s#\.dsc$##' | tr '\n' ' ')
-  cp -r "$work/web" "$app/web"
+  cp -R "$work/web" "$app/web"
   cp "$ROOT/LICENSE" "$app/LICENSE.txt"
   printf 'Old Phone Home Cam %s (%s): AGPL-3.0, https://github.com/oldphonehomecam/oldphonehomecam\r\n\r\nffmpeg.exe: GPL-2.0 or later, https://ffmpeg.org. Built by windows/ffmpeg.Dockerfile there, from the\r\nsources of Debian 12: %s\r\n(https://snapshot.debian.org).\r\n' "$version" "$commit" "$ff" >"$app/ABOUT.txt"
   python3 "$ROOT/windows/icon.py" "$ROOT/web/icons/icon-512.png" "$app/homecam.ico"
   cp "$app/homecam.ico" "$ROOT/windows/installer.nsi" "$work/windows/"
   # the uninstaller deletes these files and their folders, and nothing else
-  (cd "$app" && { find . -type f -printf '%P\n' | sort | sed 's#/#\\#g; s#.*#Delete "$INSTDIR\\&"#'; find . -mindepth 1 -type d -printf '%P\n' | sort -r | sed 's#/#\\#g; s#.*#RMDir "$INSTDIR\\&"#'; }) >"$work/windows/files.nsh"
-  docker run --rm -u "$(id -u):$(id -g)" -v "$work/windows:/w" -w /w homecam-win-build makensis -V2 "-DVERSION=$version" -DOUT=home.exe installer.nsi
+  # shellcheck disable=SC2016 # $INSTDIR is the installer's
+  (cd "$app" && {
+    find . -type f -printf '%P\n' | sort | sed 's#/#\\#g; s#.*#Delete "$INSTDIR\\&"#'
+    find . -mindepth 1 -type d -printf '%P\n' | sort -r | sed 's#/#\\#g; s#.*#RMDir "$INSTDIR\\&"#'
+  }) >"$work/windows/files.nsh"
+  docker run --rm -u "$(id -u):$(id -g)" -v "$work/windows:/w" -w /w homecam-win-build makensis -WX -V2 "-DVERSION=$version" -DOUT=home.exe installer.nsi
   cp "$work/windows/home.exe" "$OUT/oldphonehomecam-windows.exe"
 }
 
@@ -52,16 +57,18 @@ linux_musl() {
   case $name in
     arm64) arch=aarch64 platform=linux/arm64 target=aarch64-unknown-linux-musl ;;
     x86_64) arch=x86_64 platform=linux/amd64 target=x86_64-unknown-linux-musl ;;
-    *) echo "Unknown computer: $name (arm64, x86_64 or windows)" >&2; exit 2 ;;
+    *)
+      echo "Unknown computer: $name (arm64, x86_64 or windows)" >&2; exit 2
+      ;;
   esac
   image="homecam-musl-$name"
-  docker build -q --platform "$platform" -t "$image" - >/dev/null <<'END'
-FROM rust:1-alpine
+  docker build -q --platform "$platform" -t "$image" - >/dev/null <<END
+FROM rust:$RUST-alpine
 RUN apk add --no-cache musl-dev
 END
   docker run --rm --platform "$platform" -u "$(id -u):$(id -g)" \
     -v "$ROOT:/src:ro" -v "$work/web:/web:ro" -v "$OUT/cargo:/cargo" -w /src \
-    -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR="/cargo/musl-$name" \
+    -e "RUSTUP_TOOLCHAIN=$RUST" -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR="/cargo/musl-$name" \
     -e HOMECAM_WEB_DIR=/web -e RUSTFLAGS="-C target-feature=+crt-static" \
     "$image" sh -c "cargo build --release --locked --target $target -p homecamd --bin homecamd --features embed-web && cargo build --release --locked --target $target -p see"
 
@@ -70,7 +77,7 @@ END
   local to="$work/$name/oldphonehomecam"
   mkdir -p "$to/bin" "$to/target/release"
   cp "$rel/homecamd" "$to/target/release/homecamd"
-  cp -r "$ROOT/systemd" "$ROOT/install.sh" "$ROOT/LICENSE" "$to/"
+  cp -R "$ROOT/systemd" "$ROOT/install.sh" "$ROOT/LICENSE" "$to/"
   cp "$ROOT/bin/homecamd" "$to/bin/"
   printf 'arch=%s\ncommit=%s\nlibc=musl-static\n' "$arch" "$commit" >"$to/PREBUILT"
   tar -C "$work/$name" --owner=0 --group=0 -czf "$OUT/oldphonehomecam-linux-$name.tar.gz" oldphonehomecam

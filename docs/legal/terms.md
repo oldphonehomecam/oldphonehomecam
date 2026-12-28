@@ -3,6 +3,7 @@
 Last updated: [DATE]
 
 **In short:**
+
 - The software is free and open source under the AGPL-3.0. These terms cover only my services:
   home names, the cloud plan, and the website.
 - The cloud plan costs $5 a month per home, and the first month is free. Cancel any time in the
@@ -18,6 +19,7 @@ Old Phone Home Cam (oldphonehomecam.com) is offered by [ORG LEGAL NAME], in [COU
 person builds and runs it, so these pages speak as "I"; legally, "I" means [ORG LEGAL NAME]. "You" means the person who uses my services.
 
 These terms cover my services:
+
 - **home names:** the free secure address my server gives each home;
 - **the cloud plan:** the paid service on my server;
 - **the website** and the app download.
@@ -38,12 +40,13 @@ You must be 18 to buy the cloud plan.
 
 My server answers name lookups for `home.oldphonehomecam.com`, so each home's page gets a real
 certificate and browsers open it without a warning.
+
 - It's free and comes **as it is**. I may change or limit it. If I plan to stop it, I'll give
   60 days' notice on the website and on GitHub when I can. Without it, your home still works, with a
   browser warning.
 - Your home gets its certificate from **Let's Encrypt** directly. In doing so it accepts the Let's
   Encrypt Subscriber Agreement, as Let's Encrypt's subscriber, on your behalf
-  (https://letsencrypt.org/repository/). If you don't accept it, turn home names off.
+  (<https://letsencrypt.org/repository/>). If you don't accept it, turn home names off.
 - Let's Encrypt limits how many certificates it issues, so a new home may have to wait.
 - Names point only to addresses inside a home network.
 
@@ -52,6 +55,7 @@ certificate and browsers open it without a warning.
 ### What you get
 
 For **$5 a month per home, including any tax I have to charge**:
+
 - I run your home for you (your cameras send straight to my server, no computer at home), or I
   keep a copy of your own home;
 - you watch from anywhere;
@@ -97,6 +101,7 @@ payment after those 30 days. If you don't agree, cancel before then.
 
 Your subscription ends at the end of the paid month after you cancel, or when Stripe stops
 retrying a failed payment. Then:
+
 1. Your cloud account becomes **read-only for 30 days**. You can log in, watch and download.
    **Nothing new is kept in the cloud. If I run your home, your cameras stop recording** (see
    section 7).
@@ -112,6 +117,7 @@ Pay again within the 30 days, and everything comes back as it was.
 **You decide where your cameras point, and you're responsible for what they record.** Recording
 people is regulated almost everywhere, and the rules differ by country and state. This is the
 law, however you run the software. For the cloud plan, it's also a condition of these terms.
+
 - **Tell people.** Tell the people who live with you, and guests, that there are cameras. Put up
   a sign where the law requires one. Where the law requires consent, get it.
 - **Workers in your home,** such as nannies, cleaners and carers, often have extra protection.
@@ -131,6 +137,7 @@ cloud plan.
 ## 5. What you must not do
 
 Don't use home names or the cloud plan to:
+
 - record people in secret, or where recording is illegal;
 - stalk, harass, spy on or control anyone, including a partner or family member;
 - store or share sexual images of anyone without consent, or any image that sexually exploits a
@@ -147,6 +154,7 @@ the law requires it.
 ## 6. When I store footage for you
 
 On the cloud plan, I store footage for you as your processor (GDPR Art. 28). I promise to:
+
 - act only on your instructions: the settings you choose;
 - keep it confidential. I'm the only person with access;
 - protect it as the Privacy Policy, section 14, describes;
@@ -204,6 +212,7 @@ as far as the law allows, I don't promise it will work without breaks, record ev
 fit your purpose.
 
 As far as the law allows:
+
 - I'm not liable for indirect losses, or for something a camera didn't record;
 - I'm not liable for theft, break-ins, fire, injury or any event the cameras failed to record or
   prevent;

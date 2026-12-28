@@ -1,4 +1,5 @@
 """The app's icon as Windows wants it: icon.py <png> <ico>."""
+
 import sys
 
 from PIL import Image

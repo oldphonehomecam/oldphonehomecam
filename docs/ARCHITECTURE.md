@@ -7,6 +7,7 @@ is in [design/](design/README.md). Our server (the paid service) is described he
 code and its setup are not in this repository.
 
 The proof of concept (Dec 2026) is the evidence behind it:
+
 - a kitchen recording on this design since Dec 12;
 - the Android app through five QA rounds on a real phone ([QA.md](QA.md)).
 
@@ -19,6 +20,7 @@ The proof of concept (Dec 2026) is the evidence behind it:
 | **Our server** | Today we run it, a test with one home; later anyone who pays | Self-service sign-up, with the paywall |
 
 Cameras:
+
 - **Phones:** the Android app.
 - **Laptops, PCs and phones the app doesn't cover** (iPhones): a browser page.
 - **A webcam on the home computer:** `homecamd-camera`.
@@ -57,7 +59,7 @@ Cameras:
 
 ## The parts
 
-```
+```text
  CAPTURE                     HOME (1 per house)                 OUR SERVER (paid, optional)
 ┌────────────────────┐      ┌───────────────────────┐         ┌──────────────────────────┐
 │ Android app        │      │ homecamd-agent        │         │ homecamd-server          │
@@ -88,6 +90,7 @@ Cameras:
 | **Web app** | Watching: cameras, videos, live view, recaps, health, settings; and the browser camera | Any browser; served by the agent and the server |
 
 Rules:
+
 - The parts talk only through `crates/proto`: pieces and messages. The one exception is recaps,
   which share the agent's store files.
 - One program per role (`crates/homecamd/src/bin/`), each with its folder: `home/`, `cloud/`,
@@ -126,6 +129,7 @@ Rules:
 ## Recording
 
 What a camera keeps:
+
 - **Videos while something moves.** When the detector sees movement, the camera keeps:
   - the 10 s before it (kept encoded, in memory);
   - everything until things are still;
@@ -138,6 +142,7 @@ What a camera keeps:
   by the viewer.
 
 How it records:
+
 - **Quality:** a setting per camera; 1080p at 15 fps by default.
 - **Codec:** H.264 at a target bitrate (1080p 4 Mbit/s, 720p 2.5 Mbit/s).
   - Some phones' browsers make only its simpler profiles: a browser camera asks for High, then Main,
@@ -156,12 +161,12 @@ How it records:
 
 The detector compares structure, not brightness, so lamps, sun and auto-exposure don't count as
 movement. It looks at 2 small gray frames a second and needs movement in a burst: 3 moving frames,
-each within 3 s of the last. `eval/run.sh` scores it on checked kitchen footage: 27 of 29 visits,
-no false alarms.
+each within 3 s of the last.
 
 ### The cameras
 
 **Android app** (`android/`, Kotlin with `camcore` inside):
+
 - **Recording:**
   - a foreground service with a notification that stays, so it records with the screen off and
     through Doze;
@@ -177,6 +182,7 @@ no false alarms.
 - **Its key** is a file in the app's private folder.
 
 **Browser camera** (`web/src/camera.rs`):
+
 - WebCodecs encoding, the detector in WebAssembly, the outbox in the browser's private storage
   (OPFS, persistent).
 - Browsers allow a camera only on a secure page, so the agent serves the app over HTTPS on port
@@ -188,6 +194,7 @@ no false alarms.
 - Its key is a P-256 key the browser can't export.
 
 **`homecamd-camera`** (Linux):
+
 - ffmpeg reads the webcam and gives H.264 (the GPU's encoder when it works, else x264) and 2 JPEGs
   a second for the detector and the pictures.
 - A Raspberry Pi's own camera (`INPUT_DEV=rpicam`) isn't a device ffmpeg can read: `rpicam-vid` reads
@@ -200,6 +207,7 @@ no false alarms.
 
 **Ready-made Wi-Fi cameras and recorders** (`home/wifi.rs`, `home/onvif.rs`, `common/rtsp.rs`): the owner adds
 one on the home's page ([01-home.md](design/01-home.md)), and the home computer records it.
+
 - **Finding it:** the home computer asks the network (ONVIF's WS-Discovery), or the owner types an
   address. ONVIF then says where the video is: for each picture the camera takes (a recorder has
   several), a large one to keep, up to 1080 lines and H.264 when it can, and its smallest one to look at. Without ONVIF, the addresses most makers use are tried, or
@@ -229,12 +237,14 @@ one on the home's page ([01-home.md](design/01-home.md)), and the home computer 
 
 Everything that moves is a **piece**: a 2-second chunk of a video, a picture, a video's record, a
 recap.
+
 - Each piece is named by its SHA-256 and carries its site, camera, time range and video id.
 - Every hop runs the same exchange: "I have X, Y, Z", "send me Y", the bytes, "stored".
 - It is idempotent and resumes after any drop.
 - The sender deletes its copy only after the receiver acknowledges it.
 
 **Camera to home, on the home Wi-Fi only.** A camera talks only to its agent, over a WebSocket:
+
 - the Android app and `homecamd-camera`, given `http://<home>:8766`, over TLS on port 8767 (below);
 - browser cameras on `https://<home>:8767`.
 
@@ -244,6 +254,7 @@ on its way home.
 **Encrypted at home too** (`crates/camcore/src/trust.rs`). The Android app and `homecamd-camera` ask the
 address they were given where its secure page is, and send there. Its certificate is self-signed, so
 the camera remembers it (its SHA-256) once the owner lets the camera in. From then on:
+
 - it sends only to a computer with a certificate it knows, and never again without encryption:
   something else at that address gets nothing, and the camera records into itself meanwhile;
 - the home says which certificates its other computers have (`Msg::Home`), so that a spare that takes
@@ -253,6 +264,7 @@ What this doesn't stop: something that sits between the two the very first time.
 has no secure page (an old one) still gets plain HTTP. On the same machine nothing is encrypted.
 
 **Finding the home:**
+
 - The agent announces itself on the Wi-Fi (mDNS `_homecam._tcp`, with the home's name and id).
 - A browser camera uses the agent's own page, opened from its address.
 - A typed address works everywhere.
@@ -265,6 +277,7 @@ has no secure page (an old one) still gets plain HTTP. On the same machine nothi
 
 **Home names.** A browser camera needs a secure page, and a secure page needs a certificate for a
 name. Our server gives every home one, free:
+
 - The agent asks it once for an id (kept in its folder, `name.json`). Its page's name is its
   address with dashes, under that id: `192-168-1-194.<id>.home.<our domain>`.
 - Our server answers DNS for that zone and reads the address back from the name. It answers only
@@ -278,6 +291,7 @@ name. Our server gives every home one, free:
   (self-signed) when it doesn't.
 
 **Home to our server.**
+
 - The agent keeps an outgoing WebSocket to the server; no router ports are opened.
 - It forwards every video's record, its picture and the pictures between videos, and the video
   itself where the home keeps it on the server.
@@ -285,6 +299,7 @@ name. Our server gives every home one, free:
 
 **Live view** is on demand. Nothing streams while nobody watches. When someone does, the camera
 forwards its recording stream, frame by frame, as fragmented MP4:
+
 - through the agent to viewers at home;
 - through the server to viewers outside.
 
@@ -351,6 +366,7 @@ Wi-Fi are never taken for one.
 else the one that joined first. It does all a home's only computer does: it announces the home, takes
 the cameras and viewers, links to our server and builds the recaps. The others send browsers on to
 it and turn cameras away.
+
 - They say they're alive every 5 s. After 30 s of silence the next one takes over. A restart or an
   update is shorter than that and changes nothing.
 - One that comes back gets what it missed first, then takes over again.
@@ -358,6 +374,7 @@ it and turn cameras away.
   recordings merge. So two are enough, and nothing needs a majority.
 
 **The copy** goes both ways over one connection (`/ws/peer`, TLS; the later one connects):
+
 - *Recordings:* the usual exchange (have, want, stored). Pieces are named by their content, so the
   same one twice is one. What happens now goes first, then the past, newest first. A computer with
   less space keeps the newest, by the same disk floor.
@@ -461,6 +478,7 @@ after a hard stop.
 For each camera and finished day (in the home's time zone): a picture of up to 9 moments with their
 times and an hourly activity strip, and a 10 s video of the best moments. A quiet day gets a
 time-lapse of its pictures.
+
 - **Built by** `homecamd-recaps` on the home computer after midnight, for every finished day that
   has footage and no recap, newest first. ffmpeg draws them; a day takes a few seconds and about
   160 MB.
@@ -504,7 +522,7 @@ has none, and Android's gallery showed 0:00. Nothing says where the home is: no 
 
 ## Code
 
-```
+```text
 crates/proto      the contract: pieces and messages              native + wasm
 crates/detect     the detector and the grouping into videos      native + wasm
 crates/media      fragmented MP4: writing and reading            native + wasm
@@ -514,18 +532,18 @@ crates/store      time, pieces, index, retention                 native
 crates/homecamd   one program per role: agent, server, camera, recaps, tray
 android/          the Android camera app (Kotlin + camcore)
 web/              the web app (watching + browser camera)        wasm
-eval/             scoring the detector on checked footage
 ```
 
 Libraries: `axum` and `rustls` (with `instant-acme` for certificates), `rusqlite`, `mdns-sd`,
 `leptos` 0.8 in the browser, CameraX and MediaCodec on Android, ffmpeg for webcams and recaps.
-`./check.sh` runs rustfmt, strict clippy (warnings are errors) and the tests.
+`./check.sh` runs the linters for every file type, our own rules (`tools/rules`) and the tests.
 
 ## The home computer on Windows
 
 The same programs, built for Windows. What each system does its own way is in `crates/os` (disk space, the
 computer's name, private files, priority, the network's size, local time), in `camera/pipe.rs`, and in
 `homecamd-service`.
+
 - **The installer** (`windows/`, made by `bin/package windows`) copies the programs and their ffmpeg, built from
   Debian's sources. `homecamd-service set-up` does the rest: the settings in `%ProgramData%\Old Phone Home Cam`,
   the video in a folder of its own, both readable by the home and the administrators only; the way in through

@@ -37,13 +37,19 @@ while (($#)); do
     --with-see) with_see=1 ;;
     password) only=password ;;
     --name | --store | --webcam)
-      [[ $# -ge 2 ]] || { echo "$1 needs a value"; exit 2; }
+      [[ $# -ge 2 ]] || {
+        echo "$1 needs a value"; exit 2
+      }
       auto=1
       case $1 in --name) name=$2 ;; --store) store=$2 ;; --webcam) webcam=$2 ;; esac
       shift
       ;;
-    -h | --help) sed -n '2,/^set -euo/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0 ;;
-    *) echo "Unknown option: $1 (see --help)"; exit 2 ;;
+    -h | --help)
+      sed -n '2,/^set -euo/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0
+      ;;
+    *)
+      echo "Unknown option: $1 (see --help)"; exit 2
+      ;;
   esac
   shift
 done
@@ -70,7 +76,9 @@ ask_password() { # into $pw: typed twice, hidden
   while :; do
     read -rsp "Choose the owner password (10 characters or more): " pw || exit 1
     echo
-    if ((${#pw} < 10)); then echo "Too short."; continue; fi
+    if ((${#pw} < 10)); then
+      echo "Too short."; continue
+    fi
     read -rsp "Type it again: " pw2 || exit 1
     echo
     [[ $pw == "$pw2" ]] && break
@@ -81,8 +89,12 @@ ask_password() { # into $pw: typed twice, hidden
 
 # --- the owner password alone, for a home already set up (the person types it, not an agent)
 if [[ $only == password ]]; then
-  [[ -f $ENV_FILE ]] || { echo "Set up the home first: $0"; exit 1; }
-  [[ -t 0 ]] || { echo "Run this in a terminal yourself: it asks for the password."; exit 1; }
+  [[ -f $ENV_FILE ]] || {
+    echo "Set up the home first: $0"; exit 1
+  }
+  [[ -t 0 ]] || {
+    echo "Run this in a terminal yourself: it asks for the password."; exit 1
+  }
   ask_password
   printf '%s\n' "$pw" | "$ROOT/bin/homecamd" agent password 2>/dev/null
   unset pw
@@ -107,7 +119,9 @@ fi
 
 if ((update && join)); then
   # one that was turned away or taken out asks again
-  grep -q '^JOIN=' "$ENV_FILE" || { echo "This computer has a home of its own already ($ENV_FILE). To make it a spare of another one, set it up again without that file and with a new video folder."; exit 1; }
+  grep -q '^JOIN=' "$ENV_FILE" || {
+    echo "This computer has a home of its own already ($ENV_FILE). To make it a spare of another one, set it up again without that file and with a new video folder."; exit 1
+  }
   "$ROOT/bin/homecamd" agent rejoin
 fi
 
@@ -128,9 +142,10 @@ if [[ -f $ROOT/PREBUILT ]]; then
     exit 1
   fi
 fi
-if ((!prebuilt)); then # what building needs, on top of what running does
+if ((! prebuilt)); then # what building needs, on top of what running does
   have cargo && have rustup || missing+=("Rust: https://rustup.rs")
-  if have rustup && ! rustup target list --installed | grep -qx wasm32-unknown-unknown; then
+  # in this folder rustup installs the version and the target rust-toolchain.toml names
+  if have rustup && ! (cd "$ROOT" && rustup target list --installed) | grep -x wasm32-unknown-unknown >/dev/null; then
     missing+=("the wasm target: rustup target add wasm32-unknown-unknown")
   fi
   want_wb=$(grep -A1 '^name = "wasm-bindgen"$' "$ROOT/web/Cargo.lock" | sed -n 's/^version = "\(.*\)"/\1/p')
@@ -151,7 +166,7 @@ elif ! ffmpeg -hide_banner -encoders 2>/dev/null | grep libx264 >/dev/null; then
   has_ffmpeg=0
   ffmpeg_note="ffmpeg lacks libx264 (Fedora's own can't encode H.264; RPM Fusion's can): phone and browser cameras work right away; install libx264-enabled ffmpeg for recaps and webcams."
 fi
-if ((!has_ffmpeg)) && [[ -n $webcam ]]; then
+if ((! has_ffmpeg)) && [[ -n $webcam ]]; then
   missing+=("ffmpeg with libx264 (required for --webcam)")
 fi
 if ((${#missing[@]})); then
@@ -164,15 +179,15 @@ echo "All there."
 [[ $only == check ]] && exit 0
 
 # --- 3. a new home: the questions (the password is kept for after the build)
-if ((!update)); then
+if ((! update)); then
   step "About this home"
   cam_name=""
-  if ((!auto && !join)); then
+  if ((! auto && ! join)); then
     [[ $(ask "Does your home have a home computer already, and this one is to be its spare? (y/n)" "n") == [yY]* ]] && join=1
   fi
   if ((join)); then
     name=$(hostname) store=${store:-$HOME/Videos/homecam} cam_name=$webcam
-    if ((!auto)); then store=$(ask "Where to keep its copy of the video" "$store"); fi
+    if ((! auto)); then store=$(ask "Where to keep its copy of the video" "$store"); fi
   elif ((auto)); then
     name=${name:-Home} store=${store:-$HOME/Videos/homecam} cam_name=$webcam
   else
@@ -184,10 +199,14 @@ if ((!update)); then
     fi
   fi
   store="${store/#\~/$HOME}"
-  if ((${#name} < 1 || ${#name} > 60)); then echo "Give the home a name of 1 to 60 characters."; exit 1; fi
+  if ((${#name} < 1 || ${#name} > 60)); then
+    echo "Give the home a name of 1 to 60 characters."; exit 1
+  fi
   if [[ -n $cam_name ]]; then
     cam_dev=$(find_webcam)
-    [[ -n $cam_dev ]] || { echo "No webcam found. Run this again without the webcam."; exit 1; }
+    [[ -n $cam_dev ]] || {
+      echo "No webcam found. Run this again without the webcam."; exit 1
+    }
   fi
   if ((join)); then
     echo "This computer: $name. Its copy of the video in: $store.${cam_name:+ Webcam: $cam_name.}"
@@ -196,13 +215,13 @@ if ((!update)); then
   fi
   http="${AGENT_HTTP:-0.0.0.0:8766}" https="${AGENT_HTTPS:-0.0.0.0:8767}"
   for p in "${http##*:}" "${https##*:}"; do
-    if ss -ltn 2>/dev/null | grep -q ":$p\b"; then
+    if ss -ltn 2>/dev/null | grep ":$p\b" >/dev/null; then
       echo "Port $p is in use by another program. Pick others, like:"
       echo "  AGENT_HTTP=0.0.0.0:8866 AGENT_HTTPS=0.0.0.0:8867 $0"
       exit 1
     fi
   done
-  if ((!auto && !join)); then
+  if ((! auto && ! join)); then
     echo
     ask_password
   fi
@@ -219,11 +238,13 @@ lan_net() {
 if have ufw && systemctl is-active -q ufw 2>/dev/null; then
   net=$(lan_net)
   if ((update)); then
-    set -a; [[ -f $ENV_FILE ]] && source "$ENV_FILE"; set +a
+    set -a
+    [[ -f $ENV_FILE ]] && source "$ENV_FILE"
+    set +a
     http="${AGENT_HTTP:-0.0.0.0:8766}" https="${AGENT_HTTPS:-0.0.0.0:8767}"
   fi
   rule="sudo ufw allow from ${net:-<this network>} to any port ${http##*:},${https##*:} proto tcp comment homecam"
-  if ((!update)) && [[ -n $net ]]; then
+  if ((! update)) && [[ -n $net ]]; then
     step "The firewall"
     echo "This computer's firewall (ufw) keeps phones and other computers away from the home's page."
     if ((auto)); then
@@ -247,18 +268,22 @@ if ((update)) && [[ -f $ENV_FILE ]] && ! grep -q '^NAMES_SERVER=' "$ENV_FILE"; t
 fi
 
 # --- 4. build
-if ((!prebuilt)); then
+if ((! prebuilt)); then
   step "Building (a few minutes the first time)"
   "$ROOT/web/build.sh" >/dev/null
-  HOMECAM_WEB_DIR="$ROOT/web/dist" cargo build --release --manifest-path "$ROOT/Cargo.toml" -p homecamd --bin homecamd --features embed-web
-  if ((with_see)) || [[ -x "$ROOT/target/release/homecamd-see" ]]; then
-    cargo build --release --manifest-path "$ROOT/Cargo.toml" -p see
-  fi
+  # rust-toolchain.toml counts from this folder
+  (
+    cd "$ROOT"
+    HOMECAM_WEB_DIR="$ROOT/web/dist" cargo build --release -p homecamd --bin homecamd --features embed-web
+    if ((with_see)) || [[ -x target/release/homecamd-see ]]; then
+      cargo build --release -p see
+    fi
+  )
   echo "Built."
 fi
 
 # --- 5. a new home: its settings, name and owner
-if ((!update)); then
+if ((! update)); then
   if ((join)); then
     step "Looking for your home on this Wi-Fi"
     if [[ -x "$ROOT/target/release/homecamd" ]]; then
@@ -274,9 +299,13 @@ if ((!update)); then
     pick=0
     if ((${#homes[@]} > 1)); then
       for i in "${!homes[@]}"; do printf '  %s. %s\n' "$((i + 1))" "$(cut -f3 <<<"${homes[i]}") ($(cut -f2 <<<"${homes[i]}"))"; done
-      ((auto)) && { echo "More than one home here: run this without --name, --store and --webcam to pick one."; exit 1; }
+      ((auto)) && {
+        echo "More than one home here: run this without --name, --store and --webcam to pick one."; exit 1
+      }
       n=$(ask "Which one" "1")
-      [[ $n =~ ^[0-9]+$ ]] && ((n >= 1 && n <= ${#homes[@]})) || { echo "No such home."; exit 1; }
+      if [[ ! $n =~ ^[0-9]+$ ]] || ((n < 1 || n > ${#homes[@]})); then
+        echo "No such home."; exit 1
+      fi
       pick=$((n - 1))
     fi
     IFS=$'\t' read -r site _ home <<<"${homes[pick]}"
@@ -310,7 +339,7 @@ if ((!update)); then
     fi
   } >"$ENV_FILE"
   ((join)) || "$ROOT/bin/homecamd" agent name "$name"
-  if ((!auto && !join)); then
+  if ((! auto && ! join)); then
     printf '%s\n' "$pw" | "$ROOT/bin/homecamd" agent password 2>/dev/null
     unset pw
     echo "Owner password set."
