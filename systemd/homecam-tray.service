@@ -1,5 +1,5 @@
 [Unit]
-Description=homecam: the sign on this computer's bar (homecamd-tray)
+Description=homecam: the sign on this computer's bar (homecamd tray)
 # red while this computer's webcam records, with Stop one click away (docs/design/SYSTEM.md §18)
 PartOf=graphical-session.target
 After=graphical-session.target

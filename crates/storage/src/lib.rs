@@ -21,8 +21,3 @@ pub use adapters::files::home_folder::{claim_folder, HOME_FILE};
 pub use adapters::sqlite::{prepare_put::PreparedPiece, store::Store};
 pub use models::{floor::*, safe_id::*, shared_settings::*};
 pub use platform::disk_space;
-
-// the paths from before; gone once everyone uses the flat ones
-pub mod db {
-    pub use crate::{claim_folder, default_floor, disk_space, safe_id, Error, PreparedPiece, Result, Store, HOME_FILE};
-}

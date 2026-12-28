@@ -2,7 +2,7 @@
 # priority, sharing the home computer's store. Not installed on the kitchen laptop, whose pinned home computer
 # still builds recaps itself.
 [Unit]
-Description=homecam: day recaps (homecamd-recaps)
+Description=homecam: day recaps (homecamd recaps)
 After=homecam-computer.service
 
 [Service]

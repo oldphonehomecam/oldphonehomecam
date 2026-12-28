@@ -47,6 +47,8 @@ fine = [
   '(?i)self-hosted',
   # the login cookie's name, which the privacy policy tells
   'hc_session',
+  # Windows' own word, for when a service that failed counts as well again
+  'ServiceFailureResetPeriod|reset_period',
   # Chrome's developer tools
   'CDPSession',
   # RTSP's own word, a payment page's, and ffmpeg's `clip(value, least, most)`

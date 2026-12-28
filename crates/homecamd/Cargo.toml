@@ -4,7 +4,6 @@ description = "Camera daemon: runs the recorder and finds recordings with moveme
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-default-run = "homecamd"
 
 [features]
 # Embed precompressed web/dist assets (.br + PNG icons, ~950 KB) into the binary so no external WEB_DIR is needed.
@@ -14,7 +13,8 @@ embed-web = ["dep:brotli-decompressor"]
 brotli-decompressor = { version = "5", optional = true }
 recorder = { path = "../recorder" }
 detect = { path = "../detect" }
-storage = { version = "0.1.0", path = "../storage" }
+storage = { path = "../storage" }
+shared = { path = "../shared" }
 platform = { path = "../platform" }
 jpeg-decoder = { version = "0.3.2", default-features = false }
 domain = { path = "../domain" }
@@ -25,8 +25,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync",
 axum = { version = "0.8", features = ["ws"] }
 base64 = "0.22"
 bytes = "1"
-hyper = { version = "1", features = ["server", "http1", "http2"] }
-hyper-util = { version = "0.1", features = ["tokio", "server", "server-auto"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["fs", "set-header"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
@@ -35,14 +33,10 @@ instant-acme = { version = "0.8", default-features = false, features = ["ring", 
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "handshake", "__rustls-tls"] }
 webpki-roots = "1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
-argon2 = "0.6"
-hmac = "0.13"
 sha1 = "0.11"
 getrandom = "0.4"
 libc = "0.2.191"
 serde = { version = "1.0.230", features = ["derive"] }
-ring = "0.17"
-rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 jiff = "0.2"
 mdns-sd = "0.23.0"
 

@@ -23,7 +23,7 @@ Cameras:
 
 - **Phones:** the Android app.
 - **Laptops, PCs and phones the app doesn't cover** (iPhones): a browser page.
-- **A webcam on the home computer:** `homecamd-camera`.
+- **A webcam on the home computer:** `homecamd camera`.
 
 ## Principles
 
@@ -62,12 +62,12 @@ Cameras:
 ```text
  CAPTURE                     HOME (1 per house)                 OUR SERVER (paid, optional)
 ┌────────────────────┐      ┌───────────────────────┐         ┌──────────────────────────┐
-│ Android app        │      │ homecamd-computer     │         │ homecamd-server          │
+│ Android app        │      │ homecamd computer     │         │ homecamd-server          │
 │ browser camera     │─────►│  store, approvals,    │────────►│  owner login, homes,     │
-│ homecamd-camera    │◄─────│  watching at home,    │◄────────│  off-home copy,          │
+│ homecamd camera    │◄─────│  watching at home,    │◄────────│  off-home copy,          │
 │  all on recorder   │ live │  live view, health    │ outside │  outside watching        │
 └────────────────────┘      ├───────────────────────┤ viewing └────────────▲─────────────┘
-                            │ homecamd-recaps       │                      │
+                            │ homecamd recaps       │                      │
                             │  same store files     │                      │
                             └───────────▲───────────┘                      │
                                         │ home Wi-Fi                       │ outside
@@ -80,12 +80,12 @@ Cameras:
 |---|---|---|
 | **Android app** | A phone as a camera, with the screen on or off | Android 8 and later; Google Play (testers) or the APK |
 | **Browser camera** | A laptop, a PC or an unsupported phone as a camera, while its page is open | Chrome (checked); Firefox, Safari and the others in the backlog |
-| **`homecamd-camera`** | A webcam on a Linux computer, or a Raspberry Pi's own camera, as a camera | Linux with ffmpeg |
-| **`homecamd-tray`** | Shows on the desktop bar that the webcam records, and stops it | A Linux desktop |
-| **`homecamd-computer`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux or Windows computer |
+| **`homecamd camera`** | A webcam on a Linux computer, or a Raspberry Pi's own camera, as a camera | Linux with ffmpeg |
+| **`homecamd tray`** | Shows on the desktop bar that the webcam records, and stops it | A Linux desktop |
+| **`homecamd computer`** | The home: its store, which cameras may join, watching and live view at home, health, the link to our server | An always-on Linux or Windows computer |
 | **`homecamd-recognition`** | Says what moved, for cameras that have it on (see Recognising what moved) | Started by the home computer, on its store |
-| **`homecamd-recaps`** | Each day's picture and 10 s video, at low priority | Next to the home computer, on its store |
-| **`homecamd-service`** | Keeps the home computer and the recaps running where there is no systemd, as a service | Windows |
+| **`homecamd recaps`** | Each day's picture and 10 s video, at low priority | Next to the home computer, on its store |
+| **`homecamd service`** | Keeps the home computer and the recaps running where there is no systemd, as a service | Windows |
 | **`homecamd-server`** | Outside watching, an off-home copy, the owner's login, joining a camera from away; home names (DNS) so every home's page has a real certificate (free) | Our machine only; not installable by others |
 | **Web app** | Watching: cameras, videos, live view, recaps, health, settings; and the browser camera | Any browser; served by the home computer and the server |
 
@@ -93,8 +93,10 @@ Rules:
 
 - The parts talk only through `crates/protocol`: pieces and messages. The one exception is recaps,
   which share the home computer's store files.
-- One program per role (`crates/homecamd/src/bin/`), each with its folder: `home/`, `cloud/`,
-  `camera/`, `recaps/`. Shared code is in `common/`, and a role never uses another role's folder.
+- A home has one program, `homecamd` (`crates/homecamd`): its first word says which part runs, each as its
+  own process. A part has its own folder in each layer (`actions/camera/`, `actions/recaps/`, `services/recaps/`...).
+  Only `homecamd-recognition` is a program of its own. What the home computer and our server both do is in
+  `crates/shared`.
 - Recaps never slow recording: their own process, low priority, capped threads. If they crash, the
   home computer goes on.
 - A **home** is one home: its home computer (or several, one in charge: see Several home computers) and its
@@ -193,7 +195,7 @@ each within 3 s of the last.
 - It records while its page is open and the screen is on: one camera page per browser.
 - Its key is a P-256 key the browser can't export.
 
-**`homecamd-camera`** (Linux):
+**`homecamd camera`** (Linux):
 
 - ffmpeg reads the webcam and gives H.264 (the GPU's encoder when it works, else x264) and 2 JPEGs
   a second for the detector and the pictures.
@@ -203,18 +205,18 @@ each within 3 s of the last.
 - A Pi 4's own encoder is used only if it passes a try at start: 60 frames, every one of them back,
   with a keyframe every 2 s. A Pi 5 has none, and uses x264.
 - `recorder` does the rest.
-- `homecamd-tray` shows it on the desktop bar and stops it in one click.
+- `homecamd tray` shows it on the desktop bar and stops it in one click.
 
-**Ready-made Wi-Fi cameras and recorders** (`home/wifi.rs`, `home/onvif.rs`, `common/rtsp.rs`): the owner adds
+**Ready-made Wi-Fi cameras and recorders** (in `crates/homecamd/src`: `actions/wifi/`, `adapters/onvif/`, `models/rtsp/`): the owner adds
 one on the home's page ([01-home.md](design/01-home.md)), and the home computer records it.
 
 - **Finding it:** the home computer asks the network (ONVIF's WS-Discovery), or the owner types an
   address. ONVIF then says where the video is: for each picture the camera takes (a recorder has
   several), a large one to keep, up to 1080 lines and H.264 when it can, and its smallest one to look at. Without ONVIF, the addresses most makers use are tried, or
   the owner types a whole `rtsp://` address. Only addresses on a private network are asked.
-- **Recording it:** the home computer keeps one `homecamd-camera` running per camera, with `WIFI_CAMERA` instead of
+- **Recording it:** the home computer keeps one `homecamd camera` running per camera, with `WIFI_CAMERA` instead of
   a webcam. To the home it's a camera like the others, with its own key.
-- **Encode once, here too** (`camera/own.rs`, `camera/ts.rs`): the camera's video is kept as the camera made it
+- **Encode once, here too** (`actions/camera/kept.rs`, `models/mpeg_ts/`): the camera's video is kept as the camera made it
   and never opened. Movement is looked for in the small one, twice a second, and a picture is made out of the
   kept video only when the recording asks for one. Times are the camera's, put on this computer's clock:
   frames arrive in bursts, but were made evenly. A camera whose video can't be kept has it made again, with more
@@ -245,13 +247,13 @@ recap.
 
 **Camera to home, on the home Wi-Fi only.** A camera talks only to its home computer, over a WebSocket:
 
-- the Android app and `homecamd-camera`, given `http://<home>:8766`, over TLS on port 8767 (below);
+- the Android app and `homecamd camera`, given `http://<home>:8766`, over TLS on port 8767 (below);
 - browser cameras on `https://<home>:8767`.
 
 Every connection proves the camera's key by signing a challenge. Video never crosses the internet
 on its way home.
 
-**Encrypted at home too** (`crates/recorder/src/adapters/socket/`). The Android app and `homecamd-camera` ask the
+**Encrypted at home too** (`crates/recorder/src/adapters/socket/`). The Android app and `homecamd camera` ask the
 address they were given where its secure page is, and send there. Its certificate is self-signed, so
 the camera remembers it (its SHA-256) once the owner lets the camera in. From then on:
 
@@ -341,7 +343,7 @@ nothing of it is kept anywhere.
   comes up: on a bad link it arrives later, not in pieces.
 - **Its way:** the page, our server when outside, the home computer (`Say` again, with a number), the
   camera. The camera answers `Said` when it starts to play, or why it can't; 20 s without that is a
-  failure. Nothing else waits for the answer (`homecamd::common::voice`).
+  failure. Nothing else waits for the answer (`crates/shared/src/actions/voices.rs`).
 - **Who:** the owner only. A camera says in its `Hello` whether it can (`talks`), so the button
   doesn't show for older ones. One message plays at a time.
 - **Playing it:** a browser camera through Web Audio, once someone touched its page; the Android app
@@ -353,7 +355,7 @@ nothing of it is kept anywhere.
 ## Several home computers
 
 A home needs one. With another one on the same Wi-Fi, that one keeps a copy of everything and takes
-over when the main one is off (`crates/homecamd/src/home/computers.rs`). With one computer nothing of
+over when the main one is off (`crates/homecamd/src/actions/computers/`). With one computer nothing of
 this runs, and no page speaks of it.
 
 **Joining.** `./install.sh --join` finds the home on the Wi-Fi and asks. Both computers show the same
@@ -479,7 +481,7 @@ For each camera and finished day (in the home's time zone): a picture of up to 9
 times and an hourly activity strip, and a 10 s video of the best moments. A quiet day gets a
 time-lapse of its pictures.
 
-- **Built by** `homecamd-recaps` on the home computer after midnight, for every finished day that
+- **Built by** `homecamd recaps` on the home computer after midnight, for every finished day that
   has footage and no recap, newest first. ffmpeg draws them; a day takes a few seconds and about
   160 MB.
 - **Rebuilt** only when footage for that day arrives late or the owner deletes a video from it.
@@ -531,7 +533,8 @@ crates/recorder     the recording core of every camera                   native 
 crates/recognition  recognising what moved, and its program              native
 crates/storage      time, pieces, index, retention                       native
 crates/platform     what each system does its own way                    native
-crates/homecamd     one program per role: computer, camera, recaps, tray
+crates/shared       what the home computer and our server both do         native
+crates/homecamd     one program: computer, camera, recaps, tray, service native
 android/            the Android camera app (Kotlin + recorder)
 web/                the web app (watching + browser camera)              wasm
 ```
@@ -544,11 +547,11 @@ Libraries: `axum` and `rustls` (with `instant-acme` for certificates), `rusqlite
 ## The home computer on Windows
 
 The same programs, built for Windows. What each system does its own way is in `crates/platform` (disk space, the
-computer's name, private files, priority, the network's size, local time), in `camera/pipe.rs`, and in
-`homecamd-service`.
+computer's name, private files, priority, the network's size, local time), in `adapters/ffmpeg/pipe.rs` and
+`adapters/windows/` of `crates/homecamd`, and in `homecamd service`.
 
 - **The installer** (`windows/`, made by `bin/package windows`) copies the programs and their ffmpeg, built from
-  Debian's sources. `homecamd-service set-up` does the rest: the settings in `%ProgramData%\Old Phone Home Cam`,
+  Debian's sources. `homecamd service set-up` does the rest: the settings in `%ProgramData%\Old Phone Home Cam`,
   the video in a folder of its own, both readable by the home and the administrators only; the way in through
   the firewall, from this network only; and the service.
 - **The service** runs as LocalService, an account that can do little, also when nobody is logged in. It keeps

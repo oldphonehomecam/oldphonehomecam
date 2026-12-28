@@ -1,5 +1,5 @@
 ; The installer for Windows (bin/package windows). It copies the programs; what takes more than that
-; (the service, permissions, the firewall) is `homecamd-service set-up`.
+; (the service, permissions, the firewall) is `homecamd service set-up`.
 Unicode true
 !include MUI2.nsh
 !include x64.nsh
@@ -25,31 +25,7 @@ VIAddVersionKey LegalCopyright "AGPL-3.0"
 Var Video
 Var Old
 
-!define MUI_ICON "homecam.ico"
-!define MUI_UNICON "homecam.ico"
-!define MUI_WELCOMEPAGE_TITLE "Make this computer your home's camera hub"
-!define MUI_WELCOMEPAGE_TEXT "It keeps your cameras' video, and any phone at home can watch. Install it on a computer that stays on.$\r$\n$\r$\nIt runs by itself in the background, also when nobody is logged in, and keeps this computer from going to sleep."
-!insertmacro MUI_PAGE_WELCOME
-
-!define MUI_PAGE_HEADER_TEXT "Where to keep the video"
-!define MUI_PAGE_HEADER_SUBTEXT "About 0.5 to 0.9 GB a day for each camera. The oldest goes first when the disk gets full."
-!define MUI_DIRECTORYPAGE_TEXT_TOP "The video goes in a folder of its own, inside the one you choose. A bigger disk is fine if it's always connected."
-!define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Inside this folder"
-!define MUI_DIRECTORYPAGE_VARIABLE $Video
-!define MUI_PAGE_CUSTOMFUNCTION_PRE NewHomeOnly
-!insertmacro MUI_PAGE_DIRECTORY
-!insertmacro MUI_PAGE_INSTFILES
-
-!define MUI_FINISHPAGE_TITLE "Almost done"
-!define MUI_FINISHPAGE_TEXT "Next, give your home a name and an owner password, in your browser on this computer."
-!define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Open it now"
-!define MUI_FINISHPAGE_RUN_FUNCTION OpenPage
-!insertmacro MUI_PAGE_FINISH
-
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "English"
+!include "pages.nsi"
 
 Function .onInit
   ${IfNot} ${RunningX64}
@@ -70,27 +46,25 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-; a home that is here already keeps its video where it is
-Function NewHomeOnly
-  ${If} $Old == 1
-    Abort
-  ${EndIf}
-FunctionEnd
-
-Function OpenPage
-  ; as the person, not as the administrator this runs as
-  Exec '"$WINDIR\explorer.exe" "${PAGE}"'
-FunctionEnd
-
 Section
   SetRegView 64
   SetShellVarContext all
   SetOutPath "$INSTDIR"
   ; an update: the old one lets go of its files
-  IfFileExists "$INSTDIR\homecamd-service.exe" 0 +3
+  ${If} ${FileExists} "$INSTDIR\homecamd-service.exe"
+    ; from when each program was a file of its own
     DetailPrint "Stopping the one that's here"
     nsExec::ExecToLog '"$INSTDIR\homecamd-service.exe" take-down'
     Pop $0
+    Delete "$INSTDIR\homecamd-computer.exe"
+    Delete "$INSTDIR\homecamd-camera.exe"
+    Delete "$INSTDIR\homecamd-recaps.exe"
+    Delete "$INSTDIR\homecamd-service.exe"
+  ${ElseIf} ${FileExists} "$INSTDIR\homecamd.exe"
+    DetailPrint "Stopping the one that's here"
+    nsExec::ExecToLog '"$INSTDIR\homecamd.exe" service take-down'
+    Pop $0
+  ${EndIf}
   File /r "app\*.*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
@@ -99,7 +73,7 @@ Section
   ${If} $1 == "\"
     StrCpy $Video $Video -1
   ${EndIf}
-  nsExec::ExecToStack '"$INSTDIR\homecamd-service.exe" set-up "$Video\${NAME}"'
+  nsExec::ExecToStack '"$INSTDIR\homecamd.exe" service set-up "$Video\${NAME}"'
   Pop $0
   Pop $1
   ${If} $0 != 0
@@ -124,7 +98,7 @@ SectionEnd
 Section Uninstall
   SetRegView 64
   SetShellVarContext all
-  nsExec::ExecToLog '"$INSTDIR\homecamd-service.exe" take-down'
+  nsExec::ExecToLog '"$INSTDIR\homecamd.exe" service take-down'
   Pop $0
   ; only what the installer put there
   !include "files.nsh"

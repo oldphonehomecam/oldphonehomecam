@@ -286,11 +286,7 @@ fi
 if ((! update)); then
   if ((join)); then
     step "Looking for your home on this Wi-Fi"
-    if [[ -x "$ROOT/target/release/homecamd" ]]; then
-      mapfile -t homes < <("$ROOT/target/release/homecamd" computer find)
-    else
-      mapfile -t homes < <("$ROOT/target/release/homecamd-computer" find)
-    fi
+    mapfile -t homes < <("$ROOT/target/release/homecamd" computer find)
     if ((${#homes[@]} == 0)); then
       echo "No home found. Check that its computer is on, on this Wi-Fi, and up to date (./install.sh there),"
       echo "and that the firewalls let the network find it (UDP port 5353). Then run this again."

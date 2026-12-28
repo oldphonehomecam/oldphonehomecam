@@ -2,7 +2,7 @@
 # ~/.config/homecam/camera.env: COMPUTER_URL, CAMERA_NAME, INPUT_DEV, SIZE, SPEAKER=off. Not installed on the
 # kitchen laptop yet: the kitchen keeps its pinned recorder until the owner switches it.
 [Unit]
-Description=homecam: this machine's webcam as a camera (homecamd-camera)
+Description=homecam: this machine's webcam as a camera (homecamd camera)
 After=network-online.target
 
 [Service]

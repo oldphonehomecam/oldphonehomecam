@@ -688,7 +688,6 @@ dependencies = [
 name = "homecamd"
 version = "0.1.4"
 dependencies = [
- "argon2",
  "axum",
  "base64 0.22.1",
  "brotli-decompressor",
@@ -697,9 +696,6 @@ dependencies = [
  "domain",
  "futures-util",
  "getrandom 0.4.4",
- "hmac",
- "hyper",
- "hyper-util",
  "instant-acme",
  "jiff",
  "jpeg-decoder",
@@ -710,13 +706,12 @@ dependencies = [
  "media",
  "platform",
  "protocol",
- "rcgen",
  "recorder",
- "ring",
  "rustls",
  "serde",
  "serde_json",
  "sha1 0.11.0",
+ "shared",
  "storage",
  "tokio",
  "tokio-rustls",
@@ -1929,6 +1924,34 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.2",
  "digest 0.11.3",
+]
+
+[[package]]
+name = "shared"
+version = "0.1.4"
+dependencies = [
+ "argon2",
+ "axum",
+ "bytes",
+ "domain",
+ "getrandom 0.4.4",
+ "hmac",
+ "hyper",
+ "hyper-util",
+ "instant-acme",
+ "jiff",
+ "platform",
+ "protocol",
+ "rcgen",
+ "ring",
+ "rustls",
+ "serde_json",
+ "sha1 0.11.0",
+ "storage",
+ "tokio",
+ "tokio-rustls",
+ "tower",
+ "tower-http",
 ]
 
 [[package]]

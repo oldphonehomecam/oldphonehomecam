@@ -36,7 +36,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | A4 | The Android APK builds (`build-rust.sh`, `gradlew assembleRelease`) | AUTO | `app-release.apk` built |
 | A5 | The server builds for the VPS (glibc 2.39) | AUTO | the binary runs there (`--help` or the unit starts) |
 
-## B. Linux camera (`homecamd-camera`, the kitchen)
+## B. Linux camera (`homecamd camera`, the kitchen)
 
 | # | Case | Env | Expected |
 |---|---|---|---|
@@ -47,7 +47,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | B5 | Resource use | HOME | the camera stays near 10% of a core and under 300 MB |
 | B6 | Outbox delivers after an outage | PAIR | camera recording while its home computer is down for a minute: pieces wait, and arrive once the home computer is back |
 
-## C. Home computer (`homecamd-computer`)
+## C. Home computer (`homecamd computer`)
 
 | # | Case | Env | Expected |
 |---|---|---|---|
@@ -65,7 +65,7 @@ feature broken), **Medium** (a feature broken with a workaround, wrong informati
 | C12 | LAN-only rule | PAIR | a no-login connection from outside the home computer's subnet gets nothing |
 | C13 | Delete reaches everywhere | PAIR | an owner delete removes the recording on the home computer, the server and the camera; a store that was away catches up when it returns |
 
-## D. Recaps (`homecamd-recaps`)
+## D. Recaps (`homecamd recaps`)
 
 | # | Case | Env | Expected |
 |---|---|---|---|
@@ -322,4 +322,4 @@ or a silent failure if it breaks; run those first.
 | Q1 | Cross-browser matrix | DEV | Chrome, Edge, Firefox, Safari (macOS + iOS): watch, live, Save MP4, PWA install; unsupported browser shows plain browser hint |
 | Q2 | Zero-downtime deploy & rollback | SRV | Web-only `bin/deploy` switches with 0 server restart; server restart reconnects cameras in ~2 s and auto-rolls back if health fails; `bin/deploy rollback` restores prior release |
 | Q3 | Server maintenance (`sweep`, `reconcile`) | SRV | `as sweep` enforces retention/grace/S3 drain; `as reconcile` repairs any drift cleanly |
-| Q4 | Windows home computer & 64-bit Raspberry Pi | DEV | Windows installer (`homecamd-service`) starts on boot, survives logoff, opens LAN-only firewall; 64-bit Pi (`rpicam-vid` + USB disk) records cleanly |
+| Q4 | Windows home computer & 64-bit Raspberry Pi | DEV | Windows installer (`homecamd service`) starts on boot, survives logoff, opens LAN-only firewall; 64-bit Pi (`rpicam-vid` + USB disk) records cleanly |

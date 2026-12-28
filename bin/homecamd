@@ -37,8 +37,8 @@ if [[ $role == camera ]]; then
   # this machine's webcam, sending to the home computer on this machine
   export COMPUTER_URL="${COMPUTER_URL:-http://127.0.0.1:${HTTP_ADDR##*:}}"
 fi
-# Prefer the multi-call single binary for built-in roles; fall back to dedicated binaries
-if [[ -x "$ROOT/target/release/homecamd" && $role =~ ^(computer|camera|recaps|tray|service)$ ]]; then
-  exec "$ROOT/target/release/homecamd" "$role" "$@"
+# recognising is a program of its own; all the others are in one
+if [[ $role == recognition ]]; then
+  exec "$ROOT/target/release/homecamd-recognition" "$@"
 fi
-exec "$ROOT/target/release/homecamd-$role" "$@"
+exec "$ROOT/target/release/homecamd" "$role" "$@"

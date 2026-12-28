@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes a ready-made package for computers that shouldn't build it themselves, like a Raspberry Pi:
 #   bin/package [arm64|x86_64|windows]...    into target/package (default: all)
-# Linux packages are built as a single 100% static musl multi-call binary (`homecamd`) with the
+# Linux packages are built as a single 100% static musl binary (`homecamd`) with the
 # precompressed web app embedded (~5 MB tarball), so they run on ANY 64-bit Linux distro (Debian
 # 10+, Ubuntu 18+, Raspberry Pi OS, Alpine, Arch, Fedora, Synology/NAS) with zero glibc lock-in.
 # Optional `homecamd-recognition` (AI object recognition) is packaged separately as an add-on tarball.
@@ -33,14 +33,14 @@ windows() {
     -e "RUSTUP_TOOLCHAIN=$RUST" -e CARGO_HOME=/cargo/home -e CARGO_TARGET_DIR=/cargo/win \
     homecam-win-build cargo build --release --locked --target $target -p homecamd -p recognition
   mkdir -p "$app"
-  for role in computer camera recaps recognition service; do cp "$OUT/cargo/win/$target/release/homecamd-$role.exe" "$app/"; done
+  cp "$OUT/cargo/win/$target/release/homecamd.exe" "$OUT/cargo/win/$target/release/homecamd-recognition.exe" "$app/"
   docker run --rm -u "$(id -u):$(id -g)" -v "$app:/app" homecam-win-ffmpeg cp /out/bin/ffmpeg.exe /app/
   ff=$(docker run --rm homecam-win-ffmpeg cat /out/sources.txt | sed 's#.*/##; s#\.dsc$##' | tr '\n' ' ')
   cp -R "$work/web" "$app/web"
   cp "$ROOT/LICENSE" "$app/LICENSE.txt"
   printf 'Old Phone Home Cam %s (%s): AGPL-3.0, https://github.com/oldphonehomecam/oldphonehomecam\r\n\r\nffmpeg.exe: GPL-2.0 or later, https://ffmpeg.org. Built by windows/ffmpeg.Dockerfile there, from the\r\nsources of Debian 12: %s\r\n(https://snapshot.debian.org).\r\n' "$version" "$commit" "$ff" >"$app/ABOUT.txt"
   python3 "$ROOT/windows/icon.py" "$ROOT/web/icons/icon-512.png" "$app/homecam.ico"
-  cp "$app/homecam.ico" "$ROOT/windows/installer.nsi" "$work/windows/"
+  cp "$app/homecam.ico" "$ROOT/windows/installer.nsi" "$ROOT/windows/pages.nsi" "$work/windows/"
   # the uninstaller deletes these files and their folders, and nothing else
   # shellcheck disable=SC2016 # $INSTDIR is the installer's
   (cd "$app" && {
@@ -51,7 +51,7 @@ windows() {
   cp "$work/windows/home.exe" "$OUT/oldphonehomecam-windows.exe"
 }
 
-# static musl Linux package: single multi-call binary with embedded web app + optional see add-on
+# static musl Linux package: single binary with embedded web app + optional see add-on
 linux_musl() {
   local name=$1 arch platform target image
   case $name in
