@@ -1,6 +1,6 @@
 //! Times and sizes in words, in the home's timezone.
 
-use crate::words::{fill, w};
+use crate::locales::{fill, w};
 
 use std::cell::RefCell;
 
@@ -112,12 +112,12 @@ pub(super) fn stamp(ms: Ms, tz: &str, with_time: bool) -> String {
 pub(super) fn ago(ms: Ms, tz: &str) -> String {
     let s = (util::now_ms() - ms).max(0) / 1000;
     match s {
-        0..60 => w().time_just_now.into(),
-        60..3600 => fill(w().time_minutes_ago, &[("n", &(s / 60))]),
-        3600..86_400 => fill(w().time_hours_ago, &[("n", &(s / 3600))]),
+        0..60 => w().dates.time_just_now.into(),
+        60..3600 => fill(w().dates.time_minutes_ago, &[("n", &(s / 60))]),
+        3600..86_400 => fill(w().dates.time_hours_ago, &[("n", &(s / 3600))]),
         _ => {
             let c = clock(ms, tz);
-            fill(w().date_at_time, &[("date", &day_words(c, false, false)), ("time", &words(c[3], c[4]))])
+            fill(w().dates.date_at_time, &[("date", &day_words(c, false, false)), ("time", &words(c[3], c[4]))])
         }
     }
 }
@@ -161,14 +161,14 @@ const fn offset(c: [i64; 6], ms: Ms) -> Ms {
 
 /// A day's recap as a file: `kitchen-camera-2026-12-10-recap.jpg`.
 pub(super) fn recap_file(camera: &str, day: Ms, tz: &str, ext: &str) -> String {
-    util::file_name(camera, &fill(w().filename_recap, &[("date", &stamp(day, tz, false))]), ext)
+    util::file_name(camera, &fill(w().recap.filename_recap, &[("date", &stamp(day, tz, false))]), ext)
 }
 
 /// "1,234.5 GB"
 pub(super) fn gb(bytes: u64) -> String {
     let tenths = (bytes as f64 / f64::from(1u32 << 30) * 10.0).round() as u64;
-    let whole = crate::words::whole(tenths / 10);
-    fill(w().size_gb, &[("whole", &whole), ("decimal", &(tenths % 10))])
+    let whole = crate::locales::whole(tenths / 10);
+    fill(w().dates.size_gb, &[("whole", &whole), ("decimal", &(tenths % 10))])
 }
 
 /// "Sun 13 Dec"
@@ -179,13 +179,13 @@ pub(super) fn short_day(ms: Ms, tz: &str) -> String {
 /// The abbreviated weekday, without relying on the order or spelling of a date.
 pub(super) fn short_weekday(ms: Ms, tz: &str) -> &'static str {
     let [y, m, d, ..] = clock(ms, tz);
-    w().weekdays_short[weekday(y, m, d)]
+    w().dates.weekdays_short[weekday(y, m, d)]
 }
 
 /// A calendar date without the weekday or year.
 pub(super) fn month_day(ms: Ms, tz: &str) -> String {
     let [_, m, d, ..] = clock(ms, tz);
-    fill(w().date_month_day, &[("day", &d), ("month", &w().months_short[month(m)])])
+    fill(w().dates.date_month_day, &[("day", &d), ("month", &w().dates.months_short[month(m)])])
 }
 
 const fn weekday(y: i64, m: i64, d: i64) -> usize {
@@ -198,10 +198,10 @@ fn month(m: i64) -> usize {
 
 fn day_words([y, m, d, ..]: [i64; 6], long: bool, year: bool) -> String {
     let (template, weekdays, months) = match (long, year) {
-        (true, true) => (w().date_long_year, &w().weekdays_long, &w().months_long),
-        (true, false) => (w().date_long, &w().weekdays_long, &w().months_long),
-        (false, true) => (w().date_short_year, &w().weekdays_short, &w().months_short),
-        (false, false) => (w().date_short, &w().weekdays_short, &w().months_short),
+        (true, true) => (w().dates.date_long_year, &w().dates.weekdays_long, &w().dates.months_long),
+        (true, false) => (w().dates.date_long, &w().dates.weekdays_long, &w().dates.months_long),
+        (false, true) => (w().dates.date_short_year, &w().dates.weekdays_short, &w().dates.months_short),
+        (false, false) => (w().dates.date_short, &w().dates.weekdays_short, &w().dates.months_short),
     };
     fill(template, &[("weekday", &weekdays[weekday(y, m, d)]), ("day", &d), ("month", &months[month(m)]), ("year", &y)])
 }
@@ -226,8 +226,8 @@ pub(super) fn relative_day(day: Ms, tz: &str, now: Ms) -> RelativeDay {
 /// A title uses long weekday and month names. Login copy uses its own relative-day forms.
 pub(super) fn day_title(day: Ms, tz: &str, now: Ms, in_sentence: bool) -> String {
     match relative_day(day, tz, now) {
-        RelativeDay::Today => if in_sentence { w().date_today_inline } else { w().date_today }.into(),
-        RelativeDay::Yesterday => if in_sentence { w().date_yesterday_inline } else { w().date_yesterday }.into(),
+        RelativeDay::Today => if in_sentence { w().dates.date_today_inline } else { w().dates.date_today }.into(),
+        RelativeDay::Yesterday => if in_sentence { w().dates.date_yesterday_inline } else { w().dates.date_yesterday }.into(),
         RelativeDay::Earlier => {
             let c = clock(day, tz);
             day_words(c, true, c[0] != clock(now, tz)[0])
@@ -239,8 +239,8 @@ pub(super) fn day_title(day: Ms, tz: &str, now: Ms, in_sentence: bool) -> String
 pub(super) fn day_label(day: Ms, tz: &str, now: Ms, dated: bool) -> String {
     if !dated {
         match relative_day(day, tz, now) {
-            RelativeDay::Today => return w().date_today.into(),
-            RelativeDay::Yesterday => return w().date_yesterday.into(),
+            RelativeDay::Today => return w().dates.date_today.into(),
+            RelativeDay::Yesterday => return w().dates.date_yesterday.into(),
             RelativeDay::Earlier => {}
         }
     }
@@ -255,20 +255,20 @@ pub(super) fn length(s: i64, long: bool) -> String {
             short
         } else if n == 0 {
             zero
-        } else if crate::words::lang().one(n) {
+        } else if crate::locales::lang().one(n) {
             one
         } else {
             other
         };
         fill(template, &[("n", &n)])
     };
-    let seconds = |n| unit(n, w().seconds_short, w().seconds_zero, w().seconds_one, w().seconds_other);
-    let minutes = |n| unit(n, w().minutes_short, w().minutes_zero, w().minutes_one, w().minutes_other);
-    let pair = |a: String, b: String| fill(w().duration_pair, &[("first", &a), ("last", &b)]);
+    let seconds = |n| unit(n, w().dates.seconds_short, w().dates.seconds_zero, w().dates.seconds_one, w().dates.seconds_other);
+    let minutes = |n| unit(n, w().dates.minutes_short, w().dates.minutes_zero, w().dates.minutes_one, w().dates.minutes_other);
+    let pair = |a: String, b: String| fill(w().dates.duration_pair, &[("first", &a), ("last", &b)]);
     match s {
         ..60 => seconds(s),
         60..3600 if s % 60 == 0 => minutes(s / 60),
         60..3600 => pair(minutes(s / 60), seconds(s % 60)),
-        _ => pair(unit(s / 3600, w().hours_short, w().hours_zero, w().hours_one, w().hours_other), minutes(s / 60 % 60)),
+        _ => pair(unit(s / 3600, w().dates.hours_short, w().dates.hours_zero, w().dates.hours_one, w().dates.hours_other), minutes(s / 60 % 60)),
     }
 }

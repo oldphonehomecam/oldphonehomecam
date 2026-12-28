@@ -3,7 +3,7 @@
 
 use super::login::{EmailPanel, EmailPanelKind, LoginPage};
 use super::{focus_soon, replace_url};
-use crate::words::{fill, w};
+use crate::locales::{fill, w};
 use crate::{Frame, util};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -31,9 +31,9 @@ impl Refusal {
     /// The sentence for a refusal nothing more specific fits.
     pub(super) fn line(&self) -> &'static str {
         match self.status {
-            0 => w().login_cant_connect_right_now_check,
-            503 => w().auth_email_unavailable,
-            _ => w().login_something_went_wrong_try_again,
+            0 => w().login.cant_connect_right_now_check,
+            503 => w().auth.email_unavailable,
+            _ => w().login.something_went_wrong_try_again,
         }
     }
 
@@ -75,9 +75,9 @@ pub(crate) enum NewPassword {
 #[component]
 pub(super) fn ChoosePassword(kind: NewPassword, page: bool, on_done: Callback<()>, #[prop(optional)] on_log_in: Option<Callback<()>>) -> impl IntoView {
     let reset = matches!(kind, NewPassword::Reset(_));
-    let title = if reset { w().auth_choose_new_password } else { w().auth_choose_password };
+    let title = if reset { w().auth.choose_new_password } else { w().auth.choose_password };
     if page && let Some(d) = util::window().document() {
-        d.set_title(w().auth_title_choose_password);
+        d.set_title(w().auth.title_choose_password);
     }
     let kind = StoredValue::new(kind);
     let (next, again, shown) = (RwSignal::new(String::new()), RwSignal::new(String::new()), RwSignal::new(false));
@@ -99,13 +99,13 @@ pub(super) fn ChoosePassword(kind: NewPassword, page: bool, on_done: Callback<()
         let password = next.get_untracked();
         let n = password.chars().count();
         if n < MIN_PASSWORD {
-            return fail("pw-choose", w().setup_use_at_least_10_characters.into());
+            return fail("pw-choose", w().setup.use_at_least_10_characters.into());
         }
         if n > MAX_PASSWORD {
-            return fail("pw-choose", fill(w().auth_password_too_long, &[("max", &MAX_PASSWORD)]));
+            return fail("pw-choose", fill(w().auth.password_too_long, &[("max", &MAX_PASSWORD)]));
         }
         if password != again.get_untracked() {
-            return fail("pw-again", w().setup_the_two_passwords_differ.into());
+            return fail("pw-again", w().setup.the_two_passwords_differ.into());
         }
         bad.set(None);
         shown.set(false);
@@ -129,7 +129,7 @@ pub(super) fn ChoosePassword(kind: NewPassword, page: bool, on_done: Callback<()
                         _ => on_done.run(()),
                     }
                 }
-                Err(e) if e.bad_length() => fail("pw-choose", fill(w().auth_password_too_long, &[("max", &MAX_PASSWORD)])),
+                Err(e) if e.bad_length() => fail("pw-choose", fill(w().auth.password_too_long, &[("max", &MAX_PASSWORD)])),
                 Err(e) if reset && e.status == 400 => {
                     expired.set(true);
                     focus_soon("#pw-expired");
@@ -160,15 +160,15 @@ pub(super) fn ChoosePassword(kind: NewPassword, page: bool, on_done: Callback<()
             view! { <h2 id="pw-title" tabindex="-1">{title}</h2> }.into_any()
         }}
         <Show when=move || expired.get() fallback=move || view! {
-            {(!reset).then(|| view! { <p class="lead" id="pw-line">{w().auth_temporary_once}</p> })}
+            {(!reset).then(|| view! { <p class="lead" id="pw-line">{w().auth.temporary_once}</p> })}
             <form class="login-form" novalidate on:submit=submit>
-                {field("pw-choose", w().account_new_password, next, "pw-line pw-hint pw-choose-err")}
-                <p class="hint" id="pw-hint">{w().auth_password_hint}</p>
-                {field("pw-again", w().setup_the_same_password_again, again, "pw-again-err")}
-                <label class="check"><input type="checkbox" prop:checked=shown on:change=move |e| shown.set(event_target_checked(&e)) />{w().account_show_passwords}</label>
+                {field("pw-choose", w().account.new_password, next, "pw-line pw-hint pw-choose-err")}
+                <p class="hint" id="pw-hint">{w().auth.password_hint}</p>
+                {field("pw-again", w().setup.the_same_password_again, again, "pw-again-err")}
+                <label class="check"><input type="checkbox" prop:checked=shown on:change=move |e| shown.set(event_target_checked(&e)) />{w().account.show_passwords}</label>
                 {error("pw-save")()}
                 <div class="actions">
-                    <button type="submit" id="pw-save" disabled=busy aria-busy=move || busy.get().to_string()>{move || if busy.get() { w().settings_saving } else { w().save }}</button>
+                    <button type="submit" id="pw-save" disabled=busy aria-busy=move || busy.get().to_string()>{move || if busy.get() { w().settings.saving } else { w().shared.save }}</button>
                 </div>
             </form>
         }>
@@ -188,9 +188,9 @@ fn ExpiredLink() -> impl IntoView {
         }
     };
     view! {
-        <p class="field-error" role="alert">{w().auth_reset_expired}</p>
+        <p class="field-error" role="alert">{w().auth.reset_expired}</p>
         <div class="login-foot">
-            <button type="button" class="quiet" id="pw-expired" aria-expanded=move || asking.get().to_string() on:click=ask>{w().auth_send_new_link}</button>
+            <button type="button" class="quiet" id="pw-expired" aria-expanded=move || asking.get().to_string() on:click=ask>{w().auth.send_new_link}</button>
             <Show when=move || asking.get()>
                 <EmailPanel kind=EmailPanelKind::Forgot email=String::new() />
             </Show>
@@ -228,7 +228,7 @@ pub(crate) fn ResetPage() -> impl IntoView {
     });
     let done = Callback::new(move |()| {
         frame.cloud_signed_in.set(true);
-        frame.say(w().logged_in, false);
+        frame.say(w().shared.logged_in, false);
         navigate.with_value(|go| go("/watch", NavigateOptions { replace: true, ..NavigateOptions::default() }));
     });
     // saved, and the person logs in with it and the code, right here; a reload finds the login
@@ -236,10 +236,10 @@ pub(crate) fn ResetPage() -> impl IntoView {
     let to_log_in = Callback::new(move |()| {
         replace_url("/watch");
         log_in.set(true);
-        frame.say(w().auth_reset_log_in_with_code, false);
+        frame.say(w().auth.reset_log_in_with_code, false);
     });
     move || match (cloud.get(), log_in.get()) {
-        (Some(true), true) => view! { <LoginPage why=Signal::stored(Some(w().auth_reset_log_in_with_code)) on_done=done /> }.into_any(),
+        (Some(true), true) => view! { <LoginPage why=Signal::stored(Some(w().auth.reset_log_in_with_code)) on_done=done /> }.into_any(),
         (Some(true), false) => view! {
             <div class="login-page">
                 <a class="mark" href="/"><img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam"</a>
@@ -247,7 +247,7 @@ pub(crate) fn ResetPage() -> impl IntoView {
             </div>
         }
         .into_any(),
-        (Some(false), _) => w().route_not_found.into_any(),
+        (Some(false), _) => w().page.route_not_found.into_any(),
         (None, _) => ().into_any(),
     }
 }

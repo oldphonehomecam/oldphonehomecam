@@ -1,0 +1,53 @@
+/* a window over the page: add a camera */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgb(0 0 0 / 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-4);
+}
+.modal {
+  width: 100%;
+  max-width: 30rem;
+  max-height: calc(100dvh - 2 * var(--sp-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+  color: var(--text);
+  border-radius: var(--r-box);
+  padding: var(--sp-4) var(--sp-5) var(--sp-5);
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-2);
+}
+.modal-head h2 {
+  overflow-wrap: anywhere;
+}
+.modal-body > p {
+  margin-bottom: var(--sp-3);
+}
+.qr-svg {
+  display: block;
+  width: 220px;
+  height: 220px;
+  max-width: 100%;
+  shape-rendering: crispEdges;
+}
+.qr-card {
+  background: #fff;
+  padding: var(--sp-3);
+  border-radius: var(--r-ctl);
+  display: inline-block;
+}
+.modal-divider {
+  border: 0;
+  border-top: 2px solid var(--line);
+  margin: var(--sp-4) 0;
+}

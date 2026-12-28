@@ -9,7 +9,7 @@
 //! Frames come from a track processor where the browser has one (it keeps running in a hidden
 //! tab, where timers slow down), else from the video element on a timer.
 
-use crate::words::{fill, w};
+use crate::locales::{fill, w};
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -151,7 +151,7 @@ pub enum StartError {
 impl StartError {
     pub fn words(self) -> String {
         match self {
-            Self::OtherTab => w().camera_stopped_in_another_tab.into(),
+            Self::OtherTab => w().camera.stopped_in_another_tab.into(),
             Self::Detail(detail) => detail,
         }
     }
@@ -321,7 +321,7 @@ fn capture(me: &Shared, frame: &VideoFrame, max_w: u32, q: f64, then: impl FnOnc
     let h = (f64::from(vh) * f64::from(w) / f64::from(vw)).round() as u32;
     let drawn = (|| -> Res<OffscreenCanvas> {
         let c = OffscreenCanvas::new(w, h).map_err(msg)?;
-        let ctx: OffscreenCanvasRenderingContext2d = c.get_context("2d").map_err(msg)?.ok_or_else(|| crate::words::w().camera_no_2d_context)?.unchecked_into();
+        let ctx: OffscreenCanvasRenderingContext2d = c.get_context("2d").map_err(msg)?.ok_or_else(|| crate::locales::w().camera.no_2d_context)?.unchecked_into();
         ctx.draw_image_with_video_frame_and_dw_and_dh(frame, 0.0, 0.0, f64::from(w), f64::from(h)).map_err(msg)?;
         Ok(c)
     })();
@@ -487,7 +487,7 @@ fn start_encoder(me: &Shared) {
         if cfg.is_none() {
             cfg = best("vp09", w, h, fps).await;
         }
-        let Some(cfg) = cfg else { return me.borrow_mut().fail(Why::Encoder(fill(crate::words::w().camera_resolution_error, &[("w", &w), ("h", &h)]))) };
+        let Some(cfg) = cfg else { return me.borrow_mut().fail(Why::Encoder(fill(crate::locales::w().camera.resolution_error, &[("w", &w), ("h", &h)]))) };
         let codec = cfg.get_codec();
         let m = me.clone();
         let on_out = Closure::<dyn FnMut(JsValue, JsValue)>::new(move |chunk: JsValue, meta: JsValue| {
@@ -594,7 +594,7 @@ async fn uploader(me: Shared, outbox: Outbox, name: String, key: DeviceKey, spea
                         let _ = link.send(&Msg::Proof { sig });
                     }
                     Err(e) => {
-                        status.conn.set(Conn::Refused(fill(w().camera_this_device_couldnt_prove_it, &[("e", &e)])));
+                        status.conn.set(Conn::Refused(fill(w().camera.this_device_couldnt_prove_it, &[("e", &e)])));
                         break;
                     }
                 },
@@ -760,7 +760,7 @@ async fn camera_lock() -> Res<Option<js_sys::Function>> {
     util::set(&opts, "ifAvailable", true);
     let request: js_sys::Function = util::get(&locks, "request").unchecked_into();
     request.call3(&locks, &"homecam-camera".into(), &opts, &cb).map_err(msg)?;
-    rx.await.map_err(|_| w().camera_the_browser_dropped_the_camera.to_string())
+    rx.await.map_err(|_| w().camera.the_browser_dropped_the_camera.to_string())
 }
 
 /// Ask for the screen to stay on (again: browsers let go of it when the page is hidden).
@@ -837,7 +837,7 @@ pub async fn open(facing: &str) -> Result<web_sys::MediaStream, NoCamera> {
     c.set_audio(&JsValue::FALSE);
     let asked = md.get_user_media_with_constraints(&c).map_err(|e| NoCamera::Other(msg(e)))?;
     match wasm_bindgen_futures::JsFuture::from(asked).await {
-        Ok(s) => s.dyn_into().map_err(|_| NoCamera::Other(w().camera_stopped_no_video.into())),
+        Ok(s) => s.dyn_into().map_err(|_| NoCamera::Other(w().camera.stopped_no_video.into())),
         Err(e) => Err(match util::get(&e, "name").as_string().as_deref() {
             Some("NotAllowedError" | "SecurityError") => NoCamera::Blocked,
             Some("NotFoundError" | "OverconstrainedError") => NoCamera::Missing,
@@ -872,7 +872,7 @@ pub async fn start(home_id: String, name: String, video: HtmlVideoElement, strea
     status.between.set(settings.between);
     let camera = key.id.clone();
     let nav = util::window().navigator();
-    let track: MediaStreamTrack = stream.get_video_tracks().get(0).dyn_into().map_err(|_| w().camera_stopped_no_video.to_string())?;
+    let track: MediaStreamTrack = stream.get_video_tracks().get(0).dyn_into().map_err(|_| w().camera.stopped_no_video.to_string())?;
     video.set_src_object(Some(&stream));
     video.set_muted(true);
     let _ = wait_any(video.play().map_err(msg)?).await;
@@ -898,7 +898,7 @@ pub async fn start(home_id: String, name: String, video: HtmlVideoElement, strea
     let canvas = OffscreenCanvas::new(detect::W as u32, detect::H as u32).map_err(msg)?;
     let opts = js_sys::Object::new();
     util::set(&opts, "willReadFrequently", true);
-    let ctx: OffscreenCanvasRenderingContext2d = canvas.get_context_with_context_options("2d", &opts).map_err(msg)?.ok_or_else(|| w().camera_no_2d_context.to_string())?.unchecked_into();
+    let ctx: OffscreenCanvasRenderingContext2d = canvas.get_context_with_context_options("2d", &opts).map_err(msg)?.ok_or_else(|| w().camera.no_2d_context.to_string())?.unchecked_into();
     let processor = read_frames(&me, &track, ctx.clone());
     let tick = (!processor).then(|| {
         let (m, v) = (me.clone(), video.clone());

@@ -1,0 +1,65 @@
+/* how the home is, in a sentence */
+.status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--sp-3);
+}
+button.status {
+  flex: 1 1 auto;
+  min-height: var(--tap);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--r-box);
+}
+.status .t {
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.status .ico .i {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+.status > .go .i {
+  width: 18px;
+  height: 18px;
+  display: block;
+  stroke-width: 2.8;
+}
+.status.ok,
+.status.unknown {
+  flex: 1 1 11rem;
+}
+.status.ok > .go,
+.status.unknown > .go {
+  display: none;
+}
+.status.ok .ico {
+  color: var(--ok);
+}
+.status.unknown {
+  color: var(--muted);
+}
+.status.bad,
+.status.todo {
+  background: var(--bad-bg);
+  padding: 8px 12px;
+  margin-bottom: var(--sp-1);
+}
+.status.bad .ico,
+.status.todo .ico {
+  color: var(--bad);
+}
+button.moved {
+  font-size: var(--fs-sm);
+}
+.status-row.hidden-all {
+  display: none;
+}
+.lines {
+  display: grid;
+  gap: var(--sp-1);
+}

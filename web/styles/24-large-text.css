@@ -1,0 +1,26 @@
+/* large text, as measured (main.rs): threes become twos, then one */
+[data-text="large"] :is(.tiles, .vids) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+[data-text="huge"] :is(.tiles, .vids) {
+  grid-template-columns: minmax(0, 1fr);
+}
+:is([data-text="large"], [data-text="huge"]) .days {
+  grid-auto-columns: max(calc(100% / 7), 3.4rem);
+}
+:is([data-text="large"], [data-text="huge"]) .camera-view .stagebox {
+  position: static;
+}
+@media (max-width: 22.49rem) {
+  .tiles[data-n]:not([data-n="1"]),
+  .vids {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .days {
+    grid-auto-columns: 46px;
+  }
+  .step button {
+    font-size: 0;
+    gap: 0;
+  }
+}

@@ -1,0 +1,61 @@
+/* a ready-made Wi-Fi camera: found ones, its login, what it sees */
+.modal h3 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+.wifi-found {
+  list-style: none;
+  margin: 0 0 var(--sp-2);
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.wifi-found button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  white-space: normal;
+  text-align: start;
+  padding-block: var(--sp-2);
+}
+.wifi-found .name {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.wifi-found .hint {
+  flex: none;
+  font-weight: 400;
+}
+.wifi-views {
+  display: grid;
+  gap: var(--sp-4);
+}
+.wifi-view img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #000;
+  border-radius: var(--r-ctl);
+}
+.wifi-setting {
+  max-width: 40rem;
+  margin-top: var(--sp-4);
+}
+.modal form .actions,
+.wifi-setting .actions {
+  margin-top: var(--sp-3);
+}
+
+@media (max-height: 30rem) {
+  .modal-backdrop {
+    padding: var(--sp-3);
+  }
+  .modal {
+    padding: var(--sp-4);
+    max-height: calc(100dvh - 24px);
+  }
+}

@@ -1,0 +1,32 @@
+/* the first page */
+.home + .home {
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-5);
+  border-top: 2px solid var(--line);
+}
+.home-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--sp-3);
+}
+.home-head h2 {
+  font-size: var(--fs-xl);
+  overflow-wrap: anywhere;
+}
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin: 10px 0 5px;
+}
+.files-link {
+  margin-top: var(--sp-6);
+}
+.files-link a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+}

@@ -1,0 +1,38 @@
+//! The day recap.
+
+use super::Recap;
+
+pub const WORDS: Recap = Recap {
+    filename_recap: "{date}-resume",
+    all_cameras: "Toutes les caméras",
+    all_day: "toute la journée",
+    camera_off_time: "{name} {duration}",
+    close_the_film: "Fermer le film",
+    day_seconds_one: "La journée en {n} seconde",
+    day_seconds_other: "La journée en {n} secondes",
+    from_: "à partir de {time}",
+    from_the_day: "Dans la journée",
+    getting_the_film: "Chargement du film…",
+    it_couldnt_be_shared_save: "⚠ Partage impossible. Enregistrez plutôt le film.",
+    look_in_your_downloads: "Ouvrez vos téléchargements.",
+    moment_label: "{time}, {name}, {duration}",
+    off_for_a_while: "Hors ligne un moment\u{a0}: {value}.",
+    play: "Lire",
+    ready_tap_share_now: "C’est prêt. Appuyez sur «\u{a0}Partager maintenant\u{a0}».",
+    share: "Partager",
+    share_now: "Partager maintenant",
+    share_title: "{home} · {label}",
+    the_days_film: "Le film du jour",
+    the_file_couldnt_be_made: "le fichier n’a pas pu être créé",
+    the_film_didnt_come_try: "⚠ Impossible de charger le film\u{a0}: {value}. Réessayez.",
+    time_span: "de {start} à {end}",
+    until: "jusqu’à {time}",
+    was_off: "{name} était éteinte {value2}.",
+    was_off_all_day: "{name} était éteinte toute la journée.",
+    when: "Quand ▴",
+    when_2: "Quand ▾",
+    yesterday: "Hier, {value}",
+    yesterday_seconds_one: "Hier en {n} seconde",
+    yesterday_seconds_other: "Hier en {n} secondes",
+    your_cameras: "vos caméras",
+};

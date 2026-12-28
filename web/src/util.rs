@@ -1,6 +1,6 @@
 //! Small helpers over the browser APIs.
 
-use crate::words::{fill, w};
+use crate::locales::{fill, w};
 
 use js_sys::{Promise, Reflect};
 use wasm_bindgen::JsCast;
@@ -41,7 +41,7 @@ pub fn msg(e: JsValue) -> String {
 
 /// Await a promise (of any declared type) and cast its value.
 pub async fn wait<T: JsCast>(p: impl JsCast) -> Res<T> {
-    wait_any(p).await?.dyn_into::<T>().map_err(|v| fill(w().util_unexpected_value, &[("v", &format!("{v:?}"))]))
+    wait_any(p).await?.dyn_into::<T>().map_err(|v| fill(w().errors.util_unexpected_value, &[("v", &format!("{v:?}"))]))
 }
 
 pub async fn wait_any(p: impl JsCast) -> Res<JsValue> {
@@ -192,7 +192,7 @@ impl Drop for Interval {
 pub async fn fetch_text(url: &str, post_json: Option<&str>) -> Res<String> {
     let (status, text) = fetch_status(url, post_json).await?;
     if !(200..300).contains(&status) {
-        return Err(if text.is_empty() { fill(w().util_http, &[("status", &status)]) } else { text });
+        return Err(if text.is_empty() { fill(w().errors.util_http, &[("status", &status)]) } else { text });
     }
     Ok(text)
 }
@@ -402,7 +402,7 @@ pub async fn share(files: &[JsValue], title: &str) -> Res<()> {
         return f.apply(&bridge, &js_sys::Array::of4(&name, &mime, &bytes, &title.into())).map(|_| ()).map_err(msg);
     }
     let nav = window().navigator();
-    let f = get(&nav, "share").dyn_into::<js_sys::Function>().map_err(|_| w().util_this_browser_cannot_share_files)?;
+    let f = get(&nav, "share").dyn_into::<js_sys::Function>().map_err(|_| w().errors.util_this_browser_cannot_share_files)?;
     let p = f.call1(&nav, &share_data(files, title)).map_err(msg)?;
     wait_any(p).await.map(|_| ())
 }

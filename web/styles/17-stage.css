@@ -1,0 +1,100 @@
+/* a camera, or a video: the stage and the two lines under it */
+.stagebox {
+  background: var(--bg);
+  margin: 0 calc(var(--side) * -1);
+}
+.camera-view .daybox {
+  margin-top: var(--sp-2);
+}
+.stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  overflow: hidden;
+}
+.stage video,
+.stage .poster,
+.stage > .collage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.stage .dim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.5);
+  opacity: 0;
+  pointer-events: none;
+}
+.stage .dim.on {
+  opacity: 1;
+}
+.stage.off {
+  aspect-ratio: auto;
+  min-height: min(56.25vw, 34svh);
+  display: grid;
+}
+.stage.off .poster {
+  object-fit: cover;
+  filter: grayscale(1);
+}
+.stage.off .dim.on {
+  background: rgb(18 17 14 / 0.74);
+}
+.stage .msg {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: min(22rem, 92%);
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-box);
+  background: var(--scrim);
+  color: #fff;
+  text-align: center;
+  font-size: var(--fs-sm);
+}
+.stage .msg .t {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 700 var(--fs-md) / 1.25 var(--head);
+}
+.stage .msg button {
+  margin-top: var(--sp-2);
+}
+.stage.off .msg {
+  position: relative;
+  inset: auto;
+  transform: none;
+  width: 100%;
+  max-width: 40rem;
+  align-content: center;
+  justify-items: start;
+  text-align: start;
+  background: none;
+  border-radius: 0;
+  font-size: var(--fs-md);
+  padding: var(--sp-5) var(--side);
+}
+.stage.off .msg .t {
+  font-size: var(--fs-lg);
+}
+.stage.off .msg .t .i {
+  color: var(--tag);
+  width: 28px;
+  height: 28px;
+}
+button.onpic,
+a.button.onpic {
+  background: var(--scrim);
+  color: #fff;
+  border-color: rgb(255 255 255 / 0.75);
+}

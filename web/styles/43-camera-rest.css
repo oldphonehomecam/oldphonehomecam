@@ -1,0 +1,89 @@
+.who {
+  margin-top: var(--sp-3);
+  display: grid;
+  gap: var(--sp-1);
+}
+.who .there {
+  font-weight: 700;
+}
+.who .there:empty {
+  display: none;
+}
+.who .tap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.camera-pic {
+  margin-top: var(--sp-4);
+}
+.camera-pic[hidden] {
+  display: none;
+}
+.camera-stage {
+  border-radius: var(--r-box);
+}
+.camera-stage video.mirror {
+  transform: scaleX(-1);
+}
+.camera-stage button.lens {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+}
+.camera-rest {
+  display: grid;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+.camera-rest .field {
+  margin-top: 0;
+}
+.camera-rest .field .hint {
+  margin: 0 0 var(--sp-2);
+}
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--sp-2);
+}
+.names .chip {
+  flex: none;
+  background: none;
+  color: inherit;
+  border: 2px solid var(--line);
+  font-weight: 700;
+  padding: 0 14px;
+}
+.names .chip[aria-pressed="true"] {
+  background: var(--here);
+  color: var(--on-here);
+  border-color: var(--ring);
+}
+.camera-rest .power {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.camera-rest .power.warn .i {
+  color: var(--bad);
+}
+.camera-rest > button.quiet {
+  justify-self: start;
+}
+.facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

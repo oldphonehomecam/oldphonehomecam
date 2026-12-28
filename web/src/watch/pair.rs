@@ -2,7 +2,7 @@
 //! home) or is in (the cloud, by a code that renews itself). In a window over the page; on a home with no
 //! camera yet the steps are the page. At home also a ready-made Wi-Fi camera (wifi.rs).
 
-use crate::words::{fill, rich, w};
+use crate::locales::{fill, rich, w};
 
 use std::collections::HashSet;
 
@@ -110,12 +110,12 @@ fn Steps(home: HomeCtx, wifi: Callback<()>) -> impl IntoView {
     view! {
         {if at_home { view! { <HomeSteps home=home /> }.into_any() } else { view! { <CloudSteps home=home /> }.into_any() }}
         {move || laptop().map(|a| view! {
-            <p class="also">{rich(w().pair_laptop, |key| (key == "address").then(|| view! { <b class="address" translate="no">{a.clone()}</b> }.into_any()))}</p>
+            <p class="also">{rich(w().pair.laptop, |key| (key == "address").then(|| view! { <b class="address" translate="no">{a.clone()}</b> }.into_any()))}</p>
         })}
         <div class="actions else">
-            {at_home.then(|| view! { <button type="button" class="quiet" on:click=move |_| wifi.run(())>{w().pair_add_a_wi_fi_camera}</button> })}
+            {at_home.then(|| view! { <button type="button" class="quiet" on:click=move |_| wifi.run(())>{w().pair.add_a_wi_fi_camera}</button> })}
             // a full load: the camera page reads its home from the address
-            {move || here.get().map(|h| view! { <a class="button quiet" rel="external" href=h>{w().pair_use_this_device_instead}</a> })}
+            {move || here.get().map(|h| view! { <a class="button quiet" rel="external" href=h>{w().pair.use_this_device_instead}</a> })}
         </div>
     }
 }
@@ -130,11 +130,11 @@ fn HomeSteps(home: HomeCtx) -> impl IntoView {
     let more = Memo::new(move |_| waiting.with(Vec::len).saturating_sub(1));
     view! {
         <ol class="steps">
-            <li>{w().pair_on_the_old_phone_on}</li>
+            <li>{w().pair.on_the_old_phone_on}</li>
             <li>
                 {move || {
                     let addr = address();
-                    let template = if addr.is_some() { w().pair_found_address } else { w().pair_found_home };
+                    let template = if addr.is_some() { w().pair.found_address } else { w().pair.found_home };
                     rich(template, |key| match key {
                         "home" => Some(view! { <span translate="no">{name}</span> }.into_any()),
                         "address" => addr.as_ref().map(|a| view! { <b class="address" translate="no">{a.clone()}</b> }.into_any()),
@@ -142,11 +142,11 @@ fn HomeSteps(home: HomeCtx) -> impl IntoView {
                     })
                 }}
             </li>
-            <li>{w().pair_give_it_a_name_and}</li>
+            <li>{w().pair.give_it_a_name_and}</li>
         </ol>
         {move || match first.get().filter(|_| ctx.owner.get()) {
             Some(id) => view! { <JoinRequest home=home id=id more=more /> }.into_any(),
-            None => view! { <p class="waits" role="status">{icon::unknown()}{w().pair_waiting_for_it}</p> }.into_any(),
+            None => view! { <p class="waits" role="status">{icon::unknown()}{w().pair.waiting_for_it}</p> }.into_any(),
         }}
     }
 }
@@ -174,7 +174,7 @@ fn CloudSteps(home: HomeCtx) -> impl IntoView {
                 },
                 Ok((403, _)) => Code::Forbidden,
                 Ok((_, why)) => Code::Failed(reason(why.trim())),
-                Err(_) => Code::Failed(w().pair_no_answer.into()),
+                Err(_) => Code::Failed(w().pair.no_answer.into()),
             };
             asking.try_set_value(false);
             // the one shown stays while it still works: the next try is seconds away
@@ -196,29 +196,29 @@ fn CloudSteps(home: HomeCtx) -> impl IntoView {
     on_cleanup(move || timer.set_value(None));
     view! {
         <ol class="steps">
-            <li>{w().pair_on_the_old_phone_install}</li>
-            <li>{w().pair_open_it_tap_i_have}</li>
-            <li>{w().pair_point_it_at_this_code}</li>
+            <li>{w().pair.on_the_old_phone_install}</li>
+            <li>{w().pair.open_it_tap_i_have}</li>
+            <li>{w().pair.point_it_at_this_code}</li>
         </ol>
         {move || match code.get() {
-            Code::Loading => view! { <div class="qr-card"><div class="sk qr-sk" aria-hidden="true"></div></div><p class="hint" role="status">{w().pair_making_the_code}</p> }.into_any(),
+            Code::Loading => view! { <div class="qr-card"><div class="sk qr-sk" aria-hidden="true"></div></div><p class="hint" role="status">{w().pair.making_the_code}</p> }.into_any(),
             Code::Ready(q) => {
                 let size = q.qr_size + 8;
                 view! {
                     <div class="qr-card">
-                        <svg class="qr-svg" viewBox=format!("-4 -4 {size} {size}") role="img" aria-label=w().pair_the_code_for_the_old>
+                        <svg class="qr-svg" viewBox=format!("-4 -4 {size} {size}") role="img" aria-label=w().pair.the_code_for_the_old>
                             <rect x="-4" y="-4" width=size height=size fill="#ffffff" />
                             <path d=qr_path(&q.qr_rows) fill="#000000" />
                         </svg>
                     </div>
-                    <p class="hint">{w().pair_it_works_for_one_phone}</p>
+                    <p class="hint">{w().pair.it_works_for_one_phone}</p>
                 }
                 .into_any()
             }
-            Code::Forbidden => view! { <p class="field-error" role="alert">{w().pair_this_account_cant_add_cameras}</p> }.into_any(),
+            Code::Forbidden => view! { <p class="field-error" role="alert">{w().pair.this_account_cant_add_cameras}</p> }.into_any(),
             Code::Failed(why) => view! {
-                <p class="field-error" role="alert">{fill(w().pair_the_code_didnt_come, &[("why", &why)])}</p>
-                <div class="actions"><button type="button" class="secondary" on:click=move |_| { code.set(Code::Loading); ask.run(()); }>{w().try_again}</button></div>
+                <p class="field-error" role="alert">{fill(w().pair.the_code_didnt_come, &[("why", &why)])}</p>
+                <div class="actions"><button type="button" class="secondary" on:click=move |_| { code.set(Code::Loading); ask.run(()); }>{w().shared.try_again}</button></div>
             }
             .into_any(),
         }}
@@ -254,16 +254,16 @@ fn Added(home: HomeCtx, id: String, name: String, done: Callback<()>, another: C
     focus_soon("#added");
     view! {
         <div class="added">
-            <h3 id="added" tabindex="-1">{icon::fine()}<span>{rich(w().pair_added_try, |key| (key == "name").then(|| view! { <span translate="no">{name.clone()}</span> }.into_any()))}</span></h3>
+            <h3 id="added" tabindex="-1">{icon::fine()}<span>{rich(w().pair.added_try, |key| (key == "name").then(|| view! { <span translate="no">{name.clone()}</span> }.into_any()))}</span></h3>
             <PlaceQuestions home=home only=id />
             <div role="status">
                 {move || first.with(Option::is_some).then(|| view! {
-                    <figure class="first">{move || pic.get().map(|u| view! { <img src=u alt="" /> })}<figcaption>{w().pair_it_works_its_first_video}</figcaption></figure>
+                    <figure class="first">{move || pic.get().map(|u| view! { <img src=u alt="" /> })}<figcaption>{w().pair.it_works_its_first_video}</figcaption></figure>
                 })}
             </div>
             <div class="actions">
-                <button type="button" on:click=move |_| done.run(())>{w().pair_done}</button>
-                <button type="button" class="secondary" on:click=move |_| another.run(())>{w().pair_add_another}</button>
+                <button type="button" on:click=move |_| done.run(())>{w().pair.done}</button>
+                <button type="button" class="secondary" on:click=move |_| another.run(())>{w().pair.add_another}</button>
             </div>
         </div>
     }
@@ -289,7 +289,7 @@ fn Window(home_id: String, home_name: String, on_close: Callback<Option<String>>
         let new = home.info.with(|s| before.with_value(|b| s.cameras.iter().find(|c| !c.pending && !b.contains(&c.id)).map(|c| (c.id.clone(), c.name.clone()))));
         // a Wi-Fi camera has an end of its own
         if let Some((id, name)) = new.filter(|_| !wifi.get_untracked() && added.with_untracked(Option::is_none)) {
-            ctx.frame.say(fill(w().pair_is_in, &[("name", &name)]), false);
+            ctx.frame.say(fill(w().pair.is_in, &[("name", &name)]), false);
             added.set(Some((id, name)));
             // what the cloud asks about it comes with the homes, read beside this list
             ctx.refresh();
@@ -356,14 +356,14 @@ fn Window(home_id: String, home_name: String, on_close: Callback<Option<String>>
             <div class="modal-body">
                 <div class="modal-head">
                     <h2 id="add-camera-title" tabindex="-1">{if several {
-                        rich(w().pair_add_to_home, |key| (key == "home").then(|| view! { <span translate="no">{home_name.clone()}</span> }.into_any()))
+                        rich(w().pair.add_to_home, |key| (key == "home").then(|| view! { <span translate="no">{home_name.clone()}</span> }.into_any()))
                     } else {
-                        vec![w().add_camera.into_any()]
+                        vec![w().shared.add_camera.into_any()]
                     }}</h2>
-                    <button type="button" id="add-camera-close" class="bare square" title=w().close aria-label=w().close on:click=move |_| close()>{icon::close()}</button>
+                    <button type="button" id="add-camera-close" class="bare square" title=w().shared.close aria-label=w().shared.close on:click=move |_| close()>{icon::close()}</button>
                 </div>
                 <Show when=move || asking.get()>
-                    <Ask question=w().pair_leave_what_you_typed_is keep=w().pair_stay act=w().pair_leave acting=w().pair_leaving busy=Signal::stored(false) error=Signal::stored(String::new())
+                    <Ask question=w().pair.leave_what_you_typed_is keep=w().pair.stay act=w().pair.leave acting=w().pair.leaving busy=Signal::stored(false) error=Signal::stored(String::new())
                         on_keep=Callback::new(move |()| guard.close()) on_act=Callback::new(move |()| leave.run(None)) />
                 </Show>
                 {move || if let Some((id, name)) = added.get() {
@@ -391,7 +391,7 @@ pub(super) fn FirstCamera(home: HomeCtx, id: String) -> impl IntoView {
     let wifi = Layer::new().on_close(move || focus_soon(id.with_value(|i| format!("#{i}"))));
     let (home_id, name) = home.info.with_untracked(|s| (StoredValue::new(s.id.clone()), StoredValue::new(s.name.clone())));
     let steps = Memo::new(move |_| ctx.owner.get() && !ctx.is_read_only());
-    let title = move || if several() { w().pair_no_cameras_here_yet } else { w().pair_make_your_first_camera };
+    let title = move || if several() { w().pair.no_cameras_here_yet } else { w().pair.make_your_first_camera };
     move || {
         if steps.get() {
             view! {
@@ -405,14 +405,14 @@ pub(super) fn FirstCamera(home: HomeCtx, id: String) -> impl IntoView {
             }
             .into_any()
         } else if ctx.is_read_only() {
-            view! { <section class="first-camera"><h2>{w().pair_no_cameras}</h2><p>{w().pair_this_account_cant_add_any}</p></section> }.into_any()
+            view! { <section class="first-camera"><h2>{w().pair.no_cameras}</h2><p>{w().pair.this_account_cant_add_any}</p></section> }.into_any()
         } else {
             let here = this_device(ctx, &home_id.get_value());
             view! {
                 <section class="first-camera">
-                    <h2>{w().pair_no_cameras_yet}</h2>
-                    <p>{w().pair_an_old_phone_or_laptop}</p>
-                    {move || here.get().map(|h| view! { <div class="actions"><a class="button" rel="external" href=h>{w().use_as_camera}</a></div> })}
+                    <h2>{w().pair.no_cameras_yet}</h2>
+                    <p>{w().pair.an_old_phone_or_laptop}</p>
+                    {move || here.get().map(|h| view! { <div class="actions"><a class="button" rel="external" href=h>{w().shared.use_as_camera}</a></div> })}
                 </section>
             }
             .into_any()

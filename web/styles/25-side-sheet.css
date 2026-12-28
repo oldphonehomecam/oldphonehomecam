@@ -1,0 +1,56 @@
+/* a sheet from the right, over the page: Things to check. A strip of the page stays, to tap */
+dialog.side {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(27rem, 100vw - 3rem);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--text);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+dialog.side[open] {
+  animation: side-in 0.2s ease-out;
+}
+dialog.side::backdrop {
+  background: rgb(0 0 0 / 0.55);
+  animation: side-dim 0.2s ease-out;
+}
+@keyframes side-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes side-dim {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.side[open],
+  dialog.side::backdrop {
+    animation: none;
+  }
+}
+@media (pointer: coarse) {
+  html:has(dialog.side[open]) {
+    overflow: hidden;
+  }
+}
+.side-body {
+  padding: var(--sp-2) var(--sp-4) var(--sp-5);
+}
+.side-body > .quiet {
+  padding: 0;
+}
+.side-body .head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}

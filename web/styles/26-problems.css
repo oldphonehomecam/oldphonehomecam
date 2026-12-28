@@ -1,0 +1,63 @@
+.problems {
+  list-style: none;
+  margin: var(--sp-3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-4);
+}
+.problem {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  column-gap: var(--sp-3);
+}
+.problem .ico {
+  color: var(--muted);
+}
+.problem .ico .i {
+  width: 26px;
+  height: 26px;
+}
+.problem:is(.bad, .todo) .ico {
+  color: var(--bad);
+}
+.problem.ok .ico {
+  color: var(--ok);
+}
+.problem h3 {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.problem p {
+  font-size: var(--fs-sm);
+  margin-top: 2px;
+}
+.problem .quiet {
+  padding: 0;
+}
+.more {
+  margin-top: var(--sp-2);
+}
+dl.facts {
+  margin: 0;
+}
+dl.facts dt {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--muted);
+}
+dl.facts dd {
+  margin: 0 0 var(--sp-2);
+  overflow-wrap: anywhere;
+}
+.camera-rows {
+  list-style: none;
+  margin: var(--sp-2) 0;
+  padding: 0;
+}
+.camera-rows li {
+  margin-bottom: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+.camera-rows .name {
+  font-weight: 700;
+}

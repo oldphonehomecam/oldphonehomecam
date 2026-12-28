@@ -1,0 +1,87 @@
+/* buttons */
+button,
+a.button {
+  font: 700 var(--fs-md) / 1.2 var(--font);
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 6px var(--sp-4);
+  border-radius: var(--r-ctl);
+  border: 2px solid transparent;
+  background: var(--text);
+  color: var(--bg);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  text-decoration: none;
+  text-align: center;
+}
+button.secondary,
+a.button.secondary {
+  background: transparent;
+  border-color: var(--edge);
+  color: var(--text);
+}
+button.quiet,
+a.button.quiet {
+  background: none;
+  border-color: transparent;
+  color: var(--text);
+  padding: 0 var(--sp-1);
+  text-decoration: underline 2px;
+  text-underline-offset: 4px;
+}
+button.danger {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+button.danger-secondary {
+  background: transparent;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+button.bare {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  color: inherit;
+  font-weight: 400;
+  text-align: start;
+  display: block;
+}
+button.bare.square {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled, .bare, .quiet, .secondary, .danger-secondary, .onpic):hover,
+  a.button:not(.quiet, .secondary):hover {
+    filter: var(--hover);
+  }
+  :is(button, a.button):is(.secondary, .danger-secondary):not(:disabled):hover {
+    background: var(--surface);
+  }
+  .tile:hover .pic,
+  .vid:hover .pic,
+  .recapline:hover .pic {
+    filter: var(--hover);
+  }
+}

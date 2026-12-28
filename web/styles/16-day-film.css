@@ -1,0 +1,30 @@
+/* a finished day: its film, moments */
+button.film {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  margin-top: var(--sp-3);
+}
+.film .t {
+  font: 700 var(--fs-md) / 1.25 var(--head);
+}
+.film .pic .go {
+  width: 40px;
+  height: 40px;
+}
+.film .pic .go .i {
+  width: 22px;
+  height: 22px;
+}
+.moments {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 7.5rem;
+  gap: var(--sp-2);
+  overflow-x: auto;
+  margin: var(--sp-3) calc(var(--side) * -1) 0;
+  padding: 0 var(--side) 2px;
+  scrollbar-width: none;
+}

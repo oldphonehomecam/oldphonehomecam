@@ -2,7 +2,7 @@
 //! the server says when a camera just added comes from another one, and the owner is asked once.
 //! Who has one home never reads the word.
 
-use crate::words::{fill, w};
+use crate::locales::{fill, w};
 
 use domain::Camera;
 use leptos::prelude::*;
@@ -22,7 +22,7 @@ fn say(ctx: Ctx, op: Op, home: HomeCtx, camera: String, to: Result<String, Strin
         Err(name) => serde_json::json!({ "new": name, "tz": util::browser_tz() }),
     }
     .to_string();
-    op.run(w().settings_save_failed, async move { util::fetch_method("POST", &url, Some(&body)).await }, move |body| {
+    op.run(w().settings.save_failed, async move { util::fetch_method("POST", &url, Some(&body)).await }, move |body| {
         let name = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v["name"].as_str().map(String::from)).unwrap_or_default();
         // answered: the question goes at once
         ctx.home_meta.update(|m| m.values_mut().for_each(|h| h.place_asks.retain(|a| a.camera != camera)));
@@ -45,7 +45,7 @@ fn NewPlace(id: String, op: Op, on_name: Callback<String>, on_cancel: Callback<(
         e.prevent_default();
         let n = name.get_untracked().trim().to_string();
         if n.is_empty() {
-            op.err.set(w().place_type_a_name_for_the.into());
+            op.err.set(w().place.type_a_name_for_the.into());
             return focus_soon(format!("#{}", field.get_value()));
         }
         on_name.run(n);
@@ -54,12 +54,12 @@ fn NewPlace(id: String, op: Op, on_name: Callback<String>, on_cancel: Callback<(
     view! {
         <form class="new-place" novalidate on:submit=submit>
             <div class="field">
-                <label for=field.get_value()>{w().place_what_do_you_call_that}</label>
-                <input id=field.get_value() type="text" maxlength="64" placeholder=w().place_beach_house prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e)) />
+                <label for=field.get_value()>{w().place.what_do_you_call_that}</label>
+                <input id=field.get_value() type="text" maxlength="64" placeholder=w().place.beach_house prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e)) />
             </div>
             <div class="actions">
-                <button type="submit" disabled=op.busy aria-busy=move || op.busy.get().to_string()>{move || if op.busy.get() { w().place_saving } else { w().save }}</button>
-                <button type="button" class="quiet" disabled=op.busy on:click=move |_| on_cancel.run(())>{w().cancel}</button>
+                <button type="submit" disabled=op.busy aria-busy=move || op.busy.get().to_string()>{move || if op.busy.get() { w().place.saving } else { w().shared.save }}</button>
+                <button type="button" class="quiet" disabled=op.busy on:click=move |_| on_cancel.run(())>{w().shared.cancel}</button>
             </div>
         </form>
     }
@@ -78,18 +78,18 @@ pub(super) fn PlaceQuestion(home: HomeCtx, ask: PlaceAsk) -> impl IntoView {
         let stays = to.as_ref().ok() == Some(&home.info.with_untracked(|s| s.id.clone()));
         say(ctx, op, home, id.get_value(), to, move |place| {
             let camera = camera.get_value();
-            ctx.frame.say(if stays { fill(w().place_stays_here, &[("camera", &camera)]) } else { fill(w().place_is_in_now, &[("camera", &camera), ("place", &place)]) }, false);
+            ctx.frame.say(if stays { fill(w().place.stays_here, &[("camera", &camera)]) } else { fill(w().place.is_in_now, &[("camera", &camera), ("place", &place)]) }, false);
         });
     };
     let same = move |_| answer(Ok(home.info.with_untracked(|s| s.id.clone())));
     // another place this account already has, on that same Wi-Fi
     let known = like.and_then(|id| ctx.homes.with_untracked(|v| v.iter().find(|s| s.id == id).map(|s| (id, s.name.clone()))));
-    let line = known.as_ref().map_or_else(|| w().place_is_it_in_another_place.to_string(), |(_, n)| fill(w().place_its_on_the_same_wi, &[("n", &n)]));
+    let line = known.as_ref().map_or_else(|| w().place.is_it_in_another_place.to_string(), |(_, n)| fill(w().place.its_on_the_same_wi, &[("n", &n)]));
     let yes = StoredValue::new(known);
     view! {
-        <div class="notice info place-ask" role="group" aria-label=fill(w().place_where_is, &[("value", &camera.get_value())])>
+        <div class="notice info place-ask" role="group" aria-label=fill(w().place.where_is, &[("value", &camera.get_value())])>
             <div class="text">
-                <p class="l1">{fill(w().place_is_on_another_wi_fi, &[("value", &camera.get_value())])}</p>
+                <p class="l1">{fill(w().place.is_on_another_wi_fi, &[("value", &camera.get_value())])}</p>
                 " "
                 <p class="l2">{line}</p>
             </div>
@@ -98,11 +98,11 @@ pub(super) fn PlaceQuestion(home: HomeCtx, ask: PlaceAsk) -> impl IntoView {
             } else {
                 view! {
                     <div class="actions">
-                        <button type="button" class="secondary" disabled=op.busy on:click=same>{w().place_no_same_place}</button>
+                        <button type="button" class="secondary" disabled=op.busy on:click=same>{w().place.no_same_place}</button>
                         <button type="button" class="secondary" disabled=op.busy on:click=move |_| match yes.get_value() {
                             Some((id, _)) => answer(Ok(id)),
                             None => naming.set(true),
-                        }>{yes.with_value(|y| y.as_ref().map_or_else(|| w().place_yes_another_place.to_string(), |(_, n)| fill(w().place_yes_in, &[("n", &n)])))}</button>
+                        }>{yes.with_value(|y| y.as_ref().map_or_else(|| w().place.yes_another_place.to_string(), |(_, n)| fill(w().place.yes_in, &[("n", &n)])))}</button>
                     </div>
                 }.into_any()
             }}
@@ -167,16 +167,16 @@ pub(super) fn PlaceSetting(home: HomeCtx, camera: Memo<Option<Camera>>, moved: C
         ctx.homes.get().into_iter().map(|s| view! { <option value=s.id.clone() selected=s.id == here>{s.name}</option> }).collect_view()
     };
     let open = RwSignal::new(false);
-    let line = Signal::derive(move || fill(w().place_in_its_videos_move_with, &[("name", &home.info.with(|s| s.name.clone()))]));
+    let line = Signal::derive(move || fill(w().place.in_its_videos_move_with, &[("name", &home.info.with(|s| s.name.clone()))]));
     view! {
         <Show when=move || shown.get()>
             <li>
-                <Fold title=Signal::stored(w().place_another_place.to_string()) line=line open=open>
+                <Fold title=Signal::stored(w().place.another_place.to_string()) line=line open=open>
                     <div class="field">
-                        <label for="cs-place">{w().place_this_camera_is_in}</label>
+                        <label for="cs-place">{w().place.this_camera_is_in}</label>
                         <select id="cs-place" node_ref=select disabled=move || op.busy.get() || off.get() on:change=pick>
                             {options}
-                            <option value="">{w().place_another_place_2}</option>
+                            <option value="">{w().place.another_place_2}</option>
                         </select>
                     </div>
                     <Show when=move || naming.get()>

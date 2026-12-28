@@ -1,0 +1,38 @@
+//! The day recap.
+
+use super::Recap;
+
+pub const WORDS: Recap = Recap {
+    filename_recap: "{date}-resumen",
+    all_cameras: "Todas las cámaras",
+    all_day: "todo el día",
+    camera_off_time: "{name} {duration}",
+    close_the_film: "Cerrar la película",
+    day_seconds_one: "El día en {n} segundo",
+    day_seconds_other: "El día en {n} segundos",
+    from_: "desde {time}",
+    from_the_day: "Del día",
+    getting_the_film: "Cargando la película…",
+    it_couldnt_be_shared_save: "⚠ No se pudo compartir. Guárdala en su lugar.",
+    look_in_your_downloads: "Busca en tus descargas.",
+    moment_label: "{time}, {name}, {duration}",
+    off_for_a_while: "Sin conexión un rato: {value}.",
+    play: "Reproducir",
+    ready_tap_share_now: "Listo. Toca Compartir ahora.",
+    share: "Compartir",
+    share_now: "Compartir ahora",
+    share_title: "{home} · {label}",
+    the_days_film: "La película del día",
+    the_file_couldnt_be_made: "no se pudo crear el archivo",
+    the_film_didnt_come_try: "⚠ No llegó la película: {value}. Intenta de nuevo.",
+    time_span: "{start}–{end}",
+    until: "hasta {time}",
+    was_off: "{name} estuvo apagada {value2}.",
+    was_off_all_day: "{name} estuvo apagada todo el día.",
+    when: "Cuándo ▴",
+    when_2: "Cuándo ▾",
+    yesterday: "Ayer, {value}",
+    yesterday_seconds_one: "Ayer en {n} segundo",
+    yesterday_seconds_other: "Ayer en {n} segundos",
+    your_cameras: "tus cámaras",
+};

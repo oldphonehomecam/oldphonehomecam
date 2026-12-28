@@ -1,0 +1,92 @@
+/* a day: the strip of days, the cameras, the hours */
+.week {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  margin: 0 -6px;
+}
+.days {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc(100% / 7);
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.days::-webkit-scrollbar,
+.chips::-webkit-scrollbar,
+.moments::-webkit-scrollbar {
+  display: none;
+}
+button.day {
+  min-height: 52px;
+  min-width: 44px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  line-height: 1.12;
+  border-radius: var(--r-ctl);
+}
+.day span {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.day b {
+  font: 700 1.25rem / 1.1 var(--head);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.day.cal .i {
+  width: 25px;
+  height: 25px;
+}
+.day[aria-current] {
+  background: var(--here);
+  color: var(--on-here);
+  box-shadow: var(--plate);
+}
+.day[aria-current] span {
+  color: inherit;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.days :focus-visible {
+  outline-offset: -3px;
+}
+.datepick {
+  position: absolute;
+  left: 8px;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: var(--sp-2) calc(var(--side) * -1) 0;
+  padding: 2px var(--side);
+  position: relative;
+}
+button.chip {
+  flex: none;
+  padding: 0 12px;
+  background: none;
+  color: inherit;
+  border: 2px solid var(--line);
+  white-space: nowrap;
+}
+.chip small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--surface);
+}

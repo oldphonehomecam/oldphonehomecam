@@ -210,11 +210,11 @@ pub enum SpeakError {
 
 impl SpeakError {
     pub fn wire_text(self) -> String {
-        use crate::words::en::EN;
+        use crate::locales::en::WORDS;
         match self {
             Self::Busy => BUSY,
-            Self::NeedsTap => EN.sound_its_page_needs_a_tap,
-            Self::Browser => EN.sound_its_browser_couldnt_play_it,
+            Self::NeedsTap => WORDS.talk.sound_its_page_needs_a_tap,
+            Self::Browser => WORDS.talk.sound_its_browser_couldnt_play_it,
         }
         .into()
     }

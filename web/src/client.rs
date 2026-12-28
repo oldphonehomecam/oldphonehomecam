@@ -1,7 +1,7 @@
 //! A viewer's connection with a store (the home computer over WebRTC, or the server): requests matched to
 //! replies, pieces reassembled and checked, live frames handed to whoever watches.
 
-use crate::words::w;
+use crate::locales::w;
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -78,7 +78,7 @@ impl Client {
         match inc.recv().await {
             In::Text(m @ Msg::Welcome { .. }) => *c.welcome.borrow_mut() = Some(m),
             In::Text(Msg::Error { message }) => return Err(message),
-            _ => return Err(w().client_the_store_did_not_answer.into()),
+            _ => return Err(w().errors.client_the_store_did_not_answer.into()),
         }
         let me = c.clone();
         wasm_bindgen_futures::spawn_local(async move {
@@ -141,7 +141,7 @@ impl Client {
     async fn answer(rx: oneshot::Receiver<Msg>) -> Res<serde_json::Value> {
         match rx.await {
             Ok(Msg::Reply { ok: true, data, .. }) => Ok(data),
-            Ok(Msg::Reply { error, .. }) => Err(error.unwrap_or_else(|| w().client_refused.into())),
+            Ok(Msg::Reply { error, .. }) => Err(error.unwrap_or_else(|| w().errors.client_refused.into())),
             _ => Err("disconnected".into()),
         }
     }
@@ -232,7 +232,7 @@ impl From<FetchError> for String {
     fn from(error: FetchError) -> Self {
         match error {
             FetchError::Reply(detail) => detail,
-            FetchError::MissingPiece => w().client_the_piece_did_not_arrive.into(),
+            FetchError::MissingPiece => w().errors.client_the_piece_did_not_arrive.into(),
         }
     }
 }

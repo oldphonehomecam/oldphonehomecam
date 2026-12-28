@@ -2,10 +2,10 @@
 # other languages: their words aren't English
 extend-exclude = [
   "**/values-*/*",
-  "**/words/de.rs",
-  "**/words/es.rs",
-  "**/words/fr.rs",
-  "**/words/pt.rs",
+  "**/locales/**/de.rs",
+  "**/locales/**/es.rs",
+  "**/locales/**/fr.rs",
+  "**/locales/**/pt.rs",
   "**/account_mail.rs",
   "**/icons/*",
   "docs/design/08-play-store.md",

@@ -1,0 +1,54 @@
+/* yesterday, or a camera's day, in a film: one line */
+button.recapline {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: 52px;
+  margin-top: var(--sp-3);
+}
+.recapline .t {
+  font-weight: 700;
+}
+.recapline > .go .i {
+  display: block;
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.8;
+}
+.collage,
+.collage img,
+.recapline .pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* the sign to play, on a picture */
+.pic .go {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--scrim);
+  color: #fff;
+}
+.pic .go .i {
+  width: 17px;
+  height: 17px;
+}
+.vid .pic .go {
+  inset: auto 4px 4px auto;
+  margin: 0;
+  width: 22px;
+  height: 22px;
+}
+.vid .pic .go .i {
+  width: 13px;
+  height: 13px;
+}

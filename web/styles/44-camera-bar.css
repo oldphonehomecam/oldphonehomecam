@@ -1,0 +1,52 @@
+/* the one button, at the bottom edge, always in view; 24 px free under it */
+.camera-bar {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 5;
+  padding: var(--sp-3) var(--side) var(--sp-5);
+  background: var(--bg);
+  box-shadow: 0 -1px 0 var(--line);
+  display: grid;
+  justify-items: center;
+  gap: var(--sp-1);
+}
+.camera-bar > * {
+  width: min(100%, 34rem);
+}
+.camera-bar button {
+  min-height: 60px;
+  font: 700 1.25rem var(--head);
+}
+.camera-bar #camera-stop {
+  border-width: 3px;
+}
+.camera-login {
+  margin-top: var(--sp-4);
+}
+/* a phone on its side: the picture on the left, the rest beside it */
+@media (max-height: 30rem) and (min-width: 40rem) {
+  .camera-page {
+    max-width: 60rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--sp-5);
+    align-items: start;
+  }
+  .camera-page > * {
+    grid-column: 2;
+  }
+  .camera-page > .camera-pic {
+    grid-column: 1;
+    grid-row: 1 / span 6;
+    position: sticky;
+    top: var(--sp-2);
+  }
+  .band {
+    margin-inline: 0;
+    border-radius: var(--r-box);
+  }
+}
+main > h1 + .note,
+main > .note {
+  margin: var(--sp-2) 0;
+}

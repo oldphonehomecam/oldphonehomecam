@@ -1,0 +1,37 @@
+/* the camera page (DESIGN §7): read from across the room. Its eye blinks; red, it watches */
+.camera-page {
+  --shout: clamp(2.75rem, 15vw, 5.5rem);
+  --band: var(--here);
+  --on-band: var(--on-here);
+  max-width: 34rem;
+  margin: 0 auto;
+  padding-bottom: calc(var(--tap) + 56px);
+}
+.camera-head {
+  padding-top: var(--sp-2);
+}
+.camera-head h1 {
+  overflow-wrap: anywhere;
+}
+.camera-page .lead {
+  color: var(--muted);
+  margin: var(--sp-1) 0 0;
+  overflow-wrap: anywhere;
+}
+.camera-page .elsewhere {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+.camera-page .elsewhere a {
+  display: inline-flex;
+  min-height: var(--tap);
+  align-items: center;
+}
+.camera-page > h2 {
+  margin-top: var(--sp-5);
+}
+.camera-page > p,
+.camera-page > .jobs,
+.camera-page > a.button {
+  margin-top: var(--sp-3);
+}

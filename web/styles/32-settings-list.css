@@ -1,0 +1,44 @@
+/* === settings (prefs.rs, account.rs, settings.rs, place.rs, computers.rs) === */
+/* one list with thin lines; ▾ opens in place, › leads away (DESIGN §6) */
+.set-page {
+  max-width: 42rem;
+  margin: 0 auto;
+}
+.set-part {
+  margin-top: var(--sp-5);
+}
+.set-part > h2 {
+  font-size: var(--fs-md);
+  color: var(--muted);
+  margin: 0;
+  padding-bottom: var(--sp-1);
+}
+h2.set-home {
+  margin-top: var(--sp-6);
+  font-size: var(--fs-lg);
+}
+.set-page h2:not(.set-home, .set-part > h2) {
+  margin-top: var(--sp-5);
+  font-size: var(--fs-md);
+  color: var(--muted);
+}
+.set-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.set-list > li {
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.set-list .set-list {
+  border-top: 0;
+}
+.set-list .set-list > li:last-child {
+  border-bottom: 0;
+}
+.set-list.apart {
+  margin-top: var(--sp-6);
+  border-top: 0;
+}

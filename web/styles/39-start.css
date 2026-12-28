@@ -1,0 +1,82 @@
+/* === start, camera page, set-up (start.rs, campage.rs, setup.rs) === */
+/* the start page (docs/design/05-start.md): the home, then its two jobs as cards */
+.start-page {
+  max-width: 32rem;
+  margin: 0 auto;
+}
+.start-page h1 {
+  margin-bottom: var(--sp-1);
+  overflow-wrap: anywhere;
+}
+.start-page .lead {
+  color: var(--muted);
+  margin: 0 0 var(--sp-4);
+}
+.start-page a.button.wide {
+  width: 100%;
+}
+.start-page .empty {
+  margin-top: var(--sp-5);
+}
+.start-page .panel {
+  margin-bottom: var(--sp-4);
+}
+.start-page .panel .actions {
+  margin-top: var(--sp-3);
+}
+.home-address {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-lg);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.jobs {
+  list-style: none;
+  padding: 0;
+  margin: var(--sp-4) 0 0;
+  border-top: 1px solid var(--line);
+}
+.jobs > li {
+  border-bottom: 1px solid var(--line);
+}
+.job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--sp-3);
+  align-items: center;
+  min-height: 72px;
+  padding: var(--sp-3) 0;
+  color: var(--text);
+  text-decoration: none;
+}
+.job > :not(.i) {
+  grid-column: 1;
+}
+.job > .i {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.6;
+}
+.job .t {
+  font: 700 var(--fs-lg) / 1.25 var(--head);
+  overflow-wrap: anywhere;
+}
+.job .l {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  margin-top: 2px;
+}
+.job.off {
+  color: var(--muted);
+}
+.job.off .t {
+  font-weight: 400;
+}
+@media (hover: hover) {
+  a.job:hover .t {
+    text-decoration: underline 2px;
+    text-underline-offset: 4px;
+  }
+}

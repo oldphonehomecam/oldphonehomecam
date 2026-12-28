@@ -1,0 +1,39 @@
+@keyframes blink {
+  0%,
+  95%,
+  100% {
+    transform: none;
+  }
+  97.5% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes watch {
+  0%,
+  20%,
+  100% {
+    transform: none;
+  }
+  35%,
+  55% {
+    transform: translateX(-5px);
+  }
+  70%,
+  85% {
+    transform: translateX(5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .band .eye,
+  .band .eye .iris {
+    /* biome-ignore lint/complexity/noImportantStyles: people who ask for less motion get none, whatever a component says */
+    animation: none !important;
+  }
+}
+/* at night the page doesn't light the room: only the eye and the words */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .camera-page {
+    --band: #1d1b18;
+    --on-band: var(--here);
+  }
+}

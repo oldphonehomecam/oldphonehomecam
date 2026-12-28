@@ -1,0 +1,88 @@
+/* what moved */
+section.hour {
+  margin-top: var(--sp-2);
+  scroll-margin-top: var(--sp-3);
+}
+.hour h3 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
+}
+.hour h3 .quiet {
+  font-size: var(--fs-sm);
+}
+.vids {
+  margin-top: var(--sp-2);
+}
+.hour .vids {
+  margin-top: 0;
+}
+button.vid,
+div.vid {
+  display: block;
+  min-width: 0;
+  align-self: start;
+  scroll-margin: 60px 0;
+}
+.shot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.shot img {
+  position: absolute;
+  max-width: none;
+}
+.cap {
+  display: block;
+  padding-top: 3px;
+  font-size: var(--fs-sm);
+  line-height: 1.25;
+}
+.cap > span {
+  display: block;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cap > .when {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  color: inherit;
+}
+.cap b {
+  font: 700 var(--fs-md) / 1.25 var(--head);
+  font-variant-numeric: tabular-nums;
+}
+.cap .len {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cap i.sk {
+  display: block;
+  width: 60%;
+  height: 14px;
+  margin: 5px 0;
+  border-radius: 4px;
+}
+.vid[aria-current] .pic {
+  box-shadow:
+    0 0 0 3px var(--here),
+    0 0 0 5px var(--ring);
+}
+.listnote {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.listnote .quiet {
+  font-size: inherit;
+}
+button.news {
+  margin-top: var(--sp-2);
+}

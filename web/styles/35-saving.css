@@ -1,0 +1,43 @@
+/* how saving goes, beside its control */
+.saved {
+  font-size: var(--fs-sm);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-3);
+  min-height: 32px;
+}
+.saved button.quiet {
+  min-height: 32px;
+  font-size: var(--fs-sm);
+}
+.saved .done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.done {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--ok);
+}
+.done .i {
+  width: 18px;
+  height: 18px;
+}
+.set-off {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-3) 0;
+  color: var(--text);
+  font-weight: 700;
+}
+.set-off .i {
+  color: var(--bad);
+  margin-top: 1px;
+}
+.set-ask .ask,
+.fold-body .ask {
+  margin-top: 0;
+}

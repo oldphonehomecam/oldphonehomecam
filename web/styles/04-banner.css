@@ -1,0 +1,38 @@
+/* the strip: this page's own connection */
+.banner {
+  background: var(--surface);
+}
+.banner.danger {
+  background: var(--bad-bg);
+}
+.banner .row {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: var(--sp-3) var(--side);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+.banner .text {
+  flex: 1;
+  min-width: 0;
+}
+.banner .l1 {
+  font-weight: 700;
+}
+.banner .l2 {
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.banner .actions {
+  display: flex;
+  gap: var(--sp-2);
+  margin: calc(var(--sp-2) * -1) 0;
+}
+.banner .i {
+  margin-top: 1px;
+}
+.banner.danger .i,
+.banner.warn .i {
+  color: var(--bad);
+}

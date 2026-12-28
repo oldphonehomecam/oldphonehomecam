@@ -1,0 +1,38 @@
+//! The day recap.
+
+use super::Recap;
+
+pub const WORDS: Recap = Recap {
+    filename_recap: "{date}-rueckblick",
+    all_cameras: "Alle Kameras",
+    all_day: "den ganzen Tag",
+    camera_off_time: "{name} {duration}",
+    close_the_film: "Film schließen",
+    day_seconds_one: "Der Tag in {n} Sekunde",
+    day_seconds_other: "Der Tag in {n} Sekunden",
+    from_: "ab {time}",
+    from_the_day: "Vom Tag",
+    getting_the_film: "Film wird geladen…",
+    it_couldnt_be_shared_save: "⚠ Konnte nicht geteilt werden. Speichere ihn stattdessen.",
+    look_in_your_downloads: "Schau in deinen Downloads nach.",
+    moment_label: "{time}, {name}, {duration}",
+    off_for_a_while: "Zeitweise aus: {value}.",
+    play: "Abspielen",
+    ready_tap_share_now: "Fertig. Tippe auf „Jetzt teilen“.",
+    share: "Teilen",
+    share_now: "Jetzt teilen",
+    share_title: "{home} · {label}",
+    the_days_film: "Der Film des Tages",
+    the_file_couldnt_be_made: "die Datei konnte nicht erstellt werden",
+    the_film_didnt_come_try: "⚠ Der Film kam nicht an: {value}. Versuche es erneut.",
+    time_span: "{start}–{end}",
+    until: "bis {time}",
+    was_off: "{name} war {value2} aus.",
+    was_off_all_day: "{name} war den ganzen Tag aus.",
+    when: "Wann ▴",
+    when_2: "Wann ▾",
+    yesterday: "Gestern, {value}",
+    yesterday_seconds_one: "Gestern in {n} Sekunde",
+    yesterday_seconds_other: "Gestern in {n} Sekunden",
+    your_cameras: "Deine Kameras",
+};

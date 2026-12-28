@@ -2,8 +2,8 @@
 //! face, PIN), and the server checks the answer. Binary fields travel as base64url without padding.
 
 use super::auth::{self, Refusal};
+use crate::locales::{fill, w};
 use crate::util::{self, get, set};
-use crate::words::{fill, w};
 use js_sys::{Array, ArrayBuffer, Uint8Array};
 use serde_json::json;
 use wasm_bindgen::{JsCast, JsValue};
@@ -172,9 +172,9 @@ fn device_name(ua: &str) -> String {
         .into_iter()
         .find_map(|(mark, name)| ua.contains(mark).then_some(name));
     match (browser, system) {
-        (Some(b), Some(s)) => fill(w().passkey_device_name, &[("browser", &b), ("system", &s)]),
+        (Some(b), Some(s)) => fill(w().auth.passkey_device_name, &[("browser", &b), ("system", &s)]),
         (Some(one), None) | (None, Some(one)) => one.into(),
-        (None, None) => w().passkey_default_name.into(),
+        (None, None) => w().auth.passkey_default_name.into(),
     }
 }
 

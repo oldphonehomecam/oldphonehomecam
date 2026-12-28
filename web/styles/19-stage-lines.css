@@ -1,0 +1,57 @@
+.step {
+  display: flex;
+  gap: var(--sp-1);
+  flex: none;
+}
+.step button {
+  padding: 0 6px;
+  gap: 2px;
+  text-decoration: none;
+  font-size: var(--fs-sm);
+}
+.step .i {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.8;
+}
+.line2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 0 var(--sp-3);
+}
+.line2:empty {
+  display: none;
+}
+.line2 > :is(button, a.button) {
+  padding-inline: 12px;
+}
+.line2 .golive {
+  margin-inline-start: auto;
+  background: none;
+  border-color: var(--edge);
+  color: inherit;
+}
+.line2 .del {
+  text-decoration: none;
+  color: var(--danger);
+}
+.jobmsg {
+  flex: 1 1 100%;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.jobmsg.err {
+  color: var(--danger);
+}
+.jobmsg.ok {
+  color: inherit;
+  font-weight: 700;
+}
+.dayfilm {
+  margin: var(--sp-3) calc(var(--side) * -1) 0;
+}
+.dayfilm .line2 {
+  padding-inline: var(--side);
+}

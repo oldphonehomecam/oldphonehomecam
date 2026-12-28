@@ -1,0 +1,57 @@
+//! A day: its hours and its videos.
+
+pub mod de;
+pub mod en;
+pub mod es;
+pub mod fr;
+pub mod pt;
+
+pub struct Day {
+    pub a_video_is_kept_when: &'static str,
+    pub all: &'static str,
+    pub all_cameras: &'static str,
+    pub camera_off: &'static str,
+    pub video_label: &'static str,
+    pub video_playing: &'static str,
+    pub video_seen: &'static str,
+    pub days: &'static str,
+    pub end_missing: &'static str,
+    pub hour: &'static str,
+    pub hour_nearest: &'static str,
+    pub hour_selected: &'static str,
+    pub hour_status: &'static str,
+    pub more: &'static str,
+    pub more_from: &'static str,
+    pub new_one: &'static str,
+    pub new_other: &'static str,
+    pub no_picture: &'static str,
+    pub no_videos_from_on: &'static str,
+    pub no_videos_from_yet_today: &'static str,
+    pub no_videos_on: &'static str,
+    pub no_videos_yet_today: &'static str,
+    pub not_connected: &'static str,
+    pub nothing_from_since_its_offline: &'static str,
+    pub nothing_moved_or_they_were: &'static str,
+    pub pick_a_date: &'static str,
+    pub recording: &'static str,
+    pub recording_now: &'static str,
+    pub the_end_is_missing: &'static str,
+    pub the_videos_didnt_load: &'static str,
+    pub the_videos_of_didnt_load: &'static str,
+    pub the_videos_show_when_the: &'static str,
+    pub times_are_the_homes: &'static str,
+    pub videos_one: &'static str,
+    pub videos_other: &'static str,
+    pub videos_zero: &'static str,
+    pub videos_zero_inline: &'static str,
+    pub seen_bird: &'static str,
+    pub seen_bird_inline: &'static str,
+    pub seen_other: &'static str,
+    pub seen_other_inline: &'static str,
+    pub seen_person: &'static str,
+    pub seen_person_inline: &'static str,
+    pub seen_pet: &'static str,
+    pub seen_pet_inline: &'static str,
+    pub seen_vehicle: &'static str,
+    pub seen_vehicle_inline: &'static str,
+}

@@ -1,0 +1,18 @@
+/* which place a camera is in */
+.place-ask .new-place,
+.place-ask .field-error {
+  flex: 1 1 100%;
+}
+.place-ask .actions,
+.new-place .actions {
+  margin-top: 0;
+}
+.new-place {
+  display: grid;
+  gap: var(--sp-3);
+}
+.notice .code {
+  font-size: var(--fs-lg);
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}

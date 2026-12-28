@@ -1,0 +1,56 @@
+.flag {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  max-width: calc(100% - 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--shade);
+  color: #fff;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.4;
+}
+.flag .i {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+.flag.bad {
+  background: var(--tag);
+  color: #171613;
+}
+.flag.rec::before,
+.what.live b::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 1.5px #fff;
+  flex: none;
+}
+button.tile.add {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 2px;
+  aspect-ratio: 16 / 10;
+  border: 2px dashed var(--edge);
+  border-radius: var(--r-pic);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+.tiles[data-n="1"] .tile.add {
+  aspect-ratio: auto;
+  min-height: 52px;
+  grid-auto-flow: column;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-md);
+}

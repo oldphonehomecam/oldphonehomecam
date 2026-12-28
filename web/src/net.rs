@@ -1,7 +1,7 @@
 //! Links to a store: a WebSocket to the page's own origin, which is the home computer (on the
 //! home network) or the server (the owner, from outside).
 
-use crate::words::w;
+use crate::locales::w;
 
 use std::cell::RefCell;
 
@@ -114,7 +114,7 @@ impl Link {
                 _ => break,
             }
         }
-        Err(w().net_the_server_refused_the_connection.into())
+        Err(w().errors.net_the_server_refused_the_connection.into())
     }
 
     pub fn send(&self, m: &Msg) -> Res<()> {

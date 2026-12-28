@@ -16,7 +16,8 @@ fi
 mkdir "$OUT"
 wasm-bindgen --target web --no-typescript --out-dir "$OUT" --out-name app "$TARGET"/wasm32-unknown-unknown/release/web.wasm
 wasm-opt -Oz --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-reference-types -o "$OUT/app_bg.wasm" "$OUT/app_bg.wasm"
-cp -R index.html style.css manifest.webmanifest icons "$OUT/"
+cat styles/*.css >"$OUT/style.css"
+cp -R index.html manifest.webmanifest icons "$OUT/"
 for f in "$OUT"/*.{wasm,js,css,html,webmanifest} "$OUT"/icons/*.svg; do
   brotli -f -q 11 -k "$f" 2>/dev/null || true
   gzip -f -9 -k "$f"

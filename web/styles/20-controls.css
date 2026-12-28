@@ -1,0 +1,92 @@
+/* the controls over a recording (playbar.rs) */
+.vc {
+  position: absolute;
+  inset: 0;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.vc-pic {
+  position: absolute;
+  inset: 0;
+  touch-action: manipulation;
+}
+.vc::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(rgb(0 0 0 / 0.25), rgb(0 0 0 / 0.1) 45%, rgb(0 0 0 / 0.75));
+}
+.vc::before,
+.vc-mid,
+.vc-bar {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.vc.on::before,
+.vc.on .vc-mid,
+.vc.on .vc-bar {
+  opacity: 1;
+}
+.vc:not(.on) .vc-mid,
+.vc:not(.on) .vc-bar {
+  pointer-events: none;
+}
+.vc button {
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: #fff;
+}
+.vc-mid {
+  position: absolute;
+  inset: 0 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(20px, 9%, 72px);
+  pointer-events: none;
+}
+.vc.on .vc-mid button {
+  pointer-events: auto;
+}
+.vc-mid button {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-full);
+  background: rgb(0 0 0 / 0.45);
+}
+.vc-mid button svg {
+  width: 30px;
+  height: 30px;
+}
+.vc-mid button.play {
+  width: 60px;
+  height: 60px;
+}
+.vc-mid button.play svg {
+  width: 36px;
+  height: 36px;
+}
+.vc-mid button.play {
+  position: relative;
+}
+.vc-mid button.play.waits::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 3px solid rgb(255 255 255 / 0.25);
+  border-top-color: #fff;
+  border-radius: var(--r-full);
+  animation: turn 0.9s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}

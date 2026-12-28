@@ -1,0 +1,56 @@
+//! Making an account, passwords and passkeys.
+
+pub mod de;
+pub mod en;
+pub mod es;
+pub mod fr;
+pub mod pt;
+
+pub struct Auth {
+    pub account_use_at_most: &'static str,
+    pub add_password: &'static str,
+    pub choose_new_password: &'static str,
+    pub choose_password: &'static str,
+    pub email: &'static str,
+    pub email_invalid: &'static str,
+    pub email_needed: &'static str,
+    pub email_unavailable: &'static str,
+    pub log_in_again_to_add: &'static str,
+    pub password_added: &'static str,
+    pub password_hint: &'static str,
+    pub password_too_long: &'static str,
+    pub reset_expired: &'static str,
+    pub reset_log_in_with_code: &'static str,
+    pub reset_sent: &'static str,
+    pub send_link: &'static str,
+    pub send_new_link: &'static str,
+    pub send_temporary: &'static str,
+    pub sending: &'static str,
+    pub signup: &'static str,
+    pub signup_sent: &'static str,
+    pub suspended: &'static str,
+    pub temporary_once: &'static str,
+    pub title_choose_password: &'static str,
+    pub passkey_add: &'static str,
+    pub passkey_add_failed: &'static str,
+    pub passkey_added: &'static str,
+    pub passkey_added_on: &'static str,
+    pub adding: &'static str,
+    pub passkey_default_name: &'static str,
+    pub passkey_device_name: &'static str,
+    pub passkey_exists: &'static str,
+    pub passkey_intro: &'static str,
+    pub passkey_list_failed: &'static str,
+    pub passkey_log_in_again_to_add: &'static str,
+    pub passkey_log_in_again_to_remove: &'static str,
+    pub passkey_login: &'static str,
+    pub passkey_login_failed: &'static str,
+    pub passkey_never_used: &'static str,
+    pub passkey_only_way: &'static str,
+    pub passkey_remove_failed: &'static str,
+    pub passkey_remove_question: &'static str,
+    pub passkey_removed: &'static str,
+    pub passkey_unknown: &'static str,
+    pub passkey_used_on: &'static str,
+    pub passkeys: &'static str,
+}

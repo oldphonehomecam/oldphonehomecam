@@ -1,6 +1,6 @@
 //! Parts every page of the homes shares: its header, and words.
 
-use crate::words::{fill, w};
+use crate::locales::{fill, w};
 
 use domain::Ms;
 use leptos::prelude::*;
@@ -33,9 +33,9 @@ pub(super) fn Header(
         <header class="bar">
             {match back {
                 Some((to, go)) => view! {
-                    <button class="bare back" aria-label=move || fill(w().parts_back_to, &[("value", &to.get())]) title=move || to.get() on:click=move |_| go.run(())>{icon::back()}</button>
+                    <button class="bare back" aria-label=move || fill(w().shared.parts_back_to, &[("value", &to.get())]) title=move || to.get() on:click=move |_| go.run(())>{icon::back()}</button>
                 }.into_any(),
-                None => view! { <a class="mark" href="/watch" aria-label=w().parts_old_phone_home_camera_to on:click=top><img src="/icons/icon.svg" alt="" width="28" height="28" /></a> }.into_any(),
+                None => view! { <a class="mark" href="/watch" aria-label=w().shared.parts_old_phone_home_camera_to on:click=top><img src="/icons/icon.svg" alt="" width="28" height="28" /></a> }.into_any(),
             }}
             <h1 id=id tabindex="-1" class:first=is_first>
                 <span translate="no">{title}</span>
@@ -59,9 +59,9 @@ pub(super) fn HomeControl() -> impl IntoView {
     move || {
         if ctx.owner.get() {
             (!util::in_app() || ctx.lan.get())
-                .then(|| view! { <A href=util::settings_url() attr:class="gear" attr:aria-label=w().settings_title attr:title=w().settings_title>{icon::settings()}</A> }.into_any())
+                .then(|| view! { <A href=util::settings_url() attr:class="gear" attr:aria-label=w().settings.title attr:title=w().settings.title>{icon::settings()}</A> }.into_any())
         } else {
-            ctx.lan.get().then(|| view! { <button id="owner-btn" class="quiet" aria-haspopup="dialog" on:click=click>{w().owner_log_in}</button> }.into_any())
+            ctx.lan.get().then(|| view! { <button id="owner-btn" class="quiet" aria-haspopup="dialog" on:click=click>{w().page.owner_log_in}</button> }.into_any())
         }
     }
 }
@@ -69,7 +69,7 @@ pub(super) fn HomeControl() -> impl IntoView {
 /// "10:24", "Fri 25 Dec, 12:23": since when, in the home's time zone.
 pub(super) fn since(ms: Ms, tz: &str) -> String {
     let today = midnight(util::now_ms(), tz);
-    if ms >= today { hm(ms, tz) } else { fill(w().date_at_time, &[("date", &short_day(ms, tz)), ("time", &hm(ms, tz))]) }
+    if ms >= today { hm(ms, tz) } else { fill(w().dates.date_at_time, &[("date", &short_day(ms, tz)), ("time", &hm(ms, tz))]) }
 }
 
 /// "a", "a and b", "a, b and c"
@@ -77,7 +77,7 @@ pub(super) fn and(words: &[String]) -> String {
     match words {
         [] => String::new(),
         [one] => one.clone(),
-        [rest @ .., last] => fill(w().list_and, &[("first", &rest.join(w().list_separator)), ("and", &w().and), ("last", last)]),
+        [rest @ .., last] => fill(w().shared.list_and, &[("first", &rest.join(w().shared.list_separator)), ("and", &w().shared.and_), ("last", last)]),
     }
 }
 

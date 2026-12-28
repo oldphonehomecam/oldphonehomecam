@@ -2,7 +2,7 @@
 //! login, the same on the camera page, and the panel "Owner log in" opens on the home Wi-Fi.
 //! All check the password the same way and say the same things when it doesn't work.
 
-use crate::words::{fill, rich, w};
+use crate::locales::{fill, rich, w};
 
 use super::auth::{self, ChoosePassword, NewPassword};
 use super::passkeys;
@@ -64,27 +64,27 @@ impl Refusal {
     /// its own counting line.
     fn line(self, lan: bool) -> String {
         let after = |left: Option<u32>| match left {
-            Some(2) => w().login_2_more_wrong_tries_and,
-            Some(1) => w().login_1_more_wrong_try_and,
-            Some(0) => w().login_from_now_on_each_wrong,
-            _ => w().login_check_it_and_try_again,
+            Some(2) => w().login.login_2_more_wrong_tries_and,
+            Some(1) => w().login.login_1_more_wrong_try_and,
+            Some(0) => w().login.from_now_on_each_wrong,
+            _ => w().login.check_it_and_try_again,
         };
         match self {
-            Self::Empty => w().login_type_the_password.into(),
-            Self::BadCode => w().login_type_the_6_digit_code.into(),
-            Self::EmailNeeded => w().auth_email_needed.into(),
-            Self::Suspended => w().auth_suspended.into(),
-            Self::PasskeyUnknown => w().passkey_unknown.into(),
-            Self::PasskeyFailed => w().passkey_login_failed.into(),
-            Self::Wrong { code: false, left } => fill(w().login_that_password_didnt_work, &[("value", &after(left))]),
+            Self::Empty => w().login.type_the_password.into(),
+            Self::BadCode => w().login.type_the_6_digit_code.into(),
+            Self::EmailNeeded => w().auth.email_needed.into(),
+            Self::Suspended => w().auth.suspended.into(),
+            Self::PasskeyUnknown => w().auth.passkey_unknown.into(),
+            Self::PasskeyFailed => w().auth.passkey_login_failed.into(),
+            Self::Wrong { code: false, left } => fill(w().login.that_password_didnt_work, &[("value", &after(left))]),
             Self::Wrong { code: true, left } => {
                 let more = if left.is_some_and(|l| l <= 2) { format!(" {}", after(left)) } else { String::new() };
-                fill(w().login_that_code_didnt_work_codes, &[("more", &more)])
+                fill(w().login.that_code_didnt_work_codes, &[("more", &more)])
             }
-            Self::Unreachable if lan => w().login_couldnt_reach_the_home_computer.into(),
-            Self::Unreachable => w().login_cant_connect_right_now_check.into(),
-            Self::Failed if lan => w().login_something_went_wrong_on_the.into(),
-            Self::Failed => w().login_something_went_wrong_try_again.into(),
+            Self::Unreachable if lan => w().login.couldnt_reach_the_home_computer.into(),
+            Self::Unreachable => w().login.cant_connect_right_now_check.into(),
+            Self::Failed if lan => w().login.something_went_wrong_on_the.into(),
+            Self::Failed => w().login.something_went_wrong_try_again.into(),
             Self::CodeNeeded | Self::Wait(_) => String::new(),
         }
     }
@@ -97,8 +97,8 @@ fn first_num<T: std::str::FromStr>(s: &str) -> Option<T> {
 
 /// "You can try again in 8 s." (minutes, rounded up, from a minute).
 fn wait_line(s: u64) -> String {
-    let when = if s < 60 { fill(w().login_wait_seconds, &[("s", &s)]) } else { fill(w().login_wait_minutes, &[("minutes", &s.div_ceil(60))]) };
-    fill(w().login_too_many_wrong_tries_you, &[("when", &when)])
+    let when = if s < 60 { fill(w().login.wait_seconds, &[("s", &s)]) } else { fill(w().login.wait_minutes, &[("minutes", &s.div_ceil(60))]) };
+    fill(w().login.too_many_wrong_tries_you, &[("when", &when)])
 }
 
 /// One try: the server's `/api/login` from outside, or the home computer's login on its own page.
@@ -217,7 +217,7 @@ impl Form {
                 }
                 Err(Refusal::CodeNeeded) => {
                     self.code_step.set(true);
-                    self.frame.say(w().login_code_prompt, false);
+                    self.frame.say(w().login.code_prompt, false);
                     focus_soon("#owner-code");
                 }
                 Err(Refusal::Wait(s)) => self.start_wait(s),
@@ -300,7 +300,7 @@ impl Form {
             }
             self.err.set(None);
             self.waited.set(true);
-            self.frame.say(w().login_you_can_try_again_now, false);
+            self.frame.say(w().login.you_can_try_again_now, false);
             // the disabled button let go of the focus: back to the field
             let lost = util::window().document().and_then(|d| d.active_element()).is_none_or(|a| a.tag_name() == "BODY" || a.id() == "owner-go");
             if lost {
@@ -317,7 +317,7 @@ impl Form {
     /// The wait's counting line, or "You can try again now." once it's over.
     fn wait_text(self) -> String {
         match self.wait.get() {
-            0 if self.waited.get() => w().login_you_can_try_again_now.into(),
+            0 if self.waited.get() => w().login.you_can_try_again_now.into(),
             0 => String::new(),
             s => wait_line(s),
         }
@@ -347,7 +347,7 @@ impl Form {
         view! {
             <button type="submit" id="owner-go" disabled=move || self.held()
                 aria-busy=move || if self.busy.get() { "true" } else { "false" } aria-describedby="owner-wait">
-                {move || if self.busy.get() { w().login_logging_in } else { w().log_in }}
+                {move || if self.busy.get() { w().login.logging_in } else { w().shared.log_in }}
             </button>
         }
     }
@@ -369,7 +369,7 @@ fn password_field(f: Form) -> impl IntoView {
     view! {
         {at_home.then(|| view! { <input class="sr" type="text" name="username" autocomplete="username" value="owner" readonly tabindex="-1" aria-hidden="true" /> })}
         <div class="field">
-            <label for="owner-pw">{if at_home { w().login_owner_password } else { w().password }}</label>
+            <label for="owner-pw">{if at_home { w().login.owner_password } else { w().shared.password }}</label>
             <div class="pwrow">
                 <input id="owner-pw" type=move || if f.shown.get() { "text" } else { "password" } name="password" autocomplete="current-password"
                     autocapitalize="none" spellcheck="false" readonly=move || f.busy.get() aria-invalid=move || f.invalid(false)
@@ -377,9 +377,9 @@ fn password_field(f: Form) -> impl IntoView {
                     prop:value=move || f.pw.get() on:input=move |e| f.pw.set(event_target_value(&e))
                     on:keydown=caps on:keyup=caps on:blur=move |_| f.caps.set(false) />
                 <button type="button" class="quiet show" aria-pressed=move || if f.shown.get() { "true" } else { "false" } aria-controls="owner-pw"
-                    on:click=move |_| f.shown.update(|s| *s = !*s)>{move || if f.shown.get() { w().login_hide } else { w().login_show }}</button>
+                    on:click=move |_| f.shown.update(|s| *s = !*s)>{move || if f.shown.get() { w().login.hide } else { w().login.show }}</button>
             </div>
-            <p class="hint" id="owner-caps">{move || if f.caps.get() { w().login_caps_lock_is_on } else { "" }}</p>
+            <p class="hint" id="owner-caps">{move || if f.caps.get() { w().login.caps_lock_is_on } else { "" }}</p>
         </div>
     }
 }
@@ -423,12 +423,12 @@ fn NoOwner(here: bool, keys: Callback<leptos::ev::KeyboardEvent>, on_cancel: Cal
     let port = util::window().location().port().unwrap_or_default();
     view! {
         <div class="panel login" on:keydown=move |e| keys.run(e)>
-            <h2>{w().login_no_owner_password_yet}</h2>
-            <p>{w().login_until_its_set_anyone_on}</p>
-            {(!here).then(|| view! { <p>{rich(w().login_set_owner_here, |key| (key == "address").then(|| view! { <code>{format!("http://localhost:{port}")}</code> }.into_any()))}</p> })}
+            <h2>{w().login.no_owner_password_yet}</h2>
+            <p>{w().login.until_its_set_anyone_on}</p>
+            {(!here).then(|| view! { <p>{rich(w().login.set_owner_here, |key| (key == "address").then(|| view! { <code>{format!("http://localhost:{port}")}</code> }.into_any()))}</p> })}
             <div class="actions">
-                {here.then(|| view! { <a class="button" href="/">{w().login_set_it_now}</a> })}
-                <button type="button" class="secondary" on:click=move |_| on_cancel.run(())>{w().close}</button>
+                {here.then(|| view! { <a class="button" href="/">{w().login.set_it_now}</a> })}
+                <button type="button" class="secondary" on:click=move |_| on_cancel.run(())>{w().shared.close}</button>
             </div>
         </div>
     }
@@ -439,13 +439,13 @@ fn OwnerForm(keys: Callback<leptos::ev::KeyboardEvent>, on_done: Callback<()>, o
     let f = Form::new(Some(expect_context::<Ctx>()));
     view! {
         <form class="panel login" on:submit=move |e| { e.prevent_default(); f.submit(on_done, None); } on:keydown=move |e| keys.run(e) novalidate>
-            <h2>{w().owner_log_in}</h2>
-            <p>{w().login_the_owner_adds_cameras_and}</p>
+            <h2>{w().page.owner_log_in}</h2>
+            <p>{w().login.the_owner_adds_cameras_and}</p>
             {password_field(f)}
             {f.messages()}
             <div class="actions">
                 {f.button()}
-                <button type="button" class="secondary" on:click=move |_| on_cancel.run(())>{w().cancel}</button>
+                <button type="button" class="secondary" on:click=move |_| on_cancel.run(())>{w().shared.cancel}</button>
             </div>
         </form>
     }
@@ -455,7 +455,7 @@ fn OwnerForm(keys: Callback<leptos::ev::KeyboardEvent>, on_done: Callback<()>, o
 fn what_for() -> String {
     let path = util::window().location().pathname().unwrap_or_default();
     if matches!(path.trim_end_matches('/'), "/settings" | "/account") {
-        return w().login_to_open_your_settings.into();
+        return w().login.to_open_your_settings.into();
     }
     let hash = hash();
     let part = |name: &str| hash.trim_start_matches('#').split('&').find_map(|p| p.strip_prefix(name).and_then(|p| p.strip_prefix('=')).map(String::from));
@@ -464,12 +464,12 @@ fn what_for() -> String {
         day::day_ms(&d, &tz).map(|ms| super::time::day_title(ms, &tz, util::now_ms(), true))
     });
     match (address(), to_day) {
-        (Some(target), _) if target.settings => w().login_to_open_this_cameras_settings.into(),
-        (Some(target), _) if target.video.is_some() => w().login_to_see_this_video.into(),
-        (Some(_), None) => w().login_to_see_this_camera.into(),
-        (Some(_), Some(d)) => fill(w().login_to_see_this_camera_2, &[("value", &d)]),
-        (None, Some(d)) => fill(w().login_to_see, &[("value", &d)]),
-        (None, None) => w().login_to_see_your_cameras.into(),
+        (Some(target), _) if target.settings => w().login.to_open_this_cameras_settings.into(),
+        (Some(target), _) if target.video.is_some() => w().login.to_see_this_video.into(),
+        (Some(_), None) => w().login.to_see_this_camera.into(),
+        (Some(_), Some(d)) => fill(w().login.to_see_this_camera_2, &[("value", &d)]),
+        (None, Some(d)) => fill(w().login.to_see, &[("value", &d)]),
+        (None, None) => w().login.to_see_your_cameras.into(),
     }
 }
 
@@ -478,7 +478,7 @@ fn what_for() -> String {
 #[component]
 pub(super) fn LoginPage(why: Signal<Option<&'static str>>, on_done: Callback<()>) -> impl IntoView {
     if let Some(d) = util::window().document() {
-        d.set_title(w().title_login);
+        d.set_title(w().page.title_login);
     }
     view! {
         <div class="login-page">
@@ -500,12 +500,12 @@ pub(crate) fn LoginForm(on_done: Callback<()>, #[prop(optional, into)] line: Opt
     let frame = expect_context::<Frame>();
     let got_temporary = Callback::new(move |password: String| {
         temporary.set(Some(password));
-        frame.say(w().auth_choose_password, false);
+        frame.say(w().auth.choose_password, false);
     });
     move || match temporary.get() {
         Some(current) => view! { <ChoosePassword kind=NewPassword::Temporary(current) page=page on_done=on_done /> }.into_any(),
         None => view! {
-            {line.map(|l| view! { <h1 id="page-title" tabindex="-1">{w().log_in}</h1><p id="login-line">{l}</p> })}
+            {line.map(|l| view! { <h1 id="page-title" tabindex="-1">{w().shared.log_in}</h1><p id="login-line">{l}</p> })}
             <CloudForm on_done=on_done temporary=got_temporary page=page />
         }
         .into_any(),
@@ -531,8 +531,8 @@ fn CloudForm(on_done: Callback<()>, temporary: Callback<String>, page: bool) -> 
     let code_field = move || {
         view! {
             <div class="field">
-                <label for="owner-code">{w().login_code}</label>
-                <p class="hint" id="owner-code-hint">{w().login_code_prompt}</p>
+                <label for="owner-code">{w().login.code}</label>
+                <p class="hint" id="owner-code-hint">{w().login.code_prompt}</p>
                 <input id="owner-code" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="7"
                     readonly=move || f.busy.get() aria-invalid=move || f.invalid(true) aria-describedby="owner-code-hint owner-err owner-wait"
                     prop:value=move || f.code.get() on:input=move |e| f.code.set(event_target_value(&e)) />
@@ -542,7 +542,7 @@ fn CloudForm(on_done: Callback<()>, temporary: Callback<String>, page: bool) -> 
     let email_field = move || {
         view! {
             <div class="field">
-                <label for="owner-email">{w().auth_email}</label>
+                <label for="owner-email">{w().auth.email}</label>
                 <input id="owner-email" type="email" name="username" autocomplete="username" autocapitalize="none" spellcheck="false"
                     readonly=move || f.busy.get() aria-invalid=move || f.email_invalid() aria-describedby="owner-err"
                     prop:value=move || f.email.get() on:input=move |e| f.email.set(event_target_value(&e)) />
@@ -569,18 +569,18 @@ fn CloudForm(on_done: Callback<()>, temporary: Callback<String>, page: bool) -> 
             {passkey.then(|| view! {
                 <Show when=move || !f.code_step.get()>
                     <div class="actions">
-                        <button type="button" class="secondary" id="passkey-go" disabled=move || f.held() on:click=move |_| f.passkey(on_done)>{w().passkey_login}</button>
+                        <button type="button" class="secondary" id="passkey-go" disabled=move || f.held() on:click=move |_| f.passkey(on_done)>{w().auth.passkey_login}</button>
                     </div>
                 </Show>
             })}
-            <Show when=move || f.code_step.get() fallback=move || view! { <p class="hint">{fill(w().login_you_stay_logged_in_to, &[("host", &host)])}</p> }>
-                <button type="button" class="quiet" on:click=back>{w().login_use_another_password}</button>
+            <Show when=move || f.code_step.get() fallback=move || view! { <p class="hint">{fill(w().login.you_stay_logged_in_to, &[("host", &host)])}</p> }>
+                <button type="button" class="quiet" on:click=back>{w().login.use_another_password}</button>
             </Show>
         </form>
         <div class="login-foot">
-            {page.then(|| view! { <p class="hint at-home">{w().login_at_home_on_the_home}</p> })}
-            {opener(EmailPanelKind::Forgot, w().login_forgot_the_password)}
-            {opener(EmailPanelKind::Signup, w().auth_signup)}
+            {page.then(|| view! { <p class="hint at-home">{w().login.at_home_on_the_home}</p> })}
+            {opener(EmailPanelKind::Forgot, w().login.forgot_the_password)}
+            {opener(EmailPanelKind::Signup, w().auth.signup)}
         </div>
     }
 }
@@ -614,13 +614,13 @@ pub(super) fn EmailPanel(kind: EmailPanelKind, email: String) -> impl IntoView {
         }
         let email = email_of(&typed.get_untracked());
         if email.is_empty() {
-            return fail(w().auth_email_needed, true);
+            return fail(w().auth.email_needed, true);
         }
         err.set(None);
         busy.set(true);
         spawn_local(async move {
             let url = if signup { "/api/signup" } else { "/api/password/forgot" };
-            let body = serde_json::json!({ "email": email, "lang": crate::words::lang().code() });
+            let body = serde_json::json!({ "email": email, "lang": crate::locales::lang().code() });
             let r = auth::request("POST", url, Some(body)).await;
             if busy.try_set(false).is_some() {
                 return;
@@ -630,19 +630,19 @@ pub(super) fn EmailPanel(kind: EmailPanelKind, email: String) -> impl IntoView {
                     sent.set(true);
                     focus_soon("#recovery-sent");
                 }
-                Err(e) if e.status == 400 => fail(w().auth_email_invalid, true),
+                Err(e) if e.status == 400 => fail(w().auth.email_invalid, true),
                 Err(e) => fail(e.line(), false),
             }
         });
     };
     move || {
         if sent.get() {
-            view! { <p class="hint" id="recovery-sent" tabindex="-1" role="status">{if signup { w().auth_signup_sent } else { w().auth_reset_sent }}</p> }.into_any()
+            view! { <p class="hint" id="recovery-sent" tabindex="-1" role="status">{if signup { w().auth.signup_sent } else { w().auth.reset_sent }}</p> }.into_any()
         } else {
             view! {
                 <form class="login-form" novalidate on:submit=submit>
                     <div class="field">
-                        <label for="recovery-email">{w().auth_email}</label>
+                        <label for="recovery-email">{w().auth.email}</label>
                         <input id="recovery-email" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false"
                             readonly=busy aria-describedby="recovery-err" aria-invalid=move || err.with(|e| e.is_some_and(|e| e.1)).to_string()
                             prop:value=move || typed.get() on:input=move |e| typed.set(event_target_value(&e)) />
@@ -650,7 +650,7 @@ pub(super) fn EmailPanel(kind: EmailPanelKind, email: String) -> impl IntoView {
                     <p class="field-error" id="recovery-err" role="alert">{move || err.get().map(|e| e.0)}</p>
                     <div class="actions">
                         <button type="submit" id="recovery-go" disabled=busy aria-busy=move || busy.get().to_string()>
-                            {move || if busy.get() { w().auth_sending } else if signup { w().auth_send_temporary } else { w().auth_send_link }}
+                            {move || if busy.get() { w().auth.sending } else if signup { w().auth.send_temporary } else { w().auth.send_link }}
                         </button>
                     </div>
                 </form>

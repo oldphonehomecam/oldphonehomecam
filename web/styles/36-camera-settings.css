@@ -1,0 +1,46 @@
+/* a camera's settings */
+.camera-settings {
+  padding-bottom: var(--sp-7);
+}
+.cs-top {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+.cs-top .pic {
+  position: relative;
+  flex: none;
+  width: 112px;
+  aspect-ratio: 16 / 10;
+  border-radius: var(--r-pic);
+  background: var(--surface-2);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.cs-top .pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cs-top .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+#cs-quality {
+  margin-top: var(--sp-4);
+}
+.camera-settings > .set-list {
+  margin-top: var(--sp-3);
+}
+.cs-num {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.cs-num input {
+  width: 6rem;
+}

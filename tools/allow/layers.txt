@@ -91,9 +91,3 @@ web/src/watch/talk.rs 1
 web/src/watch/time.rs 1
 web/src/watch/view.rs 1
 web/src/watch/wifi.rs 1
-web/src/words/de.rs 1
-web/src/words/en.rs 1
-web/src/words/es.rs 1
-web/src/words/fr.rs 1
-web/src/words/mod.rs 1
-web/src/words/pt.rs 1

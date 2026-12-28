@@ -1,0 +1,93 @@
+/* the page and its header */
+main,
+#boot {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 0 var(--side) var(--sp-7);
+}
+.bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--sp-2);
+  min-height: 56px;
+}
+.bar h1 {
+  padding: var(--sp-1) 0;
+  overflow-wrap: anywhere;
+}
+.bar h1 small {
+  display: block;
+  color: var(--muted);
+  font-family: var(--font);
+  letter-spacing: 0;
+}
+.bar .mark {
+  width: 36px;
+  height: 44px;
+  display: grid;
+  place-items: center start;
+}
+.bar .mark img {
+  display: block;
+  border-radius: 8px;
+}
+.bar .back {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  margin-inline-start: -14px;
+}
+.bar .back .i {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2.8;
+}
+.bar .end {
+  display: flex;
+  align-items: center;
+}
+.gear {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: inherit;
+  margin-inline-end: -10px;
+}
+.gear .i {
+  width: 25px;
+  height: 25px;
+}
+/* pages with no header of their own: the start page, the camera page */
+.topbar .row {
+  max-width: 78rem;
+  min-height: 56px;
+  margin: 0 auto;
+  padding: 0 var(--side);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.topbar .row > a,
+.topbar .row > .name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tap);
+  font: 700 var(--fs-md) var(--head);
+  text-decoration: none;
+}
+.topbar img {
+  border-radius: 8px;
+}
+.wifi-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}

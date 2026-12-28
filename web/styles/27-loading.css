@@ -1,0 +1,33 @@
+/* shapes while something loads */
+.sk {
+  background: var(--surface-2);
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+  }
+}
+.skeleton .sk-title {
+  width: 12rem;
+  max-width: 70%;
+  height: 30px;
+  border-radius: 6px;
+  margin: 13px 0;
+}
+.skeleton .tile {
+  aspect-ratio: 16 / 10;
+  border-radius: var(--r-pic);
+}
+.skeleton .tiles {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: var(--sp-6);
+}

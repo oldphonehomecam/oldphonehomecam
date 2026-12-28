@@ -1,0 +1,76 @@
+/* dots: only beside words, and red only for live or recording */
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--edge);
+}
+.dot.live {
+  background: var(--live);
+}
+.dot.unknown {
+  background: transparent;
+  border: 2px solid var(--edge);
+}
+
+/* boxes: what asks something, what's empty, notes */
+.empty,
+.panel,
+.ask,
+.notice {
+  background: var(--surface);
+  border-radius: var(--r-box);
+  padding: var(--sp-4);
+}
+.empty {
+  margin-top: var(--sp-4);
+}
+.empty :is(h2, h3) {
+  margin-bottom: var(--sp-1);
+}
+.empty button,
+.empty a.button {
+  margin-top: var(--sp-3);
+}
+.empty .actions :is(button, a.button) {
+  margin-top: 0;
+}
+.ask {
+  margin-top: var(--sp-2);
+  box-shadow: inset 0 0 0 2px var(--edge);
+}
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  margin-top: var(--sp-2);
+}
+.notice .text {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+.notice .l1 {
+  font-weight: 700;
+}
+.notice .l2 {
+  font-size: var(--fs-sm);
+}
+.notice.danger,
+.notice.warn {
+  background: var(--bad-bg);
+}
+.notice .actions {
+  margin-top: 0;
+}
+.askbox p {
+  font-weight: 700;
+}
+.askbox {
+  flex: 1 1 100%;
+}
+.lead {
+  color: var(--muted);
+}

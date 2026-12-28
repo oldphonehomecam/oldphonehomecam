@@ -1,0 +1,75 @@
+.band {
+  margin: var(--sp-3) calc(var(--side) * -1) 0;
+  padding: var(--sp-5) var(--side);
+  background: var(--band);
+  color: var(--on-band);
+  display: grid;
+  gap: var(--sp-3);
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+.band .eye {
+  width: 52px;
+  height: 52px;
+  display: block;
+}
+.band .eye .ball,
+.band .eye .iris {
+  fill: currentColor;
+}
+.band .eye .glint {
+  fill: var(--band);
+}
+.band:not(.rec, .not) .eye {
+  animation: blink 7s infinite;
+  transform-origin: center;
+}
+.band .big {
+  font: 700 var(--shout) / 1 var(--head);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.band .why {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.band .why:has(span:empty) {
+  display: none;
+}
+.band .why .i {
+  width: 26px;
+  height: 26px;
+  margin-top: 1px;
+}
+.band button {
+  justify-self: start;
+}
+.band.rec {
+  --band: var(--rec-bg);
+  --on-band: #fff;
+}
+.band.rec .eye .ball {
+  fill: #fff;
+}
+.band.rec .eye .iris {
+  fill: var(--live);
+}
+.band.rec .eye .glint {
+  display: none;
+}
+.band.rec .eye .iris {
+  animation: watch 5s ease-in-out infinite;
+}
+.band.not {
+  --band: var(--bg);
+  --on-band: var(--text);
+  box-shadow: inset 0 0 0 4px var(--danger);
+}
+.band.not > .i {
+  width: 52px;
+  height: 52px;
+  color: var(--danger);
+  stroke-width: 2.6;
+}

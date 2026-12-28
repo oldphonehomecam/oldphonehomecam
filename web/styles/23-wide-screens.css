@@ -1,0 +1,95 @@
+/* the stage stays while the day scrolls, where it leaves the day enough room */
+@media (max-width: 59.99rem) and (min-height: 34rem) {
+  .camera-view .stagebox {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+  .camera-view .stage:not(.off) {
+    max-height: 32svh;
+  }
+  .camera-view :is(section.hour, .vid) {
+    scroll-margin-top: calc(min(56.25vw, 32svh) + 60px);
+  }
+}
+@media (max-height: 33.99rem) and (max-width: 59.99rem) {
+  .stage {
+    height: calc(100svh - 56px);
+    aspect-ratio: auto;
+  }
+}
+@media (min-width: 40rem) {
+  .tiles,
+  .vids {
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  }
+  .tiles[data-n] {
+    grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  }
+  .tiles[data-n="1"] {
+    grid-template-columns: minmax(0, 34rem);
+  }
+}
+@media (min-width: 60rem) {
+  :root {
+    --side: 24px;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(24rem, 2fr);
+    gap: var(--sp-6);
+    align-items: start;
+  }
+  .now {
+    position: sticky;
+    top: var(--sp-3);
+  }
+  .then .vids {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .then .sec-head:first-child {
+    margin-top: var(--sp-3);
+  }
+  .tiles[data-n] {
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  }
+  .stagebox {
+    margin: 0;
+  }
+  .stage {
+    border-radius: var(--r-box);
+  }
+  .stage:fullscreen {
+    border-radius: 0;
+  }
+  .line1 {
+    padding: 0;
+  }
+  .dayfilm {
+    margin-inline: 0;
+  }
+  .dayfilm .line2 {
+    padding-inline: 0;
+  }
+  .chips {
+    margin-inline: 0;
+    padding-inline: 2px;
+    flex-wrap: wrap;
+  }
+  .moments {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    margin-inline: 0;
+    padding: 0;
+  }
+  /* a day our server made nothing of: its videos take the page */
+  .daypage.wide .two {
+    display: block;
+  }
+  .daypage.wide .vids {
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  }
+  .daypage > .week {
+    max-width: 40rem;
+  }
+}

@@ -1,0 +1,56 @@
+//! How saving a setting goes.
+
+pub mod de;
+pub mod en;
+pub mod es;
+pub mod fr;
+pub mod pt;
+
+pub struct Settings {
+    pub back_as_it_was: &'static str,
+    pub back_as_they_were: &'static str,
+    pub change_failed: &'static str,
+    pub changed_fields: &'static str,
+    pub current_choice: &'static str,
+    pub delete_account_failed: &'static str,
+    pub delete_failed: &'static str,
+    pub done_on_no_answer: &'static str,
+    pub download_failed: &'static str,
+    pub is_in_now: &'static str,
+    pub it_isnt_known_if_this: &'static str,
+    pub logout_others_failed: &'static str,
+    pub make_code_failed: &'static str,
+    pub no_answer_yet: &'static str,
+    pub not_connected_right_now_you: &'static str,
+    pub not_known_if_it_was: &'static str,
+    pub not_saved_for_all: &'static str,
+    pub open: &'static str,
+    pub save_failed: &'static str,
+    pub save_home_rejected: &'static str,
+    pub saved: &'static str,
+    pub saved_2: &'static str,
+    pub saved_for_all: &'static str,
+    pub saved_for_all_cameras: &'static str,
+    pub saved_gets_it_when_its: &'static str,
+    pub saving: &'static str,
+    pub saving_for_all: &'static str,
+    pub settings: &'static str,
+    pub something_went_wrong_try_again: &'static str,
+    pub that_name_is_too_long: &'static str,
+    pub that_wasnt_saved: &'static str,
+    pub the_connection_was_lost_try: &'static str,
+    pub the_home_computer_is_offline: &'static str,
+    pub the_home_computer_is_offline_2: &'static str,
+    pub this_account_cant_do_that: &'static str,
+    pub this_account_is_paused_so: &'static str,
+    pub this_wasnt_kept_try_again: &'static str,
+    pub this_wasnt_saved: &'static str,
+    pub this_wasnt_saved_the_connection: &'static str,
+    pub title: &'static str,
+    pub too_many_wrong_tries_wait: &'static str,
+    pub undo: &'static str,
+    pub use_for_all_cameras: &'static str,
+    pub use_for_both_cameras: &'static str,
+    pub your_login_ended_log_in: &'static str,
+    pub your_plan_ended_so_settings: &'static str,
+}
