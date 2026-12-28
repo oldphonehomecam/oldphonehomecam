@@ -36,6 +36,7 @@ fine = [
   'clip-path|clipToOutline|ClipData|clipData|overflow(-[xy])?: clip',
   'PublicKeyCredentialUserEntity|"user"',
   # systemd, Linux, Windows, Docker
+  'homecamd-agent\.exe',                                                                                                                        # what older releases shipped (the Windows installer removes it)
   '--user\b|systemd user|user (services?|units?)|\.config/systemd/user|%u\b|multi-user\.target|\w*(USER|User)[=:]|\$USER|graphical-session\S*',
   'systemd/user|show-user|user-rotation|user\.home|snapshot\.debian',
   # whoever a file or a program belongs to on a computer, and a ready-made camera's own login

@@ -56,9 +56,11 @@ Section
     DetailPrint "Stopping the one that's here"
     nsExec::ExecToLog '"$INSTDIR\homecamd-service.exe" take-down'
     Pop $0
-    Delete "$INSTDIR\homecamd-computer.exe"
+    ; the names those releases shipped (up to release 0.1.4)
+    Delete "$INSTDIR\homecamd-agent.exe"
     Delete "$INSTDIR\homecamd-camera.exe"
     Delete "$INSTDIR\homecamd-recaps.exe"
+    Delete "$INSTDIR\homecamd-see.exe"
     Delete "$INSTDIR\homecamd-service.exe"
   ${ElseIf} ${FileExists} "$INSTDIR\homecamd.exe"
     DetailPrint "Stopping the one that's here"
