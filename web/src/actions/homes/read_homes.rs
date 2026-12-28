@@ -22,7 +22,7 @@ impl Ctx {
         let Ok(list) = list else { return false };
         cache::put("homes", &list);
         if let Some(rows) = metas.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
-            cache::put("homes", &rows);
+            cache::put("home_rows", &rows);
             self.home_meta.try_set(home_metas(rows));
         }
         use_clock(list.first().is_some_and(|s| s.hour12));
@@ -52,7 +52,7 @@ impl Ctx {
         self.lan.set(lan);
         self.owner.set(!lan);
         self.account.set(AccountInfo::from_me(&me));
-        if let Some((_, rows)) = cache::get("homes") {
+        if let Some((_, rows)) = cache::get("home_rows") {
             self.home_meta.set(home_metas(rows));
         }
         use_clock(homes.first().is_some_and(|s| s.hour12));
