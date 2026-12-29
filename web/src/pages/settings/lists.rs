@@ -6,7 +6,9 @@ use crate::components::computers::rows::ComputerRows;
 use crate::locales::{rich, w};
 use crate::pages::settings::account_rows::{AccountRows, LogOut};
 use crate::pages::settings::clock_row::ClockRow;
+use crate::pages::settings::family_row::FamilyRow;
 use crate::pages::settings::home_rows::ZoneRow;
+use crate::pages::settings::home_totp_row::HomeTotpRow;
 use crate::pages::settings::language::LanguageRow;
 use crate::pages::settings::rarely::Rarely;
 use crate::pages::settings::recap_row::RecapRow;
@@ -71,7 +73,7 @@ impl SettingsLists {
             <Show when=move || cloud.get() fallback=move || view! {
                 <section class="set-part">
                     {self.each(|h, _| view! { <ComputerRows home=h /> }.into_any())}
-                    <ul class="set-list"><LanguageRow /><li><LogOut conn=conn /></li></ul>
+                    <ul class="set-list"><HomeTotpRow /><LanguageRow /><li><LogOut conn=conn /></li></ul>
                 </section>
             }>
                 {self.each(|h, _| view! { <ComputerRows home=h /> }.into_any())}
@@ -79,6 +81,7 @@ impl SettingsLists {
                     <h2>{w().settings_page.times_and_email}</h2>
                     <ul class="set-list">
                         {self.each(|h, many| view! { <RecapRow home=h several=many /> }.into_any())}
+                        {self.each(|h, many| view! { <FamilyRow home=h several=many /> }.into_any())}
                         <ClockRow />
                         {self.each(|h, many| view! { <ZoneRow home=h several=many /> }.into_any())}
                         <LanguageRow />

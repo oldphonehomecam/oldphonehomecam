@@ -26,7 +26,12 @@ pub async fn reachable(url: &str) -> bool {
 
 /// Ask, with a JSON body if there's one; the answer's text. What goes wrong is logged.
 pub async fn ask(method: &str, url: &str, body: Option<Value>) -> Res<String> {
-    let answer = sent(method, url, body).await;
+    ask_auth(method, url, body, None).await
+}
+
+/// Ask with an optional Bearer token.
+pub async fn ask_auth(method: &str, url: &str, body: Option<Value>, bearer: Option<&str>) -> Res<String> {
+    let answer = sent(method, url, body, bearer).await;
     if let Err(e) = &answer {
         leptos::logging::log!("{method} {url}: {e:?}");
     }
@@ -38,15 +43,23 @@ pub async fn read<T: DeserializeOwned>(method: &str, url: &str, body: Option<Val
     Ok(serde_json::from_str(&ask(method, url, body).await?)?)
 }
 
-async fn sent(method: &str, url: &str, body: Option<Value>) -> Res<String> {
+/// Ask with a Bearer token, and read the answer.
+pub async fn read_auth<T: DeserializeOwned>(method: &str, url: &str, body: Option<Value>, bearer: &str) -> Res<T> {
+    Ok(serde_json::from_str(&ask_auth(method, url, body, Some(bearer)).await?)?)
+}
+
+async fn sent(method: &str, url: &str, body: Option<Value>, bearer: Option<&str>) -> Res<String> {
     let init = web_sys::RequestInit::new();
     init.set_method(method);
+    let h = web_sys::Headers::new().map_err(failure)?;
     if let Some(body) = body {
         init.set_body(&JsValue::from_str(&body.to_string()));
-        let h = web_sys::Headers::new().map_err(failure)?;
         h.set("content-type", "application/json").map_err(failure)?;
-        init.set_headers(&h);
     }
+    if let Some(tok) = bearer {
+        h.set("authorization", &format!("Bearer {tok}")).map_err(failure)?;
+    }
+    init.set_headers(&h);
     let r: web_sys::Response = wait(window().fetch_with_str_and_init(url, &init))
         .await
         .map_err(|_| Failure::Unreachable)?;
