@@ -63,7 +63,7 @@ def main() -> None:
             count = code_lines(path, *how)
             if count > rule["most"]:
                 found[name] = count
-    judge("size", found, "lines of code")
+    judge("size", found, f"lines of code, at most {rule['most']}")
 
 
 if __name__ == "__main__":

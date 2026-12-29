@@ -70,6 +70,7 @@ settings, docs and the text people read. `./check.sh rules` refuses the replaced
 |---|---|---|
 | **Orientation** | How a camera is mounted: up, down, on its left or right side. | stand |
 | **Live** | What a camera sees now. | stream |
+| **Viewfinder** | A camera's own picture on its page, before and while it records. | preview pane |
 | **Talk** | The owner's voice, played on a camera. | |
 
 Names of other people's standards stay as they are: `User-Agent`, WebAuthn's `user`, `SameSite`,

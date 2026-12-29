@@ -195,8 +195,7 @@ the new one over the old one and run `./install.sh`. `bin/package` makes them.
   of code a file and 120 characters a line, the words of [docs/DICTIONARY.md](docs/DICTIONARY.md), who may use whom, the tests.
   Its tools come from `mise.toml` (`mise install`); `lefthook install` turns on the commit hook.
   A rare exception to a lint is marked where it is (`#[allow]`, `@Suppress`), with its reason next to it.
-  A longer file is the owner's to approve (`tools/rules/size.toml`); `tools/allow/size.txt` holds the ones
-  still to split, and only shrinks.
+  A longer file is the owner's to approve, with its reason and the day (`[[exempt]]` in `tools/rules/size.toml`).
 - Where new code goes: ARCHITECTURE's [Layers](docs/ARCHITECTURE.md#layers).
 - Words people see follow [docs/design/SYSTEM.md](docs/design/SYSTEM.md) §11: plain sentences,
   "home computer", "picture", "video".

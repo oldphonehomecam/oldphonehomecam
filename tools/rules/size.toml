@@ -15,3 +15,13 @@ by = "npm"
 #   path = '^crates/...$'
 #   why = "what makes it one thing"
 #   approved = 2026-12-28
+
+[[exempt]]
+path = '^get\.sh$'
+why = "run as `curl | sh`: no folder beside it to load parts from, and what it does before unpacking is over 100 alone"
+approved = 2026-12-28
+
+[[exempt]]
+path = '^web/Cargo\.toml$'
+why = "one manifest Cargo reads whole: the browser features the app uses, and the lint table copied from the root"
+approved = 2026-12-28

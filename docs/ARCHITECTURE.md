@@ -564,6 +564,10 @@ its row names, never one below it in this table. A folder exists only where ther
 - The folders of one layer never use each other in a circle (`tools/rules/circles.py`). What every part
   shares while the program runs is in `actions/state/` (the server, this computer, the web app's homes),
   which uses no other folder of `actions`.
+- A store or database is reached by subject, one handle each: `store.pieces().put(..)`,
+  `store.settings().value(..)`, `db.homes()`. A struct that grows past one subject becomes parts of its own.
+- In the web app only `adapters/` talk to the browser (`web_sys`, `js_sys`, `wasm_bindgen`); its actions
+  use their functions and types (`[browser]` in `tools/rules/layers.toml`).
 - `tools/rules/layers.toml` says the same to `./check.sh`, and which crate may use which.
 
 Libraries: `axum` and `rustls` (with `instant-acme` for certificates), `rusqlite`, `mdns-sd`,
