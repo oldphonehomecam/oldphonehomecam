@@ -11,6 +11,7 @@ use crate::components::top_bar::TopBar;
 use crate::components::unsaved::UnsavedDialog;
 use crate::locales::w;
 use crate::pages::camera::page::CameraPage;
+use crate::pages::link::LinkPage;
 use crate::pages::reset::ResetPage;
 use crate::pages::settings::first::SettingsPage;
 use crate::pages::start::first::Start;
@@ -47,6 +48,7 @@ fn main() {
                     <Routes fallback=|| w().page.route_not_found>
                         <Route path=path!("/") view=Start/>
                         <Route path=path!("/camera") view=CameraPage/>
+                        <Route path=path!("/link") view=LinkPage/>
                         <Route path=path!("/reset") view=ResetPage/>
                         <Route path=path!("/watch") view=Watch/>
                         <Route path=path!("/settings") view=SettingsPage/>

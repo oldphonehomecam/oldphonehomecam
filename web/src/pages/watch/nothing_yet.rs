@@ -52,7 +52,15 @@ pub(crate) fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
             }
             .into_any()
         } else {
-            view! { <div class="empty"><h2>{w().watch.no_cameras_yet}</h2><p>{w().watch.install_home_computer_hint}</p></div> }.into_any()
+            let can_link = !ctx.lan.get() && ctx.account.with(|a| a.limits.live_enabled);
+            view! {
+                <div class="empty">
+                    <h2>{w().watch.no_cameras_yet}</h2>
+                    <p>{w().watch.install_home_computer_hint}</p>
+                    {can_link.then(|| view! { <div class="actions"><A href="/link" attr:class="button">{w().link.link_home}</A></div> })}
+                </div>
+            }
+            .into_any()
         }
     }
 }

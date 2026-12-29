@@ -35,7 +35,7 @@ pub(crate) fn TopBar(frame: Frame) -> impl IntoView {
         !frame.embedded
             && !matches!(
                 path.get().trim_end_matches('/'),
-                "/watch" | "/settings" | "/account" | "/reset"
+                "/watch" | "/settings" | "/account" | "/reset" | "/link"
             )
     };
     view! {

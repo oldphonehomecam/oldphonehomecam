@@ -3,6 +3,7 @@
 pub(crate) mod camera;
 pub(crate) mod camera_settings;
 pub(crate) mod camera_view;
+pub(crate) mod link;
 pub(crate) mod recap;
 pub(crate) mod reset;
 pub(crate) mod settings;

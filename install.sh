@@ -17,6 +17,7 @@
 #   --webcam NAME|no  use this computer's webcam (or a Raspberry Pi's own camera) as a camera
 #                     named NAME (default no)
 #   ./install.sh password   set or change the owner password (typed by the person, hidden)
+#   ./install.sh link       link this home computer to your account to watch from outside
 #   --join            a home that has a home computer already: this one joins it as a spare, which
 #                     keeps a copy of everything and takes over when the main one is off
 # HTTP_ADDR / HTTPS_ADDR in the environment pick other ports (defaults 0.0.0.0:8766 / :8767).
@@ -36,6 +37,10 @@ service=1 auto=0 only="" name="" store="" webcam="" join=0 with_see=0
 parse_options "$@"
 if [[ $only == password ]]; then
   set_password
+  exit 0
+fi
+if [[ $only == link ]]; then
+  link_home
   exit 0
 fi
 look_at_what_is_here

@@ -9,6 +9,7 @@ parse_options() {
       --join) join=1 ;;
       --with-see) with_see=1 ;;
       password) only=password ;;
+      link) only=link ;;
       --name | --store | --webcam)
         [[ $# -ge 2 ]] || {
           echo "$1 needs a value"; exit 2

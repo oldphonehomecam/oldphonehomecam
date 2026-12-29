@@ -49,7 +49,7 @@ impl ComputerCode {
             <p class="hint">{w().settings_page.home_computer_hint}</p>
             <Show when=move || asking.get() fallback=move || view! {
                 <div class="actions">
-                    <button type="button" class="secondary" disabled=move || op.busy.get() || !ctx.account.with(|a| a.limits.cloud_enabled) aria-busy=move || op.busy.get().to_string()
+                    <button type="button" class="secondary" disabled=move || op.busy.get() || !ctx.account.with(|a| a.limits.live_enabled) aria-busy=move || op.busy.get().to_string()
                         on:click=move |_| if has.get_untracked() { asking.set(true) } else { self.make() }>
                         {move || if op.busy.get() { w().settings_page.making } else { w().settings_page.make_a_new_code }}
                     </button>

@@ -18,6 +18,7 @@ pub mod health;
 pub mod in_charge;
 pub mod keep_name;
 pub mod limits;
+pub mod link_cloud;
 pub mod open_home;
 pub mod owner_acts;
 pub mod pull_video;

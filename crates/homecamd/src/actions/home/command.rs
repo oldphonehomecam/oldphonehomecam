@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use shared::password;
 
+use crate::actions::home::link_cloud::cli_link;
 use crate::actions::home::run::run;
 use crate::adapters::mdns::find::find;
 use crate::adapters::open_store::open_store;
@@ -49,6 +50,7 @@ pub fn cli_main(args: &[String]) {
                 println!("{}\t{}\t{}", h.home_id, h.at, h.name);
             }
         }
+        Some("link") => cli_link(&args[1..]),
         None => {
             end_with_parent(|| std::process::exit(0));
             if let Err(e) = runtime().block_on(run(Config::from_env())) {
