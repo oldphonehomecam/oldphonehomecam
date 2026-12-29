@@ -1,6 +1,6 @@
 //! A page's header.
 
-use crate::adapters::page;
+use crate::adapters::scroll::scroll_to;
 use crate::components::icon;
 use crate::locales::{fill, w};
 use leptos::prelude::*;
@@ -21,7 +21,7 @@ pub(crate) fn Header(
 ) -> impl IntoView {
     let top = move |e: leptos::ev::MouseEvent| {
         e.prevent_default();
-        page::window().scroll_to_with_x_and_y(0.0, 0.0);
+        scroll_to(0.0);
     };
     let is_first = back.is_none();
     view! {

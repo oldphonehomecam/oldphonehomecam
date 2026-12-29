@@ -6,8 +6,9 @@ use crate::actions::layer::Layer;
 use crate::actions::recap::recaps::day_address;
 use crate::actions::state::ctx::Ctx;
 use crate::adapters::address::address;
+use crate::adapters::clock;
 use crate::adapters::page::{focus, focus_soon};
-use crate::adapters::{clock, page};
+use crate::adapters::scroll::scroll_to;
 use crate::locales::w;
 use crate::pages::watch::screen::Screen;
 use leptos::prelude::*;
@@ -93,7 +94,7 @@ pub(crate) fn owner_control(ctx: Ctx, conn: &Connection) -> Layer {
         }
     });
     frame.owner_click.set(Some(Callback::new(move |()| {
-        page::window().scroll_to_with_x_and_y(0.0, 0.0);
+        scroll_to(0.0);
         panel.open();
     })));
     // "Your owner login has ended": its Log in opens the panel

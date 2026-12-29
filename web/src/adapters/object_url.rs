@@ -10,3 +10,8 @@ pub(crate) fn blob_url(bytes: &[u8], mime: &str) -> Res<String> {
     let b = web_sys::Blob::new_with_u8_array_sequence_and_options(&arr, &o).map_err(|_| Failure::NoFile)?;
     web_sys::Url::create_object_url_with_blob(&b).map_err(|_| Failure::NoFile)
 }
+
+/// Let go of an address from [`blob_url`]: the bytes behind it can go.
+pub(crate) fn revoke(url: &str) {
+    let _ = web_sys::Url::revoke_object_url(url);
+}

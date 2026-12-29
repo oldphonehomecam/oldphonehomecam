@@ -4,13 +4,13 @@ use crate::actions::playback::about_video::with_day;
 use crate::actions::recap::film_file::{FilmFile, FilmStep};
 use crate::actions::wording::reasons::reason;
 use crate::adapters::files;
-use crate::adapters::object_url::blob_url;
+use crate::adapters::files::File;
+use crate::adapters::object_url::{blob_url, revoke};
 use crate::locales::{fill, w};
 use crate::models::failure::Failure;
 use crate::models::res::Res;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use wasm_bindgen::JsValue;
 
 impl FilmFile {
     pub(crate) fn done(self, then: FilmStep) {
@@ -52,7 +52,7 @@ impl FilmFile {
             // the page closed meanwhile
             if gone.try_get_value() != Some(false) {
                 if let Ok((u, _)) = got {
-                    let _ = web_sys::Url::revoke_object_url(&u);
+                    revoke(&u);
                 }
                 return;
             }
@@ -73,7 +73,7 @@ impl FilmFile {
         });
     }
 
-    pub(crate) async fn fetch(self) -> Res<(String, Option<JsValue>)> {
+    pub(crate) async fn fetch(self) -> Res<(String, Option<File>)> {
         let c = self.ctx.client_soon().await.ok_or(Failure::Unreachable)?;
         let bytes = c.fetch(&self.hash.get_value()).await?;
         let bytes = self.about.with_value(|(r, home, tz)| with_day(bytes, r, home, tz));

@@ -13,6 +13,8 @@ PLACE = re.compile(rf"(?:^|/)(?:src|homecam)/({NAMES})(?:/|\.rs$)")
 RUST = re.compile(rf"\bcrate::(?:\{{[^}}]*?\b)?({NAMES})\b")
 KOTLIN = re.compile(rf"^import app\.homecam\.({NAMES})\b", re.MULTILINE)
 PURE = [re.compile(word, re.MULTILINE) for word in RULE["pure"]["words"]]
+BROWSER_FILES = re.compile(RULE["browser"]["files"])
+BROWSER = [re.compile(word) for word in RULE["browser"]["words"]]
 # what only starts things, the tests, and the Android app's door to the Rust core: the core's functions
 # carry its full name (Java_app_homecam_Native_...), so it can't move into a layer's package
 START = re.compile(r"(^|/)(main|lib|build)\.rs$|/bin/|/tests?/|_tests?\.rs$|/examples/|/app/homecam/Native\.kt$")
@@ -36,6 +38,8 @@ def of_file(path: Path) -> list[str]:
     wrong = [f"{layer} uses {other}" for other in sorted(used - {layer, *LAYERS[layer]})]
     if layer in RULE["pure"]["layers"]:
         wrong += [f"{layer} touches the outside: {m[0]}" for word in PURE for m in word.finditer(text)]
+    if BROWSER_FILES.search(name):
+        wrong += [f"{layer} uses the browser: {m[0]}" for word in BROWSER for m in word.finditer(text)]
     return wrong
 
 

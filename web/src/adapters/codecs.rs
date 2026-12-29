@@ -16,12 +16,22 @@ pub(crate) fn codecs_for(family: &str, height: u32) -> Vec<String> {
     }
 }
 
+/// How to set up the encoder: a codec, a size, a rate.
+pub(crate) struct EncoderConfig(pub(crate) VideoEncoderConfig);
+
+impl EncoderConfig {
+    /// Its codec string, like `avc1.64001f`.
+    pub(crate) fn codec(&self) -> String {
+        self.0.get_codec()
+    }
+}
+
 /// The best of a family that this browser encodes at this size.
-pub(crate) async fn best(family: &str, w: u32, h: u32, fps: u32) -> Option<VideoEncoderConfig> {
+pub(crate) async fn best(family: &str, w: u32, h: u32, fps: u32) -> Option<EncoderConfig> {
     for codec in codecs_for(family, h) {
         let c = encoder_config(&codec, w, h, fps);
         if supported(&c).await {
-            return Some(c);
+            return Some(EncoderConfig(c));
         }
     }
     None
@@ -56,8 +66,8 @@ pub(crate) async fn supported(c: &VideoEncoderConfig) -> bool {
     }
 }
 
-/// Codec families this browser encodes at this size.
-pub async fn encodable(w: u32, h: u32) -> Vec<String> {
+/// Codec families this browser encodes at this size: (width, height).
+pub async fn encodable((w, h): (u32, u32)) -> Vec<String> {
     let mut out = vec![];
     for fam in ["avc1", "vp09", "av01"] {
         if best(fam, w, h, 15).await.is_some() {

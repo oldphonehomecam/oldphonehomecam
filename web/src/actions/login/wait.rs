@@ -2,8 +2,9 @@
 
 use crate::actions::login::fields::LoginFields;
 use crate::actions::wording::login_errors::wait_line;
+use crate::adapters::clock;
+use crate::adapters::fields::focus_gone_or_on;
 use crate::adapters::page::focus;
-use crate::adapters::{clock, page};
 use crate::locales::w;
 use crate::models::login_refusal::LoginRefusal;
 use leptos::prelude::*;
@@ -33,11 +34,7 @@ impl LoginFields {
             self.waited.set(true);
             self.frame.say(w().login.you_can_try_again_now, false);
             // the disabled button let go of the focus: back to the field
-            let lost = page::window()
-                .document()
-                .and_then(|d| d.active_element())
-                .is_none_or(|a| a.tag_name() == "BODY" || a.id() == "owner-go");
-            if lost {
+            if focus_gone_or_on("owner-go") {
                 focus(if self.code_step.get_untracked() {
                     "#owner-code"
                 } else {

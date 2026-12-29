@@ -6,8 +6,8 @@ use crate::actions::settings::gone::Gone;
 use crate::actions::settings::why_fixed::{camera_off, is_cloud_camera};
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;
-use crate::adapters::page::focus_soon;
-use crate::adapters::{android, page};
+use crate::adapters::android;
+use crate::adapters::{page::focus_soon, scroll::scroll_to};
 use crate::components::choices::off_line;
 use crate::components::header::Header;
 use crate::components::place::setting::PlaceSetting;
@@ -73,7 +73,7 @@ pub(crate) fn CameraSettingsPage(
         off: Signal::derive(move || why.with(Option::is_some)),
     };
     focus_soon("#cs-title");
-    page::window().scroll_to_with_x_and_y(0.0, 0.0);
+    scroll_to(0.0);
     let label = Signal::derive(move || back_to.map_or_else(|| name.get(), Into::into));
     let title = Signal::derive(move || fill(w().settings.settings, &[("name", &name.get())]));
     let under = Signal::derive(move || {

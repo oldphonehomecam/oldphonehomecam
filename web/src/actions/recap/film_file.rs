@@ -4,10 +4,11 @@ use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::days::day_label;
 use crate::actions::wording::lengths::recap_file;
 use crate::adapters::clock;
+use crate::adapters::files::File;
+use crate::adapters::object_url::revoke;
 use crate::locales::{fill, w};
 use domain::DayRecap;
 use leptos::prelude::*;
-use wasm_bindgen::JsValue;
 
 /// What to do once the film is here.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,7 +23,7 @@ pub(crate) enum FilmStep {
 pub(crate) struct FilmFile {
     pub(crate) ctx: Ctx,
     pub(crate) url: RwSignal<Option<String>>,
-    pub(crate) file: StoredValue<Option<JsValue>, LocalStorage>,
+    pub(crate) file: StoredValue<Option<File>, LocalStorage>,
     pub(crate) playing: RwSignal<bool>,
     pub(crate) busy: RwSignal<bool>,
     /// (what it says, it's a problem)
@@ -44,14 +45,14 @@ impl FilmFile {
         on_cleanup(move || {
             gone.set_value(true);
             if let Some(u) = url.get_untracked() {
-                let _ = web_sys::Url::revoke_object_url(&u);
+                revoke(&u);
             }
         });
         let label = day_label(r.start, &tz, clock::now_ms(), true);
         Self {
             ctx: expect_context::<Ctx>(),
             url,
-            file: StoredValue::new_local(None::<JsValue>),
+            file: StoredValue::new_local(None::<File>),
             playing: RwSignal::new(false),
             busy: RwSignal::new(false),
             line: RwSignal::new(None::<(String, bool)>),

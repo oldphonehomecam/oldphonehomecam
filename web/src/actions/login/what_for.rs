@@ -1,13 +1,13 @@
 //! What the person logs in for.
 
 use crate::actions::day::day_times::day_ms;
-use crate::adapters::address::{address, hash};
-use crate::adapters::{clock, page};
+use crate::adapters::address::{address, hash, path};
+use crate::adapters::clock;
 use crate::locales::{fill, w};
 
 /// What the login leads to, read from the address: it opens there afterwards.
 pub(crate) fn what_for() -> String {
-    let path = page::window().location().pathname().unwrap_or_default();
+    let path = path();
     if matches!(path.trim_end_matches('/'), "/settings" | "/account") {
         return w().login.to_open_your_settings.into();
     }

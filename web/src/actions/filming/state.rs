@@ -2,7 +2,8 @@
 
 use crate::actions::filming::status::Status;
 use crate::actions::filming::web_out::WebOut;
-use crate::adapters::js;
+use crate::adapters::camera::encoder::Encoder;
+use crate::adapters::video_element::VideoElement;
 use crate::models::filming::Why;
 use domain::Power;
 use leptos::prelude::*;
@@ -10,20 +11,17 @@ use protocol::Msg;
 use recorder::Rec;
 use std::cell::RefCell;
 use std::rc::Rc;
-use wasm_bindgen::prelude::*;
-use web_sys::{HtmlVideoElement, VideoEncoder};
 
 pub(crate) struct Enc {
-    pub(crate) encoder: VideoEncoder,
+    pub(crate) encoder: Encoder,
     pub(crate) codec: String,
     pub(crate) width: u32,
     pub(crate) height: u32,
-    pub(crate) _cbs: (Closure<dyn FnMut(JsValue, JsValue)>, js::Handler),
 }
 
 pub(crate) struct Filming {
     pub(crate) rec: Rec<WebOut>,
-    pub(crate) video: HtmlVideoElement,
+    pub(crate) video: VideoElement,
     /// `mono()` at start: frame times count from here
     pub(crate) t0: f64,
     pub(crate) next_frame: f64,

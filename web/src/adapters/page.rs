@@ -1,6 +1,6 @@
 //! The page itself: focus, what is in view, what the person's device asks for.
 
-use crate::adapters::js::{call, get};
+use crate::adapters::js::{call, get, set};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -69,4 +69,32 @@ pub fn set_title(t: &str) {
     if let Some(d) = window().document() {
         d.set_title(t);
     }
+}
+
+/// The page is hidden (a hidden tab, a locked phone).
+pub(crate) fn hidden() -> bool {
+    window().document().is_some_and(|d| d.hidden())
+}
+
+/// Something on the page matches `sel`.
+pub(crate) fn on_page(sel: &str) -> bool {
+    window()
+        .document()
+        .and_then(|d| d.query_selector(sel).ok().flatten())
+        .is_some()
+}
+
+/// Load the page again; whether the browser took it.
+pub(crate) fn reload() -> bool {
+    window().location().reload().is_ok()
+}
+
+/// Before the page goes, ask the person whether to stay, whenever `ask` says so.
+pub(crate) fn before_leaving(ask: impl Fn() -> bool + 'static) -> WindowListenerHandle {
+    window_event_listener_untyped("beforeunload", move |e| {
+        if ask() {
+            e.prevent_default();
+            set(&e.into(), "returnValue", JsValue::from_str(""));
+        }
+    })
 }

@@ -17,9 +17,46 @@ pub(crate) fn push_url(url: &str) {
         .and_then(|h| h.push_state_with_url(&JsValue::NULL, "", Some(url)));
 }
 
+/// Back one history entry.
+pub(crate) fn history_back() {
+    let _ = window().history().and_then(|h| h.back());
+}
+
 /// Back (or forward) this many history entries.
 pub(crate) fn history_go(delta: i32) {
     let _ = window().history().and_then(|h| h.go_with_delta(delta));
+}
+
+/// The whole address of the page.
+pub(crate) fn here() -> String {
+    window().location().href().unwrap_or_default()
+}
+
+/// The address's path, like `/settings`.
+pub(crate) fn path() -> String {
+    window().location().pathname().unwrap_or_default()
+}
+
+/// Go to this address: a new page, in the history.
+pub(crate) fn go(url: &str) {
+    let _ = window().location().assign(url);
+}
+
+/// This page at another origin (`url`: e.g. another of the home's computers), in place of this one.
+pub(crate) fn same_page_at(url: &str) {
+    let l = window().location();
+    let rest = format!(
+        "{}{}{}",
+        l.pathname().unwrap_or_default(),
+        l.search().unwrap_or_default(),
+        l.hash().unwrap_or_default()
+    );
+    let _ = l.replace(&format!("{}{rest}", url.trim_end_matches('/')));
+}
+
+/// Text made safe for one part of an address (`encodeURIComponent`).
+pub(crate) fn uri_part(text: &str) -> String {
+    js_sys::encode_uri_component(text).into()
 }
 
 /// The address's `#…` part.

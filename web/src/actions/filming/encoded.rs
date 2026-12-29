@@ -1,11 +1,9 @@
 //! Hands the encoder's output to the recording.
 
 use crate::actions::filming::state::Filming;
-use crate::adapters::js;
+use crate::adapters::camera::encoder::{Chunk, DecoderConfig};
 use leptos::prelude::*;
 use media::{Codec, Track};
-use wasm_bindgen::prelude::*;
-use web_sys::{EncodedVideoChunk, EncodedVideoChunkType};
 
 impl Filming {
     /// An encoded frame.
@@ -13,23 +11,20 @@ impl Filming {
         clippy::needless_pass_by_value,
         reason = "the encoder's callback hands the chunk over"
     )]
-    pub(crate) fn chunk(&mut self, chunk: EncodedVideoChunk, meta: JsValue) {
-        let mut data = vec![0u8; chunk.byte_length() as usize];
-        if chunk.copy_to_with_u8_slice(&mut data).is_err() {
+    pub(crate) fn chunk(&mut self, chunk: Chunk) {
+        let Some(data) = chunk.bytes() else {
             return;
-        }
-        let config = js::get(&meta, "decoderConfig");
-        if !config.is_undefined() {
+        };
+        if let Some(config) = chunk.decoder_config() {
             self.new_track(&config);
         }
-        let key = chunk.type_() == EncodedVideoChunkType::Key;
-        self.rec.sample(chunk.timestamp() as i64, data, key);
+        let key = chunk.is_key();
+        self.rec.sample(chunk.timestamp(), data, key);
     }
 
-    pub(crate) fn new_track(&mut self, config: &JsValue) {
+    pub(crate) fn new_track(&mut self, config: &DecoderConfig) {
         let Some(e) = &self.enc else { return };
-        let desc = js::get(config, "description");
-        let desc = (!desc.is_undefined()).then(|| js::bytes(&desc));
+        let desc = config.description();
         let codec = match e.codec.get(..4) {
             Some("avc1") => match desc {
                 Some(avcc) => Codec::Avc { avcc },

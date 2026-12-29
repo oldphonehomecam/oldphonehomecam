@@ -58,3 +58,8 @@ pub fn call(o: &JsValue, name: &str, arg: &JsValue) -> bool {
         .dyn_into::<js_sys::Function>()
         .is_ok_and(|f| f.call1(o, arg).is_ok())
 }
+
+/// Run `f` on the page's own task queue (the browser's microtasks).
+pub fn spawn(f: impl Future<Output = ()> + 'static) {
+    wasm_bindgen_futures::spawn_local(f);
+}

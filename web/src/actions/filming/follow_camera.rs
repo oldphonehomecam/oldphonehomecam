@@ -1,7 +1,6 @@
 //! Follows what happens to the camera while its page is open.
 
 use crate::actions::filming::left_camera::{ON, set_runs};
-use crate::actions::filming::open_camera::close_camera;
 use crate::actions::filming::preview::retry_when_allowed;
 use crate::actions::filming::this_camera::ThisCamera;
 use crate::adapters::page::set_title;
@@ -20,7 +19,7 @@ impl ThisCamera {
         on_cleanup(move || {
             set_runs(false);
             if let Some(s) = self.viewfinder.stream.try_get_value().flatten() {
-                close_camera(&s);
+                s.close();
             }
         });
         Effect::new(move |_| {

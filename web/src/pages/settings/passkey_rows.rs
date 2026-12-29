@@ -1,11 +1,11 @@
 //! The account's passkeys.
 
-use crate::actions::passkeys::browser_answer::can_use_passkeys;
 use crate::actions::passkeys::list::PasskeyList;
 use crate::actions::passkeys::remove::remove_passkey;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::days::day_label;
 use crate::adapters::page::focus_soon;
+use crate::adapters::passkey::options::can_use_passkeys;
 use crate::adapters::{clock, storage};
 use crate::components::ask::Ask;
 use crate::components::fold::Fold;

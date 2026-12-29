@@ -20,6 +20,12 @@ words = [
   '\bimport (android|androidx)\.',
 ]
 
+# the web's actions decide what the app does; only its adapters talk to the browser, so the
+# browser can be read in one place (the server's and the home's actions are left alone)
+[browser]
+files = '^web/src/actions/'
+words = ['\b(web_sys|js_sys)::', '\bwasm_bindgen', '\bJsValue\b']
+
 # the shared crates, from the bottom up: each may use the ones listed
 [crates]
 domain = []

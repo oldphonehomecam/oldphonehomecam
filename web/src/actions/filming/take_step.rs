@@ -5,6 +5,7 @@ use crate::actions::filming::send_pieces::{count, send_wanted, sent};
 use crate::actions::filming::status::Status;
 use crate::actions::filming::uploader::Uploader;
 use crate::adapters::clock::sleep;
+use crate::adapters::js::spawn;
 use crate::adapters::link::Link;
 use crate::adapters::outbox::waiting::Entry;
 use crate::adapters::speaker::Speaker;
@@ -45,7 +46,7 @@ impl Uploader {
             Step::Say { id, volume, pcm } => {
                 if let Some(s) = self.speaker.clone() {
                     // waiting for the browser's word holds nothing else back
-                    wasm_bindgen_futures::spawn_local(speak(s, link.clone(), status, id, volume, pcm));
+                    spawn(speak(s, link.clone(), status, id, volume, pcm));
                 }
             }
             Step::Forget(recording) => {

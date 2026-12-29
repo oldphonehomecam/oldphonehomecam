@@ -3,6 +3,7 @@
 use crate::adapters::address::{address, history_go, push_url, replace_url};
 use crate::adapters::page;
 use crate::adapters::page::focus_soon;
+use crate::adapters::scroll::{scroll_to, scroll_y};
 use leptos::prelude::*;
 
 /// The page's address without the camera it shows.
@@ -39,7 +40,7 @@ impl CameraScreen {
     }
 
     pub(crate) fn show(self, id: &str) {
-        self.scroll.set_value(page::window().scroll_y().unwrap_or(0.0));
+        self.scroll.set_value(scroll_y());
         push_url(&format!("{}#camera={id}", base_url()));
         self.pushed.set_value(true);
         self.open.set(Some(id.to_string()));
@@ -52,7 +53,7 @@ impl CameraScreen {
         self.open.set(None);
         let y = self.scroll.get_value();
         request_animation_frame(move || {
-            page::window().scroll_to_with_x_and_y(0.0, y);
+            scroll_to(y);
             focus_soon(format!("[data-camera=\"{id}\"]"));
         });
     }

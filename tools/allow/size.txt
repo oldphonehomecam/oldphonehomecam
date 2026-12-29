@@ -26,7 +26,6 @@ get.sh 143
 web/Cargo.toml 178
 web/src/actions/checks/camera_problems.rs 111
 web/src/actions/checks/problems.rs 143
-web/src/actions/filming/start_filming.rs 106
 web/src/actions/filming/uploader.rs 120
 web/src/actions/homes/joining.rs 146
 web/src/actions/homes/tile_now.rs 118

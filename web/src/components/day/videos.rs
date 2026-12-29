@@ -2,7 +2,7 @@
 
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::wording::videos::videos;
-use crate::adapters::page;
+use crate::adapters::scroll::scroll_to;
 use crate::locales::{fill, w};
 use crate::models::day_list::{Group, Load, Vid};
 use crate::services::day_groups::{NEWEST, groups};
@@ -49,7 +49,7 @@ pub(crate) fn Videos(
         {move || (news.get() > 0).then(|| {
             let n = news.get();
             let template = if crate::locales::lang().one(n as i64) { w().day.new_one } else { w().day.new_other };
-            view! { <button class="secondary news" on:click=move |_| { d.show_news(); page::window().scroll_to_with_x_and_y(0.0, 0.0); }>{fill(template, &[("value", &videos(n, false))])}</button> }
+            view! { <button class="secondary news" on:click=move |_| { d.show_news(); scroll_to(0.0); }>{fill(template, &[("value", &videos(n, false))])}</button> }
         })}
         {move || l.missing().into_iter().map(|w| view! { <p class="listnote">{w}</p> }).collect_view()}
         {move || l.failed()}

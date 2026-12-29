@@ -8,11 +8,11 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 /// Hold this browser's camera lock (one camera page at a time: they would share one key).
-/// `Ok(None)` if another tab has it; the function lets go of it.
-pub(crate) async fn camera_lock() -> Res<Option<js_sys::Function>> {
+/// `Ok(None)` if another tab has it.
+pub(crate) async fn camera_lock() -> Res<Option<Lock>> {
     let locks = js::get(&page::window().navigator(), "locks");
     if locks.is_undefined() {
-        return Ok(Some(js_sys::Function::new_no_args("")));
+        return Ok(Some(Lock(js_sys::Function::new_no_args(""))));
     }
     let (tx, rx) = futures::channel::oneshot::channel::<Option<js_sys::Function>>();
     let cb = Closure::once_into_js(move |lock: JsValue| -> JsValue {
@@ -32,16 +32,27 @@ pub(crate) async fn camera_lock() -> Res<Option<js_sys::Function>> {
         .call3(&locks, &"homecam-camera".into(), &opts, &cb)
         .map_err(failure)?;
     rx.await
+        .map(|f| f.map(Lock))
         .map_err(|_| Failure::Browser("the camera lock was dropped".into()))
 }
 
+/// The camera lock, held: [`Lock::release`] lets go of it.
+#[derive(Clone)]
+pub(crate) struct Lock(js_sys::Function);
+
+impl Lock {
+    pub(crate) fn release(&self) {
+        let _ = self.0.call0(&JsValue::NULL);
+    }
+}
+
 /// Lets go of the camera lock when dropped, if still holding it.
-pub(crate) struct Release(pub(crate) Option<js_sys::Function>);
+pub(crate) struct Release(pub(crate) Option<Lock>);
 
 impl Drop for Release {
     fn drop(&mut self) {
         if let Some(f) = self.0.take() {
-            let _ = f.call0(&JsValue::NULL);
+            f.release();
         }
     }
 }

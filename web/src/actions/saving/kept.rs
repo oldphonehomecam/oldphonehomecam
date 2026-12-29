@@ -3,7 +3,8 @@
 use crate::actions::frame::{Banner, Tone};
 use crate::actions::saving::change::{Change, Store};
 use crate::actions::wording::lists::and;
-use crate::adapters::{clock, page};
+use crate::adapters::address::go;
+use crate::adapters::clock;
 use crate::locales::{fill, w};
 use leptos::prelude::*;
 
@@ -57,7 +58,7 @@ pub(crate) fn lost<S: Store>(store: &S, of: &[S::C], maybe: bool) {
         w().settings.open,
         Callback::new(move |()| {
             shut();
-            let _ = page::window().location().assign(&url);
+            go(&url);
         }),
     ));
     b.actions.push((w().shared.ok, Callback::new(move |()| shut())));

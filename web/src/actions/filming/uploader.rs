@@ -10,13 +10,13 @@ use crate::adapters::device_key::DeviceKey;
 use crate::adapters::link::{In, Incoming, Link};
 use crate::adapters::outbox::waiting::{Entry, Outbox};
 use crate::adapters::speaker::Speaker;
+use crate::adapters::video_element::{VideoElement, video_size};
 use crate::models::filming::Conn;
 use futures::future::{Either, select};
 use leptos::prelude::*;
 use protocol::{Msg, Role};
 use recorder::Upload;
 use std::rc::Rc;
-use web_sys::HtmlVideoElement;
 
 /// Talks to the home computer: hello and the key's proof, then the exchange every camera follows
 /// (`recorder::upload`): settings, sending what the outbox holds, live requests. Ends when the
@@ -60,7 +60,7 @@ pub(crate) async fn uploader(
         let (link, mut inc) = match Link::camera(&u.home_id).await {
             Ok(l) => l,
             Err(e) => {
-                web_sys::console::warn_1(&format!("camera: can't reach the home: {e:?}").into());
+                leptos::logging::warn!("camera: can't reach the home: {e:?}");
                 status.conn.set(Conn::Away);
                 sleep(10_000).await;
                 continue;
@@ -85,7 +85,7 @@ pub(crate) struct Uploader {
     pub(crate) home_id: String,
     pub(crate) camera: String,
     pub(crate) status: Status,
-    pub(crate) video: HtmlVideoElement,
+    pub(crate) video: VideoElement,
     /// it waits for the owner's yes
     pub(crate) approving: bool,
 }
@@ -96,7 +96,7 @@ impl Uploader {
     }
 
     pub(crate) async fn hello(&self, link: &Link, fresh: bool) {
-        let codecs = encodable(self.video.video_width(), self.video.video_height()).await;
+        let codecs = encodable(video_size(&self.video)).await;
         let _ = link.send(&Msg::Hello {
             role: Role::Camera,
             version: protocol::VERSION,

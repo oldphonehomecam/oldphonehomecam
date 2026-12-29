@@ -1,6 +1,7 @@
 //! The camera's picture on the page before and while it films: opening it, and which lens.
 
 use crate::actions::filming::open_camera::last_lens;
+use crate::adapters::camera::stream::Stream;
 use crate::models::camera_page::Preview;
 use leptos::prelude::*;
 
@@ -8,7 +9,7 @@ use leptos::prelude::*;
 pub(crate) struct Viewfinder {
     pub(crate) video: NodeRef<leptos::html::Video>,
     /// the preview's stream before the camera starts (starting hands it over)
-    pub(crate) stream: StoredValue<Option<web_sys::MediaStream>, LocalStorage>,
+    pub(crate) stream: StoredValue<Option<Stream>, LocalStorage>,
     pub(crate) preview: RwSignal<Preview>,
     /// the camera takes over a second to open
     pub(crate) slow: RwSignal<bool>,

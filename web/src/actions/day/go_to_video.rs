@@ -1,8 +1,8 @@
 //! Goes to an hour or a video of the list.
 
 use crate::actions::day::day_videos::DayVideos;
-use crate::adapters::page;
-use crate::adapters::page::{calm, focus};
+use crate::adapters::page::{focus, on_page};
+use crate::adapters::scroll::scroll_into_view;
 use crate::models::day_list::Vid;
 use crate::services::day_groups::WHOLE;
 use domain::Recording;
@@ -19,23 +19,7 @@ impl DayVideos {
                 .min_by_key(|&x| (x.abs_diff(h), std::cmp::Reverse(x)))
         })?;
         self.open_hour(to);
-        request_animation_frame(move || {
-            let doc = page::window().document();
-            let found = doc.as_ref().and_then(|d| {
-                d.get_element_by_id(&format!("hour-{to}"))
-                    .or_else(|| d.query_selector(&format!(".vid[data-hour=\"{to}\"]")).ok().flatten())
-            });
-            if let Some(el) = found {
-                let o = web_sys::ScrollIntoViewOptions::new();
-                o.set_block(web_sys::ScrollLogicalPosition::Start);
-                o.set_behavior(if calm() {
-                    web_sys::ScrollBehavior::Auto
-                } else {
-                    web_sys::ScrollBehavior::Smooth
-                });
-                el.scroll_into_view_with_scroll_into_view_options(&o);
-            }
-        });
+        request_animation_frame(move || scroll_into_view(&format!("hour-{to}"), &format!(".vid[data-hour=\"{to}\"]")));
         Some(to)
     }
 
@@ -49,11 +33,7 @@ impl DayVideos {
     pub(crate) fn reveal(self, v: &Vid) {
         let (hour, sel) = (v.hour, vid_sel(&v.p));
         request_animation_frame(move || {
-            if page::window()
-                .document()
-                .and_then(|d| d.query_selector(&sel).ok().flatten())
-                .is_none()
-            {
+            if !on_page(&sel) {
                 self.open_hour(hour);
             }
         });

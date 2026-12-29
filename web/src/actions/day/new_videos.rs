@@ -1,7 +1,8 @@
 //! New videos of the day: shown at once, or when the person says so.
 
 use crate::actions::day::day_videos::DayVideos;
-use crate::adapters::{cache, clock, page};
+use crate::adapters::scroll::scroll_y;
+use crate::adapters::{cache, clock};
 use crate::models::day_list::{Load, Vid};
 use leptos::prelude::*;
 
@@ -17,8 +18,7 @@ impl DayVideos {
             v.iter()
                 .any(|n| !had.iter().any(|h| h.p.id == n.p.id && h.p.camera == n.p.camera))
         });
-        let idle =
-            page::window().scroll_y().unwrap_or(0.0) < TOP && clock::now_ms() - self.touched.get_value() > 10_000;
+        let idle = scroll_y() < TOP && clock::now_ms() - self.touched.get_value() > 10_000;
         if first || !news || idle {
             self.waiting.set(None);
             if self.all.with_untracked(|had| *had != v) {

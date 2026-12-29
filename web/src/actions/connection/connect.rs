@@ -1,33 +1,22 @@
 //! Connects to whoever serves this page, or to another computer of the home.
 
+use crate::adapters::address::same_page_at;
 use crate::adapters::link::Link;
 use crate::adapters::me::me;
 use crate::adapters::other_computers::others;
 use crate::adapters::store::client::Client;
-use crate::adapters::{cache, http, page};
+use crate::adapters::{cache, http};
 use crate::models::account_info::AccountInfo;
 use crate::models::failure::Failure;
 use protocol::Reason;
 use protocol::answers::Me;
 use std::rc::Rc;
 
-/// This page at another of the home's computers.
-pub(crate) fn go_to(url: &str) {
-    let l = page::window().location();
-    let rest = format!(
-        "{}{}{}",
-        l.pathname().unwrap_or_default(),
-        l.search().unwrap_or_default(),
-        l.hash().unwrap_or_default()
-    );
-    let _ = l.replace(&format!("{}{rest}", url.trim_end_matches('/')));
-}
-
 /// The computer behind this page is off: does another one of the home answer? Then there.
 pub(crate) async fn try_others() {
     for u in others() {
         if http::reachable(&u).await {
-            return go_to(&u);
+            return same_page_at(&u);
         }
     }
 }
@@ -63,7 +52,7 @@ pub(crate) async fn connect(known: bool) -> Result<Connected, ConnectErr> {
     };
     let me = me.map_err(|failure| {
         if let Failure::Refused(Reason::NotInCharge { page: Some(there) }) = &failure {
-            go_to(there);
+            same_page_at(there);
         }
         ConnectErr::Other { lan: None, failure }
     })?;

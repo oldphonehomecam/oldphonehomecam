@@ -3,20 +3,20 @@
 use crate::actions::recap::recaps::{Recaps, day_url};
 use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::address::{history_go, push_url, replace_url, watch_base_url};
-use crate::adapters::page;
 use crate::adapters::page::focus_soon;
+use crate::adapters::scroll::{scroll_to, scroll_y};
 use leptos::prelude::*;
 
 impl Recaps {
     /// From a home's strip of days, or its recap line (`play`: the film too).
     pub(crate) fn show(self, home: HomeCtx, day: String, play: bool) {
-        self.scroll.set_value(page::window().scroll_y().unwrap_or(0.0));
+        self.scroll.set_value(scroll_y());
         push_url(&day_url(&home.info.with_untracked(|s| s.id.clone()), &day, None));
         self.pushed.set_value(true);
         self.play.set_value(play);
         self.only.set(None);
         self.open.set(Some((home, day)));
-        page::window().scroll_to_with_x_and_y(0.0, 0.0);
+        scroll_to(0.0);
         focus_soon("#day-title");
     }
 

@@ -5,8 +5,8 @@ use crate::actions::day::day_videos::DayVideos;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;
 use crate::actions::wording::days::page_day_title;
-use crate::adapters::home_clock::midnight;
-use crate::adapters::{clock, page};
+use crate::adapters::clock;
+use crate::adapters::{home_clock::midnight, scroll::scroll_to};
 use crate::components::day::chips::Chips;
 use crate::components::day::hours::Hours;
 use crate::components::day::strip::DayStrip;
@@ -83,7 +83,7 @@ pub(crate) fn view_of(v: V, nav: Nav) -> impl IntoView {
     let open = Callback::new(move |x: Vid| {
         v.then.set_value(None);
         v.show_video(x, true);
-        page::window().scroll_to_with_x_and_y(0.0, 0.0);
+        scroll_to(0.0);
     });
     let head = move || {
         let n = v.d.all.with(|a| {

@@ -5,6 +5,7 @@ use crate::actions::state::ctx::Ctx;
 use crate::adapters::address::{address, param};
 use crate::adapters::interval::Interval;
 use crate::adapters::page::visible;
+use crate::adapters::scroll::scroll_to;
 use crate::adapters::{clock, page};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -45,7 +46,7 @@ impl Listening {
                     && address().is_none()
                     && recaps.open.with_untracked(Option::is_none)
                 {
-                    page::window().scroll_to_with_x_and_y(0.0, 0.0);
+                    scroll_to(0.0);
                 }
             } else {
                 hidden_at.set_value(clock::now_ms());

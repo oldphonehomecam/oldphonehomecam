@@ -1,6 +1,6 @@
 //! Turns this device's camera on.
 
-use crate::actions::filming::left_camera::{LEFT, ON, set_runs, tab_storage};
+use crate::actions::filming::left_camera::{LEFT, ON, set_runs};
 use crate::actions::filming::open_camera::open_camera;
 use crate::actions::filming::start_filming::start_filming;
 use crate::actions::filming::this_camera::ThisCamera;
@@ -36,11 +36,9 @@ impl ThisCamera {
     pub(crate) fn turned(self, on: bool) {
         self.on.set(on);
         set_runs(on);
-        if let Some(s) = tab_storage() {
-            let _ = match self.home.get_untracked().filter(|_| on) {
-                Some(h) => s.set_item(LEFT, &format!("/camera?home_id={}", h.id)),
-                None => s.remove_item(LEFT),
-            };
+        match self.home.get_untracked().filter(|_| on) {
+            Some(h) => storage::tab_set(LEFT, &format!("/camera?home_id={}", h.id)),
+            None => storage::tab_remove(LEFT),
         }
     }
 

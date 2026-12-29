@@ -2,8 +2,8 @@
 
 use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::address::{address, hash};
-use crate::adapters::page;
 use crate::adapters::page::focus_soon;
+use crate::adapters::scroll::scroll_to;
 use crate::models::want::Want;
 use crate::services::day_words::parse_day;
 use leptos::prelude::*;
@@ -69,7 +69,7 @@ impl Recaps {
                     r.open.set(None);
                     r.pushed.set_value(false);
                     let y = r.scroll.get_value();
-                    request_animation_frame(move || page::window().scroll_to_with_x_and_y(0.0, y));
+                    request_animation_frame(move || scroll_to(y));
                     focus_soon("#page-title");
                 }
             }

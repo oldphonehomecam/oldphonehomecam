@@ -6,8 +6,10 @@ use crate::adapters::page::window;
 use crate::models::failure::Failure;
 use crate::models::res::Res;
 use js_sys::Reflect;
-use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
+
+/// A file to hand to the share sheet.
+pub type File = JsValue;
 
 /// Download a UTF-8 JSON string as a file.
 pub fn download_json(filename: &str, content: &str) {
@@ -58,7 +60,7 @@ pub fn save(url: &str, name: &str) {
 }
 
 /// A `File` of these bytes, to hand to the share sheet.
-pub fn file(bytes: &[u8], name: &str, mime: &str) -> Option<JsValue> {
+pub fn file(bytes: &[u8], name: &str, mime: &str) -> Option<File> {
     let ctor = get(&js_sys::global(), "File").dyn_into::<js_sys::Function>().ok()?;
     let opts = js_sys::Object::new();
     set(&opts, "type", mime);
@@ -102,7 +104,7 @@ pub fn can_share(files: &[JsValue]) -> bool {
 }
 
 /// Open the share sheet with these files (call it from a click: browsers require one).
-pub async fn share(files: &[JsValue], title: &str) -> Res<()> {
+pub async fn share(files: &[File], title: &str) -> Res<()> {
     if let ([file], Some((bridge, f))) = (files, app_share()) {
         let [name, mime, bytes] = base64(file).await?;
         return f

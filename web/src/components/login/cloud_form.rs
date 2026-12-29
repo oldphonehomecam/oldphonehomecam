@@ -1,9 +1,9 @@
 //! The account's login, from outside.
 
 use crate::actions::login::fields::LoginFields;
-use crate::actions::passkeys::browser_answer::can_use_passkeys;
 use crate::adapters::page;
 use crate::adapters::page::{focus, focus_soon};
+use crate::adapters::passkey::options::can_use_passkeys;
 use crate::components::login::email_panel::{EmailPanel, EmailPanelKind};
 use crate::components::login::fields::{code_field, email_field, password_field};
 use crate::locales::{fill, w};

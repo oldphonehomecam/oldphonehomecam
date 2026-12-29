@@ -4,10 +4,10 @@ use crate::actions::adding::look_out::cameras_in;
 use crate::actions::layer::Layer;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;
+use crate::adapters::fields::typed_in;
 use crate::locales::{fill, w};
 use leptos::prelude::*;
 use std::collections::HashSet;
-use wasm_bindgen::JsCast;
 
 /// The window to add a camera: what came in while it's open, and the question before what was typed is
 /// lost.
@@ -81,16 +81,7 @@ impl AddWindow {
 
     /// Something is typed in it.
     pub(crate) fn typed(self) -> bool {
-        let Some(d) = self.dialog.get_untracked() else {
-            return false;
-        };
-        let Ok(all) = d.query_selector_all("input:not([type=checkbox])") else {
-            return false;
-        };
-        (0..all.length())
-            .filter_map(|i| all.item(i))
-            .filter_map(|n| n.dyn_into::<web_sys::HtmlInputElement>().ok())
-            .any(|i| !i.value().trim().is_empty())
+        self.dialog.get_untracked().is_some_and(|d| typed_in(&d))
     }
 
     pub(crate) fn leave(self, id: Option<String>) {

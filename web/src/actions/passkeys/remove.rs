@@ -2,6 +2,7 @@
 
 use crate::actions::state::ctx::Ctx;
 use crate::actions::wording::account_answers::refused;
+use crate::adapters::address::uri_part;
 use crate::adapters::http;
 use crate::adapters::page::focus_soon;
 use crate::locales::w;
@@ -27,12 +28,7 @@ pub(crate) fn remove_passkey(
     busy.set(true);
     err.set(String::new());
     spawn_local(async move {
-        let r = http::ask(
-            "DELETE",
-            &format!("/api/passkeys/{}", js_sys::encode_uri_component(&id)),
-            None,
-        )
-        .await;
+        let r = http::ask("DELETE", &format!("/api/passkeys/{}", uri_part(&id)), None).await;
         if busy.try_set(false).is_some() {
             return;
         }

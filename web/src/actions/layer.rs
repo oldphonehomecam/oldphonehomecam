@@ -2,12 +2,11 @@
 //! Escape and its own way out all do the same: take it away, and nothing under it. Folds, days and
 //! filters aren't layers.
 
-use crate::adapters::page;
+use crate::adapters::address::{here, history_back, push_url};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use leptos::prelude::*;
-use wasm_bindgen::JsValue;
 
 /// What closes a layer.
 pub(crate) type Closer = Rc<dyn Fn()>;
@@ -91,10 +90,7 @@ impl Layer {
                 }),
             ));
         });
-        let href = page::window().location().href().unwrap_or_default();
-        let _ = page::window()
-            .history()
-            .and_then(|h| h.push_state_with_url(&JsValue::NULL, "", Some(&href)));
+        push_url(&here());
         self.open.set(true);
     }
 
@@ -103,7 +99,7 @@ impl Layer {
         if self.open.get_untracked()
             && OPEN.with_borrow(|o| o.iter().any(|(n, _)| Some(*n) == self.number.try_get_value()))
         {
-            let _ = page::window().history().and_then(|h| h.back());
+            history_back();
         } else {
             self.open.try_set(false);
         }

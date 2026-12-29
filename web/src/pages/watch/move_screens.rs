@@ -3,8 +3,8 @@
 use crate::actions::settings::gone::Gone;
 use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::address::{hash, history_go, push_url, replace_url, watch_base_url};
-use crate::adapters::page;
 use crate::adapters::page::{card_sel, focus};
+use crate::adapters::scroll::{scroll_to, scroll_y};
 use crate::models::want::Want;
 use crate::pages::watch::screen::Screen;
 use leptos::prelude::*;
@@ -16,8 +16,7 @@ impl Screen {
             || card_sel(&w.camera),
             |v| format!(".vid[data-camera=\"{}\"][data-id=\"{v}\"]", w.camera),
         );
-        self.came_from
-            .set_value((page::window().scroll_y().unwrap_or(0.0), sel));
+        self.came_from.set_value((scroll_y(), sel));
         push_url(&w.url());
         self.pushed.set_value((true, false));
         self.enter(home, w);
@@ -35,7 +34,7 @@ impl Screen {
         self.at.set_value(w.camera.clone());
         self.settings.set(w.settings);
         self.open.set(Some((home, w)));
-        page::window().scroll_to_with_x_and_y(0.0, 0.0);
+        scroll_to(0.0);
     }
 
     /// Back to the page under it, where it was.
@@ -46,7 +45,7 @@ impl Screen {
         let (y, sel) = self.came_from.get_value();
         self.came_from.set_value((0.0, String::new()));
         request_animation_frame(move || {
-            page::window().scroll_to_with_x_and_y(0.0, y);
+            scroll_to(y);
             if sel.is_empty() || !focus(&sel) {
                 let _ = focus("#day-title") || focus("#page-title");
             }
@@ -68,7 +67,7 @@ impl Screen {
         push_url(&format!("{}&settings", hash()));
         self.pushed.update_value(|p| p.1 = true);
         self.settings.set(true);
-        page::window().scroll_to_with_x_and_y(0.0, 0.0);
+        scroll_to(0.0);
     }
 
     pub(crate) fn close_settings(self) {

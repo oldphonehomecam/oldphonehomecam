@@ -1,6 +1,6 @@
 //! Pictures by hash, fetched once, and each camera's newest one.
 
-use crate::adapters::object_url::blob_url;
+use crate::adapters::object_url::{blob_url, revoke};
 use crate::adapters::store::client::Client;
 use crate::models::res::Res;
 use crate::services::one_download::{Downloads, Turn};
@@ -83,7 +83,7 @@ impl Pics {
                 .try_with_value(|m| m.values().any(|v| v == &prev_h))
                 .unwrap_or(false);
             if !still_used && let Some(Some(old_url)) = self.by_hash.try_update_value(|m| m.remove(&prev_h)) {
-                let _ = web_sys::Url::revoke_object_url(&old_url);
+                revoke(&old_url);
             }
         }
     }
@@ -94,7 +94,7 @@ impl Pics {
         self.latest_hash.try_update_value(HashMap::clear);
         if let Some(map) = self.by_hash.try_update_value(std::mem::take) {
             for (_, u) in map {
-                let _ = web_sys::Url::revoke_object_url(&u);
+                revoke(&u);
             }
         }
     }
