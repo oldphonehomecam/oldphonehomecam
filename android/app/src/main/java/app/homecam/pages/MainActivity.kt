@@ -7,7 +7,6 @@ import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import app.homecam.actions.CameraService
-import app.homecam.adapters.notifications.START
 import app.homecam.components.Ui
 import app.homecam.components.WebPanel
 import app.homecam.components.matchBars
@@ -41,10 +40,10 @@ class MainActivity : AppCompatActivity() {
         setContentView(tabs.view)
         onBackPressedDispatcher.addCallback(this, back)
         tabs.select(
-            tabs.first(saved?.getString("tab"), starts = intent?.getBooleanExtra(START, false) == true),
+            tabs.first(saved?.getString("tab"), starts = startsCamera(intent)),
             save = false
         )
-        startAsked(intent)
+        handleLaunchIntent(intent, screen, tabs, camera)
         ui.matchBars(window, tabs.view)
     }
 
@@ -63,17 +62,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        startAsked(intent)
-    }
-
-    /** The notification asked to start the camera at once. */
-    private fun startAsked(i: Intent?) {
-        if (i?.getBooleanExtra(START, false) != true) return
-        i.removeExtra(START)
-        screen.main.post {
-            tabs.select(Tab.Camera)
-            camera.startAgain()
-        }
+        handleLaunchIntent(intent, screen, tabs, camera)
     }
 
     override fun onConfigurationChanged(c: Configuration) {

@@ -1,6 +1,7 @@
 //! Follows what happens to the camera while its page is open.
 
 use crate::actions::filming::left_camera::{ON, set_runs};
+use crate::actions::filming::pair_link::PAIRED_HOME;
 use crate::actions::filming::preview::retry_when_allowed;
 use crate::actions::filming::this_camera::ThisCamera;
 use crate::adapters::page::set_title;
@@ -73,6 +74,7 @@ impl ThisCamera {
                 // the owner took it out, or it runs elsewhere now: a reload doesn't bring it back
                 if matches!(why, Why::Removed | Why::Replaced) {
                     storage::local_set(ON, "");
+                    storage::local_set(PAIRED_HOME, "");
                 }
                 self.let_go(if why == Why::Removed && !self.lan.get_untracked() {
                     OffNote::NotIn { was: true }
@@ -89,6 +91,7 @@ impl ThisCamera {
                 && !self.asked.get_value()
             {
                 storage::local_set(ON, "");
+                storage::local_set(PAIRED_HOME, "");
                 self.let_go(OffNote::NotIn { was: false });
             }
         });

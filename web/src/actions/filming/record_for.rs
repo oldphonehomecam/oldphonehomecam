@@ -1,6 +1,7 @@
 //! The home this device records for, or why there is none yet.
 
 use crate::actions::filming::left_camera::ON;
+use crate::actions::filming::pair_link::{PAIRED_HOME, PairLink};
 use crate::actions::filming::status::Status;
 use crate::actions::state::use_home::Homes;
 use crate::adapters::storage;
@@ -17,25 +18,34 @@ pub(crate) fn another_home(a: Option<&Option<Found>>, b: Option<&Option<Found>>)
 }
 
 /// Follow why there is no home to record for yet.
-pub(crate) fn follow_lacks(found: Homes, down: RwSignal<bool>, lan: Memo<bool>) -> Memo<Option<Lacks>> {
+pub(crate) fn follow_lacks(found: Homes, down: RwSignal<bool>, lan: Memo<bool>, pair: PairLink) -> Memo<Option<Lacks>> {
     let (searched, signed_in, homes) = (found.searched, found.signed_in, found.found);
     // it was on when this page went away: it goes on without a login, as it did
     let was_on = StoredValue::new(storage::local_get(ON).as_deref() == Some("1"));
     Memo::new(move |_| {
+        if pair.pairing.get() {
+            return Some(Lacks::Searching);
+        }
+        if pair.paired.get().is_some() {
+            return None;
+        }
         let home_id = found.chosen.get();
+        let was_paired = |id: &str| storage::local_get(PAIRED_HOME).as_deref() == Some(id);
+        let ready_without_login =
+            |h: &Option<Found>| h.as_ref().is_some_and(|s| was_on.get_value() || was_paired(&s.id));
         let known = |id: &str| homes.with(|v| v.iter().any(|h| h.id == id));
         if !searched.get() && !down.get() {
             // one that was on needn't wait for the list
-            return (home_id.is_none() || !was_on.get_value()).then_some(Lacks::Searching);
+            return (!ready_without_login(&home_id)).then_some(Lacks::Searching);
         }
         if down.get() {
-            return (home_id.is_none() || !was_on.get_value()).then_some(Lacks::Down);
+            return (!ready_without_login(&home_id)).then_some(Lacks::Down);
         }
         if lan.get() {
             return homes.with(Vec::is_empty).then_some(Lacks::NotFound);
         }
         if !signed_in.get() {
-            return (home_id.is_none() || !was_on.get_value()).then_some(Lacks::Login);
+            return (!ready_without_login(&home_id)).then_some(Lacks::Login);
         }
         match home_id {
             Some(s) if known(&s.id) || homes.with(Vec::is_empty) => None,
@@ -47,7 +57,12 @@ pub(crate) fn follow_lacks(found: Homes, down: RwSignal<bool>, lan: Memo<bool>) 
 }
 
 /// Follow the home this device records for.
-pub(crate) fn follow_home(found: Homes, on: RwSignal<bool>, lacks: Memo<Option<Lacks>>) -> Memo<Option<Found>> {
+pub(crate) fn follow_home(
+    found: Homes,
+    on: RwSignal<bool>,
+    lacks: Memo<Option<Lacks>>,
+    pair: PairLink,
+) -> Memo<Option<Found>> {
     let homes = found.found;
     let find = move |was: Option<&Option<Found>>| {
         // a camera that is on keeps its home
@@ -57,6 +72,9 @@ pub(crate) fn follow_home(found: Homes, on: RwSignal<bool>, lacks: Memo<Option<L
         if lacks.get().is_some() {
             // the page stays while it asks again, or after a stop, without one
             return None;
+        }
+        if let Some(p) = pair.paired.get() {
+            return Some(p);
         }
         // the home computer has one home, whatever an old link says
         if found.lan.get() {

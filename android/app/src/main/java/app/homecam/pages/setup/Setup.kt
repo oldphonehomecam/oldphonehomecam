@@ -4,6 +4,7 @@ package app.homecam.pages.setup
 import androidx.core.content.edit
 import app.homecam.adapters.preferences.isPaired
 import app.homecam.models.Mode
+import app.homecam.models.PairQr
 import app.homecam.pages.Screen
 
 /** Once the camera runs, it does [showRecording]. */
@@ -60,6 +61,17 @@ class Setup(private val screen: Screen, showRecording: () -> Unit) {
         }
 
         else -> false
+    }
+
+    /** Pairs this phone from a web pairing link opened by the system. */
+    fun pairFromLink(qr: PairQr) {
+        scan.stop()
+        screen.mode = Mode.Cloud
+        screen.editHome = true
+        cloud.needCode = false
+        cloud.showError(null)
+        screen.refresh()
+        scan.redeem(qr)
     }
 
     private fun paired(server: String, endpoint: String, homeId: String, homeName: String) {

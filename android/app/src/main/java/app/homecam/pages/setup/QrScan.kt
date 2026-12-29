@@ -63,13 +63,19 @@ class QrScan(
             QrFrames(wanted) { qr ->
                 busy = true
                 screen.scanningQr = false
-                ctx.runOnUiThread { redeem(qr) }
+                ctx.runOnUiThread { runRedeem(qr) }
             }
         )
         return analysis
     }
 
-    private fun redeem(qr: PairQr) {
+    fun redeem(qr: PairQr) {
+        if (busy) return
+        busy = true
+        runRedeem(qr)
+    }
+
+    private fun runRedeem(qr: PairQr) {
         cloud.showError(null)
         cloud.scanWaits(R.string.setup_pairing)
         thread {

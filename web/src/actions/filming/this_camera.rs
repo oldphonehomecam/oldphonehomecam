@@ -1,5 +1,6 @@
 //! This device as a camera: all the page knows of it.
 
+use crate::actions::filming::pair_link::PairLink;
 use crate::actions::filming::record_for::{follow_home, follow_home_name};
 use crate::actions::filming::running::Running;
 use crate::actions::filming::status::Status;
@@ -63,8 +64,9 @@ impl ThisCamera {
         on: RwSignal<bool>,
         lan: Memo<bool>,
         lacks: Memo<Option<Lacks>>,
+        pair: PairLink,
     ) -> Self {
-        let home = follow_home(found, on, lacks);
+        let home = follow_home(found, on, lacks, pair);
         let status = Status::new();
         Self {
             frame,

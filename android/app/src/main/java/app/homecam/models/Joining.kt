@@ -14,7 +14,7 @@ data class Login(val cookie: String, val device: String?)
 /** The owner signed in: at which server, with which login, and the homes there. */
 data class SignedIn(val server: String, val cookie: String, val homes: List<Home>)
 
-/** Parsed `homecam://pair?s=<server>&h=<homeId>&t=<token>` QR payload. */
+/** Parsed pairing link (`https://<server>/camera?home_id=<homeId>#pair=<token>`, or older `homecam://pair`). */
 data class PairQr(val server: String, val homeId: String, val token: String)
 
 /** Result of `POST /api/pair` after scanning a QR code. */
