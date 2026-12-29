@@ -1,37 +1,15 @@
 //! The first page once the homes are known: its header, its notices, and each home.
 
-use crate::actions::checks::open_checks::Checks;
-use crate::actions::state::ctx::Ctx;
-use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::page;
 use crate::components::checks::sentence::Sentence;
 use crate::components::header::Header;
 use crate::components::home_control::HomeControl;
 use crate::components::notice::notice;
 use crate::locales::w;
-use crate::models::want::Want;
 use crate::pages::watch::home::Home;
 use crate::pages::watch::nothing_yet::NoHome;
-use crate::pages::watch::screen::Screen;
+use crate::pages::watch::page_state::FirstPage;
 use leptos::prelude::*;
-
-/// The first page's own state, for its parts.
-#[derive(Clone, Copy)]
-pub(crate) struct FirstPage {
-    pub(crate) ctx: Ctx,
-    pub(crate) screen: Screen,
-    pub(crate) several: Memo<bool>,
-    /// the camera page this device was on, which it left
-    pub(crate) left_camera: RwSignal<Option<String>>,
-    pub(crate) lines: RwSignal<Vec<(String, Checks)>>,
-    pub(crate) title: Signal<String>,
-    pub(crate) open: Callback<(HomeCtx, Want)>,
-    pub(crate) show: Callback<(HomeCtx, Want)>,
-    pub(crate) close_notice: Callback<()>,
-    /// "+ Add a camera": to (`home_id`, `home_name`), from what
-    pub(crate) add: Callback<(String, String, String)>,
-    pub(crate) home_made: Callback<(String, String)>,
-}
 
 /// The page once the homes are known: its header, its notices, and each home.
 pub(crate) fn homes(p: FirstPage) -> impl IntoView {

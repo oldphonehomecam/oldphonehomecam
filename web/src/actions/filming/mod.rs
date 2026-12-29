@@ -16,6 +16,7 @@ pub(crate) mod frames;
 pub(crate) mod left_camera;
 pub(crate) mod linked;
 pub(crate) mod look;
+pub(crate) mod one_link;
 pub(crate) mod open_camera;
 pub(crate) mod preview;
 pub(crate) mod record_for;

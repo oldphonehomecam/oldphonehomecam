@@ -1,17 +1,13 @@
-//! When live can't be watched, and what the view says of a video that doesn't play.
+//! When live can't be watched, and what the picture says then.
 
-use crate::actions::checks::camera_problems::offline_words;
+use crate::actions::checks::camera_offline::offline_words;
 use crate::actions::homes::plan::plan_ended;
 use crate::actions::state::computer_offline::computer_offline;
-use crate::actions::wording::reasons::sentence;
 use crate::actions::wording::times::since;
-use crate::actions::wording::video_reasons::video_reason;
 use crate::adapters::page::visible;
 use crate::adapters::{android, js, page};
 use crate::locales::{fill, w};
-use crate::models::failure::Failure;
 use crate::models::stage::{Note, note};
-use crate::models::video_problem::VideoProblem;
 use crate::pages::camera_view::state::V;
 use leptos::prelude::*;
 
@@ -84,52 +80,24 @@ impl V {
                 false,
             ))
         } else {
-            let id = self.id.get();
-            let words = self.home.health.with(|h| {
-                h.as_ref()
-                    .and_then(|h| h.cameras.iter().find(|c| c.id == id).map(offline_words))
-            });
-            let line =
-                words.map_or_default(|(why, todo)| fill(w().view.offline_details, &[("todo", &todo), ("why", &why)]));
-            Some(note(
-                fill(w().view.offline_since, &[("time", &since(seen, &tz))]),
-                line,
-                false,
-            ))
+            Some(self.offline_note(seen, &tz))
         }
+    }
+
+    /// The camera is offline since `seen`: why it may be, and what to do.
+    fn offline_note(self, seen: i64, tz: &str) -> Note {
+        let id = self.id.get();
+        let words = self.home.health.with(|h| {
+            h.as_ref()
+                .and_then(|h| h.cameras.iter().find(|c| c.id == id).map(offline_words))
+        });
+        let line =
+            words.map_or_default(|(why, todo)| fill(w().view.offline_details, &[("todo", &todo), ("why", &why)]));
+        note(fill(w().view.offline_since, &[("time", &since(seen, tz))]), line, false)
     }
 
     /// Live may start now (by itself: `auto`, which also respects the browser saving data).
     pub(crate) fn can_live(self, auto: bool) -> bool {
         untrack(|| self.blocked()).is_none() && visible() && !(auto && save_data())
-    }
-}
-
-/// A video's problem, on the picture.
-pub(crate) fn past_error(error: &VideoProblem, name: &str) -> Note {
-    let unsupported = || note(w().view.browser_cant_play_video, w().view.cant_play_video_hint, false);
-    let missing = || note(w().view.browser_cant_play_videos, w().view.latest_browser_hint, false);
-    let failed = |line| note(w().view.this_video_didnt_play, line, true);
-    match error {
-        VideoProblem::Gone => note(w().view.this_video_is_gone, w().view.deleted_for_room, false),
-        VideoProblem::HomeOffline => note(
-            w().view.video_on_home_computer,
-            w().view.plays_when_computer_back,
-            false,
-        ),
-        VideoProblem::CameraOffline => note(
-            fill(w().view.this_video_is_on, &[("name", &name)]),
-            fill(w().view.plays_when_camera_back, &[("name", &name)]),
-            false,
-        ),
-        VideoProblem::Other(Failure::MissingPiece) => {
-            note(w().view.video_part_missing, w().view.the_connection_may_be_slow, true)
-        }
-        VideoProblem::Other(Failure::Unreachable) => lost_connection(w().view.plays_when_connected),
-        VideoProblem::MissingMediaSource => missing(),
-        VideoProblem::UnsupportedCodec => unsupported(),
-        VideoProblem::MissingSourceBuffer | VideoProblem::BufferFull | VideoProblem::Other(_) => {
-            failed(sentence(&video_reason(error, name)))
-        }
     }
 }

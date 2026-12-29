@@ -3,7 +3,7 @@
 use crate::actions::settings::camera_set::{CameraSet, NAME};
 use crate::adapters::page::focus_soon;
 use crate::locales::w;
-use crate::pages::camera_settings::layout::CameraForm;
+use crate::pages::camera_settings::form::CameraForm;
 use leptos::prelude::*;
 
 /// Its picture and its name, which saves on Done, on leaving the field, and on leaving the page.

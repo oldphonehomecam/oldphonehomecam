@@ -1,12 +1,9 @@
 //! A camera as its tile shows it.
 
 use crate::actions::day::day_videos::DayVideos;
-use crate::actions::homes::plan::next_month;
 use crate::actions::state::computer_offline::computer_offline;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;
-use crate::actions::wording::times::since;
-use crate::locales::{fill, w};
 use crate::models::tile_picture::Pic;
 use domain::Camera;
 use leptos::prelude::*;
@@ -30,18 +27,7 @@ pub(crate) struct TileNow {
 
 impl TileNow {
     pub(crate) fn new(ctx: Ctx, home: HomeCtx, id: &str, today: DayVideos) -> Self {
-        let camera = {
-            let id = id.to_string();
-            Memo::new(move |prev: Option<&Camera>| {
-                home.info
-                    .with(|s| s.cameras.iter().find(|c| c.id == id).cloned())
-                    .or_else(|| prev.cloned())
-                    .unwrap_or_else(|| Camera {
-                        id: id.clone(),
-                        ..Camera::default()
-                    })
-            })
-        };
+        let camera = camera_now(home, id.to_string());
         // back from another page: the one it had
         let had = camera.with_untracked(|c| ctx.pics.latest.with_untracked(|m| m.get(&c.id).cloned()));
         let pic = RwSignal::new(had.map_or(Pic::Loading, |(u, at)| Pic::Shown(u, at)));
@@ -88,42 +74,17 @@ impl TileNow {
         t.follow();
         t
     }
+}
 
-    pub(crate) fn label(self) -> String {
-        let Self {
-            camera,
-            joining,
-            off,
-            records,
-            ..
-        } = self;
-        let name = camera.with(|c| c.name.clone());
-        let template = if off.get() {
-            let seen = camera.with(|c| c.seen);
-            if seen > 0 {
-                return fill(
-                    w().tiles.live_offline,
-                    &[("name", &name), ("time", &since(seen, &self.home.tz()))],
-                );
-            }
-            w().tiles.live_never
-        } else if joining.get() {
-            w().tiles.live_joining
-        } else if records.get() {
-            w().tiles.live_recording
-        } else {
-            w().tiles.live_plain
-        };
-        fill(template, &[("name", &name)])
-    }
-
-    /// What stands in place of the picture.
-    pub(crate) fn words(self) -> Option<String> {
-        match self.pic.get() {
-            Pic::Empty => Some(w().tiles.no_picture_today.to_string()),
-            Pic::Failed => Some(w().tiles.the_picture_didnt_load.into()),
-            Pic::Quota => Some(fill(w().tiles.no_picture_until, &[("value", &next_month(self.ctx))])),
-            Pic::Loading | Pic::Shown(..) => None,
-        }
-    }
+/// The camera as the home last told; the one it was when it leaves the list.
+fn camera_now(home: HomeCtx, id: String) -> Memo<Camera> {
+    Memo::new(move |prev: Option<&Camera>| {
+        home.info
+            .with(|s| s.cameras.iter().find(|c| c.id == id).cloned())
+            .or_else(|| prev.cloned())
+            .unwrap_or_else(|| Camera {
+                id: id.clone(),
+                ..Camera::default()
+            })
+    })
 }

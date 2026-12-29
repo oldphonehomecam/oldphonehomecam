@@ -2,7 +2,6 @@
 
 use crate::actions::day::day_times::day_ms;
 use crate::actions::day::day_videos::DayVideos;
-use crate::actions::recap::read_recap::{kept_recap, read_recap, seen_key};
 use crate::actions::recap::recaps::Recaps;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;
@@ -10,12 +9,11 @@ use crate::actions::wording::days::page_day_title;
 use crate::actions::wording::videos::videos;
 use crate::adapters::home_clock::{midnight, stamp};
 use crate::adapters::page::focus_soon;
-use crate::adapters::{clock, page, storage};
+use crate::adapters::{clock, page};
 use crate::locales::{fill, w};
 use crate::models::day_list::Load;
 use domain::{DayRecap, Ms};
 use leptos::prelude::*;
-use leptos::task::spawn_local;
 
 /// The day the page shows: of which home, its videos, and what the server made of it.
 #[derive(Clone, Copy)]
@@ -73,47 +71,6 @@ impl ShownDay {
             }
         });
         title
-    }
-
-    pub(crate) fn follow_recap(self) {
-        let Self {
-            ctx,
-            recaps,
-            home,
-            day,
-            d,
-            recap,
-            ..
-        } = self;
-        Effect::new(move |_| {
-            ctx.connects.track();
-            let (day, home_id) = (day.get(), home.info.with_untracked(|s| s.id.clone()));
-            let today = d.is_today();
-            if !today && storage::local_get(&seen_key(&home_id)).is_none_or(|was| was < day) {
-                storage::local_set(&seen_key(&home_id), &day);
-            }
-            if recap.with_untracked(|r| r.as_ref().is_none_or(|r| r.day != day)) {
-                recap.set(kept_recap(&home_id, &day));
-            }
-            if today {
-                return;
-            }
-            spawn_local(async move {
-                // an older home computer, or none that sums up its days: nothing is said
-                let Ok(r) = read_recap(ctx, home_id, day.clone()).await else {
-                    return;
-                };
-                if day
-                    == recaps
-                        .open
-                        .with_untracked(|o| o.as_ref().map(|o| o.1.clone()))
-                        .unwrap_or_default()
-                    && recap.try_with_untracked(|was| *was != r) == Some(true)
-                {
-                    recap.set(r);
-                }
-            });
-        });
     }
 
     /// The person has more than one home.

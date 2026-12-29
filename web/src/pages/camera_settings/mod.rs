@@ -1,7 +1,9 @@
 //! A camera's settings.
 
 pub(crate) mod for_all;
+pub(crate) mod for_all_give;
 pub(crate) mod for_all_note;
+pub(crate) mod form;
 pub(crate) mod layout;
 pub(crate) mod more;
 pub(crate) mod name;

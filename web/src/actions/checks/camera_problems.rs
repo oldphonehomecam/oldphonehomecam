@@ -1,10 +1,10 @@
-//! What needs a look with a camera.
+//! What needs a look with a camera that is connected: no picture comes, or it is about to stop.
 
-use crate::actions::checks::problems::Look;
+use crate::actions::checks::look::Look;
 use crate::actions::wording::times::since;
 use crate::adapters::clock;
 use crate::locales::{fill, w};
-use crate::models::problem::{Lead, Problem};
+use crate::models::problem::Lead;
 use domain::CameraHealth;
 use leptos::prelude::*;
 
@@ -17,34 +17,6 @@ impl Look<'_> {
                 .find(|c| c.id == id)
                 .map(|c| (c.settings.between, self.ctx.joined.with(|j| j.contains(id))))
         })
-    }
-
-    pub(crate) fn offline(&mut self, c: &CameraHealth) {
-        if self.settings(&c.id).is_some_and(|s| s.1) {
-            return;
-        }
-        let lead = Lead::Camera(c.id.clone());
-        if c.seen <= 0 {
-            self.add(
-                true,
-                fill(w().camera_health.hasnt_connected_yet, &[("name", &c.name)]),
-                String::new(),
-                w().camera_health.never_connected_todo,
-                lead,
-            );
-            return;
-        }
-        let (detail, todo) = offline_words(c);
-        let time = since(c.seen, self.tz);
-        let args: &[(&str, &dyn std::fmt::Display)] = &[("name", &c.name), ("time", &time)];
-        self.v.push(Problem {
-            broken: true,
-            headline: fill(w().camera_health.has_been_offline_since, args),
-            short_headline: Some(fill(w().camera_health.short_offline, args)),
-            detail,
-            todo,
-            lead,
-        });
     }
 
     /// Connected, and yet no picture comes.
@@ -105,20 +77,5 @@ impl Look<'_> {
                 Lead::Camera(c.id.clone()),
             );
         }
-    }
-}
-
-/// Why a camera may be offline, and what to do: (detail, what to do).
-pub(crate) fn offline_words(c: &CameraHealth) -> (String, String) {
-    let p = c.power.unwrap_or_default();
-    match p.battery {
-        Some(b) if b <= 20 && p.charging != Some(true) => (
-            fill(w().camera_health.battery_ran_out_detail, &[("b", &b)]),
-            w().camera_health.battery_ran_out_todo.into(),
-        ),
-        _ => (
-            w().camera_health.offline_detail.into(),
-            w().camera_health.offline_todo.into(),
-        ),
     }
 }

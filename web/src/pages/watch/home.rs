@@ -4,7 +4,6 @@ use crate::actions::checks::open_checks::Checks;
 use crate::actions::recap::recaps::Recaps;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;
-use crate::adapters::home_clock::stamp;
 use crate::components::add_camera::first_camera::FirstCamera;
 use crate::components::checks::sentence::Sentence;
 use crate::components::checks::sheet::ChecksSheet;
@@ -12,17 +11,15 @@ use crate::components::computers::asks::ComputerAsks;
 use crate::components::join_request::JoinRequests;
 use crate::components::place::questions::PlaceQuestions;
 use crate::locales::w;
-use crate::models::day_list::Vid;
 use crate::models::want::Want;
-use crate::pages::watch::cameras_now::{CamerasNow, NowPart, now_part};
+use crate::pages::watch::cameras_now::CamerasNow;
 use crate::pages::watch::home_clock::{clock_there, follow_today};
+use crate::pages::watch::home_lines::Lines;
+use crate::pages::watch::home_opens::{Opens, open_wanted};
+use crate::pages::watch::now_part::{NowPart, now_part};
 use crate::pages::watch::today_list::TodayList;
-use domain::{HomeInfo, Ms};
+use domain::HomeInfo;
 use leptos::prelude::*;
-
-/// With several homes: each one's sentence, at the top of the page.
-#[derive(Clone, Copy)]
-pub(crate) struct Lines(pub(crate) RwSignal<Vec<(String, Checks)>>);
 
 /// One home: how it is, what asks to join, its cameras now, and what moved today.
 #[component]
@@ -40,41 +37,18 @@ pub(crate) fn Home(
     let add_btn_id = StoredValue::new(format!("add-camera-{id}"));
     let home = HomeCtx::follow(ctx, id.clone());
     let info = home.info;
-    // a camera of this home the address asked for opens
-    Effect::new(move |_| {
-        let Some(w) = wanted.get() else { return };
-        if info.with(|s| s.cameras.iter().any(|c| c.id == w.camera && !c.pending)) {
-            wanted.set(None);
-            show.run((home, w));
-        }
-    });
+    open_wanted(home, wanted, show);
     let cameras = CamerasNow::new(info);
     let has_cameras = Memo::new(move |_| info.with(|s| !s.cameras.is_empty()));
 
     let today = follow_today(ctx, home);
     let checks = Checks::new(ctx, home);
-    let lines = expect_context::<Lines>().0;
-    lines.update(|l| l.push((id.clone(), checks)));
-    on_cleanup(move || {
-        lines.try_update(|l| l.retain(|x| x.0 != id));
-    });
-    let open_camera = Callback::new(move |id: String| {
-        open.run((
-            home,
-            Want {
-                camera: id,
-                ..Want::default()
-            },
-        ));
-    });
-    let open_vid = Callback::new(move |v: Vid| open.run((home, Want::video(&v, None, true))));
-    let open_day = Callback::new(move |day: Ms| {
-        recaps.show(
-            home,
-            stamp(day, &home.info.with_untracked(|s| s.tz.clone()), false),
-            false,
-        );
-    });
+    Lines::keep(id, checks);
+    let Opens {
+        camera: open_camera,
+        video: open_vid,
+        day: open_day,
+    } = Opens::new(home, open, recaps);
     let title = StoredValue::new(add_btn_id.with_value(|b| b.replace("add-camera", "home")));
     let now = NowPart {
         ctx,

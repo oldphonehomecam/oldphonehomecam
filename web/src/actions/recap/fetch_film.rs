@@ -3,9 +3,9 @@
 use crate::actions::playback::about_video::with_day;
 use crate::actions::recap::film_file::{FilmFile, FilmStep};
 use crate::actions::wording::reasons::reason;
-use crate::adapters::files;
-use crate::adapters::files::File;
 use crate::adapters::object_url::{blob_url, revoke};
+use crate::adapters::share_sheet::File;
+use crate::adapters::{files, share_sheet};
 use crate::locales::{fill, w};
 use crate::models::failure::Failure;
 use crate::models::res::Res;
@@ -75,7 +75,7 @@ impl FilmFile {
         let bytes = c.fetch(&self.hash.get_value()).await?;
         let bytes = self.about.with_value(|(r, home, tz)| with_day(bytes, r, home, tz));
         let u = blob_url(&bytes, "video/mp4")?;
-        Ok((u, files::file(&bytes, &self.name.get_value(), "video/mp4")))
+        Ok((u, share_sheet::file(&bytes, &self.name.get_value(), "video/mp4")))
     }
 
     pub(crate) fn share(self) {
@@ -84,7 +84,7 @@ impl FilmFile {
             return self.start(FilmStep::Share);
         };
         spawn_local(async move {
-            match files::share(&[f], &title.get_value()).await {
+            match share_sheet::share(&[f], &title.get_value()).await {
                 Err(e) if e != Failure::Cancelled => line.try_set(Some((w().recap.share_failed.to_string(), true))),
                 _ => line.try_set(None),
             };

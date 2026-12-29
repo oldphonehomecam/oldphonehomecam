@@ -5,7 +5,7 @@ use crate::components::choices::choices;
 use crate::components::fold::Fold;
 use crate::components::talk::voice_fields::VoiceFields;
 use crate::locales::{fill, w};
-use crate::pages::camera_settings::layout::CameraForm;
+use crate::pages::camera_settings::form::CameraForm;
 use domain::Between;
 use leptos::prelude::*;
 

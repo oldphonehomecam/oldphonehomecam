@@ -3,7 +3,7 @@
 use crate::actions::recap::film_file::{FilmFile, FilmStep};
 use crate::actions::recap::recap_words::film_seconds;
 use crate::actions::recap::recaps::Recaps;
-use crate::adapters::files;
+use crate::adapters::share_sheet;
 use crate::components::icon;
 use crate::components::playbar::controls::PlayBar;
 use crate::components::recap::pictures::Collage;
@@ -25,7 +25,7 @@ pub(crate) fn DayFilm(v: DayVideo, home: String, r: DayRecap, tz: String, close:
         ready,
         ..
     } = f;
-    let can_share = files::file(&[], "v.mp4", "video/mp4").is_some_and(|f| files::can_share(&[f]));
+    let can_share = share_sheet::file(&[], "v.mp4", "video/mp4").is_some_and(|f| share_sheet::can_share(&[f]));
     if recaps.play.get_value() {
         recaps.play.set_value(false);
         f.start(FilmStep::Play);

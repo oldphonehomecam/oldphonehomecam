@@ -6,7 +6,7 @@ use crate::adapters::video_element;
 use crate::models::failure::Failure;
 use crate::models::stage::Mode;
 use crate::models::video_problem::VideoProblem;
-use crate::pages::camera_view::blocked::past_error;
+use crate::pages::camera_view::past_problem::past_error;
 use crate::pages::camera_view::state::V;
 use domain::Ms;
 use leptos::prelude::*;

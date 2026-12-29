@@ -6,7 +6,7 @@ use crate::components::choices::choices;
 use crate::components::fold::Fold;
 use crate::components::switch::Switch;
 use crate::locales::{fill, w};
-use crate::pages::camera_settings::layout::CameraForm;
+use crate::pages::camera_settings::form::CameraForm;
 use domain::StoragePlaces;
 use leptos::prelude::*;
 

@@ -1,21 +1,17 @@
 //! Talks to the home computer while the camera runs.
 
 use crate::actions::filming::linked::unlinked;
-use crate::actions::filming::send_pieces::{count, offer};
+use crate::actions::filming::send_pieces::count;
 use crate::actions::filming::state::Shared;
 use crate::actions::filming::status::Status;
-use crate::adapters::clock::{mono, sleep};
-use crate::adapters::codecs::encodable;
+use crate::adapters::clock::sleep;
 use crate::adapters::device_key::DeviceKey;
-use crate::adapters::link::{In, Incoming, Link};
-use crate::adapters::outbox::waiting::{Entry, Outbox};
+use crate::adapters::link::Link;
+use crate::adapters::outbox::waiting::Outbox;
 use crate::adapters::speaker::Speaker;
-use crate::adapters::video_element::{VideoElement, video_size};
+use crate::adapters::video_element::VideoElement;
 use crate::models::filming::Conn;
-use futures::future::{Either, select};
 use leptos::prelude::*;
-use protocol::{Msg, Role};
-use recorder::Upload;
 use std::rc::Rc;
 
 /// Talks to the home computer: hello and the key's proof, then the exchange every camera follows
@@ -93,43 +89,5 @@ pub(crate) struct Uploader {
 impl Uploader {
     pub(crate) fn stopped(&self) -> bool {
         self.me.borrow().stopped
-    }
-
-    pub(crate) async fn hello(&self, link: &Link, fresh: bool) {
-        let codecs = encodable(video_size(&self.video)).await;
-        let _ = link.send(&Msg::Hello {
-            role: Role::Camera,
-            version: protocol::VERSION,
-            home_id: self.home_id.clone(),
-            camera: Some(self.camera.clone()),
-            name: Some(self.name.clone()),
-            codecs,
-            key: Some(self.key.public.clone()),
-            fresh,
-            talks: self.speaker.is_some(),
-        });
-    }
-
-    /// What this link brings, until it ends or the camera stops.
-    pub(crate) async fn exchange(&mut self, link: &Rc<Link>, inc: &mut Incoming) {
-        let mut up = Upload::<Entry>::new(mono());
-        while !self.stopped() {
-            if up.due(mono()) {
-                offer(&self.outbox, link, &mut up, self.status).await;
-            }
-            let m = match select(Box::pin(inc.recv()), Box::pin(sleep(1000))).await {
-                Either::Left((m, _)) => m,
-                Either::Right(_) => continue,
-            };
-            let m = match m {
-                In::Text(m) => m,
-                In::Closed => break,
-                In::Bin(_) => continue,
-            };
-            let step = up.on_message(m, mono());
-            if !self.take(link, &mut up, step).await {
-                break;
-            }
-        }
     }
 }

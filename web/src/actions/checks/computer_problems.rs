@@ -1,6 +1,6 @@
 //! What needs a look with the home's computers.
 
-use crate::actions::checks::problems::Look;
+use crate::actions::checks::look::Look;
 use crate::actions::wording::camera_states::ago_or_never;
 use crate::actions::wording::lengths::gb;
 use crate::locales::{fill, w};

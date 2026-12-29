@@ -4,13 +4,13 @@ use crate::actions::day::ask_day::is_recording;
 use crate::actions::wording::days::day_label;
 use crate::actions::wording::times::hm;
 use crate::adapters::home_clock::stamp;
-use crate::adapters::{clock, files};
+use crate::adapters::{clock, share_sheet};
 use crate::components::ask::Ask;
 use crate::components::icon;
 use crate::locales::{fill, w};
 use crate::models::video_job::VideoJob;
 use crate::pages::camera_view::lines::job_line;
-use crate::pages::camera_view::save_video::can_share_videos;
+use crate::pages::camera_view::share_video::can_share_videos;
 use crate::pages::camera_view::state::V;
 use crate::services::file_name::file_name;
 use domain::Recording;
@@ -55,7 +55,7 @@ pub(crate) fn actions(v: V, p: Recording) -> impl IntoView {
                     <button class=move || if ready() { "share" } else { "secondary share" } disabled=move || off() || busy.get() aria-busy=move || busy.get().to_string() aria-label=shl
                         on:click=move |_| {
                             let (p, file) = (p3.clone(), file_name(&v.name.get_untracked(), &stamp(p3.start, &v.tz(), true), "mp4"));
-                            v.share(p.id.clone(), title.clone(), async move || Ok(files::file(&v.video_bytes(&p).await?, &file, "video/mp4").into_iter().collect()));
+                            v.share(p.id.clone(), title.clone(), async move || Ok(share_sheet::file(&v.video_bytes(&p).await?, &file, "video/mp4").into_iter().collect()));
                         }>
                         {icon::share()}{move || if job.with(|j| j.busy == Some(VideoJob::Share)) { w().video_file.preparing } else if ready() { w().video_file.share_now } else { w().video_file.share }}
                     </button>

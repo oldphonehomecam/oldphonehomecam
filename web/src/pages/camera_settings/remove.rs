@@ -7,7 +7,7 @@ use crate::actions::wording::setting_errors::why;
 use crate::components::switch::Switch;
 use crate::locales::{fill, w};
 use crate::models::failure::Failure;
-use crate::pages::camera_settings::layout::CameraForm;
+use crate::pages::camera_settings::form::CameraForm;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use protocol::Action;

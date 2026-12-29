@@ -1,10 +1,9 @@
-//! Saves or shares a video.
+//! Saves a video: one file of its pieces, from 0:00, in the downloads.
 
 use crate::actions::playback::about_video::with_recording;
 use crate::actions::wording::times::hm;
 use crate::adapters::home_clock::stamp;
 use crate::adapters::object_url::blob_url;
-use crate::adapters::page::focus_soon;
 use crate::adapters::{clock, files};
 use crate::locales::{fill, w};
 use crate::models::failure::Failure;
@@ -15,7 +14,6 @@ use crate::services::file_name::file_name;
 use domain::Recording;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use wasm_bindgen::JsValue;
 
 impl V {
     /// A recording as one video file, from 0:00; the row counts the pieces fetched.
@@ -76,76 +74,4 @@ impl V {
             }
         });
     }
-
-    /// Share in two steps: the file is made ("Preparing…"), then "Share now" opens the share
-    /// sheet (browsers allow it only right after a tap). `key` names the row ("summary").
-    pub(crate) fn share(
-        self,
-        key: String,
-        title: String,
-        make: impl AsyncFnOnce() -> Result<Vec<JsValue>, VideoProblem> + 'static,
-    ) {
-        let (jobs, files) = (self.saving.jobs, self.saving.files);
-        if jobs.with_untracked(|j| j.get(&key).is_some_and(|j| j.ready)) {
-            let files = files.with_value(|f| f.get(&key).cloned().unwrap_or_default());
-            spawn_local(async move {
-                match files::share(&files, &title).await {
-                    Err(e) if e != Failure::Cancelled => self.failed(&key, w().video_file.share_failed, &e.into()),
-                    _ => self.job(&key, |j| *j = Job::default()),
-                }
-            });
-            return;
-        }
-        // made within the last minute: ready at once
-        if files.with_value(|f| f.contains_key(&key)) {
-            self.job(&key, share_now);
-            focus_soon(".line2 .share");
-            return;
-        }
-        self.job(&key, |j| {
-            *j = Job {
-                busy: Some(VideoJob::Share),
-                line: w().video_file.getting_the_video_ready_start.into(),
-                ..Job::default()
-            }
-        });
-        spawn_local(async move {
-            match make().await {
-                Ok(f) => {
-                    if !self.alive() {
-                        return;
-                    }
-                    files.update_value(|m| {
-                        m.insert(key.clone(), f);
-                    });
-                    self.job(&key, share_now);
-                    self.ctx.frame.say(w().video_file.ready_to_share, false);
-                    focus_soon(".line2 .share");
-                    clock::sleep(60_000).await;
-                    files.try_update_value(|m| m.remove(&key));
-                    jobs.try_update(|j| {
-                        if j.get(&key).is_some_and(|j| j.ready) {
-                            j.remove(&key);
-                        }
-                    });
-                }
-                Err(e) => self.failed(&key, w().video_file.share_failed, &e),
-            }
-        });
-    }
-}
-
-/// The file is ready: "Share now".
-fn share_now(j: &mut Job) {
-    *j = Job {
-        line: w().video_file.ready_tap_share_now.into(),
-        ready: true,
-        ..Job::default()
-    };
-}
-
-/// This browser can hand a video file to the share sheet.
-pub(crate) fn can_share_videos() -> bool {
-    thread_local! { static CAN: bool = files::file(&[], "v.mp4", "video/mp4").is_some_and(|f| files::can_share(&[f])) }
-    CAN.with(|c| *c)
 }

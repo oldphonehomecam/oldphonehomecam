@@ -1,20 +1,15 @@
-//! The microphone: records the owner's voice (`protocol::voice`); nothing of it is kept.
+//! The microphone, recording: the owner's voice (`protocol::voice`), of which nothing is kept.
 
 use crate::adapters::clock::sleep;
 use crate::adapters::js::{failure, wait};
 use crate::adapters::voice_samples::samples;
-use crate::adapters::{js, page};
 use crate::models::res::Res;
-use crate::models::sound::NoMic;
 use futures::channel::oneshot;
 use futures::future::select;
 use protocol::voice::RATE;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::JsFuture;
-use web_sys::{
-    AudioBuffer, BlobEvent, MediaRecorder, MediaStream, MediaStreamConstraints, MediaStreamTrack, OfflineAudioContext,
-};
+use web_sys::{AudioBuffer, BlobEvent, MediaRecorder, MediaStream, MediaStreamTrack, OfflineAudioContext};
 
 /// The microphone, recording from [`Mic::open`] on; dropping it lets go of it.
 pub struct Mic {
@@ -27,38 +22,6 @@ pub struct Mic {
 }
 
 impl Mic {
-    pub async fn open() -> Result<Self, NoMic> {
-        let nav = page::window().navigator();
-        if js::get(&nav, "mediaDevices").is_undefined() {
-            return Err(NoMic::Insecure);
-        }
-        let c = MediaStreamConstraints::new();
-        let audio = js_sys::Object::new();
-        // the live video has no sound, so there is no echo to take out of the voice
-        js::set(&audio, "echoCancellation", false);
-        js::set(&audio, "noiseSuppression", true);
-        js::set(&audio, "autoGainControl", true);
-        c.set_audio(&audio);
-        let asked = nav
-            .media_devices()
-            .and_then(|m| m.get_user_media_with_constraints(&c))
-            .map_err(|_| NoMic::Failed)?;
-        let stream: MediaStream = match JsFuture::from(asked).await {
-            Ok(s) => s.unchecked_into(),
-            Err(e) => {
-                return Err(match js::get(&e, "name").as_string().as_deref() {
-                    Some("NotAllowedError" | "SecurityError") => NoMic::Blocked,
-                    Some("NotFoundError") => NoMic::Missing,
-                    _ => NoMic::Failed,
-                });
-            }
-        };
-        Self::record(stream.clone()).map_err(|_| {
-            hang_up(&stream);
-            NoMic::Failed
-        })
-    }
-
     pub(crate) fn record(stream: MediaStream) -> Result<Self, JsValue> {
         let recorder = MediaRecorder::new_with_media_stream(&stream)?;
         let parts = js_sys::Array::new();

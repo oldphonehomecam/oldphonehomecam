@@ -2,13 +2,13 @@
 
 use crate::actions::wording::days::day_label;
 use crate::actions::wording::lengths::recap_file;
-use crate::adapters::{clock, files};
+use crate::adapters::{clock, files, share_sheet};
 use crate::components::icon;
 use crate::locales::{fill, w};
 use crate::models::failure::Failure;
 use crate::models::stage::{Mode, Sum};
 use crate::pages::camera_view::lines::job_line;
-use crate::pages::camera_view::save_video::can_share_videos;
+use crate::pages::camera_view::share_video::can_share_videos;
 use crate::pages::camera_view::state::V;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -80,8 +80,8 @@ pub(crate) fn film_actions(v: V, s: Sum) -> impl IntoView {
         v.share("summary".into(), title, async move || {
             let c = v.client().ok_or(Failure::Unreachable)?;
             Ok(match (s.video, s.pic) {
-                (Some(h), _) => files::file(&v.summary_bytes(&h, s.day).await?, &vid_name, "video/mp4"),
-                (None, Some(h)) => files::file(&c.fetch(&h).await?, &pic_name, "image/jpeg"),
+                (Some(h), _) => share_sheet::file(&v.summary_bytes(&h, s.day).await?, &vid_name, "video/mp4"),
+                (None, Some(h)) => share_sheet::file(&c.fetch(&h).await?, &pic_name, "image/jpeg"),
                 _ => None,
             }
             .into_iter()

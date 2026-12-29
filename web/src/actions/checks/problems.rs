@@ -1,15 +1,12 @@
 //! What needs a look in a home, the worst first.
 
-use crate::actions::homes::plan::{next_month, plan_ended};
+use crate::actions::checks::look::Look;
+use crate::actions::homes::plan::plan_ended;
 use crate::actions::state::computer_offline::computer_offline;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;
-use crate::actions::wording::times::since;
-use crate::adapters::android;
-use crate::locales::{fill, w};
-use crate::models::problem::{Lead, Problem};
+use crate::models::problem::Problem;
 use domain::Health;
-use leptos::prelude::*;
 
 /// What needs a look, the worst first; empty when nothing does. While the home computer is offline its
 /// cameras being offline follows from it and isn't listed.
@@ -31,18 +28,7 @@ pub(crate) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
     if let Some((at, others)) = gone {
         l.computer_gone(at, others);
     }
-    if home
-        .info
-        .with(|s| !s.retention.places.camera && !s.retention.places.home && !s.retention.places.cloud)
-    {
-        l.add(
-            true,
-            w().health.no_video_is_being_kept.into(),
-            String::new(),
-            w().health.choose_where_to_keep_it,
-            Lead::Kept,
-        );
-    }
+    l.kept_nowhere();
     // cameras: offline ones, then those that send no picture, then those about to stop
     let up = l.up;
     let cameras: Vec<_> = h.cameras.iter().filter(|c| !c.pending && !c.retired).collect();
@@ -52,27 +38,11 @@ pub(crate) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
     for c in cameras.iter().filter(|c| c.online) {
         l.no_picture(c);
     }
-    if ctx.quota_hit.get() {
-        l.add(
-            false,
-            fill(w().health.viewing_used_up, &[("value", &next_month(ctx))]),
-            w().health.viewing_used_up_detail.into(),
-            "",
-            Lead::Nowhere,
-        );
-    }
+    l.viewing_used_up();
     for c in cameras.iter().filter(|c| c.online) {
         l.power(c);
     }
-    if ctx.no_owner.get() {
-        l.add(
-            false,
-            w().health.anyone_can_add.into(),
-            w().health.no_owner_detail.into(),
-            w().health.no_owner_todo,
-            Lead::Nowhere,
-        );
-    }
+    l.no_owner();
     // with several computers: one that is off, while the home goes on
     for c in h
         .computers
@@ -87,70 +57,4 @@ pub(crate) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
     // broken before to do, each in the order above; an ended plan explains the rest
     l.v.sort_by_key(|p| (ended.is_none() && !p.broken, false));
     l.v
-}
-
-/// A look over a home, for its problems.
-pub(crate) struct Look<'a> {
-    pub(crate) ctx: Ctx,
-    pub(crate) home: HomeCtx,
-    pub(crate) h: &'a Health,
-    pub(crate) tz: &'a str,
-    /// the plan goes on and the home computer is there: cameras answer for themselves
-    pub(crate) up: bool,
-    pub(crate) v: Vec<Problem>,
-}
-
-impl Look<'_> {
-    pub(crate) fn add(&mut self, broken: bool, headline: String, detail: String, todo: &str, lead: Lead) {
-        self.v.push(Problem {
-            broken,
-            headline,
-            short_headline: None,
-            detail,
-            todo: todo.into(),
-            lead,
-        });
-    }
-
-    /// The account's plan ended; its videos go on the day `until`.
-    pub(crate) fn plan(&mut self, until: &str) {
-        let (what, more) = if android::in_app() {
-            (w().health.this_account_is_paused, w().camera_health.paused_detail)
-        } else {
-            (w().health.your_plan_ended, w().camera_health.plan_ended_detail)
-        };
-        self.add(
-            false,
-            fill(
-                w().health.cloud_videos_stay_until,
-                &[("what", &what), ("until", &until)],
-            ),
-            more.into(),
-            "",
-            Lead::Nowhere,
-        );
-    }
-
-    /// The home computer is offline since `at`; `others`: the cameras that go on without it.
-    pub(crate) fn computer_gone(&mut self, at: i64, others: usize) {
-        let time = (at > 0).then(|| since(at, self.tz));
-        let more = match others {
-            0 => w().camera_health.computer_offline_detail.into(),
-            n if crate::locales::lang().one(n as i64) => fill(w().camera_health.cloud_cameras_one, &[("n", &n)]),
-            n => fill(w().camera_health.cloud_cameras_other, &[("n", &n)]),
-        };
-        let headline = time.as_ref().map_or_else(
-            || w().health.home_computer_offline.to_string(),
-            |time| fill(w().health.home_computer_offline_since, &[("time", time)]),
-        );
-        let short_headline = time.map(|time| fill(w().health.home_computer_offline_short, &[("time", &time)]));
-        self.v.push(Problem {
-            broken: true,
-            headline,
-            short_headline,
-            detail: more,
-            todo: w().camera_health.computer_offline_todo.into(),
-            lead: Lead::Nowhere,
-        });
-    }
 }

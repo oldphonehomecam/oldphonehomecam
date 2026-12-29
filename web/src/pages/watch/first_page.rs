@@ -1,25 +1,21 @@
 //! The first page: how each home is, its cameras and today's videos.
 
-use crate::actions::checks::open_checks::Checks;
 use crate::actions::connection::watching::Watching;
-use crate::actions::filming::left_camera::left_camera;
 use crate::actions::frame::Frame;
 use crate::actions::recap::recaps::Recaps;
 use crate::actions::state::home_ctx::HomeCtx;
 use crate::adapters::page;
-use crate::adapters::page::focus_soon;
 use crate::components::login::owner_panel::OwnerPanel;
 use crate::components::login::whole_page::LoginPage;
-use crate::locales::w;
 use crate::models::want::Want;
-use crate::pages::camera_view::layout::CameraView;
+use crate::pages::camera_view::open_page::CameraView;
 use crate::pages::recap::day_page::DayPage;
 use crate::pages::watch::adding::Adding;
 use crate::pages::watch::greet::{greet_after_login, greet_owner, owner_control};
-use crate::pages::watch::home::Lines;
-use crate::pages::watch::homes::{FirstPage, homes};
+use crate::pages::watch::homes::homes;
 use crate::pages::watch::listening::{Listening, after_a_while, scroll_to_home};
 use crate::pages::watch::nothing_yet::{NoCloud, Skeleton};
+use crate::pages::watch::page_state::FirstPage;
 use crate::pages::watch::screen::Screen;
 use crate::pages::watch::titles::{back_label, home_title};
 use leptos::prelude::*;
@@ -72,39 +68,8 @@ pub fn Watch() -> impl IntoView {
     let close_panel = Callback::new(move |()| panel.close());
     adding.focus_after();
     adding.open_from_address(ctx);
-    // came here from this device's running camera page, which stopped it: say so (DESIGN §7)
-    let left_camera = RwSignal::new(left_camera());
-    // with several homes, a sentence for each at the top of the page: (its id, its checks)
-    let lines = RwSignal::new(Vec::<(String, Checks)>::new());
-    provide_context(Lines(lines));
     let gate = move || need_login.get() || free_gate.get();
-    let title = Signal::derive(move || {
-        ctx.homes.with(|v| {
-            if let [one] = v.as_slice() {
-                one.name.clone()
-            } else {
-                w().shared.your_cameras.into()
-            }
-        })
-    });
-    let close_notice = Callback::new(move |()| {
-        screen.notice.set(None);
-        focus_soon("#page-title");
-    });
-    let add = Callback::new(move |to| adding.open(to));
-    let page = FirstPage {
-        ctx,
-        screen,
-        several,
-        left_camera,
-        lines,
-        title,
-        open,
-        show,
-        close_notice,
-        add,
-        home_made: adding.to_new_home(ctx),
-    };
+    let page = FirstPage::new(ctx, screen, several, adding, open, show);
 
     view! {
         // the owner's log-in panel, above whichever screen shows
