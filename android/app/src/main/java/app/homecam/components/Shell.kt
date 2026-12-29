@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 
 /** The tabs' views on top of each other, and the bar below them, inside the system's own bars. */
 fun Ui.shell(views: List<View>, bar: View): View {
@@ -28,6 +29,8 @@ fun Ui.shell(views: List<View>, bar: View): View {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
                     WindowInsetsCompat.Type.ime()
             )
+        // hide the bottom tab bar while the soft keyboard is up so fields stay in view
+        bar.isVisible = !insets.isVisible(WindowInsetsCompat.Type.ime())
         v.setPadding(b.left, b.top, b.right, b.bottom)
         insets
     }

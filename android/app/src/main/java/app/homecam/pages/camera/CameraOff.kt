@@ -31,10 +31,14 @@ class CameraOff(private val screen: Screen, private val setup: Setup) {
     private val otherMode = ui.button("", Kind.Quiet) {
         setup.selectMode(if (screen.mode == Mode.Cloud) Mode.Local else Mode.Cloud)
     }
+    private val cancelSwitch = ui.button(ctx.getString(R.string.cancel), Kind.Quiet) {
+        setup.cancelSwitch()
+    }
     private val joining = ui.column().apply {
         addView(setup.cloud.view)
         addView(setup.local.view)
         addView(otherMode, ui.narrow(top = 4))
+        addView(cancelSwitch, ui.narrow(top = 2))
     }
     private val battery = ui.notice(
         Notice(
@@ -69,6 +73,7 @@ class CameraOff(private val screen: Screen, private val setup: Setup) {
         setup.ready.canSwitch(paired)
 
         otherMode.text = ctx.getString(if (cloudMode) R.string.setup_use_wifi else R.string.setup_cloud_account)
+        cancelSwitch.isVisible = screen.editHome
         setup.cloud.view.isVisible = cloudMode
         setup.local.view.isVisible = !cloudMode
         setup.cloud.refresh()

@@ -31,9 +31,9 @@ internal class WebProblem(private val ctx: Context, ui: Ui, reload: () -> Unit) 
         view.isVisible = false
     }
 
-    /** The page didn't load, for this reason (the web view's words). */
-    fun notLoaded(why: CharSequence?) {
-        line.text = why?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.web_server_unreachable)
+    /** The page didn't load: always show a plain sentence instead of raw WebView codes. */
+    fun notLoaded(@Suppress("UNUSED_PARAMETER") why: CharSequence?) {
+        line.text = ctx.getString(R.string.web_server_unreachable)
         view.isVisible = true
     }
 

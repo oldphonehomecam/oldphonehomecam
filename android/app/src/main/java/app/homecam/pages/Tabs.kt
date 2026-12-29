@@ -19,6 +19,7 @@ class Tabs(private val screen: Screen, private val web: WebPanel, private val ca
         select(Tab.Watch, save = false)
     }
     private val bar = BottomBar(screen.ui) { select(it) }
+    private var returnTab: Tab? = null
 
     /** All of it: the open tab, and the bar below. */
     val view = screen.ui.shell(listOf(web.view, watch.view, camera.view), bar.view)
@@ -44,15 +45,18 @@ class Tabs(private val screen: Screen, private val web: WebPanel, private val ca
 
     fun select(next: Tab, save: Boolean = true) {
         web.leaveFull()
-        val leavingCamera = screen.tab == Tab.Camera && next != Tab.Camera
+        val same = screen.tab == next
+        val prev = screen.tab
+        if (save && !same) returnTab = if (next == Tab.Camera) prev else null
         screen.tab = next
         if (save) keep(next)
-        if (leavingCamera) camera.leave()
+        if (prev == Tab.Camera && next != Tab.Camera) camera.leave()
         camera.view.isVisible = next == Tab.Camera
+        val reset = !same || save
         when (next) {
-            Tab.Watch -> if (screen.mode == Mode.Local) watch.refresh() else openPage("/watch")
+            Tab.Watch -> if (screen.mode == Mode.Local) watch.refresh(same) else openPage("/watch", same, reset)
 
-            Tab.Account -> openPage("/account")
+            Tab.Account -> openPage("/account", same, reset)
 
             Tab.Camera -> {
                 watch.view.isVisible = false
@@ -64,14 +68,25 @@ class Tabs(private val screen: Screen, private val web: WebPanel, private val ca
         style()
     }
 
-    private fun openPage(path: String) {
+    private fun openPage(path: String, force: Boolean = false, resetHistory: Boolean = false) {
         watch.view.isVisible = false
         web.view.isVisible = true
-        web.open("${screen.saved.serverOrigin()}$path")
+        web.open("${screen.saved.serverOrigin()}$path", force = force, resetHistory = resetHistory)
     }
 
     /** Back within the open tab; false: there is nothing to go back to. */
-    fun back(): Boolean = web.leaveFull() || (screen.tab != Tab.Camera && web.goBack())
+    fun back(): Boolean = when {
+        web.leaveFull() -> true
+
+        screen.tab != Tab.Camera -> web.goBack()
+
+        camera.setup.back() -> true
+
+        else -> returnTab?.takeIf { it != Tab.Camera }?.also {
+            returnTab = null
+            select(it)
+        } != null
+    }
 
     /** A web page asks to record: with this phone, for that home. */
     fun openCameraFor(homeId: String?) {

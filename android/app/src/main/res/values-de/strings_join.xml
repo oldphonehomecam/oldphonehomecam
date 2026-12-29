@@ -26,6 +26,8 @@
     <string name="setup_home_address">Adresse des Zuhauses</string>
     <string name="setup_home_address_help">Zum Beispiel 192.168.1.10:8766. Zu finden unter „Im WLAN zu Hause ansehen“.</string>
     <string name="setup_manual_address">Adresse manuell eingeben</string>
+    <string name="setup_hide_manual_address">Adresse ausblenden</string>
+    <string name="setup_which_home">Welches Zuhause?</string>
     <string name="setup_home_computer">Computer zu Hause einrichten (kostenlos)</string>
     <string name="setup_computer_missing">Kein Computer zu Hause in diesem WLAN gefunden. Tippe unten, um die Adresse einzugeben.</string>
     <string name="setup_searching_computer">Suche nach einem Computer zu Hause in diesem WLAN…</string>

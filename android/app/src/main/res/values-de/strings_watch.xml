@@ -8,6 +8,8 @@
     <string name="watch_searching">Suche nach deinem Zuhause in diesem WLAN…</string>
     <string name="watch_check_wifi">Prüfe, ob du im WLAN zu Hause bist und der Computer zu Hause eingeschaltet ist.</string>
     <string name="try_again">Erneut versuchen</string>
+    <string name="cancel">Abbrechen</string>
+    <string name="watch_switch_home">Anderes Zuhause wählen</string>
     <string name="watch_open_in_browser">Lokale Seite im Browser öffnen</string>
     <string name="watch_home_missing">Dein Zuhause wird in diesem WLAN nicht gefunden</string>
     <string name="watch_home_title">%1$s im WLAN zu Hause ansehen</string>

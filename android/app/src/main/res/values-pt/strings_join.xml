@@ -26,6 +26,8 @@
     <string name="setup_home_address">Endereço de casa</string>
     <string name="setup_home_address_help">Como 192.168.1.10:8766. Fica em “Ver no Wi-Fi de casa”.</string>
     <string name="setup_manual_address">Digitar endereço manualmente</string>
+    <string name="setup_hide_manual_address">Ocultar endereço</string>
+    <string name="setup_which_home">Qual casa?</string>
     <string name="setup_home_computer">Configurar um computador de casa (grátis)</string>
     <string name="setup_computer_missing">Não encontramos um computador de casa neste Wi-Fi. Toque abaixo para digitar o endereço.</string>
     <string name="setup_searching_computer">Procurando um computador de casa neste Wi-Fi…</string>

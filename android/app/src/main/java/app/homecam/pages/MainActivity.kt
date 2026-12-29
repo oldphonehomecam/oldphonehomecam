@@ -85,8 +85,7 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         screen.previewOn = false
         web.onResume()
-        if (CameraService.running != null) {
-            tabs.select(Tab.Camera, save = false)
+        if (screen.tab == Tab.Camera && CameraService.running != null) {
             camera.showRecording()
         }
         camera.start()

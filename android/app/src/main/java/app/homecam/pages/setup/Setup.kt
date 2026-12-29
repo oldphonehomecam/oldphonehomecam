@@ -36,6 +36,32 @@ class Setup(private val screen: Screen, showRecording: () -> Unit) {
         screen.refresh()
     }
 
+    fun cancelSwitch() {
+        scan.stop()
+        screen.editHome = false
+        cloud.showError(null)
+        screen.refresh()
+    }
+
+    /** Closes the topmost setup sub-state on Back; false when nothing is open to close. */
+    fun back(): Boolean = when {
+        screen.scanningQr -> {
+            scan.stop()
+            true
+        }
+
+        cloud.closeCustomServer() -> true
+
+        local.closeManual() -> true
+
+        screen.editHome -> {
+            cancelSwitch()
+            true
+        }
+
+        else -> false
+    }
+
     private fun paired(server: String, endpoint: String, homeId: String, homeName: String) {
         cloud.showError(null)
         starter.paired(server, endpoint, homeId, homeName)

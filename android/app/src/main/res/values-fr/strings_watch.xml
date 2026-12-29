@@ -8,6 +8,8 @@
     <string name="watch_searching">Recherche de votre maison sur ce Wi-Fi…</string>
     <string name="watch_check_wifi">Vérifiez que vous êtes sur le Wi-Fi de la maison et que l’ordinateur de la maison est allumé.</string>
     <string name="try_again">Réessayer</string>
+    <string name="cancel">Annuler</string>
+    <string name="watch_switch_home">Choisir une autre maison</string>
     <string name="watch_open_in_browser">Ouvrir la page locale dans le navigateur</string>
     <string name="watch_home_missing">Impossible de trouver votre maison sur ce Wi-Fi</string>
     <string name="watch_home_title">Voir %1$s sur le Wi-Fi de la maison</string>

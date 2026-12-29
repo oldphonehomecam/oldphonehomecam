@@ -204,5 +204,5 @@ in the danger color when it doesn't record. Dark mode keeps the same roles.
 
 ## 12. Not built yet
 
-- **app:** the band, the words and the order of §7 on the Android camera screen, "Which home?",
-  the tabs (§7b) and the app's plan words. The Android app is as before.
+Nothing left from the December 2026 redesign: the web pages and the Android app (0.8) both follow
+it.

@@ -30,6 +30,7 @@ class WebPanel(
     private val main = Handler(Looper.getMainLooper())
     private var allowedHost: String = ""
     private var currentUrl: String = ""
+    private var clearNextHistory: Boolean = false
 
     private val progressBar = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
         isIndeterminate = true
@@ -45,6 +46,10 @@ class WebPanel(
 
         override fun loaded(path: String?) {
             progressBar.isVisible = false
+            if (clearNextHistory) {
+                clearNextHistory = false
+                webView.clearHistory()
+            }
             if (!path.isNullOrEmpty()) main.post { onRouteChanged(path) }
         }
 
@@ -75,8 +80,8 @@ class WebPanel(
     /** Back to the page. False: nothing was on full screen. */
     fun leaveFull(): Boolean = fullVideo.leave()
 
-    /** Load [url] unless the WebView is already displaying that exact path on the same origin. */
-    fun open(url: String) {
+    /** Load [url] unless already showing that path on the same origin (unless [force] is set). */
+    fun open(url: String, force: Boolean = false, resetHistory: Boolean = false) {
         val target = url.toUri()
         allowedHost = target.host?.lowercase() ?: ""
         if (problem.tooOld()) {
@@ -85,7 +90,11 @@ class WebPanel(
         }
         problem.hide()
         val cur = webView.url?.toUri()
-        if (cur != null && cur.host?.equals(target.host, ignoreCase = true) == true && cur.path == target.path) return
+        val samePage = cur != null &&
+            cur.host?.equals(target.host, ignoreCase = true) == true &&
+            cur.path == target.path
+        if (!force && samePage) return
+        clearNextHistory = resetHistory
         currentUrl = url
         progressBar.isVisible = true
         webView.loadUrl(url)

@@ -18,7 +18,8 @@ class CameraWords(ctx: Context, s: CameraStatus, name: String) {
     private val videos = s.recordings
 
     /** another app holds the camera: nothing is recorded */
-    private val blind = s.blind
+    val blind = s.blind
+    val inTheWay = blind || link is HomeLink.Waiting || link is HomeLink.Away || link is HomeLink.Refused
     val headline: String = ctx.getString(
         when {
             blind -> R.string.camera_paused

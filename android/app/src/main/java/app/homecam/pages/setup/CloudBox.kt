@@ -74,6 +74,14 @@ class CloudBox(private val screen: Screen, scan: () -> Unit, cancelScan: () -> U
         codeField.first.isVisible = needCode
     }
 
+    /** Closes the custom server field on Back; false when it was already closed. */
+    fun closeCustomServer(): Boolean {
+        if (!showCustomServer) return false
+        showCustomServer = false
+        screen.refresh()
+        return true
+    }
+
     /** Null: what was wrong isn't any more. */
     fun showError(text: String?) = problem.showError(text)
 

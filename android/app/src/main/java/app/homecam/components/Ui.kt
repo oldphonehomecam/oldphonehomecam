@@ -34,8 +34,13 @@ class Ui(val ctx: Context) {
     val warnBg = c("#fff3dc", "#2e2312")
     val danger = c("#b3261e", "#ff8b82")
     val dangerBg = c("#fdecea", "#33191a")
+    val here = c("#ffc91f", "#f5cd62")
+    val onHere = "#171613".toColorInt()
+    val rec = c("#c21d15", "#a01a14")
+    val bad = c("#a13f00", "#ff9d57")
     val scrim = Color.argb(166, 0, 0, 0)
-    val live = "#e5332a".toColorInt()
+    val live = "#e3241b".toColorInt()
+    val scale = ctx.resources.configuration.fontScale
 
     internal val semi: Typeface = if (Build.VERSION.SDK_INT >= 28) {
         Typeface.create(Typeface.DEFAULT, 600, false)

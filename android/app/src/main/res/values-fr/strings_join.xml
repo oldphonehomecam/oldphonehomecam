@@ -26,6 +26,8 @@
     <string name="setup_home_address">Adresse de la maison</string>
     <string name="setup_home_address_help">Par exemple 192.168.1.10:8766. Visible sous «&#160;Voir sur votre Wi-Fi&#160;».</string>
     <string name="setup_manual_address">Saisir l’adresse manuellement</string>
+    <string name="setup_hide_manual_address">Masquer l’adresse</string>
+    <string name="setup_which_home">Quelle maison ?</string>
     <string name="setup_home_computer">Configurer un ordinateur de la maison (gratuit)</string>
     <string name="setup_computer_missing">Aucun ordinateur de la maison trouvé sur ce Wi-Fi. Appuyez ci-dessous pour saisir son adresse.</string>
     <string name="setup_searching_computer">Recherche d’un ordinateur de la maison sur ce Wi-Fi…</string>
