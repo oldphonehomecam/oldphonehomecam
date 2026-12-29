@@ -33,6 +33,7 @@ pub const WORDS: Health = Health {
     no_owner_detail: "Esta casa está sem senha do dono.",
     no_owner_todo: "Defina no computador de casa, em http://localhost:8766.",
     no_video_is_being_kept: "Nenhum vídeo está sendo guardado",
+    nothing_from_camera_kept: "Nada de {name} está sendo guardado",
     not_known_right_now: "Sem informação no momento",
     nothing_to_check: "Nada a conferir",
     offline: "Offline",

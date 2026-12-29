@@ -37,6 +37,7 @@ pub struct Health {
     pub no_owner_detail: &'static str,
     pub no_owner_todo: &'static str,
     pub no_video_is_being_kept: &'static str,
+    pub nothing_from_camera_kept: &'static str,
     pub not_known_right_now: &'static str,
     pub nothing_to_check: &'static str,
     pub offline: &'static str,

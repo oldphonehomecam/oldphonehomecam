@@ -87,6 +87,9 @@ pub(crate) fn HomePart(id: String, screen: CameraScreen, news: News) -> impl Int
                         let (free, more) = space(&d, &home.tz());
                         view! { <li><div class="srow"><span class="text"><span class="title">{free}</span><span class="sub">{more}</span></span></div></li> }
                     })}
+                    <Show when=move || ctx.lan.get()>
+                        <li><a class="srow" href="/files/" target="_blank"><span class="text"><span class="title">{w().settings_page.open_video_folder}</span></span></a></li>
+                    </Show>
                     <Show when=move || !ctx.lan.get()><SpaceRows /></Show>
                 </ul>
             </section>

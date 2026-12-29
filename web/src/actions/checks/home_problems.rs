@@ -54,14 +54,25 @@ impl Look<'_> {
 
     /// No video is kept anywhere: not on the cameras, the home computer or the cloud.
     pub(crate) fn kept_nowhere(&mut self) {
-        if self
-            .home
-            .info
-            .with(|s| !s.retention.places.camera && !s.retention.places.home && !s.retention.places.cloud)
-        {
+        let headline = self.home.info.with(|s| {
+            if s.retention.places.camera || s.retention.places.home || s.retention.places.cloud {
+                return None;
+            }
+            let active: Vec<&str> = s
+                .cameras
+                .iter()
+                .filter(|c| !c.pending && !c.settings.retired)
+                .map(|c| c.name.as_str())
+                .collect();
+            Some(match active.as_slice() {
+                [only] => fill(w().health.nothing_from_camera_kept, &[("name", only)]),
+                _ => w().health.no_video_is_being_kept.into(),
+            })
+        });
+        if let Some(headline) = headline {
             self.add(
                 true,
-                w().health.no_video_is_being_kept.into(),
+                headline,
                 String::new(),
                 w().health.choose_where_to_keep_it,
                 Lead::Kept,

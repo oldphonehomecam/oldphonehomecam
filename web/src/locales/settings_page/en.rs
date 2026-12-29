@@ -29,6 +29,7 @@ pub const WORDS: SettingsPage = SettingsPage {
     new_code_question: "The home computer is cut off until the new code is put in there.",
     no_home_computer: "None. Cameras record straight to the cloud.",
     offline: "Offline",
+    open_video_folder: "Open the video folder",
     rarely_needed: "Rarely needed",
     rarely_needed_line: "Names, home computer, your data, deleting",
     recap_off: "Off. It would go to {to}.",

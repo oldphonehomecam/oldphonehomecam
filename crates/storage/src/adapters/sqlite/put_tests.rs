@@ -65,3 +65,26 @@ fn a_held_piece_is_listed_without_bytes() {
     s.recordings().delete("home", "camera", "p1").unwrap();
     assert!(!pieces.has(&p.hash).unwrap());
 }
+
+#[test]
+fn an_external_piece_can_be_a_picture_or_still() {
+    let s = Store::open(&tmp("external")).unwrap();
+    let pieces = s.pieces();
+    let pic = Piece::new("home", "camera", Kind::Picture, 1000, 1000, Some("p1"), 0, b"pic");
+    let still = Piece::new("home", "camera", Kind::Still, 2000, 2000, None, 0, b"still");
+    let rec = Piece::new("home", "camera", Kind::Recording, 1000, 2000, Some("p1"), 0, b"{}");
+    let recap = Piece::new("home", "camera", Kind::Recap, 0, 86_400_000, None, 0, b"recap");
+    assert!(pieces.put_external(&pic).unwrap());
+    assert!(!pieces.put_external(&pic).unwrap());
+    assert!(pieces.put_external(&still).unwrap());
+    assert!(pieces.put_external(&rec).is_err(), "records stay on disk");
+    assert!(pieces.put_external(&recap).is_err(), "recap pictures stay on disk");
+    assert_eq!(pieces.read(&pic.hash).unwrap(), None);
+    assert_eq!(
+        pieces.span("home", Some("camera"), Kind::Still).unwrap(),
+        (Some(2000), Some(2000))
+    );
+    s.recordings().delete("home", "camera", "p1").unwrap();
+    assert!(!pieces.has(&pic.hash).unwrap());
+    assert!(pieces.has(&still.hash).unwrap());
+}

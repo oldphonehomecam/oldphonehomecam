@@ -29,6 +29,7 @@ pub const WORDS: SettingsPage = SettingsPage {
     new_code_question: "O computador de casa fica sem acesso até receber o novo código.",
     no_home_computer: "Nenhum. As câmeras gravam direto na nuvem.",
     offline: "Offline",
+    open_video_folder: "Abrir a pasta de vídeos",
     rarely_needed: "Usado raramente",
     rarely_needed_line: "Nomes, computador de casa, seus dados, exclusão",
     recap_off: "Desativado. O envio seria para {to}.",

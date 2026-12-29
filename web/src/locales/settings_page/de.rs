@@ -29,6 +29,7 @@ pub const WORDS: SettingsPage = SettingsPage {
     new_code_question: "Der Computer zu Hause bleibt getrennt, bis dort der neue Code eingetragen wird.",
     no_home_computer: "Keiner. Kameras nehmen direkt in der Cloud auf.",
     offline: "Offline",
+    open_video_folder: "Videoordner öffnen",
     rarely_needed: "Selten gebraucht",
     rarely_needed_line: "Namen, Computer zu Hause, deine Daten, Löschen",
     recap_off: "Aus. Er würde an {to} gehen.",

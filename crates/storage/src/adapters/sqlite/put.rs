@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use domain::{Piece, Recording};
+use domain::{Kind, Piece, Recording};
 use rusqlite::params;
 
 use crate::adapters::error::{Error, Result};
@@ -22,12 +22,24 @@ impl Pieces<'_> {
     /// List a piece whose bytes stay on the camera ([`Piece::held`]; video only). Returns
     /// `false` if it was already there.
     pub fn put_held(&self, p: &Piece) -> Result<bool> {
-        if !safe_id(&p.home_id)
-            || !safe_id(&p.camera)
-            || p.recording.as_deref().is_some_and(|x| !safe_id(x))
-            || !p.kind.is_video()
-        {
+        if !p.kind.is_video() {
             return Err(Error::Corrupt(format!("piece {} cannot be held on a camera", p.hash)));
+        }
+        self.put_without_bytes(p)
+    }
+
+    /// List a piece whose bytes are kept in external storage (video, pictures and stills). Returns
+    /// `false` if it was already there.
+    pub fn put_external(&self, p: &Piece) -> Result<bool> {
+        if !p.kind.is_video() && !matches!(p.kind, Kind::Picture | Kind::Still) {
+            return Err(Error::Corrupt(format!("piece {} must be stored on this disk", p.hash)));
+        }
+        self.put_without_bytes(p)
+    }
+
+    fn put_without_bytes(&self, p: &Piece) -> Result<bool> {
+        if !safe_id(&p.home_id) || !safe_id(&p.camera) || p.recording.as_deref().is_some_and(|x| !safe_id(x)) {
+            return Err(Error::Corrupt(format!("unsafe id in piece {}", p.hash)));
         }
         if self.has(&p.hash)? || self.past_video(p)? {
             return Ok(false);

@@ -206,8 +206,3 @@ in the danger color when it doesn't record. Dark mode keeps the same roles.
 
 - **app:** the band, the words and the order of §7 on the Android camera screen, "Which home?",
   the tabs (§7b) and the app's plan words. The Android app is as before.
-- "Open the video folder" (§6).
-- The one-camera form "Nothing from Hall is being kept" (§2): it says "No video is being kept".
-- Saving a camera's choice from outside, for a home made on the web whose camera records through the
-  home computer, can answer "The home computer didn't keep this" although the choice reached the cloud:
-  the cloud keeps it, the home computer's copy isn't updated. To look at on the cloud's side.

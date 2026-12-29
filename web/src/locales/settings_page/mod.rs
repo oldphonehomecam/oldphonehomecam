@@ -33,6 +33,7 @@ pub struct SettingsPage {
     pub new_code_question: &'static str,
     pub no_home_computer: &'static str,
     pub offline: &'static str,
+    pub open_video_folder: &'static str,
     pub rarely_needed: &'static str,
     pub rarely_needed_line: &'static str,
     pub recap_off: &'static str,
