@@ -407,7 +407,7 @@ checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
 
 [[package]]
 name = "detect"
-version = "0.1.4"
+version = "0.2.0"
 
 [[package]]
 name = "digest"
@@ -444,7 +444,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -686,7 +686,7 @@ dependencies = [
 
 [[package]]
 name = "homecamd"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1126,7 +1126,7 @@ dependencies = [
 
 [[package]]
 name = "media"
-version = "0.1.4"
+version = "0.2.0"
 
 [[package]]
 name = "memchr"
@@ -1319,7 +1319,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "platform"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -1366,7 +1366,7 @@ dependencies = [
 
 [[package]]
 name = "protocol"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "domain",
@@ -1477,7 +1477,7 @@ dependencies = [
 
 [[package]]
 name = "recognition"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "domain",
  "jpeg-decoder",
@@ -1493,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "recorder"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "detect",
  "domain",
@@ -1928,7 +1928,7 @@ dependencies = [
 
 [[package]]
 name = "shared"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "axum",
@@ -2039,7 +2039,7 @@ dependencies = [
 
 [[package]]
 name = "storage"
-version = "0.1.4"
+version = "0.2.0"
 dependencies = [
  "domain",
  "platform",
