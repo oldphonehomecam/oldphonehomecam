@@ -27,6 +27,8 @@ fn only_a_login_with_the_temporary_password_must_change_it() {
     let at_home = Me::AtHome {
         no_owner: true,
         setup: false,
+        cloud_login: false,
+        has_totp: false,
     };
     assert!(at_home.at_home() && !at_home.logged_in() && !at_home.must_change_password());
     assert!(!Me::LoggedOut.at_home() && !Me::LoggedOut.logged_in());
@@ -40,6 +42,8 @@ fn it_comes_back_as_it_was_sent() {
         Me::AtHome {
             no_owner: false,
             setup: true,
+            cloud_login: false,
+            has_totp: false,
         },
     ] {
         let text = serde_json::to_string(&me).unwrap();

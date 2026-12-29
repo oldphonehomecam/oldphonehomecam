@@ -57,6 +57,9 @@ pub struct HomeRow {
     pub place_asks: Vec<PlaceAsk>,
     /// the cameras that may be moved to another home
     pub movable: Vec<String>,
+    /// true when this account is an invited family viewer, not the home's owner
+    #[serde(default)]
+    pub family: bool,
 }
 
 impl HomeRow {

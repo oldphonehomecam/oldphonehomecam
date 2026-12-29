@@ -2,25 +2,36 @@
 
 use crate::actions::login::fields::LoginFields;
 use crate::actions::state::ctx::Ctx;
+use crate::adapters::address::{go, here};
+use crate::adapters::http;
 use crate::adapters::me::me;
 use crate::adapters::page;
 use crate::adapters::page::focus;
-use crate::components::login::fields::password_field;
+use crate::components::login::fields::{code_field, password_field};
 use crate::locales::{rich, w};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use protocol::answers::Me;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Started {
+    authorize_url: String,
+}
 
 /// The panel "Owner log in" opens on the home Wi-Fi.
 #[component]
 pub(crate) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl IntoView {
-    // a home without an owner password yet: no form, how to set one (asked once, on open)
     let no_owner = RwSignal::new(None::<bool>);
-    // on the home computer itself, it's set right here
-    let here = StoredValue::new(false);
+    let cloud_login = RwSignal::new(false);
+    let here_flag = StoredValue::new(false);
     spawn_local(async move {
         let me = me().await;
-        here.try_set_value(me.as_ref().is_ok_and(|me| matches!(me, Me::AtHome { setup: true, .. })));
+        here_flag.try_set_value(me.as_ref().is_ok_and(|me| matches!(me, Me::AtHome { setup: true, .. })));
+        cloud_login.try_set(
+            me.as_ref()
+                .is_ok_and(|me| matches!(me, Me::AtHome { cloud_login: true, .. })),
+        );
         let none = me.is_ok_and(|me| matches!(me, Me::AtHome { no_owner: true, .. }));
         no_owner.try_set(Some(none));
         request_animation_frame(move || {
@@ -36,9 +47,9 @@ pub(crate) fn OwnerPanel(on_done: Callback<()>, on_cancel: Callback<()>) -> impl
     move || {
         no_owner.get().map(|none| {
             if none {
-                view! { <NoOwner here=here.get_value() keys=Callback::new(keys) on_cancel=on_cancel /> }.into_any()
+                view! { <NoOwner here=here_flag.get_value() keys=Callback::new(keys) on_cancel=on_cancel /> }.into_any()
             } else {
-                view! { <OwnerForm keys=Callback::new(keys) on_done=on_done on_cancel=on_cancel /> }.into_any()
+                view! { <OwnerForm cloud_login=cloud_login keys=Callback::new(keys) on_done=on_done on_cancel=on_cancel /> }.into_any()
             }
         })
     }
@@ -63,21 +74,33 @@ pub(crate) fn NoOwner(here: bool, keys: Callback<leptos::ev::KeyboardEvent>, on_
 
 #[component]
 pub(crate) fn OwnerForm(
+    cloud_login: RwSignal<bool>,
     keys: Callback<leptos::ev::KeyboardEvent>,
     on_done: Callback<()>,
     on_cancel: Callback<()>,
 ) -> impl IntoView {
     let f = LoginFields::new(Some(expect_context::<Ctx>()));
+    let via_account = move |_| {
+        let body = serde_json::json!({ "return_url": here().split('#').next().unwrap_or_default() });
+        spawn_local(async move {
+            if let Ok(s) = http::read::<Started>("POST", "/api/owner/account/start", Some(body)).await {
+                go(&s.authorize_url);
+            }
+        });
+    };
     view! {
         <form class="panel login" on:submit=move |e| { e.prevent_default(); f.submit(on_done, None); } on:keydown=move |e| keys.run(e) novalidate>
             <h2>{w().page.owner_log_in}</h2>
             <p>{w().login.owner_hint}</p>
-            {password_field(f)}
+            <Show when=move || f.code_step.get() fallback=move || view! { {password_field(f)} }>{code_field(f)}</Show>
             {f.messages()}
             <div class="actions">
                 {f.button()}
                 <button type="button" class="secondary" on:click=move |_| on_cancel.run(())>{w().shared.cancel}</button>
             </div>
+            <Show when=move || cloud_login.get() && !f.code_step.get()>
+                <div class="actions"><button type="button" class="quiet" on:click=via_account>{w().auth.log_in_with_account}</button></div>
+            </Show>
         </form>
     }
 }

@@ -53,7 +53,7 @@ pub(crate) fn open_home(cfg: &Config) -> Result<(Arc<ThisComputer>, Option<Arc<C
         store_root,
         forward: Notify::new(),
         online: Online::default(),
-        cloud: CloudLink::new(cloud),
+        cloud: CloudLink::new(cloud, cfg.cloud_signing_key.clone()),
         reach: Reach::new(lan_ip, (cfg.http, cfg.https), cfg.public.clone()),
         health_changed: Notify::new(),
         sight_changed: Notify::new(),

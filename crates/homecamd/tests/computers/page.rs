@@ -61,6 +61,7 @@ impl Computer {
         assert!(matches!(ws.hear().await, Msg::Welcome { .. }));
         ws.act(Action::Login {
             password: "a long password".into(),
+            code: String::new(),
         })
         .await
         .expect("the owner's password");

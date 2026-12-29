@@ -38,6 +38,7 @@ impl Home {
             index: None,
             home_id: "home".into(),
             cloud: None,
+            cloud_signing_key: None,
             ca: None,
             http: Some(at(http)),
             https: https.map(at),

@@ -10,7 +10,9 @@ use crate::components::route_sync::RouteSync;
 use crate::components::top_bar::TopBar;
 use crate::components::unsaved::UnsavedDialog;
 use crate::locales::w;
+use crate::pages::authorize::AuthorizePage;
 use crate::pages::camera::page::CameraPage;
+use crate::pages::invite::InvitePage;
 use crate::pages::link::LinkPage;
 use crate::pages::reset::ResetPage;
 use crate::pages::settings::first::SettingsPage;
@@ -50,6 +52,8 @@ fn main() {
                     <Routes fallback=|| w().page.route_not_found>
                         <Route path=path!("/") view=Start/>
                         <Route path=path!("/camera") view=CameraPage/>
+                        <Route path=path!("/authorize") view=AuthorizePage/>
+                        <Route path=path!("/invite") view=InvitePage/>
                         <Route path=path!("/link") view=LinkPage/>
                         <Route path=path!("/signup") view=SignupPage/>
                         <Route path=path!("/signup/done") view=SignupDonePage/>

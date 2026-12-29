@@ -52,5 +52,7 @@ pub(crate) async fn me(
     Json(Me::AtHome {
         no_owner: a.get("owner").is_none(),
         setup: may_set_up(&a, caller, &headers),
+        cloud_login: a.cloud.can_account_login(),
+        has_totp: a.get("owner_totp").is_some(),
     })
 }

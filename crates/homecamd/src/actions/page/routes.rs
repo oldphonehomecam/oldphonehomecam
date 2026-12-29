@@ -3,10 +3,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::Router;
 
+use crate::actions::page::account_login::{finish_account_login, start_account_login};
 use crate::actions::page::elsewhere::elsewhere;
+use crate::actions::page::owner_security::{set_home_password, totp_disable, totp_enable, totp_start};
 use crate::actions::page::set_up::setup;
 use crate::actions::page::status::{computers, discover, me, status};
 use crate::actions::page::view::view;
@@ -24,6 +26,12 @@ pub(crate) fn app(computer: Arc<ThisComputer>, web: Option<PathBuf>) -> Router {
         .route("/api/computers", get(computers))
         .route("/api/me", get(me))
         .route("/api/setup", post(setup))
+        .route("/api/owner/account/start", post(start_account_login))
+        .route("/api/owner/account/finish", post(finish_account_login))
+        .route("/api/owner/totp/start", post(totp_start))
+        .route("/api/owner/totp/enable", post(totp_enable))
+        .route("/api/owner/totp", delete(totp_disable))
+        .route("/api/owner/password", post(set_home_password))
         .route("/api/status", get(status))
         .route("/api/discover", post(discover));
     if let Some(dir) = web.filter(|d| d.is_dir()) {

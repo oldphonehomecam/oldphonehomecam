@@ -12,7 +12,7 @@ impl Conn {
     /// The owner's login, resuming a login, or an owner action.
     pub(crate) async fn act(&mut self, id: u32, action: Action) {
         let r = match action {
-            Action::Login { password } => match self.login(&password).await {
+            Action::Login { password, code } => match self.login(&password, &code).await {
                 // a login the browser keeps, like the server's cookie
                 Ok(token) => return self.say(Msg::reply(id, Ok(serde_json::Value::String(token)))).await,
                 Err(e) => Err(e),

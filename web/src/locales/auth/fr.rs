@@ -49,4 +49,7 @@ pub const WORDS: Auth = Auth {
     passkey_unknown: "⚠ Cette clé d’accès n’est pas connue ici. Connectez-vous avec votre mot de passe, puis ajoutez-la dans les réglages.",
     passkey_used_on: "Dernière utilisation le {date}",
     passkeys: "Clés d’accès",
+    log_in_with_account: "Se connecter avec votre compte",
+    authorizing: "Connexion à votre maison…",
+    google_login: "Continuer avec Google",
 };

@@ -49,9 +49,11 @@ pub enum Query {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 #[serde(tag = "a", rename_all = "snake_case")]
 pub enum Action {
-    /// prove ownership on this connection (LAN: checked against the home computer's synced verifier)
+    /// prove ownership on this connection (LAN: checked against the home computer's own password)
     Login {
         password: String,
+        #[serde(default)]
+        code: String,
     },
     /// prove ownership again with the token a LAN `Login` replied with (kept by the browser)
     Resume {

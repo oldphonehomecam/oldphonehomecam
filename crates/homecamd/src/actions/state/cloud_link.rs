@@ -18,15 +18,32 @@ pub(crate) struct CloudLink {
     pub(crate) next_ask: AtomicU32,
     /// the server it is linked to, and the token
     pub(crate) linked: Mutex<Option<(String, String)>>,
+    /// cloud Ed25519 public key (hex) for "Log in with your account"
+    pub(crate) signing_key: Option<String>,
+    /// one-time nonces waiting for a cloud statement: nonce -> expiry unix secs
+    pub(crate) auth_nonces: Mutex<HashMap<String, u64>>,
+    /// pending 6-digit authenticator secret while the owner enables TOTP
+    pub(crate) pending_totp: Mutex<Option<String>>,
 }
 
 impl CloudLink {
-    pub(crate) fn new(server: Option<(String, String)>) -> Self {
+    pub(crate) fn new(server: Option<(String, String)>, signing_key: Option<String>) -> Self {
         Self {
             out: Mutex::default(),
             asks: Mutex::default(),
             next_ask: AtomicU32::new(1),
             linked: Mutex::new(server),
+            signing_key: signing_key.filter(|k| k.trim().len() == 64),
+            auth_nonces: Mutex::default(),
+            pending_totp: Mutex::default(),
         }
+    }
+
+    pub(crate) fn cloud_url(&self) -> Option<String> {
+        self.linked.lock().expect("cloud").as_ref().map(|(u, _)| u.clone())
+    }
+
+    pub(crate) fn can_account_login(&self) -> bool {
+        self.signing_key.is_some() && self.cloud_url().is_some()
     }
 }

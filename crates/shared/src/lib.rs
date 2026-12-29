@@ -16,4 +16,4 @@ pub use adapters::store::{approvals, deletes, home_time, recap_marks};
 pub use adapters::{acme, clock, login_limit, password, tls, token, web_app};
 pub use config::command_line;
 pub use models::error::Error;
-pub use models::{camera_key, name_id, piece_size, second_factor};
+pub use models::{camera_key, name_id, piece_size, second_factor, signing};

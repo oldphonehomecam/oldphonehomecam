@@ -45,6 +45,8 @@ pub struct Config {
     /// the server, `https://host[:port]` (or `http://` for local tests), and the home computer's token;
     /// without one the home computer serves the LAN only
     pub cloud: Option<(String, String)>,
+    /// the cloud server's 64-hex Ed25519 public key (from `./install.sh link`), for "Log in with your account"
+    pub cloud_signing_key: Option<String>,
     /// extra CA certificate (PEM) to trust for the server, for tests
     pub ca: Option<PathBuf>,
     /// serve the web app's viewer on the LAN over plain HTTP here (no camera mode: browsers

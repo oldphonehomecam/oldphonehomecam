@@ -18,7 +18,6 @@ impl Link<'_> {
                 codecs,
                 ..
             } if safe_id(&device) => computer.saw_viewer(&device, &codecs),
-            Msg::Owner { verifier } => computer.set_owner(&verifier),
             Msg::Welcome {
                 home_name, tz, hour12, ..
             } => computer.set_home(&home_name, &tz, hour12),
@@ -67,6 +66,7 @@ impl Link<'_> {
                     run.await;
                 }
             }
+            // including retired Msg::Owner (the home keeps its own password, docs/SIGN-IN.md)
             _ => {}
         }
     }

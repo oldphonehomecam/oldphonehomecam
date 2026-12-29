@@ -49,4 +49,7 @@ pub const WORDS: Auth = Auth {
     passkey_unknown: "⚠ Dieser Passkey ist hier nicht bekannt. Melde dich mit deinem Passwort an und füge ihn dann in den Einstellungen hinzu.",
     passkey_used_on: "Zuletzt benutzt: {date}",
     passkeys: "Passkeys",
+    log_in_with_account: "Mit deinem Konto anmelden",
+    authorizing: "Du wirst in deinem Zuhause angemeldet…",
+    google_login: "Mit Google fortfahren",
 };

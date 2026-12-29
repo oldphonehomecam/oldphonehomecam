@@ -13,6 +13,12 @@ pub enum Me {
         no_owner: bool,
         /// this browser is on that computer itself, and may set the home up
         setup: bool,
+        /// linked to a cloud account with its Ed25519 signing key ("Log in with your account")
+        #[serde(default)]
+        cloud_login: bool,
+        /// the home password also requires a 6-digit authenticator code
+        #[serde(default)]
+        has_totp: bool,
     },
     /// the cloud answers, and nobody is logged in
     LoggedOut,

@@ -63,6 +63,7 @@ impl Computer {
             index: None,
             home_id: "home".into(),
             cloud: None,
+            cloud_signing_key: None,
             ca: None,
             http: Some(at(self.http)),
             https: Some(at(self.https)),

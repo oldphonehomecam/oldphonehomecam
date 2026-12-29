@@ -24,6 +24,8 @@ pub fn cli_main(args: &[String]) {
             st.settings()
                 .set("owner", &password::hash_password(&pw))
                 .unwrap_or_else(|e| die(&e.to_string()));
+            // setting a password at the computer also turns off any lost authenticator code
+            let _ = st.settings().delete("owner_totp");
             eprintln!(
                 "homecamd computer: owner password set on this home computer (restart it to apply to open connections)"
             );

@@ -23,6 +23,7 @@ pub(crate) async fn try_login(
         let token = c
             .act_for(Action::Login {
                 password: password.into(),
+                code,
             })
             .await
             .map_err(|e| {

@@ -53,4 +53,7 @@ pub struct Auth {
     pub passkey_unknown: &'static str,
     pub passkey_used_on: &'static str,
     pub passkeys: &'static str,
+    pub log_in_with_account: &'static str,
+    pub authorizing: &'static str,
+    pub google_login: &'static str,
 }

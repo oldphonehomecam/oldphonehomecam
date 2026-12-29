@@ -7,3 +7,6 @@ pub mod piece_size;
 pub mod second_factor;
 #[cfg(test)]
 mod second_factor_tests;
+pub mod signing;
+#[cfg(test)]
+mod signing_tests;

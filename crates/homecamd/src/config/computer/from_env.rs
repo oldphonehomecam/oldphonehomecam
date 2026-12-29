@@ -16,6 +16,7 @@ impl Config {
             index: index_file(),
             home_id: home_id(COMPUTER_USAGE),
             cloud: opt_env("CLOUD_URL").map(|u| (u, need_env("COMPUTER_TOKEN", COMPUTER_USAGE))),
+            cloud_signing_key: opt_env("CLOUD_SIGNING_KEY"),
             ca: opt_env("SERVER_CA").map(PathBuf::from),
             http: addr("HTTP_ADDR"),
             https: addr("HTTPS_ADDR"),

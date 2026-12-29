@@ -1,5 +1,6 @@
 //! Connects to whoever serves this page, or to another computer of the home.
 
+use crate::actions::connection::home_auth::finish_home_auth;
 use crate::adapters::address::same_page_at;
 use crate::adapters::link::Link;
 use crate::adapters::me::me;
@@ -86,6 +87,9 @@ pub(crate) async fn connect(known: bool) -> Result<Connected, ConnectErr> {
         lan: Some(lan),
         failure,
     })?;
+    if lan {
+        finish_home_auth(&client).await;
+    }
     Ok(Connected {
         client,
         lan,
