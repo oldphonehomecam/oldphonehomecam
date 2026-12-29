@@ -14,7 +14,7 @@ pub(crate) fn NewPlace(id: String, op: Op, on_name: Callback<String>, on_cancel:
         e.prevent_default();
         let n = name.get_untracked().trim().to_string();
         if n.is_empty() {
-            op.err.set(w().place.type_a_name_for_the.into());
+            op.err.set(w().place.name_needed.into());
             return focus_soon(format!("#{}", field.get_value()));
         }
         on_name.run(n);
@@ -23,7 +23,7 @@ pub(crate) fn NewPlace(id: String, op: Op, on_name: Callback<String>, on_cancel:
     view! {
         <form class="new-place" novalidate on:submit=submit>
             <div class="field">
-                <label for=field.get_value()>{w().place.what_do_you_call_that}</label>
+                <label for=field.get_value()>{w().place.name_label}</label>
                 <input id=field.get_value() type="text" maxlength="64" placeholder=w().place.beach_house prop:value=move || name.get() on:input=move |e| name.set(event_target_value(&e)) />
             </div>
             <div class="actions">

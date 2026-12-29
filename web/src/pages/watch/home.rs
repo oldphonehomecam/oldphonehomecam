@@ -110,7 +110,7 @@ pub(crate) fn Home(
             </Show>
             // the files themselves are on the home computer: its own page only
             <Show when=move || ctx.lan.get() && cameras.any.get()>
-                <p class="files-link hint"><a href="/files/" target="_blank">{w().watch.the_videos_as_files_on}</a></p>
+                <p class="files-link hint"><a href="/files/" target="_blank">{w().watch.files_link}</a></p>
             </Show>
         </section>
     }

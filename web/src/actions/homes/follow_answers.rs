@@ -60,7 +60,7 @@ pub fn follow_answers(homes: Homes, hush: Signal<bool>) -> RwSignal<bool> {
                 Banner::new(
                     Tone::Danger,
                     w().start.the_home_computer_isnt_answering,
-                    w().start.check_that_its_on_and,
+                    w().start.computer_unreachable_todo,
                 )
             } else {
                 Banner::new(

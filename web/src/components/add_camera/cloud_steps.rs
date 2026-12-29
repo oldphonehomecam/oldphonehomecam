@@ -12,8 +12,8 @@ pub(crate) fn CloudSteps(home: HomeCtx) -> impl IntoView {
     let p = PairCode::new(home);
     view! {
         <ol class="steps">
-            <li>{w().pair.on_the_old_phone_install}</li>
-            <li>{w().pair.open_it_tap_i_have}</li>
+            <li>{w().pair.install_step}</li>
+            <li>{w().pair.scan_step}</li>
             <li>{w().pair.point_it_at_this_code}</li>
         </ol>
         {move || code_card(p, p.code.get())}
@@ -28,12 +28,12 @@ pub(crate) fn code_card(p: PairCode, code: Code) -> AnyView {
             let size = q.qr_size + 8;
             view! {
                 <div class="qr-card">
-                    <svg class="qr-svg" viewBox=format!("-4 -4 {size} {size}") role="img" aria-label=w().pair.the_code_for_the_old>
+                    <svg class="qr-svg" viewBox=format!("-4 -4 {size} {size}") role="img" aria-label=w().pair.code_label>
                         <rect x="-4" y="-4" width=size height=size fill="#ffffff" />
                         <path d=qr_path(&q.qr_rows) fill="#000000" />
                     </svg>
                 </div>
-                <p class="hint">{w().pair.it_works_for_one_phone}</p>
+                <p class="hint">{w().pair.code_hint}</p>
             }
             .into_any()
         }

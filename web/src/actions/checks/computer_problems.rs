@@ -22,15 +22,15 @@ impl Look<'_> {
                 false,
                 fill(w().health.the_main_computer_is_offline, &[("name", &c.name)]),
                 fill(w().health.took_over, &[("at", &at), ("who", &who)]),
-                w().camera_health.turn_it_on_again_it,
+                w().camera_health.main_offline_todo,
                 Lead::Nowhere,
             );
         } else {
             self.add(
                 false,
                 fill(w().health.the_spare_computer_is_offline, &[("name", &c.name)]),
-                fill(w().health.without_it_nothing_takes_over, &[("at", &at)]),
-                w().camera_health.check_that_its_on_and_3,
+                fill(w().health.spare_offline_detail, &[("at", &at)]),
+                w().camera_health.spare_offline_todo,
                 Lead::Nowhere,
             );
         }
@@ -42,14 +42,11 @@ impl Look<'_> {
         let d = &h.disk;
         if d.total > 0 && d.free < d.floor + d.total / 20 {
             let (what, more) = if d.free < d.floor {
-                (
-                    w().health.the_home_computer_is_full,
-                    w().health.the_oldest_video_is_deleted.to_string(),
-                )
+                (w().health.the_home_computer_is_full, w().health.full_detail.to_string())
             } else {
                 (
-                    w().health.the_home_computer_is_almost,
-                    fill(w().camera_health.left_when_its_full_the, &[("size", &gb(d.free))]),
+                    w().health.almost_full,
+                    fill(w().camera_health.almost_full_detail, &[("size", &gb(d.free))]),
                 )
             };
             self.add(
@@ -63,16 +60,16 @@ impl Look<'_> {
         if h.cloud_linked == Some(false) {
             self.add(
                 false,
-                w().health.the_home_computer_cant_reach.into(),
-                w().health.videos_wait_at_home_and.into(),
+                w().health.no_cloud_link.into(),
+                w().health.no_cloud_link_detail.into(),
                 w().camera_health.check_the_homes_internet,
                 Lead::Nowhere,
             );
         } else if h.unsent > 500 {
             self.add(
                 false,
-                w().camera_health.still_sending_older_videos_to.into(),
-                w().camera_health.as_fast_as_the_homes.into(),
+                w().camera_health.still_sending_to_cloud.into(),
+                w().camera_health.still_sending_detail.into(),
                 "",
                 Lead::Nowhere,
             );

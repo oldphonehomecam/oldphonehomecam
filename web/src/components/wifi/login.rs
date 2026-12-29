@@ -45,7 +45,7 @@ pub(crate) fn WifiLoginForm(
                 <label for="wifi-password">{w().shared.password}</label>
                 // not one the browser should offer to keep: it's the camera's
                 <input id="wifi-password" type=move || if shown.get() { "text" } else { "password" } autocomplete="new-password" aria-describedby="wifi-login-hint" prop:value=move || password.get() on:input=move |e| password.set(event_target_value(&e)) />
-                <p class="hint" id="wifi-login-hint">{w().wifi.the_cameras_own_not_your}</p>
+                <p class="hint" id="wifi-login-hint">{w().wifi.login_hint}</p>
             </div>
             <label class="check"><input type="checkbox" prop:checked=move || shown.get() on:change=move |e| shown.set(event_target_checked(&e)) />{w().wifi.show_password}</label>
             <p class="field-error" role="alert">{error}</p>

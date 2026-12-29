@@ -3,7 +3,6 @@
 use super::Auth;
 
 pub const WORDS: Auth = Auth {
-    account_use_at_most: "Usa como máximo {max} caracteres.",
     add_password: "Agregar contraseña",
     choose_new_password: "Elige una contraseña nueva",
     choose_password: "Elige tu contraseña",
@@ -13,6 +12,7 @@ pub const WORDS: Auth = Auth {
     email_unavailable: "⚠ El correo no está configurado en este servidor.",
     log_in_again_to_add: "Primero inicia sesión de nuevo y luego agrégala.",
     password_added: "Contraseña agregada.",
+    password_at_most: "Usa como máximo {max} caracteres.",
     password_hint: "Al menos 10 caracteres.",
     password_too_long: "⚠ Usa como máximo {max} caracteres.",
     reset_expired: "⚠ Este enlace venció o ya se usó.",

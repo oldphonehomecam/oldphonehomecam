@@ -32,7 +32,7 @@ pub(crate) fn NameWifi(views: Vec<WifiView>, login: WifiLogin, go: Callback<Wifi
                     </div>
                 }).collect_view())}
             </div>
-            <p class="hint" id="wifi-name-hint">{w().wifi.where_it_is_like_front}</p>
+            <p class="hint" id="wifi-name-hint">{w().wifi.name_hint}</p>
             <p class="field-error" role="alert">{error}</p>
             <div class="actions">
                 <button type="submit" disabled=move || busy.get() || n.picked() == 0 aria-busy=move || busy.get().to_string()>

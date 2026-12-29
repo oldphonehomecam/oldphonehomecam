@@ -19,7 +19,7 @@ pub(crate) fn ComputerRow(home: HomeCtx, several: bool) -> impl IntoView {
     let line = Signal::derive(move || match home.row(ctx) {
         Some(m) if m.computer_connected => w().settings_page.connected.to_string(),
         Some(m) if m.has_computer => w().settings_page.offline.into(),
-        _ => w().settings_page.none_cameras_record_straight_to.into(),
+        _ => w().settings_page.no_home_computer.into(),
     });
     let body = move || match code.token.get() {
         Some(t) => code.made(t).into_any(),
@@ -104,7 +104,7 @@ impl ComputerCode {
             ctx, op, asking, has, ..
         } = self;
         view! {
-            <p class="hint">{w().settings_page.a_linux_computer_at_home}</p>
+            <p class="hint">{w().settings_page.home_computer_hint}</p>
             <Show when=move || asking.get() fallback=move || view! {
                 <div class="actions">
                     <button type="button" class="secondary" disabled=move || op.busy.get() || !ctx.account.with(|a| a.limits.cloud_enabled) aria-busy=move || op.busy.get().to_string()
@@ -113,7 +113,7 @@ impl ComputerCode {
                     </button>
                 </div>
             }>
-                <Ask question=w().settings_page.the_home_computer_is_cut.to_string() keep=w().shared.keep_it act=w().settings_page.make_a_new_code acting=w().settings_page.making
+                <Ask question=w().settings_page.new_code_question.to_string() keep=w().shared.keep_it act=w().settings_page.make_a_new_code acting=w().settings_page.making
                     busy=op.busy.into() error=op.err on_keep=Callback::new(move |()| asking.set(false)) on_act=Callback::new(move |()| self.make()) />
             </Show>
             {op.error()}

@@ -1,5 +1,5 @@
 //! What the web app says, in five languages, and how it says dates and numbers.
-// a word's key is its English text, which may start or end with its area's name (account_12_hour_clock)
+// a word's key says what the text is for, and may start or end with its area's name (account_12_hour_clock)
 #![allow(clippy::struct_field_names)]
 
 pub mod account;

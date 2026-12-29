@@ -41,7 +41,7 @@ pub(crate) fn WifiSetting(camera: Memo<Option<Camera>>) -> impl IntoView {
             view! {
                 <section class="panel wifi-setting" aria-labelledby="wifi-set-title">
                     <h2 id="wifi-set-title">{w().wifi.wi_fi_camera}</h2>
-                    <p>{fill(w().wifi.at_the_home_computer_records, &[("value", &camera.address)])}</p>
+                    <p>{fill(w().wifi.recorded_at, &[("value", &camera.address)])}</p>
                     {move || trouble.filter(|_| !open.get()).map(|t| view! { <p class="field-error">{fill(w().wifi.error, &[("error", &trouble_words(t))])}</p> })}
                     {move || if open.get() { form(camera.clone()).into_any() } else {
                         view! {

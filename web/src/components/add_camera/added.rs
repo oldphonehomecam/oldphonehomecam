@@ -65,7 +65,7 @@ pub(crate) fn Added(
             <PlaceQuestions home=home only=id />
             <div role="status">
                 {move || first.with(Option::is_some).then(|| view! {
-                    <figure class="first">{move || pic.get().map(|u| view! { <img src=u alt="" /> })}<figcaption>{w().pair.it_works_its_first_video}</figcaption></figure>
+                    <figure class="first">{move || pic.get().map(|u| view! { <img src=u alt="" /> })}<figcaption>{w().pair.first_video}</figcaption></figure>
                 })}
             </div>
             <div class="actions">

@@ -14,7 +14,7 @@ use protocol::Action;
 
 pub(crate) fn put_away(f: CameraForm) -> impl IntoView {
     view! {
-        <Switch id="cs-away" title=Signal::stored(w().camera_settings.put_away_2.to_string()) line=Signal::stored(w().retention.keeps_its_videos_and_isnt.to_string())
+        <Switch id="cs-away" title=Signal::stored(w().camera_settings.put_away_heading.to_string()) line=Signal::stored(w().retention.put_away_line.to_string())
             on=f.s.get(|v| v.1.retired) off=f.off set=Callback::new(move |on| f.s.choose(CameraSet::Away(on))) />
         {f.s.note(7)}
     }

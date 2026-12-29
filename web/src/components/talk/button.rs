@@ -67,7 +67,7 @@ pub(crate) fn talk_label(t: Talking) -> String {
         TalkNow::Idle => w().talk.hold_to_talk.to_string(),
         TalkNow::Opening => w().talk.opening_the_microphone.into(),
         TalkNow::Speaking => fill(
-            w().talk.talk_0,
+            w().talk.speaking_time,
             &[
                 (
                     "value",

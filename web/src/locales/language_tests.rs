@@ -33,7 +33,7 @@ fn all_five_languages_have_localized_tables_and_calendars() {
         assert_eq!(w.dates.weekdays_long.len(), 7);
         assert_eq!(w.dates.weekdays_short.len(), 7);
         if lang != Lang::En {
-            assert_ne!(w.start.turn_an_old_phone_into, en.start.turn_an_old_phone_into);
+            assert_ne!(w.start.tagline, en.start.tagline);
             assert_ne!(w.health.things_to_check, en.health.things_to_check);
             assert_ne!(w.login.owner_password, en.login.owner_password);
             assert_ne!(w.dates.weekdays_long[0], en.dates.weekdays_long[0]);

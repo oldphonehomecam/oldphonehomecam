@@ -43,9 +43,9 @@ pub(crate) fn PickWifi(go: Callback<WifiStep>, on_back: Callback<()>) -> impl In
         <h3 id="wifi-title" tabindex="-1">{w().wifi.wi_fi_cameras_at_home}</h3>
         <div role="status">
             {move || match found.get() {
-                None => view! { <p class="hint">{w().wifi.looking_for_cameras_on_your}</p> }.into_any(),
+                None => view! { <p class="hint">{w().wifi.looking_for_cameras}</p> }.into_any(),
                 Some(Err(e)) => view! { <p class="field-error">{fill(w().wifi.couldnt_look_for_them, &[("value", &reason(&e))])}</p> }.into_any(),
-                Some(Ok(v)) if v.is_empty() => view! { <p class="hint">{w().wifi.no_camera_answered_some_dont}</p> }.into_any(),
+                Some(Ok(v)) if v.is_empty() => view! { <p class="hint">{w().wifi.none_answered}</p> }.into_any(),
                 Some(Ok(v)) => view! {
                     <ul class="wifi-found">
                         {v.into_iter().map(|f| {
@@ -70,7 +70,7 @@ pub(crate) fn PickWifi(go: Callback<WifiStep>, on_back: Callback<()>) -> impl In
                 <label for="wifi-address">{w().wifi.camera_address}</label>
                 <input id="wifi-address" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="192.168.1.30" aria-describedby="wifi-address-hint wifi-address-err" aria-invalid=move || (!error.get().is_empty()).to_string()
                     prop:value=move || address.get() on:input=move |e| { address.set(event_target_value(&e)); error.set(""); } />
-                <p class="hint" id="wifi-address-hint">{w().wifi.its_own_app_shows_it}</p>
+                <p class="hint" id="wifi-address-hint">{w().wifi.address_hint}</p>
                 <p class="field-error" id="wifi-address-err" role="alert">{error}</p>
             </div>
             <div class="actions">

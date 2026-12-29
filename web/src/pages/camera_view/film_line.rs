@@ -50,7 +50,7 @@ pub(crate) fn film_actions(v: V, s: Sum) -> impl IntoView {
             return v.done(
                 "summary",
                 w().video_file.look_in_your_downloads,
-                w().video_file.the_picture_is_in_your.into(),
+                w().video_file.picture_saved.into(),
             );
         }
         let vid = vid.clone();
@@ -61,7 +61,7 @@ pub(crate) fn film_actions(v: V, s: Sum) -> impl IntoView {
                     v.done(
                         "summary",
                         w().video_file.look_in_your_downloads,
-                        w().video_file.the_film_is_in_your.into(),
+                        w().video_file.film_saved.into(),
                     );
                 }
                 Err(e) => v.failed("summary", w().video_file.save_failed, &e),

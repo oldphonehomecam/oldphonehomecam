@@ -15,7 +15,7 @@ pub(crate) fn meter(label: &'static str, used: u64, limit: u64) -> impl IntoView
     let words = if limit == 0 {
         fill(w().account.used, &[("size", &gb(used))])
     } else {
-        fill(w().account.of, &[("size", &gb(used)), ("size2", &gb(limit))])
+        fill(w().account.used_of_limit, &[("size", &gb(used)), ("size2", &gb(limit))])
     };
     let full = p >= 90.0;
     view! {

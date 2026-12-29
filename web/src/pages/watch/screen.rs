@@ -87,8 +87,8 @@ impl Screen {
                 // the list kept from last time may lack it: the new one says
                 None if !ctx.fresh.get() => return,
                 Some((_, false)) => return,
-                Some((name, true)) => fill(w().watch.is_waiting_for_you_to, &[("name", &name)]),
-                None => w().watch.that_camera_isnt_in_this.into(),
+                Some((name, true)) => fill(w().watch.waits_for_you, &[("name", &name)]),
+                None => w().watch.camera_gone.into(),
             };
             s.wanted.set(None);
             replace_url(&watch_base_url());

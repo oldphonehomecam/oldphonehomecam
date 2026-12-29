@@ -7,13 +7,13 @@ pub mod fr;
 pub mod pt;
 
 pub struct Setup {
-    pub at_least_10_characters_its: &'static str,
+    pub add_camera_lead: &'static str,
     pub give_your_home_a_name: &'static str,
     pub home: &'static str,
     pub name_of_the_home: &'static str,
-    pub now_add_a_camera_an: &'static str,
-    pub on_the_same_wi_fi: &'static str,
     pub owner_password: &'static str,
+    pub owner_password_hint: &'static str,
+    pub phone_address_hint: &'static str,
     pub ready: &'static str,
     pub set_up: &'static str,
     pub set_up_your_home: &'static str,

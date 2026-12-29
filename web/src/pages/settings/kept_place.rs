@@ -40,7 +40,7 @@ impl Kept {
         *[&mut next.camera, &mut next.home, &mut next.cloud][i] = to;
         let mut ask = if i == 1 && !to && !next.cloud {
             Some((
-                w().retention.this_deletes_all_video_kept.into(),
+                w().retention.delete_home.into(),
                 (w().retention.delete_and_save, w().settings.saving),
             ))
         } else {

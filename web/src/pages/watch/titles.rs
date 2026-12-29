@@ -44,11 +44,11 @@ pub(crate) fn home_title(
             return;
         }
         let t = if free_gate.get() {
-            w().watch.watch_on_your_home_wi_2.into()
+            w().watch.title_watch_at_home.into()
         } else {
             ctx.homes.with(|s| match s.as_slice() {
                 [one] => fill(w().page.title_home, &[("name", &one.name)]),
-                _ => w().watch.your_cameras_old_phone_home.into(),
+                _ => w().watch.title_your_cameras.into(),
             })
         };
         if let Some(d) = page::window().document() {

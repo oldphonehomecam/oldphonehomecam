@@ -7,7 +7,6 @@ pub const WORDS: Page = Page {
     leave_without_saving: "Quitter sans enregistrer",
     stay: "Rester",
     unsaved_changes: "Modifications non enregistrées",
-    your_changes_in_video_kept: "Vos modifications dans Vidéos conservées n’ont pas encore été enregistrées.",
     owner_log_in: "Accès propriétaire",
     route_not_found: "introuvable",
     title_camera_settings: "Réglages de {name} · Old Phone Home Cam",
@@ -17,4 +16,5 @@ pub const WORDS: Page = Page {
     title_login: "Connexion · Old Phone Home Cam",
     title_recap: "{date} · Old Phone Home Cam",
     title_settings: "Réglages · Old Phone Home Cam",
+    unsaved_video_kept: "Vos modifications dans Vidéos conservées n’ont pas encore été enregistrées.",
 };

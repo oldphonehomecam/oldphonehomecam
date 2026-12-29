@@ -24,12 +24,12 @@ impl PasswordChange {
         let next = self.new.get_untracked();
         bad.set(None);
         if !add && current.is_empty() {
-            return self.fail("pw-now", w().account.type_the_password_you_use.into());
+            return self.fail("pw-now", w().account.current_password_needed.into());
         }
         match next.chars().count() {
             n if n < MIN_PASSWORD => return self.fail("pw-new", w().account.use_10_characters_or_more.into()),
             n if n > MAX_PASSWORD => {
-                return self.fail("pw-new", fill(w().auth.account_use_at_most, &[("max", &MAX_PASSWORD)]));
+                return self.fail("pw-new", fill(w().auth.password_at_most, &[("max", &MAX_PASSWORD)]));
             }
             _ => {}
         }
@@ -45,10 +45,10 @@ impl PasswordChange {
                 // adding one is allowed only for a while after logging in
                 Err(e) if add && login_too_old(&e) => self.fail("pw-submit", w().auth.log_in_again_to_add.into()),
                 Err(Failure::Refused(Reason::WrongPassword { .. })) => {
-                    self.fail("pw-now", w().account.that_isnt_the_password_you.into());
+                    self.fail("pw-now", w().account.wrong_current_password.into());
                 }
                 Err(Failure::Refused(Reason::PasswordLength)) => {
-                    self.fail("pw-new", fill(w().auth.account_use_at_most, &[("max", &MAX_PASSWORD)]));
+                    self.fail("pw-new", fill(w().auth.password_at_most, &[("max", &MAX_PASSWORD)]));
                 }
                 Err(e) => self.fail("pw-submit", login_failure(&e).into()),
             }
@@ -67,7 +67,7 @@ impl PasswordChange {
             ctx.frame.say(w().auth.password_added, false);
         } else {
             done.set(fill(w().account.password_changed, &[("value", &logged_out(ended))]));
-            ctx.frame.say(w().account.password_changed_2, false);
+            ctx.frame.say(w().account.password_changed_short, false);
         }
         // the form closed under the focus: back to its row
         focus_soon("#account-password");

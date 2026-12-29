@@ -23,7 +23,7 @@ impl ThisCamera {
                     }).collect_view()}
                 </div>
             </form>
-            <p>{w().camera_trouble.plug_it_in_and_keep}</p>
+            <p>{w().camera_trouble.plug_in_hint}</p>
             <p><b>{w().camera_page.people_here_will_be_filmed}</b></p>
         }
     }

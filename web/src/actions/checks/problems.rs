@@ -55,8 +55,8 @@ pub(crate) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
     if ctx.quota_hit.get() {
         l.add(
             false,
-            fill(w().health.this_months_viewing_is_used, &[("value", &next_month(ctx))]),
-            w().health.the_cameras_go_on_recording.into(),
+            fill(w().health.viewing_used_up, &[("value", &next_month(ctx))]),
+            w().health.viewing_used_up_detail.into(),
             "",
             Lead::Nowhere,
         );
@@ -67,9 +67,9 @@ pub(crate) fn problems(ctx: Ctx, home: HomeCtx, h: &Health, tz: &str) -> Vec<Pro
     if ctx.no_owner.get() {
         l.add(
             false,
-            w().health.anyone_on_this_wi_fi.into(),
-            w().health.this_home_has_no_owner.into(),
-            w().health.set_it_on_the_home,
+            w().health.anyone_can_add.into(),
+            w().health.no_owner_detail.into(),
+            w().health.no_owner_todo,
             Lead::Nowhere,
         );
     }
@@ -115,17 +115,14 @@ impl Look<'_> {
     /// The account's plan ended; its videos go on the day `until`.
     pub(crate) fn plan(&mut self, until: &str) {
         let (what, more) = if android::in_app() {
-            (
-                w().health.this_account_is_paused,
-                w().camera_health.its_cameras_dont_record_and,
-            )
+            (w().health.this_account_is_paused, w().camera_health.paused_detail)
         } else {
-            (w().health.your_plan_ended, w().camera_health.cameras_dont_record_to_the)
+            (w().health.your_plan_ended, w().camera_health.plan_ended_detail)
         };
         self.add(
             false,
             fill(
-                w().health.videos_in_the_cloud_stay,
+                w().health.cloud_videos_stay_until,
                 &[("what", &what), ("until", &until)],
             ),
             more.into(),
@@ -138,7 +135,7 @@ impl Look<'_> {
     pub(crate) fn computer_gone(&mut self, at: i64, others: usize) {
         let time = (at > 0).then(|| since(at, self.tz));
         let more = match others {
-            0 => w().camera_health.phones_and_laptops_go_on.into(),
+            0 => w().camera_health.computer_offline_detail.into(),
             n if crate::locales::lang().one(n as i64) => fill(w().camera_health.cloud_cameras_one, &[("n", &n)]),
             n => fill(w().camera_health.cloud_cameras_other, &[("n", &n)]),
         };
@@ -152,7 +149,7 @@ impl Look<'_> {
             headline,
             short_headline,
             detail: more,
-            todo: w().camera_health.check_that_its_on_and.into(),
+            todo: w().camera_health.computer_offline_todo.into(),
             lead: Lead::Nowhere,
         });
     }

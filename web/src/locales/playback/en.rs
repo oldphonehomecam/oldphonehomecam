@@ -3,9 +3,9 @@
 use super::Playback;
 
 pub const WORDS: Playback = Playback {
-    playback_10_s: "10 s ›",
-    playback_10_s_2: "‹ 10 s",
+    back_10_s: "‹ 10 s",
     back_10_seconds: "Back 10 seconds",
+    forward_10_s: "10 s ›",
     forward_10_seconds: "Forward 10 seconds",
     full_screen: "Full screen",
     pause: "Pause",

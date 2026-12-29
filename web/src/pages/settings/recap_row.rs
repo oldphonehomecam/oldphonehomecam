@@ -45,7 +45,7 @@ pub(crate) fn RecapRow(home: HomeCtx, several: bool) -> impl IntoView {
     move || {
         to.get().map(|to| {
             let line = Signal::derive(
-                move || if on.get() { fill(w().camera_settings.recap_on, &[("time", &hour_label(8)), ("to", &to)]) } else { fill(w().settings_page.off_it_would_go_to, &[("to", &to)]) },
+                move || if on.get() { fill(w().camera_settings.recap_on, &[("time", &hour_label(8)), ("to", &to)]) } else { fill(w().settings_page.recap_off, &[("to", &to)]) },
             );
             view! {
                 <li>

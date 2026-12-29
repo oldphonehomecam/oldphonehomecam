@@ -38,9 +38,9 @@ pub(crate) fn ClockRow() -> impl IntoView {
     });
     let line = Signal::derive(move || {
         if on.get() == Some(true) {
-            w().account.times_show_as_2_05.to_string()
+            w().account.clock_12_hour_hint.to_string()
         } else {
-            w().account.times_show_as_14_05.to_string()
+            w().account.clock_24_hour_hint.to_string()
         }
     });
     view! {

@@ -47,7 +47,7 @@ pub(crate) fn FirstCamera(home: HomeCtx, id: String) -> impl IntoView {
             view! {
                 <section class="first-camera">
                     <h2>{w().pair.no_cameras_yet}</h2>
-                    <p>{w().pair.an_old_phone_or_laptop}</p>
+                    <p>{w().pair.first_camera_hint}</p>
                     {move || here.get().map(|h| view! { <div class="actions"><a class="button" rel="external" href=h>{w().shared.use_as_camera}</a></div> })}
                 </section>
             }

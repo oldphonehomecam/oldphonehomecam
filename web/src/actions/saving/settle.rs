@@ -49,7 +49,7 @@ impl<S: Store> Saver<S> {
                 let how = if c.now(&v) == c {
                     How::Saved(untrack(|| store.later(&c)))
                 } else {
-                    How::Failed(w().settings.this_wasnt_saved_the_connection.into())
+                    How::Failed(w().settings.not_saved_connection_lost.into())
                 };
                 self.mark(&[c], &how);
             }

@@ -22,14 +22,14 @@ pub(crate) fn MoreDetails(home: HomeCtx, h: Health, tz: String) -> impl IntoView
         <div class="more">
             {(!cloud_only && !computer_up).then(|| {
                 let tz = tz.clone();
-                view! { <p class="hint strong">{move || fill(w().health.from_the_homes_last_report, &[("time", &hm(at, &tz)), ("time2", &ctx.ago(at, &tz))])}</p> }
+                view! { <p class="hint strong">{move || fill(w().health.last_report, &[("time", &hm(at, &tz)), ("time2", &ctx.ago(at, &tz))])}</p> }
             })}
             <dl class="facts">
                 <dt>{w().health.connection}</dt>
-                <dd>{move || if ctx.lan.get() { w().health.watching_on_the_home_wi } else { w().health.watching_over_the_internet }}</dd>
+                <dd>{move || if ctx.lan.get() { w().health.watching_at_home } else { w().health.watching_over_the_internet }}</dd>
                 {(!cloud_only).then(|| computer_facts(ctx, &h, &tz, computer_up))}
                 {(!cloud_only && !h.lan.is_empty()).then(|| view! {
-                    <dt>{w().health.address_on_the_home_wi}</dt>
+                    <dt>{w().health.home_wifi_address}</dt>
                     <dd>{h.lan.iter().map(|u| view! { <a class="block" href=u.clone()>{u.clone()}</a> }).collect_view()}</dd>
                 })}
             </dl>
@@ -68,8 +68,8 @@ pub(crate) fn computer_facts(ctx: Ctx, h: &Health, tz: &str, computer_up: bool) 
         <dd>{match h.cloud_linked {
             Some(true) if h.unsent > 500 => w().camera_health.still_sending_older_videos,
             Some(true) => w().health.up_to_date,
-            Some(false) => w().health.the_home_computer_cant_reach,
-            None => w().health.none_videos_stay_at_home,
+            Some(false) => w().health.no_cloud_link,
+            None => w().health.copies_to_cloud_none,
         }}</dd>
         <dt>{w().health.space_at_home}</dt>
         <dd>{home_space}<span class="hint block">{home_keeps}</span></dd>

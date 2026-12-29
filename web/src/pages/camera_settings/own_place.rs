@@ -64,14 +64,14 @@ pub(crate) fn own_place(f: CameraForm) -> impl IntoView {
     };
     view! {
         <Fold id="cs-where" title=Signal::stored(w().retention.where_theyre_kept.to_string()) line=line open=open>
-            {choices(w().retention.this_cameras_videos, || vec![(false, w().retention.as_the_home_2.into(), ""), (true, w().retention.its_own.into(), "")], Signal::derive(move || own.get().is_some()), |_| String::new(), f.off, pick)}
+            {choices(w().retention.this_cameras_videos, || vec![(false, w().retention.as_the_home_choice.into(), ""), (true, w().retention.its_own.into(), "")], Signal::derive(move || own.get().is_some()), |_| String::new(), f.off, pick)}
             <Show when=move || own.get().is_some()>
-                {place(1, w().retention.at_home_2)}
-                <Show when=has_cloud>{place(2, w().retention.in_the_cloud_2)}</Show>
+                {place(1, w().retention.at_home_heading)}
+                <Show when=has_cloud>{place(2, w().retention.in_the_cloud_heading)}</Show>
                 {place(0, w().retention.on_the_camera)}
             </Show>
             {q.view(WHERE)}
-            <p class="hint">{w().retention.for_how_long_is_the}</p>
+            <p class="hint">{w().retention.same_days_hint}</p>
         </Fold>
         {s.note(WHERE)}
     }

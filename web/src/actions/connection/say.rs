@@ -14,7 +14,7 @@ impl Connection {
     pub(crate) fn say_connected(self, ended: bool, lost: bool) {
         let ctx = self.ctx;
         if ended {
-            let mut b = Banner::new(Tone::Info, w().watch.your_owner_login_has_ended_2, "");
+            let mut b = Banner::new(Tone::Info, w().watch.owner_login_ended, "");
             let ok = Callback::new(move |()| ctx.frame.banner.set(None));
             if let Some(open) = self.open_panel.get_value() {
                 b.actions.push((w().shared.log_in, open));
@@ -56,7 +56,7 @@ impl Connection {
         let ctx = self.ctx;
         self.banner(None);
         if lost {
-            let why = w().watch.your_login_has_ended_log;
+            let why = w().watch.login_ended;
             self.why.set(Some(why));
             ctx.frame.say(why, false);
         }
@@ -75,17 +75,17 @@ impl Connection {
         let lan = lan.or_else(|| self.lan_page.get_value()).unwrap_or(false);
         self.banner(Some(if lan {
             let more = if lost {
-                w().watch.check_that_its_on_this
+                w().watch.computer_lost_todo
             } else {
-                w().watch.check_that_its_on_and
+                w().watch.computer_unreachable_todo
             };
             Banner::new(Tone::Danger, w().watch.the_home_computer_isnt_answering, more)
         } else {
             leptos::logging::log!("connect: {failure:?}");
             Banner::new(
                 Tone::Warn,
-                w().watch.cant_reach_the_server_right,
-                w().watch.check_your_internet_this_page,
+                w().watch.server_unreachable,
+                w().watch.server_unreachable_todo,
             )
         }));
         lan

@@ -46,7 +46,7 @@ pub(crate) fn sentence(ctx: Ctx, home: HomeCtx, list: &[Problem]) -> (&'static s
     let words = match names.as_slice() {
         [] => String::new(),
         [one] => fill(w().camera_health.is_on, &[("one", &one)]),
-        [a, b] => fill(w().camera_health.and_are_on, &[("a", &a), ("b", &b)]),
+        [a, b] => fill(w().camera_health.two_are_on, &[("a", &a), ("b", &b)]),
         v => fill(count, &[("n", &v.len())]),
     };
     if names.is_empty() {

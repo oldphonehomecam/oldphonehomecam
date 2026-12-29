@@ -42,13 +42,13 @@ pub(crate) fn PlaceQuestion(home: HomeCtx, ask: PlaceAsk) -> impl IntoView {
     });
     let line = known.as_ref().map_or_else(
         || w().place.is_it_in_another_place.to_string(),
-        |(_, n)| fill(w().place.its_on_the_same_wi, &[("n", &n)]),
+        |(_, n)| fill(w().place.same_wifi_as, &[("n", &n)]),
     );
     let yes = StoredValue::new(known);
     view! {
         <div class="notice info place-ask" role="group" aria-label=fill(w().place.where_is, &[("value", &camera.get_value())])>
             <div class="text">
-                <p class="l1">{fill(w().place.is_on_another_wi_fi, &[("value", &camera.get_value())])}</p>
+                <p class="l1">{fill(w().place.other_wifi, &[("value", &camera.get_value())])}</p>
                 " "
                 <p class="l2">{line}</p>
             </div>

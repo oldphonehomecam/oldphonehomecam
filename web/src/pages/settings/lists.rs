@@ -110,7 +110,7 @@ pub(crate) fn Rarely(
         <section class="set-part">
             <ul class="set-list">
                 <li>
-                    <Fold id="set-rarely" title=Signal::stored(w().settings_page.rarely_needed.to_string()) line=Signal::stored(w().settings_page.names_home_computer_your_data.to_string()) open=open>
+                    <Fold id="set-rarely" title=Signal::stored(w().settings_page.rarely_needed.to_string()) line=Signal::stored(w().settings_page.rarely_needed_line.to_string()) open=open>
                         <ul class="set-list">
                             {move || homes.get().into_iter().map(|id| {
                                 let home = HomeCtx::follow(ctx, id);

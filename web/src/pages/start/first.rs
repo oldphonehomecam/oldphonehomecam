@@ -40,7 +40,7 @@ pub fn Start() -> impl IntoView {
         <div class="start-page">
             {move || left.get().map(|url| view! {
                 <div class="notice" role="status">
-                    <div class="text"><p class="l1">{w().start.the_camera_on_this_device}</p><p class="l2">{w().start.you_left_its_page}</p></div>
+                    <div class="text"><p class="l1">{w().start.camera_off}</p><p class="l2">{w().start.you_left_its_page}</p></div>
                     <div class="actions">
                         // a full load: the page reads its home from the address
                         <a class="button" rel="external" href=url>{w().start.start_it_again}</a>

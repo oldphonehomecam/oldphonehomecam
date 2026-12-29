@@ -20,9 +20,9 @@ impl ThisCamera {
                     &[("battery", &p.battery.unwrap_or_default())],
                 )
             } else if p.hot {
-                w().camera_trouble.this_device_is_hot_so.into()
+                w().camera_trouble.hot_hint.into()
             } else if p.saver {
-                return Some(view! { <p class="power">{w().camera_trouble.it_runs_on_its_battery}</p> }.into_any());
+                return Some(view! { <p class="power">{w().camera_trouble.on_battery_hint}</p> }.into_any());
             } else {
                 return None;
             };
@@ -30,7 +30,7 @@ impl ThisCamera {
         };
         view! {
             {power}
-            <p class="hint">{w().camera_page.keep_this_page_open_and}</p>
+            <p class="hint">{w().camera_page.keep_open_hint}</p>
             {self.details_fold()}
         }
     }
@@ -40,7 +40,7 @@ impl ThisCamera {
         let open = self.details;
         view! {
             <button class="quiet" aria-expanded=move || open.get().to_string() aria-controls="camera-details" on:click=move |_| open.update(|d| *d = !*d)>
-                {move || if open.get() { w().camera_page.details } else { w().camera_page.details_2 }}
+                {move || if open.get() { w().camera_page.details_open } else { w().camera_page.details_closed }}
             </button>
             <Show when=move || open.get()>
                 <dl class="facts" id="camera-details">

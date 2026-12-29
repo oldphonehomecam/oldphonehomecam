@@ -3,13 +3,13 @@
 use super::Setup;
 
 pub const WORDS: Setup = Setup {
-    at_least_10_characters_its: "Al menos 10 caracteres. Sirve para agregar cámaras y cambiar ajustes; ver en casa no necesita contraseña. Guárdala en un lugar seguro: nadie puede enviarte una nueva.",
+    add_camera_lead: "Ahora agrega una cámara: un teléfono viejo, una computadora portátil o una cámara Wi-Fi que ya tengas.",
     give_your_home_a_name: "⚠ Ponle un nombre a tu casa.",
     home: "Casa",
     name_of_the_home: "Nombre de la casa",
-    now_add_a_camera_an: "Ahora agrega una cámara: un teléfono viejo, una computadora portátil o una cámara Wi-Fi que ya tengas.",
-    on_the_same_wi_fi: "En el mismo Wi-Fi, abre esta dirección en su navegador:",
     owner_password: "Contraseña del dueño",
+    owner_password_hint: "Al menos 10 caracteres. Sirve para agregar cámaras y cambiar ajustes; ver en casa no necesita contraseña. Guárdala en un lugar seguro: nadie puede enviarte una nueva.",
+    phone_address_hint: "En el mismo Wi-Fi, abre esta dirección en su navegador:",
     ready: "{name} está lista",
     set_up: "Configurar",
     set_up_your_home: "Configura tu casa",

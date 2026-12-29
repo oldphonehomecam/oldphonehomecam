@@ -14,7 +14,7 @@ impl V {
         // a frozen picture must not pass for a quiet room
         let quiet = clock::mono() - last;
         if c.closed.get() {
-            Some(lost_connection(w().view.live_comes_back_when_the))
+            Some(lost_connection(w().view.live_when_connected))
         } else if opened && quiet > 8.0 {
             // our server ends it after half an hour, outside the home
             let long = !self.ctx.lan.get_untracked() && clock::mono() - began > 1_780.0;
@@ -27,14 +27,14 @@ impl V {
             } else {
                 note(
                     w().view.the_picture_stopped,
-                    fill(w().view.nothing_from_for_8_seconds, &[("name", &name)]),
+                    fill(w().view.nothing_for_8_seconds, &[("name", &name)]),
                     true,
                 )
             })
         } else if !opened && quiet > 20.0 {
             Some(note(
                 fill(w().view.sends_no_live_video, &[("name", &name)]),
-                w().view.its_connected_but_nothing_came,
+                w().view.no_live_video_detail,
                 true,
             ))
         } else {

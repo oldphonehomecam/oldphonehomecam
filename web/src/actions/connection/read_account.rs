@@ -18,7 +18,7 @@ pub(crate) fn read_account(conn: Connection) {
     spawn_local(async move {
         let Ok(me) = me().await else { return };
         if me == Me::LoggedOut {
-            return conn.signed_out(Some(w().settings_page.your_login_has_ended_log));
+            return conn.signed_out(Some(w().settings_page.login_ended));
         }
         cache::put("me", &me);
         ctx.account.set(AccountInfo::from(&me));

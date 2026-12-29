@@ -42,7 +42,7 @@ pub(crate) fn PlayBar(
         <div class="vc" class:on=move || b.shown.get() on:keydown=move |e| b.key(&e) on:focusin=move |_| b.poke()
             on:pointermove=move |e| if e.pointer_type() == "mouse" { b.poke() }>
             <div class="vc-pic" on:click=move |e| b.picture(&e)></div>
-            {move || b.jumped.get().map(|on| view! { <span class="vc-jumped" class:right=on aria-hidden="true">{if on { w().playback.playback_10_s } else { w().playback.playback_10_s_2 }}</span> })}
+            {move || b.jumped.get().map(|on| view! { <span class="vc-jumped" class:right=on aria-hidden="true">{if on { w().playback.forward_10_s } else { w().playback.back_10_s }}</span> })}
             <Show when=move || !quiet.get()>
                 <div class="vc-mid">
                     <button aria-label=w().playback.back_10_seconds on:click=move |_| b.jump(-JUMP)><Skip on=false /></button>

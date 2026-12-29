@@ -25,7 +25,7 @@ crates/storage/src/adapters/sqlite/store_tests.rs 137
 get.sh 143
 web/Cargo.toml 178
 web/src/actions/checks/camera_problems.rs 111
-web/src/actions/checks/problems.rs 143
+web/src/actions/checks/problems.rs 140
 web/src/actions/filming/uploader.rs 120
 web/src/actions/homes/joining.rs 146
 web/src/actions/homes/tile_now.rs 118
@@ -34,7 +34,7 @@ web/src/adapters/microphone.rs 108
 web/src/components/day/hour_bar.rs 112
 web/src/pages/camera_settings/for_all.rs 115
 web/src/pages/camera_settings/layout.rs 110
-web/src/pages/camera_view/blocked.rs 133
+web/src/pages/camera_view/blocked.rs 123
 web/src/pages/camera_view/layout.rs 122
 web/src/pages/camera_view/play_live.rs 101
 web/src/pages/camera_view/save_video.rs 136

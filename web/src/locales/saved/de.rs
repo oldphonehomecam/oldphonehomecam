@@ -4,9 +4,9 @@ use super::Saved;
 
 pub const WORDS: Saved = Saved {
     camera_count: "{name} ({count})",
-    filmed_by_at_movement_from: "Aufgenommen von {camera} in {home}. Bewegung von {time} bis {time4} am {day}.",
+    camera_recap_text: "Der Tag in {home}, aufgenommen von {camera}.",
     recap_of: "{source} · Rückblick vom {date}",
+    recap_text: "Der Tag in {home}. Kameras: {value}.",
+    recording_text: "Aufgenommen von {camera} in {home}. Bewegung von {time} bis {time4} am {day}.",
     recording_title: "{camera} · {day}, {time}",
-    the_day_at_cameras: "Der Tag in {home}. Kameras: {value}.",
-    the_day_at_filmed_by: "Der Tag in {home}, aufgenommen von {camera}.",
 };

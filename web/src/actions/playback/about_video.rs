@@ -25,7 +25,7 @@ pub(crate) fn with_recording(mp4: Vec<u8>, p: &Recording, camera: &str, home: &s
         source: camera.into(),
         home: home.into(),
         comment: fill(
-            w().saved.filmed_by_at_movement_from,
+            w().saved.recording_text,
             &[
                 ("camera", &camera),
                 ("home", &home),
@@ -65,7 +65,7 @@ pub(crate) fn with_camera_day(mp4: Vec<u8>, day: Ms, camera: &str, home: &str, t
         day,
         camera,
         home,
-        fill(w().saved.the_day_at_filmed_by, &[("home", &home), ("camera", &camera)]),
+        fill(w().saved.camera_recap_text, &[("home", &home), ("camera", &camera)]),
         tz,
     )
 }
@@ -89,7 +89,7 @@ pub(crate) fn with_day(mp4: Vec<u8>, r: &DayRecap, home: &str, tz: &str) -> Vec<
         home,
         home,
         fill(
-            w().saved.the_day_at_cameras,
+            w().saved.recap_text,
             &[("home", &home), ("value", &cameras.join(w().shared.list_separator))],
         ),
         tz,

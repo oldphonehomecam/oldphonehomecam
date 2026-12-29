@@ -38,7 +38,7 @@ pub(crate) fn VoiceFields(
             busy.try_set(false);
             let text = r.map_or_else(
                 |e| fill(w().talk.it_wasnt_played, &[("e", &reason(&e))]),
-                |()| w().talk.played_did_you_hear_three.into(),
+                |()| w().talk.test_played.into(),
             );
             ctx.frame.say(text.clone(), false);
             line.try_set(text);
@@ -48,7 +48,7 @@ pub(crate) fn VoiceFields(
     view! {
         <fieldset>
             <legend>{w().talk.your_voice}</legend>
-            <p class="hint">{w().talk.while_you_watch_live_hold}</p>
+            <p class="hint">{w().talk.voice_hint}</p>
             <div class="cs-num">
                 <label for="cs-voice">{w().talk.volume}</label>
                 <select id="cs-voice" aria-describedby="cs-h7" prop:value=move || now().to_string() on:change=move |e| set.run(event_target_value(&e).parse().unwrap_or(VOLUME))>
@@ -58,7 +58,7 @@ pub(crate) fn VoiceFields(
                     <option value="100">{w().talk.loud}</option>
                 </select>
             </div>
-            <p class="hint" id="cs-h7">{w().talk.the_android_app_sets_the}</p>
+            <p class="hint" id="cs-h7">{w().talk.volume_hint}</p>
             <div class="actions">
                 <button type="button" class="secondary" disabled=busy aria-busy=move || busy.get().to_string() on:click=try_it>{w().talk.play_a_test_sound}</button>
                 <span class="hint" role="status">{line}</span>

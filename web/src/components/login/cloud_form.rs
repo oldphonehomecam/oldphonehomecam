@@ -39,12 +39,12 @@ pub(crate) fn CloudForm(on_done: Callback<()>, temporary: Callback<String>, page
                     </div>
                 </Show>
             })}
-            <Show when=move || f.code_step.get() fallback=move || view! { <p class="hint">{fill(w().login.you_stay_logged_in_to, &[("host", &host)])}</p> }>
+            <Show when=move || f.code_step.get() fallback=move || view! { <p class="hint">{fill(w().login.stays_logged_in, &[("host", &host)])}</p> }>
                 <button type="button" class="quiet" on:click=back>{w().login.use_another_password}</button>
             </Show>
         </form>
         <div class="login-foot">
-            {page.then(|| view! { <p class="hint at-home">{w().login.at_home_on_the_home}</p> })}
+            {page.then(|| view! { <p class="hint at-home">{w().login.at_home_hint}</p> })}
             {email_opener(f, panel, EmailPanelKind::Forgot, w().login.forgot_the_password)}
             {email_opener(f, panel, EmailPanelKind::Signup, w().auth.signup)}
         </div>

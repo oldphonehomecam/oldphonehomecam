@@ -10,9 +10,9 @@ impl LoginRefusal {
     /// its own counting line.
     pub(crate) fn line(self, lan: bool) -> String {
         let after = |left: u32| match left {
-            2 => w().login.login_2_more_wrong_tries_and,
-            1 => w().login.login_1_more_wrong_try_and,
-            0 => w().login.from_now_on_each_wrong,
+            2 => w().login.two_tries_left,
+            1 => w().login.one_try_left,
+            0 => w().login.no_tries_left,
             _ => w().login.check_it_and_try_again,
         };
         match self {
@@ -29,11 +29,11 @@ impl LoginRefusal {
                 } else {
                     String::new()
                 };
-                fill(w().login.that_code_didnt_work_codes, &[("more", &more)])
+                fill(w().login.wrong_code, &[("more", &more)])
             }
             Self::Unreachable if lan => w().login.couldnt_reach_the_home_computer.into(),
-            Self::Unreachable => w().login.cant_connect_right_now_check.into(),
-            Self::Failed if lan => w().login.something_went_wrong_on_the.into(),
+            Self::Unreachable => w().login.cant_connect.into(),
+            Self::Failed if lan => w().login.home_computer_failed.into(),
             Self::Failed => w().login.something_went_wrong_try_again.into(),
             Self::CodeNeeded | Self::Wait(_) => String::new(),
         }
@@ -47,13 +47,13 @@ pub(crate) fn wait_line(s: u64) -> String {
     } else {
         fill(w().login.wait_minutes, &[("minutes", &s.div_ceil(60))])
     };
-    fill(w().login.too_many_wrong_tries_you, &[("when", &when)])
+    fill(w().login.too_many_tries, &[("when", &when)])
 }
 
 /// The sentence for a failure nothing more specific fits.
 pub(crate) fn login_failure(failure: &Failure) -> &'static str {
     match failure {
-        Failure::Unreachable => w().login.cant_connect_right_now_check,
+        Failure::Unreachable => w().login.cant_connect,
         Failure::Refused(Reason::NoEmail) => w().auth.email_unavailable,
         _ => w().login.something_went_wrong_try_again,
     }

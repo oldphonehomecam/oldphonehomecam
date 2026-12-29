@@ -9,12 +9,10 @@ use protocol::Reason;
 pub(crate) fn why(failure: &Failure) -> String {
     let words = &w().settings;
     match failure {
-        Failure::Unreachable => words.the_connection_was_lost_try.into(),
+        Failure::Unreachable => words.connection_lost.into(),
         Failure::Refused(Reason::HomeOffline) => words.the_home_computer_is_offline.into(),
-        Failure::Refused(Reason::Wait { seconds }) => {
-            fill(words.too_many_wrong_tries_wait, &[("value", &format!("{seconds} s"))])
-        }
-        Failure::Refused(Reason::LoginNeeded | Reason::FreshLoginNeeded) => words.your_login_ended_log_in.into(),
+        Failure::Refused(Reason::Wait { seconds }) => fill(words.too_many_tries, &[("value", &format!("{seconds} s"))]),
+        Failure::Refused(Reason::LoginNeeded | Reason::FreshLoginNeeded) => words.login_ended.into(),
         Failure::Refused(Reason::NameLength { .. }) => words.that_name_is_too_long.into(),
         Failure::Refused(Reason::Failed { .. } | Reason::BadRequest | Reason::Unknown) => {
             words.something_went_wrong_try_again.into()

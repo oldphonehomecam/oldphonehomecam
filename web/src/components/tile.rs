@@ -42,7 +42,7 @@ pub(crate) fn flag(t: TileNow) -> Option<AnyView> {
     if t.off.get() {
         Some(view! { <span class="flag bad">{icon::offline()}{w().tiles.offline}</span> }.into_any())
     } else if t.joining.get() {
-        Some(view! { <span class="flag">{w().tiles.joining_2}</span> }.into_any())
+        Some(view! { <span class="flag">{w().tiles.joining_flag}</span> }.into_any())
     } else if t.records.get() {
         Some(view! { <span class="flag rec">{w().tiles.recording}</span> }.into_any())
     } else {

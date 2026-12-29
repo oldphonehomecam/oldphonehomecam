@@ -18,16 +18,14 @@ impl ThisCamera {
         let home = self.home_name.get();
         if let Some(note) = self.off_note.get().filter(|_| !self.on.get()) {
             let line = match note {
-                OffNote::Stopped => w().camera_page.you_stopped_it_nothing_is.to_string(),
-                OffNote::Failed(Why::Gone) => w().camera_trouble.the_camera_was_unplugged_or.into(),
-                OffNote::Failed(Why::NoVideo) => w().camera_trouble.the_camera_gave_no_video.into(),
-                OffNote::Failed(Why::Replaced) => w().camera_trouble.it_was_started_again_somewhere.into(),
+                OffNote::Stopped => w().camera_page.stopped_note.to_string(),
+                OffNote::Failed(Why::Gone) => w().camera_trouble.stopped_camera_gone.into(),
+                OffNote::Failed(Why::NoVideo) => w().camera_trouble.stopped_no_video.into(),
+                OffNote::Failed(Why::Replaced) => w().camera_trouble.stopped_replaced.into(),
                 OffNote::Failed(Why::Removed) => fill(w().camera_trouble.removed, &[("home", &home)]),
-                OffNote::Failed(Why::Encoder(e)) => {
-                    fill(w().camera_trouble.this_browser_couldnt_make_the, &[("e", &reason(&e))])
-                }
-                OffNote::NotIn { was: true } => fill(w().camera_trouble.not_in_any_more_nobody, &[("home", &home)]),
-                OffNote::NotIn { was: false } => fill(w().camera_trouble.not_in_nobody_sees_its, &[("home", &home)]),
+                OffNote::Failed(Why::Encoder(e)) => fill(w().camera_trouble.stopped_encoder, &[("e", &reason(&e))]),
+                OffNote::NotIn { was: true } => fill(w().camera_trouble.not_in_any_more, &[("home", &home)]),
+                OffNote::NotIn { was: false } => fill(w().camera_trouble.not_in_home, &[("home", &home)]),
             };
             return (false, line);
         }
@@ -35,9 +33,9 @@ impl ThisCamera {
             return (
                 true,
                 if e == Failure::NoRoom {
-                    w().camera_trouble.this_device_is_full_make.into()
+                    w().camera_trouble.device_full.into()
                 } else {
-                    fill(w().camera_trouble.it_cant_save_videos_on, &[("e", &reason(&e))])
+                    fill(w().camera_trouble.save_failed, &[("e", &reason(&e))])
                 },
             );
         }
@@ -58,10 +56,10 @@ impl ThisCamera {
             );
         }
         match s.conn.get() {
-            Conn::Waiting => (true, w().camera_trouble.one_step_left_on_your.into()),
-            Conn::Away => (true, fill(w().camera_trouble.it_cant_reach_it_keeps, &[("to", &to)])),
-            Conn::Refused(Reason::OtherVersion) => (true, w().camera_trouble.this_page_is_out_of.into()),
-            Conn::Refused(Reason::NotAtHome) => (true, w().camera_trouble.this_device_isnt_on_the.into()),
+            Conn::Waiting => (true, w().camera_trouble.waits_to_be_added.into()),
+            Conn::Away => (true, fill(w().camera_trouble.unreachable_keeps_videos, &[("to", &to)])),
+            Conn::Refused(Reason::OtherVersion) => (true, w().camera_trouble.page_out_of_date.into()),
+            Conn::Refused(Reason::NotAtHome) => (true, w().camera_trouble.not_at_home.into()),
             Conn::Refused(e) => (
                 true,
                 fill(

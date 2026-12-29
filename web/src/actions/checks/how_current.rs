@@ -22,7 +22,7 @@ pub(crate) fn how_current(ctx: Ctx, n: Checks) -> Option<Current> {
             "unknown",
             headline,
             fill(
-                w().health.last_checked_2,
+                w().health.last_checked_sentence,
                 &[("time", &since(ctx.listed_at.get(), &home.tz()))],
             ),
             false,
@@ -33,7 +33,7 @@ pub(crate) fn how_current(ctx: Ctx, n: Checks) -> Option<Current> {
             (
                 "unknown",
                 w().health.couldnt_check,
-                w().health.the_cameras_may_still_work.into(),
+                w().health.check_failed_detail.into(),
                 true,
             )
         } else {

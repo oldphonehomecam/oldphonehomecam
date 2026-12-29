@@ -39,18 +39,18 @@ pub(crate) fn no_home_yet(
     let l = lacks.get()?;
     Some(match l {
         Lacks::Searching => view! { <p class="lead">{w().camera_page.looking_for_your_home}</p> }.into_any(),
-        Lacks::Down => view! { <p class="lead">{w().camera_trouble.it_can_start_once_the}</p> }.into_any(),
+        Lacks::Down => view! { <p class="lead">{w().camera_trouble.waits_for_home}</p> }.into_any(),
         Lacks::Login => view! {
-            <p>{w().camera_trouble.log_in_first_so_that}</p>
+            <p>{w().camera_trouble.log_in_to_join}</p>
             <LoginForm on_done=logged_in />
-            <p class="hint at-home">{w().camera_trouble.no_account_at_home_on}</p>
+            <p class="hint at-home">{w().camera_trouble.no_account_hint}</p>
         }
         .into_any(),
         Lacks::Pick => view! { <h2>{w().camera_page.where_is_this_device}</h2>{pick_home(homes.get())} }.into_any(),
-        Lacks::Foreign => view! { <h2>{w().camera_trouble.that_home_isnt_in_this}</h2><p>{w().camera_page.record_for_one_of_yours}</p>{pick_home(homes.get())} }.into_any(),
+        Lacks::Foreign => view! { <h2>{w().camera_trouble.home_not_in_account}</h2><p>{w().camera_page.home_not_in_account_hint}</p>{pick_home(homes.get())} }.into_any(),
         Lacks::NoHome => {
-            view! { <h2>{w().camera_page.add_your_first_camera_from}</h2><p>{w().camera_page.it_gets_your_home_ready}</p><a class="button" href="/watch">{w().shared.your_cameras}</a> }.into_any()
+            view! { <h2>{w().camera_page.first_camera_hint}</h2><p>{w().camera_page.first_camera_detail}</p><a class="button" href="/watch">{w().shared.your_cameras}</a> }.into_any()
         }
-        Lacks::NotFound => view! { <h2>{w().camera_trouble.this_page_cant_find_your}</h2><p>{w().camera_page.on_this_device_on_the}</p> }.into_any(),
+        Lacks::NotFound => view! { <h2>{w().camera_trouble.home_not_found}</h2><p>{w().camera_page.home_not_found_hint}</p> }.into_any(),
     })
 }

@@ -33,7 +33,7 @@ impl ComputerSay {
 
     pub(crate) fn act(self, id: String, what: ComputerAct, done: String) {
         let Some(c) = self.ctx.client.get_untracked() else {
-            return self.err.set(w().computers.not_connected_try_again_in.into());
+            return self.err.set(w().computers.not_connected.into());
         };
         if self.busy.get_untracked() {
             return;
@@ -75,7 +75,7 @@ pub(crate) fn computer_line(ctx: Ctx, c: &ComputerHealth, tz: &str) -> String {
     let what = match (c.main, c.in_charge) {
         (true, true) => w().computers.main_computer,
         (true, false) => w().computers.main_computer_not_in_charge,
-        (false, true) => w().computers.in_charge_while_the_main,
+        (false, true) => w().computers.spare_in_charge,
         (false, false) => w().computers.spare,
     };
     if !c.online {

@@ -89,9 +89,9 @@ impl ThisCamera {
                     }
                     Err(e) => {
                         self.start_err.set(Some(if e == Failure::OtherTab {
-                            w().camera_trouble.this_browser_already_runs_a.into()
+                            w().camera_trouble.other_tab.into()
                         } else {
-                            fill(w().camera_trouble.couldnt_start_the_camera_try, &[("e", &reason(&e))])
+                            fill(w().camera_trouble.start_failed, &[("e", &reason(&e))])
                         }));
                         self.show();
                     }

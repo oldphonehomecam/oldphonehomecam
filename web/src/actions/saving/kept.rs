@@ -47,7 +47,7 @@ pub(crate) fn lost<S: Store>(store: &S, of: &[S::C], maybe: bool) {
         &[("whose", &whose), ("fields", &and(&fields))],
     );
     let text = if maybe {
-        fill(w().settings.it_isnt_known_if_this, &[("what", &what)])
+        fill(w().settings.unknown_if_saved, &[("what", &what)])
     } else {
         fill(w().settings.this_wasnt_saved, &[("what", &what)])
     };

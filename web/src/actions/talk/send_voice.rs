@@ -53,17 +53,17 @@ impl Talking {
         let pcm = mic
             .finish()
             .await
-            .map_err(|e| fill(w().talk.couldnt_record_it_try_again, &[("value", &reason(&e))]))?;
+            .map_err(|e| fill(w().talk.record_failed, &[("value", &reason(&e))]))?;
         let secs = pcm.len() as f64 / f64::from(RATE);
         if secs < LEAST_S {
-            return Err(w().talk.that_was_too_short_hold.into());
+            return Err(w().talk.too_short.into());
         }
         let c = self
             .ctx
             .client
             .try_get_untracked()
             .flatten()
-            .ok_or_else(|| w().talk.not_connected_try_again_when)?;
+            .ok_or_else(|| w().talk.not_connected)?;
         let (Some(home_id), Some(id)) = (self.home_id.try_get_value(), self.id.try_get_value()) else {
             return Err(String::new());
         };

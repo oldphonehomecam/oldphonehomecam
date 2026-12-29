@@ -42,7 +42,7 @@ pub(crate) fn ZoneRow(home: HomeCtx, several: bool) -> impl IntoView {
                 <fieldset disabled=move || why.with(Option::is_some) || op.busy.get()>
                     <Zones id=home.info.with_untracked(|s| format!("home-tz-{}", s.id)) value=tz />
                 </fieldset>
-                <p class="hint">{w().settings_page.video_times_and_the_daily}</p>
+                <p class="hint">{w().settings_page.timezone_hint}</p>
                 {op.error()}
             </Fold>
         </li>
@@ -117,7 +117,7 @@ pub(crate) fn DeleteRow(home: HomeCtx) -> impl IntoView {
     let name = move || home.info.with(|s| s.name.clone());
     view! {
         <li>
-            <Fold title=Signal::derive(move || fill(w().settings_page.delete, &[("name", &name())])) line=Signal::stored(w().settings_page.with_its_cameras_and_all.to_string()) open=open>
+            <Fold title=Signal::derive(move || fill(w().settings_page.delete, &[("name", &name())])) line=Signal::stored(w().settings_page.delete_home_line.to_string()) open=open>
                 <Ask question=fill(w().settings_page.delete_home_confirm, &[("name", &home.info.with_untracked(|s| s.name.clone()))]) keep=w().shared.keep_it act=w().shared.delete acting=w().settings_page.deleting
                     busy=op.busy.into() error=op.err on_keep=Callback::new(move |()| open.set(false)) on_act=erase />
             </Fold>

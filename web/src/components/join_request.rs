@@ -54,7 +54,7 @@ pub(crate) fn join_actions(j: Joining) -> AnyView {
     match (j.blocked(), stage.get()) {
         (Some(why), _) => view! { <p class="hint">{why}</p> }.into_any(),
         (None, JoinStage::Refusing) => view! {
-            <Ask question=fill(w().tiles.turn_away_to_ask_again, &[("name", &name.get_untracked())]) keep=w().tiles.keep_it_waiting act=w().tiles.turn_away acting=w().tiles.turning_away
+            <Ask question=fill(w().tiles.turn_away_question, &[("name", &name.get_untracked())]) keep=w().tiles.keep_it_waiting act=w().tiles.turn_away acting=w().tiles.turning_away
                 busy=busy.into() error=err on_keep=Callback::new(move |()| ask.close()) on_act=Callback::new(move |()| j.act(false)) />
         }
         .into_any(),

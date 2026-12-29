@@ -19,7 +19,7 @@ pub(crate) fn voice(f: CameraForm) -> impl IntoView {
         n => fill(w().camera_settings.volume_percent, &[("n", &n)]),
     });
     view! {
-        <Fold title=Signal::stored(w().camera_settings.your_voice_there_2.to_string()) line=line open=open>
+        <Fold title=Signal::stored(w().camera_settings.your_voice_there_heading.to_string()) line=line open=open>
             <fieldset class="voice" disabled=f.off>
                 <VoiceFields home_id=Signal::derive(move || f.home.info.with(|s| s.id.clone())) id=f.id.get_value() volume=now set=Callback::new(move |v| f.s.choose(CameraSet::Voice(Some(v)))) />
             </fieldset>
@@ -33,7 +33,7 @@ pub(crate) fn secs(s: u32) -> String {
     if s >= 60 && s.is_multiple_of(60) {
         fill(w().retention.min, &[("value", &(s / 60))])
     } else {
-        fill(w().camera_settings.s, &[("s", &s)])
+        fill(w().camera_settings.seconds_short, &[("s", &s)])
     }
 }
 
@@ -55,15 +55,15 @@ pub(crate) fn more(f: CameraForm) -> impl IntoView {
         Between::Video { .. } => w().camera_settings.low_quality_video.into(),
     };
     view! {
-        <Fold title=Signal::stored(w().camera_settings.more.to_string()) line=Signal::stored(w().camera_settings.pictures_a_second_seconds_before.to_string()) open=open>
-            {choices(w().camera_settings.pictures_a_second_2, list(&[5, 10, 15, 30], |n| n.to_string()), s.get(|v| v.1.fps), ToString::to_string, f.off, move |n| s.choose(CameraSet::Fps(n)))}
-            <p class="hint">{w().retention.fewer_use_less_space_and}</p>
+        <Fold title=Signal::stored(w().camera_settings.more.to_string()) line=Signal::stored(w().camera_settings.more_line.to_string()) open=open>
+            {choices(w().camera_settings.pictures_a_second_heading, list(&[5, 10, 15, 30], |n| n.to_string()), s.get(|v| v.1.fps), ToString::to_string, f.off, move |n| s.choose(CameraSet::Fps(n)))}
+            <p class="hint">{w().retention.pictures_a_second_hint}</p>
             {s.note(2)}
-            {choices(w().camera_settings.a_video_starts_this_long, list(&[0, 5, 10, 20, 30], secs), s.get(|v| v.1.pre_roll_s), |n| secs(*n), f.off, move |n| s.choose(CameraSet::Before(n)))}
+            {choices(w().camera_settings.start_before_heading, list(&[0, 5, 10, 20, 30], secs), s.get(|v| v.1.pre_roll_s), |n| secs(*n), f.off, move |n| s.choose(CameraSet::Before(n)))}
             {s.note(3)}
-            {choices(w().camera_settings.and_goes_on_this_long, list(&[5, 10, 20, 30], secs), s.get(|v| v.1.post_roll_s), |n| secs(*n), f.off, move |n| s.choose(CameraSet::After(n)))}
+            {choices(w().camera_settings.go_on_after_heading, list(&[5, 10, 20, 30], secs), s.get(|v| v.1.post_roll_s), |n| secs(*n), f.off, move |n| s.choose(CameraSet::After(n)))}
             {s.note(4)}
-            {choices(w().camera_settings.between_videos_a_picture_every, every, s.get(|v| v.1.between), odd, f.off, move |b| s.choose(CameraSet::Between(b)))}
+            {choices(w().camera_settings.pictures_between_videos_heading, every, s.get(|v| v.1.between), odd, f.off, move |b| s.choose(CameraSet::Between(b)))}
             {s.note(5)}
         </Fold>
     }

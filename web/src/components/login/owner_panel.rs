@@ -51,7 +51,7 @@ pub(crate) fn NoOwner(here: bool, keys: Callback<leptos::ev::KeyboardEvent>, on_
     view! {
         <div class="panel login" on:keydown=move |e| keys.run(e)>
             <h2>{w().login.no_owner_password_yet}</h2>
-            <p>{w().login.until_its_set_anyone_on}</p>
+            <p>{w().login.no_owner_password_hint}</p>
             {(!here).then(|| view! { <p>{rich(w().login.set_owner_here, |key| (key == "address").then(|| view! { <code>{format!("http://localhost:{port}")}</code> }.into_any()))}</p> })}
             <div class="actions">
                 {here.then(|| view! { <a class="button" href="/">{w().login.set_it_now}</a> })}
@@ -71,7 +71,7 @@ pub(crate) fn OwnerForm(
     view! {
         <form class="panel login" on:submit=move |e| { e.prevent_default(); f.submit(on_done, None); } on:keydown=move |e| keys.run(e) novalidate>
             <h2>{w().page.owner_log_in}</h2>
-            <p>{w().login.the_owner_adds_cameras_and}</p>
+            <p>{w().login.owner_hint}</p>
             {password_field(f)}
             {f.messages()}
             <div class="actions">

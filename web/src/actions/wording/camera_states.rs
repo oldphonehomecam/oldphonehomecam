@@ -29,7 +29,7 @@ pub(crate) fn camera_now(ctx: Ctx, c: &domain::CameraHealth, tz: &str) -> String
             w().health.offline
         };
         let seen = if c.seen > 0 {
-            fill(w().camera_health.last_heard_2, &[("time", &ctx.ago(c.seen, tz))])
+            fill(w().camera_health.last_heard_suffix, &[("time", &ctx.ago(c.seen, tz))])
         } else {
             String::new()
         };
@@ -58,7 +58,7 @@ pub(crate) fn camera_now(ctx: Ctx, c: &domain::CameraHealth, tz: &str) -> String
         w().health.connected.into()
     } else {
         fill(
-            w().health.connected_2,
+            w().health.connected_with,
             &[("value", &parts.join(w().shared.list_separator))],
         )
     }

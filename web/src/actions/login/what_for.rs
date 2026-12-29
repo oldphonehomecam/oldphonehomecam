@@ -25,7 +25,7 @@ pub(crate) fn what_for() -> String {
         (Some(target), _) if target.settings => w().login.to_open_this_cameras_settings.into(),
         (Some(target), _) if target.video.is_some() => w().login.to_see_this_video.into(),
         (Some(_), None) => w().login.to_see_this_camera.into(),
-        (Some(_), Some(d)) => fill(w().login.to_see_this_camera_2, &[("value", &d)]),
+        (Some(_), Some(d)) => fill(w().login.to_see_this_camera_day, &[("value", &d)]),
         (None, Some(d)) => fill(w().login.to_see, &[("value", &d)]),
         (None, None) => w().login.to_see_your_cameras.into(),
     }

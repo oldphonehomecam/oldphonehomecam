@@ -30,7 +30,7 @@ pub(crate) fn Header(
                 Some((to, go)) => view! {
                     <button class="bare back" aria-label=move || fill(w().shared.parts_back_to, &[("value", &to.get())]) title=move || to.get() on:click=move |_| go.run(())>{icon::back()}</button>
                 }.into_any(),
-                None => view! { <a class="mark" href="/watch" aria-label=w().shared.parts_old_phone_home_camera_to on:click=top><img src="/icons/icon.svg" alt="" width="28" height="28" /></a> }.into_any(),
+                None => view! { <a class="mark" href="/watch" aria-label=w().shared.logo_to_top on:click=top><img src="/icons/icon.svg" alt="" width="28" height="28" /></a> }.into_any(),
             }}
             <h1 id=id tabindex="-1" class:first=is_first>
                 <span translate="no">{title}</span>

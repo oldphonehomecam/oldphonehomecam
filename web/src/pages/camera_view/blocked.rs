@@ -42,22 +42,22 @@ impl V {
         if self.ctx.starting.get() {
             Some(note(w().view.connecting, "", false))
         } else if !self.ctx.connected.get() {
-            Some(lost_connection(w().view.live_comes_back_when_the))
+            Some(lost_connection(w().view.live_when_connected))
         } else if plan_ended(self.ctx).is_some() {
             Some(note(
                 if android::in_app() {
-                    w().view.live_video_is_off_for
+                    w().view.live_off_account
                 } else {
-                    w().view.live_video_is_off_since
+                    w().view.live_off_plan_ended
                 },
-                w().view.its_videos_below_play_as,
+                w().view.videos_below_play,
                 false,
             ))
         } else if self.ctx.quota_hit.get() {
             Some(note(
-                w().view.this_months_viewing_is_used,
+                w().view.viewing_used_up,
                 fill(
-                    w().view.pictures_and_videos_are_back,
+                    w().view.viewing_back_on,
                     &[("value", &crate::actions::homes::plan::next_month(self.ctx))],
                 ),
                 false,
@@ -70,17 +70,17 @@ impl V {
             } else {
                 w().health.home_computer_offline.into()
             };
-            Some(note(title, w().view.check_that_its_on_and, false))
+            Some(note(title, w().view.computer_offline_todo, false))
         } else if retired {
             Some(note(
                 fill(w().view.is_put_away, &[("name", &name)]),
-                w().view.its_videos_below_play_as,
+                w().view.videos_below_play,
                 false,
             ))
         } else if seen <= 0 {
             Some(note(
                 fill(w().view.hasnt_connected_yet, &[("name", &name)]),
-                w().view.check_that_its_on_and_2,
+                w().view.never_connected_todo,
                 false,
             ))
         } else {
@@ -107,35 +107,25 @@ impl V {
 
 /// A video's problem, on the picture.
 pub(crate) fn past_error(error: &VideoProblem, name: &str) -> Note {
-    let unsupported = || {
-        note(
-            w().view.this_browser_cant_play_this,
-            w().view.try_another_browser_or_save,
-            false,
-        )
-    };
-    let missing = || {
-        note(
-            w().view.this_browser_cant_play_these,
-            w().view.use_the_latest_safari_chrome,
-            false,
-        )
-    };
+    let unsupported = || note(w().view.browser_cant_play_video, w().view.cant_play_video_hint, false);
+    let missing = || note(w().view.browser_cant_play_videos, w().view.latest_browser_hint, false);
     let failed = |line| note(w().view.this_video_didnt_play, line, true);
     match error {
-        VideoProblem::Gone => note(w().view.this_video_is_gone, w().view.it_was_deleted_to_make, false),
-        VideoProblem::HomeOffline => note(w().view.this_video_is_on_the, w().view.it_plays_when_the_home, false),
-        VideoProblem::CameraOffline => note(
-            fill(w().view.this_video_is_on, &[("name", &name)]),
-            fill(w().view.is_offline_it_plays_when, &[("name", &name)]),
+        VideoProblem::Gone => note(w().view.this_video_is_gone, w().view.deleted_for_room, false),
+        VideoProblem::HomeOffline => note(
+            w().view.video_on_home_computer,
+            w().view.plays_when_computer_back,
             false,
         ),
-        VideoProblem::Other(Failure::MissingPiece) => note(
-            w().view.part_of_this_video_didnt,
-            w().view.the_connection_may_be_slow,
-            true,
+        VideoProblem::CameraOffline => note(
+            fill(w().view.this_video_is_on, &[("name", &name)]),
+            fill(w().view.plays_when_camera_back, &[("name", &name)]),
+            false,
         ),
-        VideoProblem::Other(Failure::Unreachable) => lost_connection(w().view.the_video_plays_when_the),
+        VideoProblem::Other(Failure::MissingPiece) => {
+            note(w().view.video_part_missing, w().view.the_connection_may_be_slow, true)
+        }
+        VideoProblem::Other(Failure::Unreachable) => lost_connection(w().view.plays_when_connected),
         VideoProblem::MissingMediaSource => missing(),
         VideoProblem::UnsupportedCodec => unsupported(),
         VideoProblem::MissingSourceBuffer | VideoProblem::BufferFull | VideoProblem::Other(_) => {

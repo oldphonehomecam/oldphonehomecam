@@ -29,7 +29,7 @@ pub(crate) fn PasswordRow() -> impl IntoView {
             if adding() {
                 String::new()
             } else {
-                w().account.for_this_account_and_for.to_string()
+                w().account.change_password_line.to_string()
             }
         } else {
             done.get()
@@ -50,7 +50,7 @@ pub(crate) fn PasswordRow() -> impl IntoView {
                 {move || (!adding()).then(|| c.input("pw-now", w().account.password_now, "current-password", now))}
                 {c.input("pw-new", w().account.new_password, "new-password", new)}
                 <label class="check"><input type="checkbox" prop:checked=shown on:change=move |e| shown.set(event_target_checked(&e)) />{w().account.show_passwords}</label>
-                <p class="hint">{w().account.every_other_device_is_logged_2}</p>
+                <p class="hint">{w().account.change_password_hint}</p>
                 {c.error("pw-submit")}
                 <div class="actions">
                     <button type="submit" id="pw-submit" disabled=busy aria-busy=move || busy.get().to_string()>

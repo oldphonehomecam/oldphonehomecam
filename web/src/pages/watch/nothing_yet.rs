@@ -16,8 +16,8 @@ use protocol::answers::CreatedHome;
 pub(crate) fn NoCloud() -> impl IntoView {
     focus_soon("#page-title");
     view! {
-        <Header title=Signal::stored(w().watch.watch_on_your_home_wi.to_string()) id="page-title"><HomeControl /></Header>
-        <p class="lead">{w().watch.this_account_keeps_nothing_in}</p>
+        <Header title=Signal::stored(w().watch.watch_at_home.to_string()) id="page-title"><HomeControl /></Header>
+        <p class="lead">{w().watch.nothing_in_cloud}</p>
         <A href=android::settings_url() attr:class="button secondary">{w().settings.title}</A>
     }
 }
@@ -43,7 +43,7 @@ pub(crate) fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
             view! {
                 <div class="empty">
                     <h2>{w().watch.make_your_first_camera}</h2>
-                    <p>{w().watch.an_old_android_phone_will}</p>
+                    <p>{w().watch.first_camera_hint}</p>
                     <div class="actions">
                         <button type="button" id="first-camera" disabled=op.busy aria-busy=move || op.busy.get().to_string() on:click=add>{move || if op.busy.get() { w().watch.one_moment } else { w().shared.add_camera }}</button>
                     </div>
@@ -52,7 +52,7 @@ pub(crate) fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
             }
             .into_any()
         } else {
-            view! { <div class="empty"><h2>{w().watch.no_cameras_yet}</h2><p>{w().watch.install_old_phone_home_camera}</p></div> }.into_any()
+            view! { <div class="empty"><h2>{w().watch.no_cameras_yet}</h2><p>{w().watch.install_home_computer_hint}</p></div> }.into_any()
         }
     }
 }

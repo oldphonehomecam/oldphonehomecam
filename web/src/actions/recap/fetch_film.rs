@@ -65,10 +65,7 @@ impl FilmFile {
                     url.set(Some(u));
                     self.done(then);
                 }
-                Err(e) => line.set(Some((
-                    fill(w().recap.the_film_didnt_come_try, &[("value", &reason(&e))]),
-                    true,
-                ))),
+                Err(e) => line.set(Some((fill(w().recap.film_failed, &[("value", &reason(&e))]), true))),
             }
         });
     }
@@ -88,9 +85,7 @@ impl FilmFile {
         };
         spawn_local(async move {
             match files::share(&[f], &title.get_value()).await {
-                Err(e) if e != Failure::Cancelled => {
-                    line.try_set(Some((w().recap.it_couldnt_be_shared_save.to_string(), true)))
-                }
+                Err(e) if e != Failure::Cancelled => line.try_set(Some((w().recap.share_failed.to_string(), true))),
                 _ => line.try_set(None),
             };
         });

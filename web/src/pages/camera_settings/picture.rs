@@ -36,7 +36,7 @@ pub(crate) fn looks(f: CameraForm) -> impl IntoView {
     view! {
         <Show when=move || can.get()>
             <li>
-                <Switch id="cs-look" title=Signal::stored(w().camera_settings.say_what_moves_2.to_string()) line=Signal::stored(w().camera_settings.a_person_a_pet_a.to_string())
+                <Switch id="cs-look" title=Signal::stored(w().camera_settings.say_what_moves_heading.to_string()) line=Signal::stored(w().camera_settings.say_what_moves_line.to_string())
                     on=f.s.get(|v| v.1.recognise) off=f.off set=Callback::new(move |on| f.s.choose(CameraSet::Look(on))) />
                 {all.note(LOOK)}
             </li>
@@ -65,7 +65,7 @@ pub(crate) fn turned(f: CameraForm) -> impl IntoView {
     };
     view! {
         <Fold title=Signal::stored(w().camera_settings.if_the_picture_is_turned.to_string()) line=Signal::derive(move || words(now.get())) open=open>
-            <p class="hint">{w().camera_settings.fix_it_if_the_video}</p>
+            <p class="hint">{w().camera_settings.picture_turned_hint}</p>
             {choices(w().camera_settings.the_picture, || orientation().iter().map(|(s, w)| (*s, (*w).to_string(), "")).collect(), now, |_| String::new(), f.off, move |s| f.s.choose(CameraSet::Orientation(s)))}
         </Fold>
         {f.s.note(8)}

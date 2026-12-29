@@ -40,7 +40,7 @@ pub fn CameraPage() -> impl IntoView {
         <div class="camera-page" class:on=move || c.on.get() class:login-page=move || lacks.get() == Some(Lacks::Login)>
             <div class="camera-head">
                 <h1 id="camera-h1" tabindex="-1">{move || if c.on.get() { view! { <span translate="no">{c.name.get().trim().to_string()}</span> }.into_any() } else { w().shared.use_as_camera.into_any() }}</h1>
-                {move || shown().then(|| view! { <p class="lead">{rich(w().camera_page.href_home, |key| (key == "home").then(|| view! { <span translate="no">{c.home_name.get()}</span> }.into_any()))}</p> })}
+                {move || shown().then(|| view! { <p class="lead">{rich(w().camera_page.for_home, |key| (key == "home").then(|| view! { <span translate="no">{c.home_name.get()}</span> }.into_any()))}</p> })}
                 {move || c.home.get().filter(|_| !lan.get() && !c.on.get()).and_then(|h| elsewhere(&h.id, homes.get()))}
             </div>
             {move || no_home_yet(lacks, homes, logged_in)}

@@ -59,8 +59,8 @@ pub(crate) fn live_on_open(v: V, live: bool) {
             v.start_live();
         } else if save_data() && v.can_live(false) {
             v.stage.note.set(Some(note(
-                w().view.pick_a_video_below_or_2,
-                w().view.live_doesnt_start_by_itself,
+                w().view.pick_a_video_heading,
+                w().view.live_data_saver,
                 false,
             )));
         }

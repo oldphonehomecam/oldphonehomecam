@@ -29,7 +29,7 @@ impl Look<'_> {
                 true,
                 fill(w().camera_health.hasnt_connected_yet, &[("name", &c.name)]),
                 String::new(),
-                w().camera_health.check_that_its_on_and_2,
+                w().camera_health.never_connected_todo,
                 lead,
             );
             return;
@@ -72,11 +72,11 @@ impl Look<'_> {
             self.add(
                 false,
                 fill(
-                    w().camera_health.no_picture_from_since,
+                    w().camera_health.no_picture_since,
                     &[("name", &c.name), ("time", &since(at, self.tz))],
                 ),
-                w().camera_health.its_connected_but_sends_none.into(),
-                w().camera_health.check_that_nothing_else_uses,
+                w().camera_health.no_picture_detail.into(),
+                w().camera_health.no_picture_todo,
                 Lead::Camera(c.id.clone()),
             );
         }
@@ -89,10 +89,10 @@ impl Look<'_> {
             self.add(
                 false,
                 fill(
-                    w().camera_health.has_battery_and_isnt_plugged,
+                    w().camera_health.low_battery,
                     &[("name", &c.name), ("value2", &p.battery.unwrap_or(0))],
                 ),
-                w().camera_health.it_stops_recording_when_the.into(),
+                w().camera_health.low_battery_detail.into(),
                 w().camera_health.plug_it_in,
                 Lead::Camera(c.id.clone()),
             );
@@ -100,8 +100,8 @@ impl Look<'_> {
             self.add(
                 false,
                 fill(w().camera_health.is_hot, &[("name", &c.name)]),
-                w().camera_health.it_records_at_lower_quality.into(),
-                w().camera_health.move_it_out_of_the,
+                w().camera_health.hot_detail.into(),
+                w().camera_health.hot_todo,
                 Lead::Camera(c.id.clone()),
             );
         }
@@ -113,12 +113,12 @@ pub(crate) fn offline_words(c: &CameraHealth) -> (String, String) {
     let p = c.power.unwrap_or_default();
     match p.battery {
         Some(b) if b <= 20 && p.charging != Some(true) => (
-            fill(w().camera_health.its_battery_was_at_and, &[("b", &b)]),
-            w().camera_health.plug_it_in_and_start.into(),
+            fill(w().camera_health.battery_ran_out_detail, &[("b", &b)]),
+            w().camera_health.battery_ran_out_todo.into(),
         ),
         _ => (
-            w().camera_health.a_phone_or_laptop_goes.into(),
-            w().camera_health.check_that_its_on_plugged.into(),
+            w().camera_health.offline_detail.into(),
+            w().camera_health.offline_todo.into(),
         ),
     }
 }

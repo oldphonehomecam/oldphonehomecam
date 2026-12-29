@@ -78,7 +78,7 @@ impl NewHome {
             <p class="lead">{w().setup.this_computer_keeps_your_cameras}</p>
             <form novalidate on:submit=submit>
                 {self.field("home-name", w().setup.name_of_the_home, w().setup.the_family_sees_it, name, "off")}
-                {self.field("home-pw", w().setup.owner_password, w().setup.at_least_10_characters_its, password, "new-password")}
+                {self.field("home-pw", w().setup.owner_password, w().setup.owner_password_hint, password, "new-password")}
                 {self.field("home-pw2", w().setup.the_same_password_again, "", again, "new-password")}
                 <label class="check"><input type="checkbox" prop:checked=move || shown.get() on:change=move |e| shown.set(event_target_checked(&e)) />{w().setup.show_passwords}</label>
                 <p class="field-error" role="alert">{move || error.get().filter(|e| e.0 == "home-go").map(|e| e.1)}</p>
@@ -91,14 +91,14 @@ impl NewHome {
     pub(crate) fn ready(self, address: Option<String>) -> impl IntoView {
         view! {
             <h1 id="page-title" tabindex="-1">{fill(w().setup.ready, &[("name", &self.name.get_untracked().trim())])}</h1>
-            <p class="lead">{w().setup.now_add_a_camera_an}</p>
+            <p class="lead">{w().setup.add_camera_lead}</p>
             <ul class="jobs">
                 <li><a class="job" rel="external" href="/watch"><span class="t">{w().shared.add_camera}</span><span class="l">{w().setup.the_next_page_says_how}</span>{icon::next()}</a></li>
             </ul>
             {address.map(|a| view! {
                 <section class="apart">
                     <h2>{w().setup.watch_from_your_phone}</h2>
-                    <p>{w().setup.on_the_same_wi_fi}</p>
+                    <p>{w().setup.phone_address_hint}</p>
                     <p class="home-address" translate="no">{a}</p>
                 </section>
             })}

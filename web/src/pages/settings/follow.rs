@@ -19,11 +19,7 @@ pub(crate) fn follow_wanted_camera(ctx: Ctx, screen: CameraScreen, news: News) {
         if !there && ctx.fresh.get() {
             screen.back();
             if news.with_untracked(Option::is_none) {
-                news.set(Some((
-                    "info",
-                    w().settings_page.that_camera_isnt_here_any.into(),
-                    String::new(),
-                )));
+                news.set(Some(("info", w().settings_page.camera_gone.into(), String::new())));
             }
         }
     });

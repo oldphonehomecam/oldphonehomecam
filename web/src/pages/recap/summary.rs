@@ -125,7 +125,7 @@ impl SummedUp {
                     let total = |c: &CameraRecap| fill(w().recap.camera_off_time, &[("name", &c.name), ("duration", &(length((off_ms(c) / 60_000).max(1) * 60, false)))]);
                     let words = fill(w().recap.off_for_a_while, &[("value", &and(&of.iter().map(total).collect::<Vec<_>>()))]);
                     Some(view! {
-                        <p class="listnote">{words}" "<button type="button" class="quiet" aria-expanded=move || times.get().to_string() on:click=move |_| times.update(|t| *t = !*t)>{move || if times.get() { w().recap.when } else { w().recap.when_2 }}</button></p>
+                        <p class="listnote">{words}" "<button type="button" class="quiet" aria-expanded=move || times.get().to_string() on:click=move |_| times.update(|t| *t = !*t)>{move || if times.get() { w().recap.when_open } else { w().recap.when_closed }}</button></p>
                         <Show when=move || times.get()>{lines.iter().map(|l| view! { <p class="listnote">{l.clone()}</p> }).collect_view()}</Show>
                     }.into_any())
                 }

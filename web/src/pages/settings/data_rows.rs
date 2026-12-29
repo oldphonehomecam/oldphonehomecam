@@ -27,7 +27,7 @@ pub(crate) fn DataRows(conn: Connection, deleted: RwSignal<Option<String>>) -> i
             w().settings.delete_account_failed,
             http::read::<AccountDeleted>("DELETE", "/api/me", None),
             move |answer| {
-                let mut said = w().account.your_homes_videos_and_account.to_string();
+                let mut said = w().account.account_deleted.to_string();
                 if answer.subscribed {
                     said = format!("{said} {}", w().account.cancel_your_subscription_too);
                 }
@@ -50,13 +50,13 @@ pub(crate) fn DataRows(conn: Connection, deleted: RwSignal<Option<String>>) -> i
             <button type="button" class="bare srow" disabled=export.busy aria-busy=move || export.busy.get().to_string() on:click=download>
                 <span class="text">
                     <span class="title">{move || if export.busy.get() { w().account.downloading } else { w().account.download_my_data }}</span>
-                    <span class="sub">{w().account.your_account_plan_usage_and}</span>
+                    <span class="sub">{w().account.download_data_hint}</span>
                 </span>
             </button>
             {export.error()}
         </li>
         <li>
-            <Fold title=Signal::stored(w().account.delete_my_account.to_string()) line=Signal::stored(w().account.with_every_camera_and_video.to_string()) open=open>
+            <Fold title=Signal::stored(w().account.delete_my_account.to_string()) line=Signal::stored(w().account.delete_account_line.to_string()) open=open>
                 <Ask question=question keep=w().shared.keep_it act=w().shared.delete acting=w().account.deleting busy=erase.busy.into() error=erase.err on_keep=Callback::new(move |()| open.set(false)) on_act=act />
             </Fold>
         </li>

@@ -37,7 +37,7 @@ pub(crate) fn actions(v: V, p: Recording) -> impl IntoView {
         let (p, sl, shl, dl) = (p.clone(), sl.clone(), shl.clone(), dl.clone());
         if v.saving.confirm.is_open() && ctx.owner.get() {
             return view! {
-                <Ask question=w().video_file.delete_this_video_everywhere_it keep=w().shared.keep_it act=w().shared.delete acting=w().video_file.deleting busy=busy error=error off=Signal::derive(off)
+                <Ask question=w().video_file.delete_question keep=w().shared.keep_it act=w().shared.delete acting=w().video_file.deleting busy=busy error=error off=Signal::derive(off)
                     on_keep=Callback::new(move |()| v.saving.confirm.close()) on_act=Callback::new(move |()| v.delete(p.clone())) />
             }
             .into_any();
@@ -45,7 +45,7 @@ pub(crate) fn actions(v: V, p: Recording) -> impl IntoView {
         let keep = if p.open {
             // one with no end yet can't be saved
             let q = p;
-            view! { <p class="hint">{move || if is_recording(v.d, &q) { w().video_file.you_can_save_it_when } else { w().view.the_end_is_missing_so }}</p> }.into_any()
+            view! { <p class="hint">{move || if is_recording(v.d, &q) { w().video_file.save_after_recording } else { w().view.cant_save_end_missing }}</p> }.into_any()
         } else {
             let (p2, p3) = (p.clone(), p.clone());
             let share = can_share_videos().then(|| {

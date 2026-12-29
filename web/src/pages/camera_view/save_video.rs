@@ -55,7 +55,7 @@ impl V {
         self.job(&p.id, |j| {
             *j = Job {
                 busy: Some(VideoJob::Save),
-                line: w().video_file.getting_the_video_ready_0.into(),
+                line: w().video_file.getting_the_video_ready_start.into(),
                 ..Job::default()
             }
         });
@@ -105,7 +105,7 @@ impl V {
         self.job(&key, |j| {
             *j = Job {
                 busy: Some(VideoJob::Share),
-                line: w().video_file.getting_the_video_ready_0.into(),
+                line: w().video_file.getting_the_video_ready_start.into(),
                 ..Job::default()
             }
         });
@@ -119,7 +119,7 @@ impl V {
                         m.insert(key.clone(), f);
                     });
                     self.job(&key, share_now);
-                    self.ctx.frame.say(w().video_file.the_video_is_ready_to, false);
+                    self.ctx.frame.say(w().video_file.ready_to_share, false);
                     focus_soon(".line2 .share");
                     clock::sleep(60_000).await;
                     files.try_update_value(|m| m.remove(&key));

@@ -62,11 +62,11 @@ pub(crate) fn ChecksSheet(n: Checks, open_camera: Callback<String>) -> impl Into
                 <ul class="problems">
                     {move || state.get().map(|s| state_row(ctx, home, s))}
                     {move || n.list.get().into_iter().map(|p| problem_row(ctx, n, open_camera, p)).collect_view()}
-                    {move || (!ctx.owner.get()).then(|| waiting().into_iter().map(|name| view! { <li class="problem"><span class="ico">{sign("unknown")}</span><div><h3>{fill(w().camera_health.waits_for_the_owner_2, &[("w", &name)])}</h3></div></li> }).collect_view())}
+                    {move || (!ctx.owner.get()).then(|| waiting().into_iter().map(|name| view! { <li class="problem"><span class="ico">{sign("unknown")}</span><div><h3>{fill(w().camera_health.camera_waits_for_owner, &[("w", &name)])}</h3></div></li> }).collect_view())}
                 </ul>
                 <Show when=move || home.health.with(Option::is_some)>
                     <button type="button" class="quiet" aria-expanded=move || more.get().to_string() on:click=move |_| more.update(|m| *m = !*m)>
-                        {move || if more.get() { w().health.technical_details } else { w().health.technical_details_2 }}
+                        {move || if more.get() { w().health.technical_details_open } else { w().health.technical_details_closed }}
                     </button>
                     <Show when=move || more.get()>
                         {move || home.health.get().map(|h| view! { <MoreDetails home=home h=h tz=home.tz() /> })}

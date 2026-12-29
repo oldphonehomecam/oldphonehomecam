@@ -20,9 +20,9 @@ pub(crate) async fn ask_wifi<T: DeserializeOwned>(ctx: Ctx, what: WifiAct) -> Re
 /// Why there's no video, and what to do.
 pub(crate) fn trouble_words(t: WifiTrouble) -> &'static str {
     match t {
-        WifiTrouble::Login => w().wifi.the_camera_refused_this_account,
-        WifiTrouble::Away => w().wifi.nothing_answers_at_this_address,
-        WifiTrouble::NoVideo => w().wifi.the_camera_answers_but_gives,
+        WifiTrouble::Login => w().wifi.login_refused,
+        WifiTrouble::Away => w().wifi.nothing_answers,
+        WifiTrouble::NoVideo => w().wifi.no_video,
     }
 }
 

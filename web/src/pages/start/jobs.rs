@@ -24,7 +24,7 @@ pub(crate) fn job(href: String, title: &'static str, line: &'static str, more: O
 pub(crate) fn no_answer() -> impl IntoView {
     view! {
         <h1 id="page-title" tabindex="-1">{if at_home() { w().start.your_home } else { "Old Phone Home Cam" }}</h1>
-        <ul class="jobs">{job("/watch".into(), w().start.watch_the_cameras, w().start.what_was_seen_last_until, None)}</ul>
+        <ul class="jobs">{job("/watch".into(), w().start.watch_the_cameras, w().start.watch_job_offline, None)}</ul>
     }
 }
 
@@ -39,8 +39,8 @@ pub(crate) fn at_cloud(homes: &[Found]) -> impl IntoView {
         <h1 id="page-title" tabindex="-1" translate="no">{title}</h1>
         <p class="lead">{w().start.youre_logged_in}</p>
         <ul class="jobs">
-            {job(format!("/watch{home_id}"), w().start.watch_the_cameras, w().start.live_and_the_videos_of, None)}
-            {job(format!("/camera{home_id}"), w().shared.use_as_camera, w().start.it_films_from_where_it, None)}
+            {job(format!("/watch{home_id}"), w().start.watch_the_cameras, w().start.watch_job, None)}
+            {job(format!("/camera{home_id}"), w().shared.use_as_camera, w().start.camera_job_cloud, None)}
             {job("/settings".into(), w().settings.title, w().start.your_cameras_videos_and_account, None)}
         </ul>
     }
@@ -53,27 +53,21 @@ pub(crate) fn for_home(f: &Found) -> impl IntoView {
             view! {
                 <li><div class="job off">
                     <span class="t">{w().shared.use_as_camera}</span>
-                    <span class="l">{w().start.not_in_this_browser_yet}</span>
+                    <span class="l">{w().start.camera_job_insecure}</span>
                 </div></li>
             }
             .into_any()
         },
         |href| {
-            let warns = (!secure_page() && by_address(f)).then_some(w().start.it_opens_the_home_computers);
-            job(
-                href,
-                w().shared.use_as_camera,
-                w().start.it_films_from_where_it_2,
-                warns,
-            )
-            .into_any()
+            let warns = (!secure_page() && by_address(f)).then_some(w().start.browser_warns_once);
+            job(href, w().shared.use_as_camera, w().start.camera_job_home, warns).into_any()
         },
     );
     view! {
         <h1 id="page-title" tabindex="-1" translate="no">{f.name.clone()}</h1>
-        <p class="lead">{w().start.youre_on_this_homes_wi}</p>
+        <p class="lead">{w().start.on_home_wifi}</p>
         <ul class="jobs">
-            {job(format!("/watch?home_id={}", f.id), w().start.watch_the_cameras, w().start.live_and_the_videos_of, None)}
+            {job(format!("/watch?home_id={}", f.id), w().start.watch_the_cameras, w().start.watch_job, None)}
             {camera}
         </ul>
     }
@@ -83,14 +77,14 @@ pub(crate) fn for_home(f: &Found) -> impl IntoView {
 pub(crate) fn outside() -> impl IntoView {
     view! {
         <h1 id="page-title" tabindex="-1">"Old Phone Home Cam"</h1>
-        <p class="lead">{w().start.turn_an_old_phone_into}</p>
+        <p class="lead">{w().start.tagline}</p>
         <ul class="jobs">
-            {job("/watch".into(), w().start.watch_your_cameras, w().start.log_in_to_see_them, None)}
-            {job("/camera".into(), w().shared.use_as_camera, w().start.log_in_and_this_phone, None)}
+            {job("/watch".into(), w().start.watch_your_cameras, w().start.watch_job_log_in, None)}
+            {job("/camera".into(), w().shared.use_as_camera, w().start.camera_job_log_in, None)}
         </ul>
         <section class="apart">
             <h2>{w().start.no_account}</h2>
-            <p>{w().start.at_home_on_the_home}</p>
+            <p>{w().start.at_home_hint}</p>
         </section>
     }
 }

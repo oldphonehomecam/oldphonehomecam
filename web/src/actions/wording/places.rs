@@ -10,10 +10,10 @@ use leptos::prelude::*;
 pub(crate) fn places_words(p: StoragePlaces, has_cloud: bool, heading: bool) -> String {
     let mut places = Vec::new();
     for (on, title, inline) in [
-        (p.home, w().retention.at_home_2, w().retention.at_home),
+        (p.home, w().retention.at_home_heading, w().retention.at_home),
         (
             p.cloud && has_cloud,
-            w().retention.in_the_cloud_2,
+            w().retention.in_the_cloud_heading,
             w().retention.in_the_cloud,
         ),
         (p.camera, w().retention.on_the_camera, w().retention.on_camera_inline),

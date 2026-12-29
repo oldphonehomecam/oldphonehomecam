@@ -58,7 +58,7 @@ pub(crate) fn LogOut(conn: Connection) -> impl IntoView {
         <button type="button" class="bare srow" disabled=busy aria-busy=move || busy.get().to_string() on:click=click>
             <span class="text">
                 <span class="title">{move || if busy.get() { w().account.logging_out } else { w().account.log_out }}</span>
-                <span class="sub">{move || if ctx.lan.get() { w().account.of_the_owners_things_on } else { w().account.of_this_device }}</span>
+                <span class="sub">{move || if ctx.lan.get() { w().account.log_out_hint_home } else { w().account.log_out_hint }}</span>
             </span>
         </button>
         <p class="field-error" role="alert">{err}</p>
@@ -81,7 +81,7 @@ pub(crate) fn OtherDevices() -> impl IntoView {
             <button type="button" class="bare srow" disabled=op.busy aria-busy=move || op.busy.get().to_string() on:click=click>
                 <span class="text">
                     <span class="title">{move || if op.busy.get() { w().account.logging_out } else { w().account.log_out_other_devices }}</span>
-                    <span class="sub" role="status">{move || if done.with(String::is_empty) { w().account.phones_and_browsers_where_this.to_string() } else { done.get() }}</span>
+                    <span class="sub" role="status">{move || if done.with(String::is_empty) { w().account.log_out_others_hint.to_string() } else { done.get() }}</span>
                 </span>
             </button>
             {op.error()}

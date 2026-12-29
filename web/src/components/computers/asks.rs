@@ -34,13 +34,13 @@ pub(crate) fn ComputerAsks(home: HomeCtx) -> impl IntoView {
                     view! {
                         <div class="notice warn">
                             <div class="text">
-                                <p class="l1">{fill(w().computers.wants_to_join_as_another, &[("name", &name.get_value())])}</p>
+                                <p class="l1">{fill(w().computers.wants_to_join, &[("name", &name.get_value())])}</p>
                                 " "
                                 <p class="l2">{rich(w().computers.compare_code, |key| (key == "code").then(|| view! { <strong class="code">{code.clone()}</strong> }.into_any()))}</p>
                                 {say.error()}
                             </div>
                             <div class="actions">
-                                <button type="button" class="secondary" disabled=say.busy on:click=move |_| say.act(id.get_value(), ComputerAct::Approve, fill(w().computers.is_one_of_the_homes, &[("name", &name.get_value())]))>{w().computers.let_it_in}</button>
+                                <button type="button" class="secondary" disabled=say.busy on:click=move |_| say.act(id.get_value(), ComputerAct::Approve, fill(w().computers.joined, &[("name", &name.get_value())]))>{w().computers.let_it_in}</button>
                                 <button type="button" class="quiet" disabled=say.busy on:click=move |_| say.act(id.get_value(), ComputerAct::Remove, w().computers.turned_away.into())>{w().computers.no}</button>
                             </div>
                         </div>

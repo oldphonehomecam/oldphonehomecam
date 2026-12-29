@@ -58,12 +58,7 @@ pub(crate) fn PlaceSetting(
             .collect_view()
     };
     let open = RwSignal::new(false);
-    let line = Signal::derive(move || {
-        fill(
-            w().place.in_its_videos_move_with,
-            &[("name", &home.info.with(|s| s.name.clone()))],
-        )
-    });
+    let line = Signal::derive(move || fill(w().place.place_line, &[("name", &home.info.with(|s| s.name.clone()))]));
     view! {
         <Show when=move || shown.get()>
             <li>
@@ -72,7 +67,7 @@ pub(crate) fn PlaceSetting(
                         <label for="cs-place">{w().place.this_camera_is_in}</label>
                         <select id="cs-place" node_ref=select disabled=move || op.busy.get() || off.get() on:change=pick>
                             {options}
-                            <option value="">{w().place.another_place_2}</option>
+                            <option value="">{w().place.another_place_option}</option>
                         </select>
                     </div>
                     <Show when=move || naming.get()>

@@ -82,7 +82,7 @@ pub(crate) fn Window(
                     <button type="button" id="add-camera-close" class="bare square" title=w().shared.close aria-label=w().shared.close on:click=move |_| a.close()>{icon::close()}</button>
                 </div>
                 <Show when=move || asking.get()>
-                    <Ask question=w().pair.leave_what_you_typed_is keep=w().pair.stay act=w().pair.leave acting=w().pair.leaving busy=Signal::stored(false) error=Signal::stored(String::new())
+                    <Ask question=w().pair.leave_question keep=w().pair.stay act=w().pair.leave acting=w().pair.leaving busy=Signal::stored(false) error=Signal::stored(String::new())
                         on_keep=Callback::new(move |()| guard.close()) on_act=Callback::new(move |()| a.leave(None)) />
                 </Show>
                 {move || if let Some((id, name)) = added.get() {

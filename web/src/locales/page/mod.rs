@@ -11,7 +11,6 @@ pub struct Page {
     pub leave_without_saving: &'static str,
     pub stay: &'static str,
     pub unsaved_changes: &'static str,
-    pub your_changes_in_video_kept: &'static str,
     pub owner_log_in: &'static str,
     pub route_not_found: &'static str,
     pub title_camera_settings: &'static str,
@@ -21,4 +20,5 @@ pub struct Page {
     pub title_login: &'static str,
     pub title_recap: &'static str,
     pub title_settings: &'static str,
+    pub unsaved_video_kept: &'static str,
 }

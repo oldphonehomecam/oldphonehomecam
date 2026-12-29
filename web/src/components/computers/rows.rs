@@ -37,16 +37,16 @@ pub(crate) fn ComputerRows(home: HomeCtx) -> impl IntoView {
         view! {
             <li><Fold title=Signal::derive(name) line=text open=open>
                 {if main {
-                    view! { <p>{w().computers.it_does_everything_whenever_its}</p> }.into_any()
+                    view! { <p>{w().computers.main_hint}</p> }.into_any()
                 } else {
                     view! {
-                        <p>{w().computers.it_keeps_a_copy_of}</p>
+                        <p>{w().computers.spare_hint}</p>
                         {say.error()}
                         <div class="actions">
                             <button type="button" class="secondary" disabled=say.busy on:click=move |_| say.act(id.get_value(), ComputerAct::Main, fill(w().computers.is_the_main_computer_now, &[("name", &name())]))>{w().computers.make_it_the_main_computer}</button>
                             <button type="button" class="danger-secondary" disabled=say.busy on:click=move |_| say.act(id.get_value(), ComputerAct::Remove, fill(w().computers.was_taken_out, &[("name", &name())]))>{w().computers.take_it_out}</button>
                         </div>
-                        <p class="hint">{w().computers.taken_out_it_keeps_the}</p>
+                        <p class="hint">{w().computers.take_out_hint}</p>
                     }.into_any()
                 }}
             </Fold></li>

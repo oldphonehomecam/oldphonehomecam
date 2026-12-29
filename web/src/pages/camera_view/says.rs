@@ -41,8 +41,7 @@ impl V {
                 })
             }
             Mode::Idle => Some((
-                self.blocked()
-                    .unwrap_or_else(|| note(w().view.pick_a_video_below_or, "", false)),
+                self.blocked().unwrap_or_else(|| note(w().view.pick_a_video, "", false)),
                 true,
             )),
             Mode::Live => (!frame && slow).then(|| {

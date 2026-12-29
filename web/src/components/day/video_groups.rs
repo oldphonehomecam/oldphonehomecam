@@ -27,7 +27,7 @@ impl VideoList {
             });
             off.map(|c| {
                 fill(
-                    w().day.nothing_from_since_its_offline,
+                    w().day.camera_offline_since,
                     &[("name", &c.name), ("time", &since(c.seen, &tz))],
                 )
             })
@@ -46,7 +46,7 @@ impl VideoList {
         });
         (!names.is_empty()).then(|| {
             view! {
-                <p class="listnote">{fill(w().day.the_videos_of_didnt_load, &[("name", &and(&names))])}<button class="quiet" on:click=move |_| d.read(true)>{w().shared.try_again}</button></p>
+                <p class="listnote">{fill(w().day.camera_videos_didnt_load, &[("name", &and(&names))])}<button class="quiet" on:click=move |_| d.read(true)>{w().shared.try_again}</button></p>
             }
         })
     }
@@ -56,15 +56,15 @@ impl VideoList {
         let day = day_label(d.day.get(), &d.tz(), d.ctx.now.get(), true);
         let from = camera.get().map(|c| d.name_of(&c));
         let title = match (&from, d.is_today()) {
-            (Some(n), true) => fill(w().day.no_videos_from_yet_today, &[("n", &n)]),
+            (Some(n), true) => fill(w().day.no_camera_videos_today, &[("n", &n)]),
             (None, true) => w().day.no_videos_yet_today.into(),
-            (Some(n), false) => fill(w().day.no_videos_from_on, &[("n", &n), ("day", &day)]),
+            (Some(n), false) => fill(w().day.no_camera_videos_on, &[("n", &n), ("day", &day)]),
             (None, false) => fill(w().day.no_videos_on, &[("day", &day)]),
         };
         let line = if d.is_today() {
-            w().day.a_video_is_kept_when
+            w().day.empty_today_hint
         } else {
-            w().day.nothing_moved_or_they_were
+            w().day.empty_day_hint
         };
         view! {
             <div class="empty">

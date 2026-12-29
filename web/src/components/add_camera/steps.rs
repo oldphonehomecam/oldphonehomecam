@@ -65,7 +65,7 @@ pub(crate) fn HomeSteps(home: HomeCtx) -> impl IntoView {
     let more = Memo::new(move |_| waiting.with(Vec::len).saturating_sub(1));
     view! {
         <ol class="steps">
-            <li>{w().pair.on_the_old_phone_on}</li>
+            <li>{w().pair.install_on_wifi_step}</li>
             <li>
                 {move || {
                     let addr = address();
@@ -77,7 +77,7 @@ pub(crate) fn HomeSteps(home: HomeCtx) -> impl IntoView {
                     })
                 }}
             </li>
-            <li>{w().pair.give_it_a_name_and}</li>
+            <li>{w().pair.name_step}</li>
         </ol>
         {move || match first.get().filter(|_| ctx.owner.get()) {
             Some(id) => view! { <JoinRequest home=home id=id more=more /> }.into_any(),

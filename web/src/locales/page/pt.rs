@@ -7,7 +7,6 @@ pub const WORDS: Page = Page {
     leave_without_saving: "Sair sem salvar",
     stay: "Ficar",
     unsaved_changes: "Alterações não salvas",
-    your_changes_in_video_kept: "As alterações em Vídeos guardados ainda não foram salvas.",
     owner_log_in: "Entrar como dono",
     route_not_found: "não encontrado",
     title_camera_settings: "Ajustes de {name} · Old Phone Home Cam",
@@ -17,4 +16,5 @@ pub const WORDS: Page = Page {
     title_login: "Entrar · Old Phone Home Cam",
     title_recap: "{date} · Old Phone Home Cam",
     title_settings: "Ajustes · Old Phone Home Cam",
+    unsaved_video_kept: "As alterações em Vídeos guardados ainda não foram salvas.",
 };

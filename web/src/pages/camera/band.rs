@@ -62,10 +62,10 @@ impl ThisCamera {
             <div class="who">
                 <p class="there" role="status">{there}</p>
                 <Show when=move || s.needs_tap.get()>
-                    <p class="tap"><span>{w().camera_page.someone_spoke_to_you_but}</span>
+                    <p class="tap"><span>{w().camera_page.voice_needs_tap}</span>
                         <button class="secondary" on:click=move |_| s.needs_tap.set(false)>{w().camera_page.let_it_speak}</button></p>
                 </Show>
-                <p>{move || if self.lan.get() { w().camera_trouble.anyone_on_this_wi_fi } else { w().camera_trouble.only_people_with_the_password }}</p>
+                <p>{move || if self.lan.get() { w().camera_trouble.who_watches_at_home } else { w().camera_trouble.who_watches_elsewhere }}</p>
             </div>
         }
     }

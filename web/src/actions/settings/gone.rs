@@ -22,8 +22,8 @@ impl Gone {
     /// The notice on the page behind: tone, line 1, line 2.
     pub(crate) fn notice(&self) -> (&'static str, String, String) {
         let more = match self {
-            Self::Removed(_) => w().camera_settings.to_have_it_back_start,
-            Self::Moved(..) => w().retention.with_all_its_videos_its,
+            Self::Removed(_) => w().camera_settings.removed_hint,
+            Self::Moved(..) => w().retention.moved_note,
         };
         ("ok", self.said(), more.into())
     }

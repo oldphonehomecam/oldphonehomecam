@@ -36,9 +36,9 @@ pub(crate) fn AddWifi(on_close: Callback<Option<String>>, on_back: Callback<()>)
             <div class="qr-paired" role="status">
                 <p class="paired-head" id="wifi-title" tabindex="-1"><i class="dot ok" aria-hidden="true"></i>{fill(w().wifi.added, &[("name", &names.join(w().shared.list_separator))])}</p>
                 <p class="hint">{if names.len() > 1 {
-                    w().wifi.the_home_computer_records_them
+                    w().wifi.added_many_hint
                 } else {
-                    w().wifi.the_home_computer_records_it
+                    w().wifi.added_one_hint
                 }}</p>
                 <div class="actions"><button type="button" on:click=move |_| on_close.run(Some(id.clone()))>{w().wifi.done}</button></div>
             </div>

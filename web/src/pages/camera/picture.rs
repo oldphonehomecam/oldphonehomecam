@@ -14,16 +14,16 @@ impl ThisCamera {
             let (t, l) = match self.viewfinder.preview.get() {
                 Preview::Opening if self.viewfinder.stuck.get() => (
                     w().camera_trouble.the_camera_hasnt_opened,
-                    w().camera_trouble.if_you_chose_allow_try.to_string(),
+                    w().camera_trouble.stuck_hint.to_string(),
                 ),
                 Preview::Opening if self.viewfinder.slow.get() => (
                     w().camera_page.opening_the_camera,
-                    w().camera_trouble.if_your_browser_asks_to.to_string(),
+                    w().camera_trouble.opening_hint.to_string(),
                 ),
                 Preview::Opening | Preview::Showing => return None,
                 Preview::No(NoCamera::Blocked) => (
                     w().camera_trouble.cant_use_the_camera,
-                    w().camera_trouble.allow_the_camera_for_this.to_string(),
+                    w().camera_trouble.blocked_hint.to_string(),
                 ),
                 Preview::No(NoCamera::Missing) => (
                     w().camera_trouble.no_camera_found,
@@ -38,8 +38,8 @@ impl ThisCamera {
                     fill(w().camera_trouble.preview_error, &[("error", &reason(&e))]),
                 ),
                 Preview::No(NoCamera::Insecure) => (
-                    w().camera_trouble.this_address_cant_use_the,
-                    w().camera_trouble.browsers_allow_the_camera_only.to_string(),
+                    w().camera_trouble.insecure_address,
+                    w().camera_trouble.insecure_hint.to_string(),
                 ),
             };
             let insecure = self.viewfinder.preview.get() == Preview::No(NoCamera::Insecure);
@@ -59,7 +59,7 @@ impl ThisCamera {
                     {again.then(|| view! { <button class="onpic" on:click=move |_| self.show()>{w().shared.try_again}</button> })}
                     {match secure {
                         Some(h) => Some(view! { <a class="button onpic" href=h>{w().camera_trouble.open_the_secure_address}</a> }.into_any()),
-                        None if insecure => Some(view! { <span>{w().camera_trouble.this_home_has_none_yet}</span> }.into_any()),
+                        None if insecure => Some(view! { <span>{w().camera_trouble.no_secure_address}</span> }.into_any()),
                         None => None,
                     }}
                 </div>

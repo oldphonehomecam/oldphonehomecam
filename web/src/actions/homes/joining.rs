@@ -121,13 +121,13 @@ impl Joining {
         if ctx.is_read_only() {
             Some(w().tiles.this_account_cant_add_cameras)
         } else if home.fixed_from_here(ctx) {
-            Some(w().tiles.you_can_add_it_at)
+            Some(w().tiles.add_at_home)
         } else {
             home.blocked(ctx).map(|lost| {
                 if lost {
-                    w().tiles.you_can_add_it_when
+                    w().tiles.add_when_connected
                 } else {
-                    w().tiles.you_can_add_it_when_2
+                    w().tiles.add_when_computer_back
                 }
             })
         }

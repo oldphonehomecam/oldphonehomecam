@@ -44,7 +44,7 @@ pub(crate) fn VideoKept(home: HomeCtx) -> impl IntoView {
             {k.place(1)}
             {k.place(2)}
             {k.place(0)}
-            <p class="hint">{w().retention.when_space_runs_low_the}</p>
+            <p class="hint">{w().retention.space_low_hint}</p>
         </Fold>
     }
 }
@@ -73,9 +73,9 @@ impl Kept {
 
     pub(crate) fn names() -> [&'static str; 3] {
         [
-            w().retention.on_each_camera_2,
-            w().retention.at_home_2,
-            w().retention.in_the_cloud_2,
+            w().retention.on_each_camera,
+            w().retention.at_home_heading,
+            w().retention.in_the_cloud_heading,
         ]
     }
 

@@ -75,10 +75,10 @@ impl Talking {
                 Err(e) => {
                     self.now.set(TalkNow::Idle);
                     let why = match e {
-                        NoMic::Blocked => w().talk.your_browser_blocks_the_microphone,
+                        NoMic::Blocked => w().talk.microphone_blocked,
                         NoMic::Missing => w().talk.this_device_has_no_microphone,
-                        NoMic::Insecure => w().talk.browsers_allow_the_microphone_only,
-                        NoMic::Failed => w().talk.the_microphone_didnt_start_try,
+                        NoMic::Insecure => w().talk.microphone_insecure,
+                        NoMic::Failed => w().talk.microphone_failed,
                     };
                     self.tell(fill(w().talk.mic_error, &[("why", &why)]), true);
                 }

@@ -55,7 +55,7 @@ pub(crate) fn Videos(
         {move || l.failed()}
         {move || match d.state.get() {
             Load::Loading => view! { <div class="vids" aria-hidden="true">{shapes()}</div> }.into_any(),
-            Load::Lost => view! { <div class="empty"><h3>{w().day.not_connected}</h3><p>{w().day.the_videos_show_when_the}</p></div> }.into_any(),
+            Load::Lost => view! { <div class="empty"><h3>{w().day.not_connected}</h3><p>{w().day.videos_when_connected}</p></div> }.into_any(),
             Load::Failed(e) => view! {
                 <div class="empty"><h3>{w().day.the_videos_didnt_load}</h3><p>{e}</p><button class="secondary" on:click=move |_| d.read(true)>{w().shared.try_again}</button></div>
             }.into_any(),

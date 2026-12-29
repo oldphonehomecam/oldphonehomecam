@@ -7,7 +7,6 @@ pub mod fr;
 pub mod pt;
 
 pub struct Auth {
-    pub account_use_at_most: &'static str,
     pub add_password: &'static str,
     pub choose_new_password: &'static str,
     pub choose_password: &'static str,
@@ -17,6 +16,7 @@ pub struct Auth {
     pub email_unavailable: &'static str,
     pub log_in_again_to_add: &'static str,
     pub password_added: &'static str,
+    pub password_at_most: &'static str,
     pub password_hint: &'static str,
     pub password_too_long: &'static str,
     pub reset_expired: &'static str,

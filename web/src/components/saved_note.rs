@@ -33,10 +33,10 @@ impl<S: Store> Saver<S> {
                 How::Failed(why) => view! { <span class="field-error">{why}</span>{again()} }.into_any(),
                 How::Saved(later) => {
                     let words = match (n.kind, later) {
-                        (ChoiceKind::Asked, _) => w().retention.saved_older_video_is_being.into(),
+                        (ChoiceKind::Asked, _) => w().retention.saved_deleting_older.into(),
                         (ChoiceKind::Undo, _) => w().settings.back_as_it_was.into(),
-                        (ChoiceKind::Choice, Some(who)) => fill(w().settings.saved_gets_it_when_its, &[("who", &who)]),
-                        (ChoiceKind::Choice, None) => w().settings.saved_2.to_string(),
+                        (ChoiceKind::Choice, Some(who)) => fill(w().settings.saved_when_back, &[("who", &who)]),
+                        (ChoiceKind::Choice, None) => w().settings.saved_choice.to_string(),
                     };
                     let undo = n.undo.map(|u| view! { <button type="button" class="quiet" on:click=move |_| self.pick(u.clone(), ChoiceKind::Undo)>{w().settings.undo}</button> });
                     view! { <span class="done">{icon::fine()}{words}</span>{undo}{more()} }.into_any()

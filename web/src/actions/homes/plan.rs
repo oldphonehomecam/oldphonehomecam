@@ -19,7 +19,7 @@ pub(crate) fn plan_ended(ctx: Ctx) -> Option<String> {
         .unwrap_or_else(clock::browser_tz);
     // "Thu 14 Jan" without its weekday
     Some(since.map_or_else(
-        || w().health.health_30_days_after_it_ended.into(),
+        || w().health.thirty_days_after_end.into(),
         |s| month_day((s.saturating_add(READ_ONLY_GRACE_SECS) as i64) * 1000, &tz),
     ))
 }
