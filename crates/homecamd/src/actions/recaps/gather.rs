@@ -3,19 +3,18 @@
 use std::fs;
 use std::path::Path;
 
-use domain::{Kind, Ms, Piece, Recording};
+use domain::{Kind, Ms, Recording};
 use shared::Error;
 use storage::Store;
 
-use crate::actions::recaps::footage::{bytes, moving, video_bytes};
+use crate::actions::recaps::footage::{bytes, moving};
+use crate::actions::recaps::moments::moments;
 use crate::models::recaps::day::Day;
 use crate::models::recaps::scenes::{Moment, Tile};
 use crate::services::recaps::pick::{pick, spread};
 use domain::crop;
 
 pub(crate) const MAX_TILES: usize = 9;
-
-pub(crate) const MAX_VIDEOS: usize = 5;
 
 /// stills in a quiet day's time-lapse (15 fps for 10 s)
 pub(crate) const MAX_STILLS: usize = 150;
@@ -41,22 +40,7 @@ pub(crate) fn gather(
 ) -> Result<Gathered, Error> {
     let moving = moving(st, home_id, camera, day)?;
     let chosen = pick(&moving, MAX_TILES);
-    let mut tiles = vec![];
-    for (i, p) in chosen.iter().enumerate() {
-        let file = format!("pic{i}.jpg");
-        fs::write(work.join(&file), bytes(st, p.picture.as_deref().unwrap_or_default())?)?;
-        let aspect = if p.width > 0 && p.height > 0 {
-            f64::from(p.width) / f64::from(p.height)
-        } else {
-            16.0 / 9.0
-        };
-        let secs = ((p.end - p.start) / 1000).max(1);
-        tiles.push(Tile {
-            file,
-            crop: crop(&p.boxes, aspect),
-            label: format!("{}  ·  {secs} s", day.hhmm(p.start, hour12)),
-        });
-    }
+    let tiles = tiles(st, day, hour12, &chosen, work)?;
     let moments = moments(st, home_id, camera, day, hour12, chosen, work)?;
     let stills = if moving.is_empty() {
         st.pieces().list(home_id, camera, Kind::Still, day.start, day.end)?
@@ -77,47 +61,23 @@ pub(crate) fn gather(
     })
 }
 
-/// The best of the chosen recordings, in the day's order, as videos.
-fn moments(
-    st: &Store,
-    home_id: &str,
-    camera: &str,
-    day: &Day,
-    hour12: bool,
-    chosen: Vec<Recording>,
-    work: &Path,
-) -> Result<Vec<Moment>, Error> {
-    let mut best = chosen;
-    best.sort_by(|a, b| b.worth().total_cmp(&a.worth()));
-    best.truncate(MAX_VIDEOS);
-    best.sort_by_key(|p| p.start);
-    let mut moments = vec![];
-    for p in &best {
-        let pieces: Vec<Piece> = st.recordings().video(home_id, camera, &p.id)?;
-        let Some(mp4) = video_bytes(st, &pieces)? else { continue };
-        let chunks: Vec<&Piece> = pieces.iter().filter(|x| x.kind == Kind::Chunk).collect();
-        let (Some(first), Some(last), Ok(split)) = (chunks.first(), chunks.last(), media::split(&mp4)) else {
-            continue;
+/// The chosen recordings' pictures, cropped to what moved, each with when it was and how long.
+fn tiles(st: &Store, day: &Day, hour12: bool, chosen: &[Recording], work: &Path) -> Result<Vec<Tile>, Error> {
+    let mut tiles = vec![];
+    for (i, p) in chosen.iter().enumerate() {
+        let file = format!("pic{i}.jpg");
+        fs::write(work.join(&file), bytes(st, p.picture.as_deref().unwrap_or_default())?)?;
+        let aspect = if p.width > 0 && p.height > 0 {
+            f64::from(p.width) / f64::from(p.height)
+        } else {
+            16.0 / 9.0
         };
-        let frames: u64 = split.fragments.iter().map(|f| u64::from(f.samples)).sum();
-        let secs = (last.t1 - first.t0) as f64 / 1000.0;
-        if frames == 0 || secs <= 0.0 {
-            continue;
-        }
-        let peak_at = p
-            .picture
-            .as_deref()
-            .and_then(|h| st.pieces().get(h).ok().flatten())
-            .map_or(p.start, |x| x.t0);
-        let file = format!("moment{}.mp4", moments.len());
-        fs::write(work.join(&file), &mp4)?;
-        moments.push(Moment {
+        let secs = ((p.end - p.start) / 1000).max(1);
+        tiles.push(Tile {
             file,
-            frames,
-            secs,
-            peak_s: (peak_at - first.t0) as f64 / 1000.0,
-            label: day.hhmm(p.start, hour12),
+            crop: crop(&p.boxes, aspect),
+            label: format!("{}  ·  {secs} s", day.hhmm(p.start, hour12)),
         });
     }
-    Ok(moments)
+    Ok(tiles)
 }

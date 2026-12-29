@@ -20,8 +20,12 @@ mod put_tests;
 pub mod rebuild;
 pub mod recordings;
 pub mod replaced;
+#[cfg(test)]
+mod replaced_tests;
 pub mod settings;
 pub mod store;
 #[cfg(test)]
 mod store_tests;
+#[cfg(test)]
+mod test_store;
 pub mod track_changes;

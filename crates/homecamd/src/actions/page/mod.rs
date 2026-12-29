@@ -13,6 +13,7 @@ pub mod from_viewer;
 pub mod login;
 pub mod routes;
 pub mod serve;
+pub mod serve_browser;
 pub mod set_up;
 pub mod status;
 pub mod view;

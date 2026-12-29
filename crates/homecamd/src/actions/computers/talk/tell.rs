@@ -1,11 +1,8 @@
-//! What this computer tells the other: how it is, changed settings, the pieces it offers.
+//! What this computer tells the other: changed settings, the pieces it offers, and those the server has.
 
-use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use protocol::computer::ComputerMsg;
-use shared::clock::now_ms;
-use shared::disk_floor;
 
 use crate::actions::computers::talk::connection::Talk;
 use crate::actions::state::this_computer::ThisComputer;
@@ -27,43 +24,6 @@ impl ThisComputer {
 }
 
 impl Talk<'_> {
-    pub(crate) fn beat(&mut self) {
-        let computer = self.computer;
-        self.beat_at = Instant::now();
-        let charge = computer.in_charge();
-        let online: Vec<String> = computer.online.ids();
-        let (behind, disk, cameras) = {
-            let st = computer.store();
-            let cameras = if charge {
-                st.cameras().list(&computer.home_id).unwrap_or_default()
-            } else {
-                vec![]
-            };
-            let cameras = cameras
-                .into_iter()
-                .map(|c| (c.seen.max(if online.contains(&c.id) { now_ms() } else { 0 }), c.id))
-                .map(|(seen, id)| (id, seen))
-                .collect();
-            (
-                st.computers().lacks(self.id).unwrap_or(0),
-                disk_floor::disk(&st, &computer.home_id),
-                cameras,
-            )
-        };
-        self.w.say(&ComputerMsg::Beat {
-            ready: computer.computers.ready.load(Ordering::Relaxed),
-            charge,
-            behind,
-            disk,
-            urls: computer.lan_urls(),
-            cameras,
-        });
-        if charge && self.secrets_at.is_none_or(|t| t.elapsed() > Duration::from_secs(3600)) {
-            self.secrets_at = Some(Instant::now());
-            self.w.say(&ComputerMsg::Secrets(computer.secrets()));
-        }
-    }
-
     pub(crate) fn tell_changes(&mut self) {
         let r = self.computer.store().changes().since(&self.computer.home_id, self.told);
         match r {

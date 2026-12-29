@@ -8,6 +8,8 @@ pub mod retention;
 #[cfg(test)]
 mod retention_tests;
 pub mod send_pieces;
+#[cfg(test)]
+mod test_store;
 pub mod voices;
 #[cfg(test)]
 mod voices_tests;

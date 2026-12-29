@@ -6,7 +6,7 @@ use std::path::Path;
 use domain::{Ms, Recording};
 use rusqlite::Connection;
 
-use crate::adapters::sqlite::store_tests::{put_recording, tmp};
+use crate::adapters::sqlite::test_store::{put_recording, tmp};
 use crate::Store;
 
 #[test]

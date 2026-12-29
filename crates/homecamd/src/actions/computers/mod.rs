@@ -13,11 +13,13 @@
 
 pub mod addresses;
 pub mod answer;
+pub mod ask_owner;
 pub mod connect;
 pub mod decide;
 pub mod dial;
 pub mod list;
 pub mod owner_acts;
+pub mod prove;
 pub mod records;
 pub mod secrets;
 pub mod talk;

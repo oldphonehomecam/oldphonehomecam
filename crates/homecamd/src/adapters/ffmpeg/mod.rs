@@ -3,6 +3,7 @@
 pub mod encoder;
 #[cfg(test)]
 mod encoder_tests;
+pub mod intel_encoder;
 pub mod last_picture;
 pub mod pi_camera;
 pub mod pipe;

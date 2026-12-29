@@ -6,14 +6,14 @@ use std::sync::Arc;
 use axum::extract::ws::{Message as WsMsg, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
 use axum::response::{IntoResponse, Response};
-use protocol::computer::{code, signed, ComputerMsg, NotIn, VERSION};
+use protocol::computer::{code, ComputerMsg, NotIn, VERSION};
 use protocol::Reason;
-use shared::{camera_key, token, Error, Refusal};
-use tokio::sync::watch;
+use shared::{camera_key, Error, Refusal};
 
+use crate::actions::computers::ask_owner::{ask_owner, shown_name};
+use crate::actions::computers::prove::{challenge, refuse};
 use crate::actions::computers::records::records;
 use crate::actions::computers::talk::connection::talk;
-use crate::actions::state::computers::Pending;
 use crate::actions::state::this_computer::ThisComputer;
 use crate::adapters::computers::wire::{wire, Wire, HELLO};
 use crate::adapters::http::connection::{In, Out};
@@ -49,8 +49,9 @@ pub(crate) async fn answer(
     })
 }
 
+/// Talks with a computer that called: it proves who it is, joins if it isn't of this home yet and the
+/// owner lets it in, and then the two keep each other's copy.
 pub(crate) async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAddr) -> Result<(), Error> {
-    let me = &computer.computers;
     let ComputerMsg::Hello {
         version,
         home_id,
@@ -62,65 +63,22 @@ pub(crate) async fn answered(computer: &Arc<ThisComputer>, mut w: Wire, ip: IpAd
     else {
         return Err("no hello".into());
     };
-    let refuse = |w: &Wire, why: NotIn| {
-        w.say(&ComputerMsg::Refused { why: why.clone() });
-        Err(why.into())
-    };
     if version != VERSION {
         return refuse(&w, NotIn::OtherVersion);
     }
     if home_id != computer.home_id {
         return refuse(&w, NotIn::OtherHome);
     }
-    let nonce = token::token();
-    w.say(&ComputerMsg::Challenge {
-        key: me.key.public.clone(),
-        name: me.name.clone(),
-        sig: me.key.sign(&signed("other", &commit, &nonce, &me.certificate))?,
-        nonce: nonce.clone(),
-    });
-    let ComputerMsg::Proof { nonce: theirs, sig } = w.next(HELLO).await? else {
-        return Err("no proof".into());
-    };
-    if domain::hash(theirs.as_bytes()) != commit
-        || !camera_key::camera_proof_ok(&key, &signed("dialer", &commit, &nonce, &me.certificate), &sig)
-    {
-        return refuse(&w, NotIn::Unproven);
-    }
+    let (nonce, theirs) = challenge(computer, &mut w, &key, &commit).await?;
     let id = camera_key::camera_id(&key);
     if !records(computer).contains_key(&id) {
         if !computer.in_charge() {
             return refuse(&w, NotIn::AskTheOneInCharge);
         }
-        let name: String = if name.trim().is_empty() {
-            "Computer".into()
-        } else {
-            name.trim().chars().take(60).collect()
-        };
-        w.say(&ComputerMsg::Waiting);
-        let (yes, mut answer) = watch::channel(None);
+        let name = shown_name(&name);
         eprintln!("homecamd: {name} at {ip} asks to join this home as a computer: the owner decides");
-        me.pending.lock().expect("pending lock").insert(
-            id.clone(),
-            Pending {
-                name: name.clone(),
-                code: code(&key, &me.key.public, &theirs, &nonce),
-                yes,
-            },
-        );
-        computer.health_changed.notify_one();
-        let mut still = tokio::time::interval(HELLO / 3);
-        let said = loop {
-            tokio::select! {
-                r = answer.wait_for(Option::is_some) => break r.ok().and_then(|v| *v),
-                // it hung up
-                _ = w.hear.recv() => break None,
-                _ = still.tick() => w.say(&ComputerMsg::Waiting),
-            }
-        };
-        me.pending.lock().expect("pending lock").remove(&id);
-        computer.health_changed.notify_one();
-        match said {
+        let digits = code(&key, &computer.computers.key.public, &theirs, &nonce);
+        match ask_owner(computer, &mut w, &id, &name, digits).await {
             Some(true) => computer.let_in(&id, &key, &name, SocketAddr::new(ip, port))?,
             Some(false) => return refuse(&w, NotIn::OwnerSaidNo),
             None => return Ok(()),

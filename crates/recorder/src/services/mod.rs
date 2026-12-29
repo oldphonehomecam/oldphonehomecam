@@ -7,5 +7,8 @@ pub mod shrink;
 #[cfg(test)]
 mod shrink_tests;
 pub mod upload;
+pub mod upload_answer;
+#[cfg(test)]
+mod upload_answer_tests;
 #[cfg(test)]
 mod upload_tests;

@@ -1,108 +1,11 @@
-//! A store in a folder of the test's own, with recordings put in.
+//! Pieces put in, read, forwarded, and found again when the index is lost.
 
 use std::fs;
-use std::path::PathBuf;
 
-use domain::{Kind, Ms, Piece, Recording};
+use domain::Kind;
 
+use crate::adapters::sqlite::test_store::{put_recording, tmp};
 use crate::Store;
-
-pub(super) fn tmp(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("store-test-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    d
-}
-
-pub(super) fn recording(id: &str, start: Ms, end: Ms, rev: u32, picture: Option<String>) -> Recording {
-    Recording {
-        id: id.into(),
-        home_id: "home".into(),
-        camera: "kitchen".into(),
-        start,
-        end,
-        open: false,
-        rev,
-        kind: "motion".into(),
-        peak_pct: 3.0,
-        moving_frames: 9,
-        boxes: vec![[0.1, 0.1, 0.3, 0.4]],
-        picture,
-        codec: Some("avc1.640028".into()),
-        width: 1280,
-        height: 720,
-        video_end: None,
-        recognition: None,
-    }
-}
-
-pub(super) fn put_recording(s: &Store, start: Ms, tag: u8) -> Vec<Piece> {
-    let id = Recording::id_for(start);
-    let mut out = vec![];
-    let pic = vec![tag, 1, 2, 3];
-    let pp = Piece::new(
-        "home",
-        "kitchen",
-        Kind::Picture,
-        start + 1000,
-        start + 1000,
-        Some(&id),
-        0,
-        &pic,
-    );
-    s.pieces().put(&pp, &pic).unwrap();
-    out.push(pp.clone());
-    let init = vec![tag, 0];
-    let ip = Piece::new(
-        "home",
-        "kitchen",
-        Kind::Init,
-        start - 10_000,
-        start - 10_000,
-        Some(&id),
-        0,
-        &init,
-    );
-    s.pieces().put(&ip, &init).unwrap();
-    out.push(ip);
-    for i in 0..3u32 {
-        let c = vec![tag, 9, i as u8];
-        let cp = Piece::new(
-            "home",
-            "kitchen",
-            Kind::Chunk,
-            start - 10_000 + Ms::from(i) * 2000,
-            start - 8000 + Ms::from(i) * 2000,
-            Some(&id),
-            i + 1,
-            &c,
-        );
-        s.pieces().put(&cp, &c).unwrap();
-        out.push(cp);
-    }
-    for rev in 0..2 {
-        let rec = serde_json::to_vec(&recording(
-            &id,
-            start,
-            start + 5000 + Ms::from(rev),
-            rev,
-            Some(pp.hash.clone()),
-        ))
-        .unwrap();
-        let rp = Piece::new(
-            "home",
-            "kitchen",
-            Kind::Recording,
-            start,
-            start + 5000,
-            Some(&id),
-            rev,
-            &rec,
-        );
-        s.pieces().put(&rp, &rec).unwrap();
-        out.push(rp);
-    }
-    out
-}
 
 #[test]
 fn put_query_forward_and_rebuild() {

@@ -5,6 +5,7 @@ mod computer;
 mod elsewhere;
 mod joining;
 mod leaving;
+mod main_one;
 mod page;
 mod phone;
 mod socket;
@@ -80,8 +81,8 @@ async fn a_spare_computer_joins_takes_over_and_gives_back() {
     let second = joining::it_gets_a_copy(&main, &spare, &phone, &mut camera, &first).await;
     let (third, camera) = taking_over::the_spare_takes_over(&mut main, &spare, &phone, camera).await;
     let camera = taking_over::the_main_one_is_back(&mut main, &spare, &phone, camera, &first, &third).await;
-    taking_over::a_restart_changes_nothing(&mut main, &spare, camera).await;
-    let (id, mut camera) = taking_over::the_owner_changes_the_main_one(&main, &spare, &phone).await;
+    main_one::a_restart_changes_nothing(&mut main, &spare, camera).await;
+    let (id, mut camera) = main_one::the_owner_changes_the_main_one(&main, &spare, &phone).await;
     leaving::the_owner_takes_it_out(&main, &spare, id, &second).await;
     phone.records(&mut camera, DAY + 240_000).await;
 }

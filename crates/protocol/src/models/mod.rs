@@ -1,4 +1,5 @@
 pub mod answers;
+pub mod assembler;
 pub mod cameras;
 pub mod computer;
 pub mod frame;

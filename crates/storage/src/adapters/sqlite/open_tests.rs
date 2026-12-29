@@ -4,7 +4,7 @@ use std::fs;
 
 use domain::{Kind, Piece};
 
-use crate::adapters::sqlite::store_tests::tmp;
+use crate::adapters::sqlite::test_store::tmp;
 use crate::{claim_folder, Store};
 
 #[test]

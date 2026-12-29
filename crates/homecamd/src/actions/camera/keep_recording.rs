@@ -1,7 +1,6 @@
 //! Keeps something recording: starts it, starts it again when it ends, and changes how when the camera or
 //! the owner asks for something else.
 
-use std::io::Write;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -25,17 +24,17 @@ pub(crate) struct Recording<'a> {
     camera: Arc<Camera>,
     enc: Encoder,
     clock: Instant,
-    run: Option<Running>,
-    seen: Arc<Seen>,
+    pub(super) run: Option<Running>,
+    pub(super) seen: Arc<Seen>,
     retry_at: Instant,
     /// a camera on the network
-    wifi: Option<&'a Source>,
+    pub(super) wifi: Option<&'a Source>,
     /// what's wrong with it, for the home computer that runs this
-    trouble: Option<WifiTrouble>,
+    pub(super) trouble: Option<WifiTrouble>,
     /// the home computer heard about it
-    told: bool,
+    pub(super) told: bool,
     /// whose own video can't be kept
-    unfit: bool,
+    pub(super) unfit: bool,
 }
 
 impl<'a> Recording<'a> {
@@ -70,16 +69,7 @@ impl<'a> Recording<'a> {
         }) && !recording;
         if dead || change {
             if dead {
-                let rest = if self.trouble == Some(WifiTrouble::Login) {
-                    LOGIN_REST
-                } else {
-                    Duration::from_secs(5)
-                };
-                eprintln!(
-                    "homecamd camera: ffmpeg stopped; starting it again in {} s",
-                    rest.as_secs()
-                );
-                self.retry_at = Instant::now() + rest;
+                self.rest();
             }
             self.stop();
         }
@@ -88,36 +78,18 @@ impl<'a> Recording<'a> {
         }
     }
 
-    /// Did it end, or does a camera on the network give nothing? Says so to the home computer.
-    fn ended(&mut self) -> bool {
-        let mut dead = self.run.as_mut().is_some_and(Running::ended);
-        if self.run.is_some() && self.wifi.is_some() {
-            let now = self.seen.trouble(dead, self.trouble);
-            // it's there again only once it gave something
-            let sure = now.is_some() || self.seen.all();
-            if sure && !(self.told && now == self.trouble) {
-                (self.trouble, self.told) = (now, true);
-                // a home computer that is gone doesn't listen
-                let _ = writeln!(std::io::stdout(), "{}", serde_json::to_string(&now).expect("a word"));
-            }
-            dead |= now.is_some();
-        }
-        dead
-    }
-
-    fn see_unfit(&mut self) {
-        if let Some(why) = self
-            .run
-            .as_ref()
-            .and_then(|r| if let Running::Kept(o) = r { o.unfit() } else { None })
-        {
-            if !self.unfit {
-                eprintln!(
-                    "homecamd camera: its own video can't be kept ({why}): making it again, which takes more work"
-                );
-            }
-            self.unfit = true;
-        }
+    /// After it ended: waits a little before starting again, long after a wrong login.
+    fn rest(&mut self) {
+        let rest = if self.trouble == Some(WifiTrouble::Login) {
+            LOGIN_REST
+        } else {
+            Duration::from_secs(5)
+        };
+        eprintln!(
+            "homecamd camera: ffmpeg stopped; starting it again in {} s",
+            rest.as_secs()
+        );
+        self.retry_at = Instant::now() + rest;
     }
 
     fn start(&mut self, own: Option<&Source>, want: (u32, u32)) {

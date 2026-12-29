@@ -2,7 +2,6 @@
 
 use std::time::Instant;
 
-use domain::Ms;
 use protocol::computer::ComputerMsg;
 use shared::clock::now_ms;
 
@@ -13,28 +12,38 @@ use crate::models::computers::Beat;
 impl Talk<'_> {
     /// A message from the other; false ends the connection.
     pub(crate) async fn on(&mut self, m: In) -> bool {
-        let computer = self.computer;
-        {
-            let mut live = computer.computers.live.lock().expect("live lock");
-            let Some(l) = live.get_mut(self.id).filter(|l| l.connection == self.connection) else {
-                return false;
-            };
-            (l.heard, l.heard_ms) = (Instant::now(), now_ms());
+        if !self.heard() {
+            return false;
         }
-        let m = match m {
-            In::Open { .. } => return true,
+        match m {
+            In::Open { .. } => true,
             In::Binary(b) => {
                 self.piece(&b);
-                return true;
+                true
             }
             In::Text(t) => match serde_json::from_str::<ComputerMsg>(&t) {
-                Ok(m) => m,
+                Ok(m) => self.said(m).await,
                 Err(e) => {
                     eprintln!("homecamd: another computer said something odd: {e}");
-                    return true;
+                    true
                 }
             },
+        }
+    }
+
+    /// Notes that the other is there; false when this connection is no longer the one with it.
+    fn heard(&self) -> bool {
+        let mut live = self.computer.computers.live.lock().expect("live lock");
+        let Some(l) = live.get_mut(self.id).filter(|l| l.connection == self.connection) else {
+            return false;
         };
+        (l.heard, l.heard_ms) = (Instant::now(), now_ms());
+        true
+    }
+
+    /// What the other said; false ends the connection.
+    async fn said(&mut self, m: ComputerMsg) -> bool {
+        let computer = self.computer;
         match m {
             ComputerMsg::Beat {
                 ready,
@@ -44,25 +53,16 @@ impl Talk<'_> {
                 urls,
                 cameras,
             } => {
-                self.last_seen(cameras);
-                let changed = {
-                    let mut live = computer.computers.live.lock().expect("live lock");
-                    live.get_mut(self.id).is_some_and(|l| {
-                        let changed = l.beat.charge != charge || !l.synced;
-                        l.synced = true;
-                        l.beat = Beat {
-                            ready,
-                            charge,
-                            behind,
-                            disk,
-                            urls,
-                        };
-                        changed
-                    })
-                };
-                if changed {
-                    computer.health_changed.notify_one();
-                }
+                self.heard_beat(
+                    Beat {
+                        ready,
+                        charge,
+                        behind,
+                        disk,
+                        urls,
+                    },
+                    cameras,
+                );
             }
             ComputerMsg::State { changes } => self.settings(changes).await,
             ComputerMsg::Secrets(s) => {
@@ -99,16 +99,5 @@ impl Talk<'_> {
             | ComputerMsg::In => {}
         }
         true
-    }
-
-    /// So that one that takes over can say when a camera was last there. To the minute is enough.
-    pub(crate) fn last_seen(&self, cameras: Vec<(String, Ms)>) {
-        let (st, home) = (self.computer.store(), &self.computer.home_id);
-        for (id, seen) in cameras {
-            let known = st.cameras().get(home, &id).ok().flatten();
-            if let Some(c) = known.filter(|c| c.seen + 60_000 < seen) {
-                let _ = st.cameras().upsert(home, &id, &c.name, None, Some(seen));
-            }
-        }
     }
 }

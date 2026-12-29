@@ -29,10 +29,10 @@ pub(super) struct Connection<'a> {
     pub(super) news: Option<Known>,
     pub(super) encrypted: bool,
     pub(super) t0: Instant,
-    sent_power: Option<Power>,
+    pub(super) sent_power: Option<Power>,
     pub(super) up: Upload<Piece>,
     pub(super) live: LiveTx,
-    live_rx: Receiver<Vec<u8>>,
+    pub(super) live_rx: Receiver<Vec<u8>>,
     pub(super) ws: WebSocket<Stream>,
 }
 
@@ -42,37 +42,7 @@ pub(super) fn send(ws: &mut WebSocket<Stream>, m: &Msg) -> Result<(), String> {
 
 /// One connection: Ok(seconds to wait before the next).
 pub(super) fn connection(sh: &Arc<Shared>, computer: &str) -> Result<u64, String> {
-    let (camera, home_id) = {
-        let r = sh.rec();
-        (r.camera.clone(), r.home_id.clone())
-    };
-    let (e, stream, news) = reach(&sh.dir, computer, &home_id)?;
-    let encrypted = e.tls.is_some();
-    let (mut ws, _) = tungstenite::client(e.url(&e.path).as_str(), stream).map_err(|e| e.to_string())?;
-    ws.get_ref()
-        .tcp()
-        .set_read_timeout(Some(Duration::from_millis(100)))
-        .ok();
-    hello(sh, &mut ws, camera, &home_id)?;
-    let (live_tx, live_rx) = channel::<Vec<u8>>();
-    let live = LiveTx {
-        tx: live_tx,
-        queued: Arc::default(),
-    };
-    let t0 = Instant::now();
-    let up = Upload::<Piece>::new(t0.elapsed().as_secs_f64());
-    let mut c = Connection {
-        sh,
-        home_id,
-        news,
-        encrypted,
-        t0,
-        sent_power: None,
-        up,
-        live,
-        live_rx,
-        ws,
-    };
+    let mut c = open(sh, computer)?;
     loop {
         if sh.stop.load(Ordering::Relaxed) {
             let _ = c.ws.close(None);
@@ -97,33 +67,37 @@ pub(super) fn connection(sh: &Arc<Shared>, computer: &str) -> Result<u64, String
     }
 }
 
-impl Connection<'_> {
-    fn now(&self) -> f64 {
-        self.t0.elapsed().as_secs_f64()
-    }
-
-    /// Live video, answers, the battery, and what the outbox holds.
-    fn send_waiting(&mut self) -> Result<(), String> {
-        // live frames first: someone is watching now
-        while let Ok(f) = self.live_rx.try_recv() {
-            self.live.queued.fetch_sub(f.len(), Ordering::Relaxed);
-            self.ws.send(Message::Binary(f.into())).map_err(|e| e.to_string())?;
-        }
-        for said in self.sh.voice.answers() {
-            send(&mut self.ws, &said)?;
-        }
-        if self.up.welcomed() {
-            let p = self.sh.rec().power;
-            if self.sent_power != Some(p) {
-                send(&mut self.ws, &Msg::Power(p))?;
-                self.sent_power = Some(p);
-            }
-        }
-        if self.up.due(self.now()) {
-            if let Some(have) = self.up.offer(self.sh.outbox_ready(), self.now()) {
-                send(&mut self.ws, &have)?;
-            }
-        }
-        Ok(())
-    }
+/// Connects to the home computer and says hello.
+fn open<'a>(sh: &'a Arc<Shared>, computer: &str) -> Result<Connection<'a>, String> {
+    let (camera, home_id) = {
+        let r = sh.rec();
+        (r.camera.clone(), r.home_id.clone())
+    };
+    let (e, stream, news) = reach(&sh.dir, computer, &home_id)?;
+    let encrypted = e.tls.is_some();
+    let (mut ws, _) = tungstenite::client(e.url(&e.path).as_str(), stream).map_err(|e| e.to_string())?;
+    ws.get_ref()
+        .tcp()
+        .set_read_timeout(Some(Duration::from_millis(100)))
+        .ok();
+    hello(sh, &mut ws, camera, &home_id)?;
+    let (live_tx, live_rx) = channel::<Vec<u8>>();
+    let live = LiveTx {
+        tx: live_tx,
+        queued: Arc::default(),
+    };
+    let t0 = Instant::now();
+    let up = Upload::<Piece>::new(t0.elapsed().as_secs_f64());
+    Ok(Connection {
+        sh,
+        home_id,
+        news,
+        encrypted,
+        t0,
+        sent_power: None,
+        up,
+        live,
+        live_rx,
+        ws,
+    })
 }

@@ -15,4 +15,6 @@ pub mod by_hand;
 pub mod command;
 pub mod footage;
 pub mod gather;
+pub mod moments;
+pub mod quiet_day;
 pub mod store_recap;

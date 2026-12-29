@@ -11,10 +11,13 @@
 //! frames to ffmpeg.
 
 pub mod command;
+pub mod ffmpeg_args;
 pub mod keep_recording;
 pub mod kept;
 pub mod listen;
 pub mod made;
+pub mod made_command;
+pub mod notice;
 pub mod open_stream;
 pub mod read_kept;
 pub mod read_made;

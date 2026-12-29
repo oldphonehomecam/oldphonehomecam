@@ -12,3 +12,4 @@ pub mod look;
 mod look_tests;
 pub mod record;
 pub mod start;
+pub mod usual_places;

@@ -7,17 +7,17 @@
 use std::collections::HashMap;
 
 use domain::CameraRetention;
-use protocol::{Msg, Reason, Say};
+use protocol::Msg;
 
-use crate::models::step::{Pending, Step};
+use crate::models::step::Pending;
 
 /// One connection's state. Times are seconds on any steady clock.
 pub struct Upload<P> {
     /// offered and not yet acknowledged, by hash
-    inflight: HashMap<String, P>,
+    pub(super) inflight: HashMap<String, P>,
     last_offer: Option<f64>,
     /// the home computer's last sign of taking pieces
-    last_progress: f64,
+    pub(super) last_progress: f64,
     pub(crate) welcomed: bool,
     /// keep sent videos for the home (the home computer says so on each connect)
     pub(super) retention: Option<CameraRetention>,
@@ -66,71 +66,5 @@ impl<P: Pending> Upload<P> {
     /// A wanted piece could not be read: it is no longer in flight.
     pub fn lost(&mut self, hash: &str) {
         self.inflight.remove(hash);
-    }
-
-    pub fn on_message(&mut self, m: Msg, now: f64) -> Step<P> {
-        match m {
-            Msg::Challenge { nonce } => Step::Prove(nonce),
-            Msg::Welcome {
-                home_name,
-                settings,
-                codecs,
-                ..
-            } => {
-                self.welcomed = true;
-                Step::Welcome {
-                    home_name,
-                    settings,
-                    codecs,
-                }
-            }
-            Msg::Want { hashes } => {
-                self.last_progress = now;
-                Step::Send(
-                    hashes
-                        .into_iter()
-                        .map(|h| (h.clone(), self.inflight.get(&h).cloned()))
-                        .collect(),
-                )
-            }
-            Msg::Ack { hashes } => {
-                self.last_progress = now;
-                let pieces = hashes
-                    .iter()
-                    .filter_map(|h| self.inflight.remove(h))
-                    .map(|p| {
-                        let keep = self.retention.is_some() && p.piece().kind.is_video();
-                        (p, keep)
-                    })
-                    .collect();
-                Step::Done {
-                    pieces,
-                    prune: self.retention,
-                }
-            }
-            Msg::CameraRetention { retention } => {
-                self.retention = retention;
-                Step::Nothing
-            }
-            Msg::Home { certificates } => Step::Home(certificates),
-            Msg::Watch { on, .. } => Step::Live(on),
-            Msg::Say(Say { id, sound, volume }) => {
-                protocol::voice::decode(&sound).map_or(Step::Nothing, |pcm| Step::Say { id, volume, pcm })
-            }
-            Msg::Forget { recording, .. } => {
-                self.inflight
-                    .retain(|_, p| p.piece().recording.as_deref() != Some(recording.as_str()));
-                Step::Forget(recording)
-            }
-            Msg::Replaced => Step::Replaced,
-            Msg::Error {
-                reason: Reason::CameraRemoved,
-            } => Step::Removed,
-            Msg::Error { reason } => Step::Refused {
-                wait_s: if reason == Reason::CameraWaits { 5 } else { 20 },
-                reason,
-            },
-            _ => Step::Nothing,
-        }
     }
 }

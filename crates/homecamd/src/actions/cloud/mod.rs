@@ -7,3 +7,5 @@ pub mod hear;
 pub mod keep_linked;
 pub mod link;
 pub mod offer_pieces;
+pub mod report_health;
+pub mod socket;

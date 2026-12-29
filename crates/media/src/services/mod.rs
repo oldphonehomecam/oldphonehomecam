@@ -17,5 +17,6 @@ pub mod sample_entry;
 pub mod split;
 #[cfg(test)]
 mod split_tests;
+pub mod tag_init;
 pub mod tags;
 pub mod write_fragment;

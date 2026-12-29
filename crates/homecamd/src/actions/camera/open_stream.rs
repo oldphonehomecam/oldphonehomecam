@@ -6,6 +6,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::thread;
 
+use crate::actions::camera::ffmpeg_args::{keep_output, look_output, QUIET};
 use crate::actions::camera::listen::listen;
 use crate::actions::camera::seen::Seen;
 use crate::adapters::ffmpeg::pipe::Pipe;
@@ -24,18 +25,8 @@ pub(crate) fn open(
 ) -> Result<Child, String> {
     let list = address::list(view, &source.login)?;
     let mut child = Command::new(ffmpeg)
-        .args([
-            "-hide_banner",
-            "-loglevel",
-            "warning",
-            "-nostdin",
-            "-filter_threads",
-            "1",
-            "-filter_complex_threads",
-            "1",
-            "-threads",
-            "1",
-        ])
+        .args(QUIET)
+        .args(["-threads", "1"])
         .args(address::args(false))
         .args(out)
         .stdin(Stdio::piped())
@@ -65,41 +56,12 @@ pub(crate) fn open_both(
     seen: &Arc<Seen>,
     readers: &mut Vec<thread::JoinHandle<()>>,
 ) -> Result<Opened, String> {
-    let look_vf = format!(
-        "fps=2,scale={}:{}:flags=fast_bilinear,format=gray",
-        detect::W,
-        detect::H
-    );
-    let mut keep: Vec<String> = [
-        "-map",
-        "0:v:0",
-        "-c",
-        "copy",
-        "-bsf:v",
-        "dump_extra=freq=keyframe",
-        "-muxdelay",
-        "0",
-        "-muxpreload",
-        "0",
-        "-flush_packets",
-        "1",
-        "-f",
-        "mpegts",
-        "pipe:1",
-    ]
-    .into_iter()
-    .map(String::from)
-    .collect();
+    let mut keep = keep_output();
     // When the camera has no separate sub-stream, emit both the copied main stream and the
     // 2 fps gray detection stream from a single ffmpeg process and RTSP session.
     if let Some(small) = source.small.as_deref() {
         let video = open(ffmpeg, source, &source.view, &keep, seen, readers)?;
-        let look: Vec<String> = [
-            "-map", "0:v:0", "-vf", &look_vf, "-threads", "1", "-f", "rawvideo", "pipe:1",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
+        let look = look_output(&["pipe:1"]);
         let looker = match open(ffmpeg, source, small, &look, seen, readers) {
             Ok(l) => l,
             Err(e) => {
@@ -111,14 +73,8 @@ pub(crate) fn open_both(
         Ok((video, Some(looker), None))
     } else {
         let pipe = Arc::new(Pipe::new(dir).map_err(|e| format!("no way for the pictures: {e}"))?);
-        keep.extend(
-            [
-                "-map", "0:v:0", "-vf", &look_vf, "-threads", "1", "-f", "rawvideo", "-y",
-            ]
-            .into_iter()
-            .map(String::from),
-        );
-        keep.push(pipe.name());
+        let to = pipe.name();
+        keep.extend(look_output(&["-y", &to]));
         let video = open(ffmpeg, source, &source.view, &keep, seen, readers)?;
         Ok((video, None, Some(pipe)))
     }
