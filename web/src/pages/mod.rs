@@ -7,5 +7,7 @@ pub(crate) mod link;
 pub(crate) mod recap;
 pub(crate) mod reset;
 pub(crate) mod settings;
+pub(crate) mod signup;
+pub(crate) mod signup_done;
 pub(crate) mod start;
 pub(crate) mod watch;

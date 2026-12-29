@@ -14,6 +14,8 @@ use crate::pages::camera::page::CameraPage;
 use crate::pages::link::LinkPage;
 use crate::pages::reset::ResetPage;
 use crate::pages::settings::first::SettingsPage;
+use crate::pages::signup::SignupPage;
+use crate::pages::signup_done::SignupDonePage;
 use crate::pages::start::first::Start;
 use crate::pages::watch::first_page::Watch;
 
@@ -49,6 +51,8 @@ fn main() {
                         <Route path=path!("/") view=Start/>
                         <Route path=path!("/camera") view=CameraPage/>
                         <Route path=path!("/link") view=LinkPage/>
+                        <Route path=path!("/signup") view=SignupPage/>
+                        <Route path=path!("/signup/done") view=SignupDonePage/>
                         <Route path=path!("/reset") view=ResetPage/>
                         <Route path=path!("/watch") view=Watch/>
                         <Route path=path!("/settings") view=SettingsPage/>

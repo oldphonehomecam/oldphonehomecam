@@ -4,6 +4,7 @@
 
 pub mod account;
 pub mod auth;
+pub mod billing;
 pub mod camera_health;
 pub mod camera_page;
 pub mod camera_settings;

@@ -1,6 +1,7 @@
 //! Settings (`/settings`).
 
 pub(crate) mod account_rows;
+pub(crate) mod billing_row;
 pub(crate) mod camera_row;
 pub(crate) mod camera_screen;
 pub(crate) mod clock_row;

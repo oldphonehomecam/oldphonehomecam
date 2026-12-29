@@ -1,7 +1,7 @@
 //! The words of the web app, by area. Every language gives the same ones: the compiler sees to it.
 
 use super::{
-    account::Account, auth::Auth, camera_health::CameraHealth, camera_page::CameraPage,
+    account::Account, auth::Auth, billing::Billing, camera_health::CameraHealth, camera_page::CameraPage,
     camera_settings::CameraSettings, camera_trouble::CameraTrouble, computers::Computers, dates::Dates, day::Day,
     errors::Errors, health::Health, link::Link, login::Login, page::Page, pair::Pair, place::Place, playback::Playback,
     reasons::Reasons, recap::Recap, retention::Retention, saved::Saved, settings::Settings,
@@ -28,6 +28,7 @@ pub struct Words {
     pub retention: Retention,
     pub settings: Settings,
     pub account: Account,
+    pub billing: Billing,
     pub computers: Computers,
     pub pair: Pair,
     pub wifi: Wifi,

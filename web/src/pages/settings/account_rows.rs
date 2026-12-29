@@ -6,6 +6,7 @@ use crate::actions::wording::account_answers::logged_out;
 use crate::actions::wording::reasons::reason;
 use crate::adapters::{android, http};
 use crate::locales::{fill, w};
+use crate::pages::settings::billing_row::BillingRow;
 use crate::pages::settings::passkey_rows::PasskeyRow;
 use crate::pages::settings::password_row::PasswordRow;
 use leptos::prelude::*;
@@ -29,6 +30,7 @@ pub(crate) fn AccountRows(conn: Connection) -> impl IntoView {
     view! {
         <ul class="set-list">
             {who}
+            <BillingRow />
             <PasswordRow />
             <PasskeyRow />
             <OtherDevices />
