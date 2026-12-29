@@ -123,7 +123,7 @@ for. Stripe uses data for its own purposes too, such as fraud checks, under
 are served by [WEBSITE HOST], which keeps standard web logs (internet address, page, time,
 browser) for [WEB LOG DAYS] days.
 
-**The cloud web app** sets one cookie, `hc_session`, to keep you logged in for 30 days. To open
+**The cloud web app** sets one cookie, `__Host-hc_session`, to keep you logged in for 30 days. To open
 faster, it also keeps what you last saw in your browser's storage on your device: your account's
 email and plan, your homes' and cameras' names and settings, and lists of videos and recaps. No
 pictures or video. Logging out deletes it, and opening the app deletes what is over 7 days old.
