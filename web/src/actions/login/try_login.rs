@@ -11,13 +11,13 @@ use protocol::Action;
 use protocol::answers::Me;
 
 /// One try: the server's `/api/login` from outside, or the home computer's login on its own page.
-/// Ok: in; true when the temporary password was used and the person must choose their own.
+/// Ok: `Some(email)` when the temporary password was used and the person must choose their own.
 pub(crate) async fn try_login(
     at_home: Option<Ctx>,
     email: &str,
     password: &str,
     code: String,
-) -> Result<bool, LoginRefusal> {
+) -> Result<Option<String>, LoginRefusal> {
     if let Some(ctx) = at_home {
         let c = ctx.client.get_untracked().ok_or(LoginRefusal::Unreachable)?;
         let token = c
@@ -33,11 +33,17 @@ pub(crate) async fn try_login(
         if let Some(t) = token.as_str() {
             storage::local_set(&lan_login_key(&c), t);
         }
-        return Ok(false);
+        return Ok(None);
     }
-    let body = serde_json::json!({ "email": email_of(email), "password": password, "code": code });
+    let clean = email_of(email);
+    let body = serde_json::json!({ "email": clean, "password": password, "code": code });
     let me: Me = http::read("POST", "/api/login", Some(body))
         .await
         .map_err(|e| LoginRefusal::from(&e))?;
-    Ok(me.must_change_password())
+    if me.must_change_password() {
+        let who = me.account().map_or(clean, |a| a.email.clone());
+        Ok(Some(who))
+    } else {
+        Ok(None)
+    }
 }

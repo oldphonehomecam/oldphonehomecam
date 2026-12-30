@@ -2,7 +2,7 @@
 <resources>
     <!-- Camera details -->
     <string name="details_home">Zuhause</string>
-    <string name="details_waiting">Wartet auf Freigabe durch den Besitzer</string>
+    <string name="details_waiting">Noch nicht hinzugefügt</string>
     <string name="details_retrying">Zuhause nicht erreichbar, versuche es erneut</string>
     <string name="details_refused">Abgelehnt</string>
     <!-- The count is shown separately. English uses the same heading for all counts. -->

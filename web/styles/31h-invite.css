@@ -1,0 +1,98 @@
+/* C2 help disclosure and C3 family invite gate */
+.done-help {
+  margin-top: var(--sp-4);
+}
+.done-help summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: underline 1.5px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.done-help-body {
+  margin-top: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  font-size: var(--fs-sm);
+  display: grid;
+  gap: var(--sp-2);
+}
+.login-box .done-help-body {
+  background: var(--surface-2);
+}
+.done-help-body p {
+  margin: 0;
+}
+.invite-card {
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  border-left: 4px solid var(--here);
+}
+.login-box .invite-card {
+  background: var(--surface-2);
+}
+.invite-card h1 {
+  font-size: var(--fs-lg);
+  margin: 0;
+  line-height: 1.25;
+}
+.invite-card p {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.invite-google {
+  margin-top: var(--sp-3);
+}
+.invite-google-note {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+.invite-or {
+  margin: var(--sp-3) 0;
+}
+.invite-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-1);
+  padding: 4px;
+  margin-top: var(--sp-3);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.invite-tabs button {
+  min-height: var(--tap);
+  min-width: 0;
+  padding: 6px var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.invite-tabs button[aria-selected="true"] {
+  background: var(--bg);
+  color: var(--text);
+  border-color: var(--line);
+  font-weight: 700;
+}
+.invite-actions {
+  margin-top: var(--sp-4);
+  display: grid;
+  gap: var(--sp-3);
+}
+.invite-actions :is(button, a.button) {
+  width: 100%;
+  margin-top: 0;
+}

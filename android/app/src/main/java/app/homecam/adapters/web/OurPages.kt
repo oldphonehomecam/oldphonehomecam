@@ -56,7 +56,7 @@ private class PageClient(private val ctx: Activity, private val events: PageEven
         if (host == events.allowedHost || host.endsWith(".oldphonehomecam.com")) {
             return false
         }
-        // External link (e.g. Stripe billing or docs): open in system browser
+        // External link: open in system browser
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
         return true
     }

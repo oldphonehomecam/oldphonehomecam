@@ -34,7 +34,13 @@ class IdlePicture(private val screen: Screen, private val stage: Stage, private 
 
     fun refresh() {
         if (!screen.previewOn || boundForQr != screen.scanningQr) show()
-        stage.showIdle(screen.previewOn, screen.scanningQr, lenses, front = screen.saved.getBoolean("front", false))
+        stage.showIdle(
+            screen.previewOn,
+            screen.scanningQr,
+            screen.qrLocked,
+            lenses,
+            front = screen.saved.getBoolean("front", false)
+        )
     }
 
     private fun show() {

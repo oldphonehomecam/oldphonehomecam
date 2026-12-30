@@ -3,8 +3,8 @@
 use super::words::Words;
 use super::{
     account, auth, billing, camera_health, camera_page, camera_settings, camera_trouble, computers, dates, day, errors,
-    health, link, login, page, pair, place, playback, reasons, recap, retention, saved, settings, settings_page, setup,
-    shared, start, talk, tiles, video_file, view, watch, wifi,
+    family, health, invite, link, login, page, pair, place, playback, reasons, recap, retention, saved, settings,
+    settings_page, setup, shared, start, talk, tiles, video_file, view, watch, wifi,
 };
 
 pub const WORDS: Words = Words {
@@ -27,6 +27,8 @@ pub const WORDS: Words = Words {
     settings: settings::es::WORDS,
     account: account::es::WORDS,
     billing: billing::es::WORDS,
+    family: family::es::WORDS,
+    invite: invite::es::WORDS,
     computers: computers::es::WORDS,
     pair: pair::es::WORDS,
     wifi: wifi::es::WORDS,

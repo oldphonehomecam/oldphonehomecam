@@ -6,6 +6,7 @@ pub(crate) mod cache;
 pub(crate) mod camera;
 pub(crate) mod clock;
 pub(crate) mod codecs;
+pub(crate) mod copy_text;
 pub(crate) mod device_key;
 pub(crate) mod discover;
 pub(crate) mod fields;

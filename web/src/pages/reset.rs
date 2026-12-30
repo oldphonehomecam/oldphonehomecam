@@ -22,7 +22,6 @@ pub(crate) fn ResetPage() -> impl IntoView {
     replace_url("/reset");
     let frame = expect_context::<Frame>();
     let navigate = StoredValue::new(use_navigate());
-    // a home computer's own page has no accounts (an unreachable server: the form says so on Save)
     let cloud = RwSignal::new(None::<bool>);
     spawn_local(async move {
         let lan = me().await.is_ok_and(|me| me.at_home());
@@ -41,7 +40,6 @@ pub(crate) fn ResetPage() -> impl IntoView {
             );
         });
     });
-    // saved, and the person logs in with it and the code, right here; a reload finds the login
     let log_in = RwSignal::new(false);
     let to_log_in = Callback::new(move |()| {
         replace_url("/watch");
@@ -50,16 +48,32 @@ pub(crate) fn ResetPage() -> impl IntoView {
     });
     move || {
         match (cloud.get(), log_in.get()) {
-        (Some(true), true) => view! { <LoginPage why=Signal::stored(Some(w().auth.reset_log_in_with_code)) on_done=done /> }.into_any(),
+        (Some(true), true) => {
+            view! { <LoginPage why=Signal::stored(Some(w().auth.reset_log_in_with_code)) on_done=done /> }.into_any()
+        }
         (Some(true), false) => view! {
             <div class="login-page">
                 <a class="mark" href="/"><img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam"</a>
-                <ChoosePassword kind=NewPassword::Reset(token.clone()) page=true on_done=done on_log_in=to_log_in />
+                <div class="login-box">
+                    <ChoosePassword kind=NewPassword::Reset(token.clone()) page=true on_done=done on_log_in=to_log_in />
+                </div>
             </div>
         }
         .into_any(),
         (Some(false), _) => w().page.route_not_found.into_any(),
-        (None, _) => ().into_any(),
+        (None, _) => view! {
+            <div class="login-page">
+                <a class="mark" href="/"><img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam"</a>
+                <div class="login-box auth-skeleton" aria-busy="true">
+                    <div class="sk sk-h1"></div>
+                    <div class="sk sk-lead"></div>
+                    <div class="sk sk-field"></div>
+                    <div class="sk sk-field"></div>
+                    <div class="sk sk-btn"></div>
+                </div>
+            </div>
+        }
+        .into_any(),
     }
     }
 }

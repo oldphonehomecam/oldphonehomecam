@@ -1,0 +1,82 @@
+/* paid cloud signup body text, reassurance strip, and C2 confirmation card */
+.choice-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.choice-title {
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.25;
+}
+.choice-badge {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: var(--sp-1);
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-full);
+  background: var(--here);
+  color: var(--on-here);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.choice-price {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  line-height: 1.2;
+  margin-top: var(--sp-1);
+}
+.choice-sub {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  line-height: 1.35;
+}
+.done-badge {
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--sp-3);
+  border-radius: 50%;
+  border: 2px solid var(--ok);
+  color: var(--ok);
+  display: grid;
+  place-items: center;
+}
+.done-badge .i {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2.6;
+}
+.done-email {
+  overflow-wrap: anywhere;
+}
+.done-email strong {
+  color: var(--text);
+}
+.done-steps {
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+}
+.login-box .done-steps {
+  background: var(--surface-2);
+}
+.done-steps-title {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--muted);
+}
+.done-steps ol {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: grid;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}

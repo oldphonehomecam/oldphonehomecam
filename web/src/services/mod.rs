@@ -6,6 +6,9 @@ mod account_answers_tests;
 pub(crate) mod base64url;
 #[cfg(test)]
 mod base64url_tests;
+pub(crate) mod code_format;
+#[cfg(test)]
+mod code_format_tests;
 pub(crate) mod crop;
 #[cfg(test)]
 mod crop_tests;

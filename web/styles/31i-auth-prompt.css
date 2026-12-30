@@ -1,0 +1,74 @@
+/* muted question + underlined ink action link, billing card header, and signup account summary */
+.auth-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--sp-2);
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.auth-prompt :is(button.quiet, a.quiet) {
+  min-height: var(--tap);
+  padding: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: underline 1.5px;
+  text-underline-offset: 3px;
+  display: inline-flex;
+  align-items: center;
+}
+.choice-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.choice-head .choice-dot {
+  margin-top: 0;
+}
+.signup-account {
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 2px;
+}
+.login-box .signup-account {
+  background: var(--bg);
+}
+.signup-account-label {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--muted);
+}
+.signup-account-email {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.signup-account-note {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.signup-reassure {
+  margin: var(--sp-4) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.4;
+}
+.login-box .signup-reassure {
+  background: var(--surface-2);
+}
+.signup-note {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  text-align: center;
+}

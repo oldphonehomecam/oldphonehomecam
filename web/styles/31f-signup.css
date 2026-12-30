@@ -1,0 +1,100 @@
+/* paid cloud signup choice cards (C1) */
+.signup-page {
+  max-width: 28rem;
+}
+.choice-group {
+  border: 0;
+  padding: 0;
+  margin: var(--sp-5) 0 0;
+  min-width: 0;
+}
+.choice-group:first-child {
+  margin-top: 0;
+}
+.choice-legend {
+  display: block;
+  padding: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+.choice-hint {
+  margin: var(--sp-1) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-top: var(--sp-2);
+}
+.choice-stack {
+  display: grid;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.choice-card {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: var(--sp-3);
+  align-items: start;
+  min-height: 56px;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: var(--r-box);
+  cursor: pointer;
+}
+.choice-card.billing-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+}
+.login-box .choice-card {
+  background: var(--bg);
+}
+.choice-card.is-selected {
+  background: var(--bg);
+  border-color: var(--ring);
+}
+.choice-card:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.choice-dot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 2px solid var(--edge);
+  background: var(--bg);
+  display: grid;
+  place-items: center;
+}
+.choice-card.is-selected .choice-dot {
+  background: var(--here);
+  border-color: var(--ring);
+}
+.choice-card.is-selected .choice-dot::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--on-here);
+}
+@media (max-width: 359px) {
+  .choice-grid {
+    grid-template-columns: 1fr;
+  }
+}
+[data-text="huge"] .choice-grid {
+  grid-template-columns: 1fr;
+}
+@media (hover: hover) and (pointer: fine) {
+  .choice-card:not(.is-selected):hover {
+    border-color: var(--edge);
+  }
+}

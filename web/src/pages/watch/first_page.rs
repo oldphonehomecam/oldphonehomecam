@@ -4,7 +4,7 @@ use crate::actions::connection::watching::Watching;
 use crate::actions::frame::Frame;
 use crate::actions::recap::recaps::Recaps;
 use crate::actions::state::home_ctx::HomeCtx;
-use crate::adapters::page;
+use crate::adapters::{address, page, storage};
 use crate::components::login::owner_panel::OwnerPanel;
 use crate::components::login::whole_page::LoginPage;
 use crate::models::want::Want;
@@ -24,6 +24,9 @@ use leptos::prelude::*;
 /// day's page.
 #[component]
 pub fn Watch() -> impl IntoView {
+    if storage::tab_take("hc_invite_return").is_some() && storage::tab_get("hc_invite_token").is_some() {
+        address::go("/invite");
+    }
     let frame = expect_context::<Frame>();
     let watching = expect_context::<Watching>();
     let Watching { ctx, conn, .. } = watching;

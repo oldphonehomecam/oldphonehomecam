@@ -19,6 +19,18 @@ pub(crate) fn next() -> impl IntoView {
     outline("M9 5l7 7-7 7")
 }
 
+pub(crate) fn down() -> impl IntoView {
+    outline("M5 9l7 7 7-7")
+}
+
+pub(crate) fn external() -> impl IntoView {
+    outline("M14 5h5v5M19 5l-9 9M10 7H6v11h11v-4")
+}
+
+pub(crate) fn log_out() -> impl IntoView {
+    outline("M10 5H6v14h4M15 8l4 4-4 4M19 12H9")
+}
+
 pub(crate) fn close() -> impl IntoView {
     outline("M6 6l12 12M18 6L6 18")
 }

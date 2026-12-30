@@ -1,100 +1,103 @@
-//! Choosing a password after a temporary one, or a new one from the emailed link.
+//! Choosing a password after a temporary one (A5), or a new one from the emailed link (A4).
 
 use crate::actions::login::new_password::PasswordChoice;
 use crate::actions::login::replaced_password::NewPassword;
 use crate::adapters::page::focus_soon;
 use crate::components::login::expired_link::ExpiredLink;
-use crate::locales::w;
+use crate::components::login::pw_box::new_pw_field;
+use crate::components::login::pw_logout::TempLogout;
+use crate::locales::{rich, w};
 use leptos::prelude::*;
 
-/// "Choose your password" / "Choose a new password": the password twice, then Save. `page`: it is
-/// the page's heading (h1), else a part of another page (h2). `on_log_in`: the new password is
-/// saved but the account has a 6-digit code, so the person logs in with both (a reset link never
-/// stands for the code); without it, `on_done`.
+/// Unified A4 / A5 password setup form: two inline-reveal `.pw-box` fields, positive-only live cues,
+/// and full-width "Save password".
 #[component]
 pub(crate) fn ChoosePassword(
     kind: NewPassword,
     page: bool,
     on_done: Callback<()>,
     #[prop(optional)] on_log_in: Option<Callback<()>>,
+    #[prop(optional)] on_logged_out: Option<Callback<()>>,
 ) -> impl IntoView {
-    let title = if matches!(kind, NewPassword::Reset(_)) {
-        w().auth.choose_new_password
+    let reset = matches!(kind, NewPassword::Reset(_));
+    let who = kind.email().map(String::from);
+    let (title, doc_title) = if reset {
+        (w().auth.choose_new_password, w().login.title_choose_new_password)
     } else {
-        w().auth.choose_password
+        (w().auth.choose_password, w().auth.title_choose_password)
     };
     if page && let Some(d) = crate::adapters::page::window().document() {
-        d.set_title(w().auth.title_choose_password);
+        d.set_title(doc_title);
     }
     let c = PasswordChoice::new(kind, on_done, on_log_in);
     let expired = c.expired;
     focus_soon(if expired.get_untracked() {
-        "#pw-expired"
+        "#recovery-email"
     } else {
         "#pw-choose"
     });
     view! {
-        {if page {
-            view! { <h1 id="page-title" tabindex="-1">{title}</h1> }.into_any()
-        } else {
-            view! { <h2 id="pw-title" tabindex="-1">{title}</h2> }.into_any()
-        }}
-        <Show when=move || expired.get() fallback=move || c.form()>
+        {reset.then(|| view! { <a class="auth-back" href="/watch">"‹ "{w().login.back_to_log_in}</a> })}
+        {if page { view! { <h1 id="page-title" tabindex="-1">{title}</h1> }.into_any() }
+            else { view! { <h2 id="pw-title" tabindex="-1">{title}</h2> }.into_any() }}
+        <Show when=move || expired.get() fallback=move || c.form(who.clone(), on_logged_out)>
             <ExpiredLink />
         </Show>
     }
 }
 
 impl PasswordChoice {
-    pub(crate) fn error(self, at: &'static str) -> impl IntoView {
+    fn error(self, at: &'static str) -> impl IntoView {
         let bad = self.bad;
-        view! { <p class="field-error" id=format!("{at}-err") role="alert">{move || bad.with(|b| b.as_ref().filter(|b| b.0 == at).map(|b| b.1.clone()))}</p> }
-    }
-
-    pub(crate) fn field(
-        self,
-        id: &'static str,
-        label: &'static str,
-        value: RwSignal<String>,
-        described: &'static str,
-    ) -> impl IntoView {
-        let Self { shown, busy, bad, .. } = self;
         view! {
-            <div class="field">
-                <label for=id>{label}</label>
-                <input id=id type=move || if shown.get() { "text" } else { "password" } autocomplete="new-password" autocapitalize="none" spellcheck="false"
-                    readonly=busy aria-describedby=described aria-invalid=move || bad.with(|b| b.as_ref().is_some_and(|b| b.0 == id)).to_string()
-                    prop:value=move || value.get() on:input=move |e| value.set(event_target_value(&e)) />
-                {self.error(id)}
-            </div>
+            <p class="field-error" id=format!("{at}-err") role="alert">
+                {move || bad.with(|b| b.as_ref().filter(|b| b.0 == at).map(|b| b.1.clone()))}
+            </p>
         }
     }
 
-    pub(crate) fn form(self) -> impl IntoView {
-        let Self {
-            reset,
-            next,
-            again,
-            shown,
-            busy,
-            ..
-        } = self;
+    fn form(self, who: Option<String>, on_logged_out: Option<Callback<()>>) -> impl IntoView {
+        let logging_out = RwSignal::new(false);
         let submit = move |e: leptos::ev::SubmitEvent| {
             e.prevent_default();
-            self.submit();
+            if !logging_out.get_untracked() {
+                self.submit();
+            }
         };
+        let lead = if self.reset {
+            w().login.reset_password_lead
+        } else {
+            w().auth.temporary_once
+        };
+        let bad_choose = Signal::derive(move || self.has_error("pw-choose"));
+        let bad_again = Signal::derive(move || self.has_error("pw-again"));
         view! {
-            {(!reset).then(|| view! { <p class="lead" id="pw-line">{w().auth.temporary_once}</p> })}
+            <p class="lead" id="pw-line">{lead}</p>
+            {who.map(|e| {
+                view! { <p class="auth-who">{rich(w().login.signed_in_as, |k| (k == "email").then(|| view! { <strong>{e.clone()}</strong> }.into_any()))}</p> }
+            })}
             <form class="login-form" novalidate on:submit=submit>
-                {self.field("pw-choose", w().account.new_password, next, "pw-line pw-hint pw-choose-err")}
-                <p class="hint" id="pw-hint">{w().auth.password_hint}</p>
-                {self.field("pw-again", w().setup.the_same_password_again, again, "pw-again-err")}
-                <label class="check"><input type="checkbox" prop:checked=shown on:change=move |e| shown.set(event_target_checked(&e)) />{w().account.show_passwords}</label>
-                {self.error("pw-save")}
-                <div class="actions">
-                    <button type="submit" id="pw-save" disabled=busy aria-busy=move || busy.get().to_string()>{move || if busy.get() { w().settings.saving } else { w().shared.save }}</button>
+                <div class="field">
+                    {new_pw_field("pw-choose", w().account.new_password, self.next, self.shown[0], self.busy, bad_choose, "pw-hint pw-choose-err")}
+                    {self.error("pw-choose")}
+                    <p class="hint pw-cue" class:ok=move || self.len_ok() id="pw-hint" hidden=bad_choose>
+                        {move || if self.len_ok() { format!("✓ {}", w().auth.password_hint) } else { w().auth.password_hint.into() }}
+                    </p>
                 </div>
+                <div class="field">
+                    {new_pw_field("pw-again", w().setup.the_same_password_again, self.again, self.shown[1], self.busy, bad_again, "pw-match-hint pw-again-err")}
+                    {self.error("pw-again")}
+                    <p class="hint pw-cue ok" id="pw-match-hint">
+                        {move || if self.match_ok() && !bad_again.get() { format!("✓ {}", w().login.passwords_match) } else { String::new() }}
+                    </p>
+                </div>
+                {self.error("pw-save")}
+                <button type="submit" id="pw-save" disabled=move || self.busy.get() || logging_out.get()
+                    aria-busy=move || self.busy.get().to_string()>
+                    {move || if self.busy.get() { w().settings.saving } else { w().login.save_password }}
+                </button>
             </form>
+            {(!self.reset).then(|| on_logged_out.map(|cb| view! { <TempLogout logging_out=logging_out on_logged_out=cb /> }))}
         }
     }
 }

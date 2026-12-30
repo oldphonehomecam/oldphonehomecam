@@ -10,6 +10,13 @@
     <string name="camera_name_help">Où elle se trouve, comme Entrée. Toute la famille voit ce nom.</string>
     <string name="camera_start">Démarrer la caméra</string>
     <string name="camera_switch_home">Changer de maison ou de compte</string>
+    <string name="camera_filming_notice">Les personnes ici seront filmées. Prévenez-les.</string>
+    <string name="camera_privacy_cloud">Seules les personnes ayant le mot de passe peuvent regarder.</string>
+    <string name="camera_privacy_local">Toute personne sur ce Wi-Fi peut regarder. De l’extérieur, personne sans mot de passe.</string>
+    <string name="room_front_door">Entrée</string>
+    <string name="room_living_room">Salon</string>
+    <string name="room_kitchen">Cuisine</string>
+    <string name="room_babys_room">Chambre</string>
     <string name="camera_battery_optimization">Android peut arrêter la caméra pour économiser la batterie.</string>
     <string name="camera_battery_optimization_help">Dans la liste, choisissez Old Phone Home Cam, puis «&#160;Ne pas optimiser&#160;» (ou «&#160;Non restreinte&#160;»), pour qu’elle continue d’enregistrer.</string>
     <string name="camera_open_battery_settings">Ouvrir la liste de batterie</string>
@@ -27,8 +34,8 @@
     <string name="camera_missing_help">Ce téléphone n’a pas de caméra que l’appli puisse utiliser.</string>
     <string name="camera_busy">La caméra est occupée</string>
     <string name="camera_busy_help">Une autre appli l’utilise peut-être. Fermez cette appli, puis réessayez.</string>
-    <string name="camera_name_required">⚠ Donnez un nom à cette caméra.</string>
-    <string name="camera_name_too_long">⚠ Utilisez 60 caractères au maximum.</string>
+    <string name="camera_name_required">Donnez un nom à cette caméra.</string>
+    <string name="camera_name_too_long">Utilisez 60 caractères au maximum.</string>
     <string name="camera_tip_bullet">"•  %1$s"</string>
     <string name="camera_for_cloud_home">Pour %1$s · Cloud</string>
     <string name="camera_for_wifi_home">Pour %1$s · Wi-Fi de la maison</string>
@@ -37,7 +44,7 @@
     <string name="camera_stop">Arrêter la caméra</string>
     <string name="camera_announce_on">Caméra allumée.</string>
     <string name="camera_announce_off">Caméra éteinte.</string>
-    <string name="camera_recording_badge">Enregistrement</string>
+    <string name="camera_recording_badge">Enregistre</string>
     <string name="camera_on_badge">Allumée</string>
     <string name="camera_notifications_off">Les notifications sont désactivées pour Old Phone Home Cam.</string>
     <string name="camera_notifications_help">Écran éteint, la notification est le seul signe qu’elle enregistre.</string>
@@ -45,26 +52,23 @@
     <string name="camera_details_show">Afficher ▾</string>
     <string name="camera_details_hide">Masquer ▴</string>
     <string name="camera_details">Détails</string>
-    <string name="camera_off_notice">La caméra est éteinte.</string>
+    <string name="a11y_expanded">Déplié</string>
+    <string name="a11y_collapsed">Replié</string>
     <string name="camera_off_help">Ce téléphone n’enregistre pas.</string>
     <string name="camera_stopped_notice">La caméra s’est arrêtée toute seule.</string>
 
     <!-- Camera status messages -->
-    <string name="camera_paused">Caméra en pause</string>
-    <string name="camera_recording_video">Enregistrement d’une vidéo</string>
-    <string name="camera_in_use">Une autre appli utilise la caméra.</string>
+    <string name="camera_paused">N’enregistre pas</string>
+    <string name="camera_recording_video">Enregistre</string>
+    <string name="camera_in_use">Une autre appli utilise la caméra. Elle redémarrera toute seule.</string>
     <string name="camera_connecting">Connexion…</string>
-    <string name="camera_waiting">En attente d’approbation. Elle enregistre ici d’ici là.</string>
-    <string name="camera_videos_wait">Les vidéos patientent sur ce téléphone pour l’instant.</string>
+    <string name="camera_waiting">Dernière étape&#160;: ouvrez Old Phone Home Cam sur votre téléphone et touchez «&#160;Ajouter&#160;». L’enregistrement continue ici.</string>
+    <string name="camera_videos_wait">Maison injoignable. Les vidéos patientent sur ce téléphone.</string>
     <string name="camera_watching_live">Quelqu’un regarde en direct.</string>
     <string name="camera_movement">Quelque chose a bougé. Elle enregistre jusqu’à ce que tout redevienne immobile.</string>
     <string name="camera_waiting_for_movement">Enregistre une vidéo quand quelque chose bouge.</string>
-    <string name="camera_in_use_help">Rien n’est enregistré tant qu’elle ne la libère pas. La caméra redémarrera toute seule.</string>
-    <string name="camera_waiting_help">Le propriétaire l’approuve sur la page de la maison. D’ici là, elle enregistre ici et enverra les vidéos plus tard.</string>
-    <string name="camera_home_away">Impossible de joindre votre maison.</string>
-    <string name="camera_home_away_help">Elle continue d’enregistrer ici et enverra les vidéos dès que la connexion reviendra.</string>
-    <string name="camera_home_refused">Votre maison a refusé cette caméra.</string>
-    <string name="camera_waiting_for_owner">En attente de l’approbation de %1$s par le propriétaire.</string>
+    <string name="outbox_full">Plus de place sur ce téléphone.</string>
+    <string name="outbox_full_help">Les vidéos les plus anciennes en attente sont supprimées.</string>
 
     <!-- Camera stopped -->
     <string name="camera_stopped_replaced">Cette caméra a été relancée ailleurs. Redémarrez-la ci-dessous.</string>
@@ -72,7 +76,7 @@
     <string name="camera_stopped_restart">Elle s’est arrêtée au redémarrage du téléphone. Redémarrez-la ci-dessous.</string>
     <string name="camera_stopped_android">Android l’a arrêtée. Redémarrez-la ci-dessous.</string>
     <string name="camera_stopped_permission">Android l’a arrêtée et ne l’a pas laissée réutiliser la caméra. Redémarrez-la ci-dessous.</string>
-    <string name="camera_stopped_removed">Le propriétaire a retiré cette caméra de la maison. Si vous la relancez, elle attendra son approbation. Redémarrez-la ci-dessous.</string>
+    <string name="camera_stopped_removed">Le propriétaire a retiré cette caméra de la maison. Si vous la relancez, elle attendra d’être ajoutée. Redémarrez-la ci-dessous.</string>
     <string name="camera_stopped_storage">Ce téléphone n’a pas pu enregistrer les vidéos (%1$s). Redémarrez-la ci-dessous.</string>
     <string name="camera_stopped_encoder">Ce téléphone n’a pas pu encoder la vidéo. Redémarrez-la ci-dessous.</string>
     <string name="camera_stopped_start">Elle n’a pas pu démarrer (%1$s). Redémarrez-la ci-dessous.</string>

@@ -1,47 +1,52 @@
-/* The look for homes on this Wi-Fi while the screen is open. */
+/* The look for homes on this Wi-Fi while the screen is open (mDNS + saved/manual LAN probe). */
 package app.homecam.pages
 
 import app.homecam.actions.findHome
+import app.homecam.actions.probeOne
+import app.homecam.actions.probeSaved
 import app.homecam.adapters.discovery.Discover
+import app.homecam.adapters.preferences.text
 import app.homecam.models.Found
+import app.homecam.services.typedAddress
 import kotlin.concurrent.thread
 
 class HomeLook(private val screen: Screen) {
     private val foundList = mutableListOf<Found>()
     private val secureUrls = mutableMapOf<String, String>()
     private val probing = mutableSetOf<String>()
-
-    /** Every distinct home this Wi-Fi announced. */
     val homes: List<Found> get() = synchronized(foundList) { foundList.toList() }
 
-    /** The home chosen explicitly by the person when several exist on this Wi-Fi. */
     @Volatile var chosen: Found? = null
         private set
 
-    /** The active home: chosen, matching the saved home id, or the only one found (never a guess among several). */
+    /** The active home: chosen, matching the saved home id, or the only one found. */
     val found: Found?
-        get() {
-            chosen?.let { return it }
-            val list = homes
+        get() = chosen ?: homes.let { list ->
             val savedId = screen.saved.getString("home_id", "") ?: ""
-            if (savedId.isNotEmpty()) list.firstOrNull { it.homeId == savedId }?.let { return it }
-            return list.singleOrNull()
+            list.firstOrNull { savedId.isNotEmpty() && it.homeId == savedId } ?: list.singleOrNull()
         }
 
     var looked = false
         private set
 
-    private val discover = Discover(screen.activity) { f ->
+    private val discover = Discover(screen.activity) { addFound(it) }
+    private val timeout = Runnable {
+        looked = true
+        screen.refresh()
+    }
+
+    private fun addFound(f: Found, secure: String? = null, select: Boolean = false) {
         val added = synchronized(foundList) {
             val key = f.homeId.ifEmpty { f.url }
-            if (foundList.none { it.homeId.ifEmpty { it.url } == key }) {
-                foundList.add(f)
-                true
-            } else {
-                false
+            foundList.none { it.homeId.ifEmpty { it.url } == key }.also { if (it) foundList.add(f) }
+        }
+        if (added || secure != null || select) {
+            screen.activity.runOnUiThread {
+                if (secure != null) secureUrls[f.url] = secure
+                if (select) chosen = f
+                screen.refresh()
             }
         }
-        if (added) screen.activity.runOnUiThread { screen.refresh() }
     }
 
     fun choose(home: Found) {
@@ -55,28 +60,41 @@ class HomeLook(private val screen: Screen) {
     }
 
     fun start() {
+        screen.main.removeCallbacks(timeout)
         discover.start()
-        sayWhenOver()
+        val saved = screen.saved.text("computer")
+        if (saved.isNotBlank() && !saved.contains("/ws/camera")) {
+            thread { probeSaved(saved)?.let { addFound(it.first, it.second) } }
+        }
+        screen.main.postDelayed(timeout, 8_000)
     }
 
-    fun stop() = discover.stop()
-
-    fun restart() {
+    fun stop() {
+        screen.main.removeCallbacks(timeout)
         discover.stop()
-        discover.start()
     }
 
-    /** Looks from the start; [show] shows that it looks. */
     fun again(show: () -> Unit) {
         looked = false
-        restart()
+        discover.stop()
+        start()
         show()
-        sayWhenOver()
     }
 
     fun forget() {
         chosen = null
         synchronized(foundList) { foundList.clear() }
+    }
+
+    /** Probes a typed LAN address on mDNS-blocked networks. */
+    fun probeManual(raw: String, done: (Boolean) -> Unit) {
+        val addr = typedAddress(raw)
+        if (addr.isEmpty()) return done(false)
+        thread {
+            val hit = probeOne(addr)
+            if (hit != null) addFound(hit.first, hit.second, select = true)
+            screen.activity.runOnUiThread { done(hit != null) }
+        }
     }
 
     /** Returns the home's HTTPS address if known, probing `/api/discover` once in the background. */
@@ -96,10 +114,5 @@ class HomeLook(private val screen: Screen) {
         return null
     }
 
-    private fun sayWhenOver() {
-        screen.main.postDelayed({
-            looked = true
-            screen.refresh()
-        }, 8_000)
-    }
+    fun isProbing(f: Found): Boolean = !f.url.startsWith("https://") && probing.contains(f.url)
 }

@@ -1,0 +1,24 @@
+/* settings row affordances: active status dot, muted trailing icons, fold motion */
+.srow .sub.ok {
+  color: var(--ok);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dot.ok {
+  width: 8px;
+  height: 8px;
+  background: var(--ok);
+}
+.srow .chev.muted-ico {
+  color: var(--muted);
+}
+button.srow .chev .i {
+  transition: transform 0.15s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  button.srow .chev .i {
+    transition: none;
+  }
+}

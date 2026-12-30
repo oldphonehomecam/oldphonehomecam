@@ -9,5 +9,7 @@ fn totp_matches_rfc6238() {
     assert_eq!(totp(&secret, 59), Some(287_082));
     assert_eq!(totp(&secret, 1_111_111_109), Some(81804));
     assert!(verify_totp(&secret, "081804", 1_111_111_109 + 25));
+    assert!(verify_totp(&secret, "081 804", 1_111_111_109 + 25));
+    assert!(!verify_totp(&secret, "08180", 1_111_111_109 + 25));
     assert!(!verify_totp(&secret, "081805", 1_111_111_109));
 }

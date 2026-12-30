@@ -58,7 +58,7 @@ div.srow {
   stroke-width: 2.6;
 }
 button.srow[aria-expanded="true"] .chev .i {
-  transform: rotate(90deg);
+  transform: rotate(180deg);
 }
 button.srow:disabled {
   cursor: not-allowed;
@@ -80,7 +80,8 @@ button.srow:disabled {
   display: block;
 }
 .srow.add .i {
-  width: 64px;
+  width: 22px;
+  height: 22px;
   flex: none;
 }
 .srow.add .title {

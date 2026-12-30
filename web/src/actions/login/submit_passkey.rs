@@ -1,6 +1,6 @@
 //! Logs in with a passkey.
 
-use crate::actions::login::fields::LoginFields;
+use crate::actions::login::fields::{BusyKind, LoginFields};
 use crate::actions::passkeys::browser_answer::PasskeyError;
 use crate::actions::passkeys::ceremonies::passkey_login;
 use crate::adapters::page::focus_soon;
@@ -11,15 +11,15 @@ use leptos::task::spawn_local;
 impl LoginFields {
     /// Log in with a passkey the browser offers. Closing the browser's prompt says nothing.
     pub(crate) fn passkey(self, done: Callback<()>) {
-        if self.busy.get_untracked() || self.wait.get_untracked() > 0 {
+        if self.busy.get_untracked().is_some() || self.wait.get_untracked() > 0 {
             return;
         }
         self.err.set(None);
         self.waited.set(false);
-        self.busy.set(true);
+        self.busy.set(Some(BusyKind::Passkey));
         spawn_local(async move {
             let r = passkey_login().await;
-            if self.busy.try_set(false).is_some() {
+            if self.busy.try_set(None).is_some() {
                 return;
             }
             match r {

@@ -4,7 +4,7 @@
     <string name="reason_other_version">Esta app o la casa está desactualizada. Actualiza las dos.</string>
     <string name="reason_own_password_needed">Primero elige tu propia contraseña en la página web.</string>
     <string name="reason_suspended">Esta cuenta está suspendida.</string>
-    <string name="reason_email_needed">Este servidor tiene varias cuentas. Vincula con el código QR.</string>
+    <string name="reason_email_needed">Esta dirección tiene varias cuentas. Vincula con el código QR.</string>
     <string name="reason_wrong_password">Esa contraseña no funcionó.</string>
     <string name="reason_wrong_code">Ese código no funcionó.</string>
     <string name="reason_link_expired">Este código venció o ya se usó. Genera otro.</string>

@@ -4,7 +4,7 @@
     <string name="reason_other_version">Cette appli ou la maison n’est plus à jour. Mettez les deux à jour.</string>
     <string name="reason_own_password_needed">Choisissez d’abord votre propre mot de passe sur la page web.</string>
     <string name="reason_suspended">Ce compte est suspendu.</string>
-    <string name="reason_email_needed">Ce serveur a plusieurs comptes. Associez avec le code QR.</string>
+    <string name="reason_email_needed">Cette adresse a plusieurs comptes. Associez avec le code QR.</string>
     <string name="reason_wrong_password">Ce mot de passe n’a pas marché.</string>
     <string name="reason_wrong_code">Ce code n’a pas marché.</string>
     <string name="reason_link_expired">Ce code a expiré ou a déjà servi. Créez-en un nouveau.</string>

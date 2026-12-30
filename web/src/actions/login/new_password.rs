@@ -14,15 +14,12 @@ use protocol::{MAX_PASSWORD, MIN_PASSWORD, Reason};
 #[derive(Clone, Copy)]
 pub(crate) struct PasswordChoice {
     pub(crate) kind: StoredValue<NewPassword>,
-    /// from an emailed link
     pub(crate) reset: bool,
     pub(crate) next: RwSignal<String>,
     pub(crate) again: RwSignal<String>,
-    pub(crate) shown: RwSignal<bool>,
+    pub(crate) shown: [RwSignal<bool>; 2],
     pub(crate) busy: RwSignal<bool>,
-    /// the link is no good: say so, and offer a new one
     pub(crate) expired: RwSignal<bool>,
-    /// which field is wrong (or the button, when it's not about a field), and why
     pub(crate) bad: RwSignal<Option<(&'static str, String)>>,
     pub(crate) on_done: Callback<()>,
     pub(crate) on_log_in: Option<Callback<()>>,
@@ -31,19 +28,32 @@ pub(crate) struct PasswordChoice {
 impl PasswordChoice {
     pub(crate) fn new(kind: NewPassword, on_done: Callback<()>, on_log_in: Option<Callback<()>>) -> Self {
         let reset = matches!(kind, NewPassword::Reset(_));
-        let kind = StoredValue::new(kind);
+        let expired = RwSignal::new(matches!(&kind, NewPassword::Reset(t) if t.is_empty()));
         Self {
-            kind,
+            kind: StoredValue::new(kind),
             reset,
             next: RwSignal::new(String::new()),
             again: RwSignal::new(String::new()),
-            shown: RwSignal::new(false),
+            shown: [RwSignal::new(false), RwSignal::new(false)],
             busy: RwSignal::new(false),
-            expired: RwSignal::new(kind.with_value(|k| matches!(k, NewPassword::Reset(t) if t.is_empty()))),
-            bad: RwSignal::new(None::<(&'static str, String)>),
+            expired,
+            bad: RwSignal::new(None),
             on_done,
             on_log_in,
         }
+    }
+
+    pub(crate) fn len_ok(self) -> bool {
+        self.next
+            .with(|p| (MIN_PASSWORD..=MAX_PASSWORD).contains(&p.chars().count()))
+    }
+
+    pub(crate) fn match_ok(self) -> bool {
+        self.len_ok() && self.again.with(|a| !a.is_empty() && self.next.with(|n| a == n))
+    }
+
+    pub(crate) fn has_error(self, at: &'static str) -> bool {
+        self.bad.with(|b| b.as_ref().is_some_and(|b| b.0 == at))
     }
 
     pub(crate) fn fail(self, at: &'static str, why: String) {
@@ -67,41 +77,30 @@ impl PasswordChoice {
             return self.fail("pw-again", w().setup.the_two_passwords_differ.into());
         }
         self.bad.set(None);
-        self.shown.set(false);
+        self.shown.iter().for_each(|s| s.set(false));
         self.busy.set(true);
         let kind = self.kind.get_value();
         spawn_local(async move {
             let r = kind.save(password).await;
-            // the page may have gone meanwhile
-            if self.busy.try_set(false).is_some() {
-                return;
+            if self.busy.try_set(false).is_none() {
+                self.answered(r);
             }
-            self.answered(r);
         });
     }
 
     pub(crate) fn answered(self, r: Res<bool>) {
-        let Self {
-            expired,
-            on_done,
-            on_log_in,
-            ..
-        } = self;
         match r {
             Ok(logged_in) => {
                 self.next.set(String::new());
                 self.again.set(String::new());
-                match on_log_in {
-                    Some(log_in) if !logged_in => log_in.run(()),
-                    _ => on_done.run(()),
-                }
+                self.on_log_in.filter(|_| !logged_in).unwrap_or(self.on_done).run(());
             }
             Err(Failure::Refused(Reason::PasswordLength)) => {
                 self.fail("pw-choose", fill(w().auth.password_too_long, &[("max", &MAX_PASSWORD)]));
             }
             Err(Failure::Refused(Reason::LinkExpired)) => {
-                expired.set(true);
-                focus_soon("#pw-expired");
+                self.expired.set(true);
+                focus_soon("#recovery-email");
             }
             Err(e) => self.fail("pw-save", login_failure(&e).into()),
         }

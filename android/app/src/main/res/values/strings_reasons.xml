@@ -4,7 +4,7 @@
     <string name="reason_other_version">This app or the home is out of date. Update both.</string>
     <string name="reason_own_password_needed">Choose your own password on the web page first.</string>
     <string name="reason_suspended">This account is suspended.</string>
-    <string name="reason_email_needed">This server has several accounts. Pair with the QR code instead.</string>
+    <string name="reason_email_needed">This address has several accounts. Pair with the QR code instead.</string>
     <string name="reason_wrong_password">That password didn\'t work.</string>
     <string name="reason_wrong_code">That code didn\'t work.</string>
     <string name="reason_link_expired">This code has expired or was used. Make a new one.</string>

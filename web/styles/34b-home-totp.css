@@ -1,0 +1,96 @@
+/* LAN settings row affordance and home 6-digit code drawer (B4) */
+@media (hover: hover) and (pointer: fine) {
+  :is(a, button).srow:not(:disabled):hover {
+    background: var(--surface);
+    box-shadow:
+      -8px 0 0 var(--surface),
+      8px 0 0 var(--surface);
+    border-radius: var(--r-pic);
+  }
+}
+.fold-body .actions {
+  margin-top: 0;
+  gap: var(--sp-3);
+}
+.fold-body .actions :is(button, a.button) {
+  width: auto;
+}
+.totp-setup {
+  display: grid;
+  gap: var(--sp-3);
+}
+.totp-step {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+.totp-key-box {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  padding: var(--sp-3);
+  display: grid;
+  gap: var(--sp-2);
+}
+.totp-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  user-select: all;
+}
+.totp-form {
+  display: grid;
+  gap: var(--sp-3);
+}
+.totp-form .field {
+  margin-top: 0;
+}
+.totp-form .totp-input {
+  width: 10rem;
+  max-width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-align: center;
+  scroll-margin-bottom: 72px;
+}
+.totp-recover {
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.fold-body code:not(.totp-key) {
+  background: var(--surface-2);
+  color: var(--text);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.9em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.totp-confirm {
+  background: var(--bg);
+  border: 1.5px solid var(--danger);
+  border-radius: var(--r-ctl);
+  padding: var(--sp-3) var(--sp-4);
+}
+.totp-confirm .askbox p {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  margin: 0;
+}
+.totp-confirm .actions {
+  margin-top: var(--sp-3);
+}
+.totp-ok {
+  color: var(--ok);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  margin: 0;
+}

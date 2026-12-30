@@ -1,0 +1,37 @@
+//! Family sharing management in English.
+
+use super::Family;
+
+pub const WORDS: Family = Family {
+    invite_label: "Invite by email",
+    invite_hint: "They can watch live and saved video for free.",
+    email_placeholder: "family@example.com",
+    slot_count: "{count} of {max} people",
+    slot_full: "{max} of {max} people (limit reached)",
+    limit_reached: "This home has reached the 20-person limit. Remove someone or cancel an invite to add another person.",
+    self_invite: "⚠ That's your own email. You already have access to this home.",
+    already_member: "⚠ {email} already has access to this home.",
+    already_invited: "⚠ An invite is already waiting for {email}.",
+    sent_to: "Invite sent to {email}.",
+    empty: "No family members yet. Enter an email above to invite someone.",
+    load_failed: "⚠ Couldn't load the family list.",
+    can_watch: "Can watch",
+    expires_days: "Expires in {days} days",
+    expires_one_day: "Expires in 1 day",
+    expires_today: "Expires today",
+    remove_confirm: "Remove {email} from {home}? They will lose access right away and be logged out on their devices.",
+    remove_aria: "Remove {email} from {home}",
+    cancel_aria: "Cancel invite for {email}",
+    keep: "Keep",
+    removing: "Removing…",
+    removed: "{email} was removed.",
+    remove_failed: "⚠ Couldn't remove {email}: {reason}. Try again.",
+    cancelling: "Cancelling…",
+    cancelled: "Invite for {email} cancelled.",
+    cancel_failed: "⚠ Couldn't cancel invite: {reason}. Try again.",
+    member_one: "1 member",
+    member_many: "{n} members",
+    waiting_one: "1 waiting",
+    waiting_many: "{n} waiting",
+    no_one_yet: "Invite family to watch",
+};

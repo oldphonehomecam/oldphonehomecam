@@ -2,7 +2,7 @@
 <resources>
     <!-- Camera details -->
     <string name="details_home">Home</string>
-    <string name="details_waiting">Waiting for the owner\'s approval</string>
+    <string name="details_waiting">Waiting to be added</string>
     <string name="details_retrying">Can\'t reach your home, trying again</string>
     <string name="details_refused">Refused</string>
     <!-- The count is shown separately. English uses the same heading for all counts. -->

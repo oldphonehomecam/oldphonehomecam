@@ -1,103 +1,103 @@
-//! Cloud plan sign-up (`/signup`): pick monthly or yearly, cloud or linked home, and continue to Stripe.
+//! Cloud plan sign-up (`/signup`): Billing cards, Setup mode, Email or Account card, and Stripe checkout.
 
-use crate::actions::wording::reasons::reason_sentence;
-use crate::adapters::address::go;
-use crate::adapters::http;
-use crate::adapters::me::me;
-use crate::locales::{lang, w};
+use crate::adapters::android;
+use crate::adapters::interval::Interval;
+use crate::adapters::page::focus_soon;
+use crate::components::login::auth_shell::auth_skeleton;
+use crate::locales::{fill, w};
+use crate::pages::signup_api::{load_signup_me, start_checkout};
+use crate::pages::signup_cards::{BillingCards, ModeCards, signup_shell};
+use crate::services::account_answers::valid_email;
 use leptos::prelude::*;
-use leptos::task::spawn_local;
-use serde::Deserialize;
-
-#[derive(Deserialize)]
-struct Checkout {
-    url: String,
-}
+use leptos_router::components::A;
 
 #[component]
 pub(crate) fn SignupPage() -> impl IntoView {
-    let cloud = RwSignal::new(None::<bool>);
-    let email = RwSignal::new(String::new());
-    let mode = RwSignal::new("cloud");
-    let interval = RwSignal::new("month");
-    let busy = RwSignal::new(false);
-    let err = RwSignal::new(None::<String>);
-
-    spawn_local(async move {
-        match me().await {
-            Ok(m) if m.at_home() => {
-                cloud.try_set(Some(false));
+    if android::in_app() {
+        return w().page.route_not_found.into_any();
+    }
+    let (cloud, logged_email) = (RwSignal::new(None::<bool>), RwSignal::new(None::<String>));
+    let (email, mode, interval) = (
+        RwSignal::new(String::new()),
+        RwSignal::new("cloud"),
+        RwSignal::new("month"),
+    );
+    let (busy, wait, err) = (RwSignal::new(false), RwSignal::new(0u64), RwSignal::new(None::<String>));
+    let timer = StoredValue::new_local(None::<Interval>);
+    let _back = window_event_listener(leptos::ev::pageshow, move |_| busy.set(false));
+    on_cleanup(move || timer.set_value(None));
+    load_signup_me(cloud, email, logged_email);
+    let start_wait = move |secs: u64| {
+        wait.set(secs);
+        timer.set_value(Some(Interval::new(1000, move || {
+            wait.update(|w| *w = w.saturating_sub(1));
+            if wait.get_untracked() == 0 {
+                timer.set_value(None);
             }
-            Ok(m) => {
-                if let Some(a) = m.account() {
-                    email.try_set(a.email.clone());
-                }
-                cloud.try_set(Some(true));
-            }
-            Err(_) => {
-                cloud.try_set(Some(true));
-            }
-        }
-    });
-
+        })));
+    };
     let submit = move |e: leptos::ev::SubmitEvent| {
         e.prevent_default();
-        let addr = email.get_untracked();
-        if busy.get_untracked() || addr.trim().is_empty() {
-            if addr.trim().is_empty() {
-                err.set(Some(w().billing.email_needed.into()));
-            }
+        if busy.get_untracked() || wait.get_untracked() > 0 {
             return;
+        }
+        let addr = email.get_untracked().trim().to_string();
+        if !valid_email(&addr) {
+            err.set(Some(w().billing.email_needed.into()));
+            return focus_soon("#signup-email");
         }
         err.set(None);
         busy.set(true);
-        let (m, iv) = (mode.get_untracked(), interval.get_untracked());
-        let l = lang().code();
-        spawn_local(async move {
-            let body = serde_json::json!({ "email": addr, "interval": iv, "mode": m, "lang": l });
-            match http::read::<Checkout>("POST", "/api/billing/checkout", Some(body)).await {
-                Ok(c) => go(&c.url),
-                Err(e) => {
-                    err.set(Some(reason_sentence(&e)));
-                    busy.set(false);
-                }
-            }
-        });
+        start_checkout(
+            addr,
+            interval.get_untracked(),
+            mode.get_untracked(),
+            busy,
+            err,
+            start_wait,
+        );
     };
-
-    move || {
-        match cloud.get() {
-        None => ().into_any(),
-        Some(false) => w().page.route_not_found.into_any(),
-        Some(true) => view! {
-            <div class="login-page">
-                <a class="mark" href="/"><img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam"</a>
-                <h1>{w().billing.title}</h1>
-                <p class="lead">{w().billing.lead}</p>
-                <form novalidate on:submit=submit>
-                    <fieldset class="field">
-                        <legend>{w().billing.mode_label}</legend>
-                        <label><input type="radio" name="mode" checked=move || mode.get() == "cloud" on:change=move |_| mode.set("cloud") />" "<strong>{w().billing.mode_cloud}</strong>" — "{w().billing.mode_cloud_hint}</label>
-                        <label><input type="radio" name="mode" checked=move || mode.get() == "linked" on:change=move |_| mode.set("linked") />" "<strong>{w().billing.mode_linked}</strong>" — "{w().billing.mode_linked_hint}</label>
-                    </fieldset>
-                    <fieldset class="field">
-                        <legend>{w().billing.interval_label}</legend>
-                        <label><input type="radio" name="iv" checked=move || interval.get() == "month" on:change=move |_| interval.set("month") />" "{w().billing.monthly}</label>
-                        <label><input type="radio" name="iv" checked=move || interval.get() == "year" on:change=move |_| interval.set("year") />" "{w().billing.yearly}</label>
-                    </fieldset>
-                    <div class="field">
-                        <label for="signup-email">{w().billing.email_label}</label>
-                        <input id="signup-email" type="email" autocomplete="email" prop:value=move || email.get()
-                            on:input=move |e| { email.set(event_target_value(&e)); err.set(None); } />
-                        <p class="field-error" role="alert">{move || err.get()}</p>
-                    </div>
-                    <p class="hint">{w().billing.trial_note}</p>
-                    <button type="submit" disabled=busy aria-busy=move || busy.get().to_string()>
-                        {move || if busy.get() { w().billing.opening } else { w().billing.go }}
+    let b = &w().billing;
+    view! {
+        {move || match cloud.get() {
+            None => signup_shell(auth_skeleton()),
+            Some(false) => w().page.route_not_found.into_any(),
+            Some(true) => signup_shell(view! {
+                <h1 id="page-title" tabindex="-1">{b.title}</h1>
+                <p class="lead">{b.lead}</p>
+                <form class="login-form" novalidate on:submit=submit>
+                    <BillingCards interval=interval /><ModeCards mode=mode />
+                    {move || match logged_email.get() {
+                        Some(addr) => view! {
+                            <div class="signup-account">
+                                <span class="signup-account-label">{b.account_label}</span>
+                                <span class="signup-account-email">{addr}</span>
+                                <span class="signup-account-note">{b.upgrading_short}</span>
+                            </div>
+                        }.into_any(),
+                        None => view! {
+                            <div class="field">
+                                <label for="signup-email">{b.email_label}</label>
+                                <input id="signup-email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false"
+                                    placeholder=b.email_placeholder aria-invalid=move || err.with(Option::is_some).to_string()
+                                    aria-describedby="signup-err" prop:value=move || email.get()
+                                    on:input=move |e| { email.set(event_target_value(&e)); err.set(None); } />
+                            </div>
+                        }.into_any(),
+                    }}
+                    <p class="field-error" id="signup-err" role="alert">{move || err.get()}</p>
+                    <Show when=move || wait.get() != 0><p class="hint" role="status">{move || fill(b.rate_wait, &[("s", &wait.get())])}</p></Show>
+                    <p class="signup-reassure">{b.reassurance}</p>
+                    <button type="submit" disabled=move || busy.get() || wait.get() != 0 aria-busy=move || busy.get().to_string()>
+                        {move || if busy.get() { b.opening } else { b.go }}
                     </button>
+                    <p class="signup-note">{b.trial_note}</p>
                 </form>
-            </div>
-        }.into_any(),
+                <Show when=move || logged_email.with(Option::is_none)>
+                    <div class="login-foot"><p class="auth-prompt"><span>{b.already_account}</span><A href="/watch" attr:class="quiet">{w().shared.log_in}</A></p></div>
+                </Show>
+            }.into_any()),
+        }}
     }
-    }
+    .into_any()
 }

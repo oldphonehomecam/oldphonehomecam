@@ -1,4 +1,4 @@
-/* The badges on the picture and the dots that say it's live. */
+/* The badges on the picture and the dots that say it's live or on. */
 package app.homecam.components
 
 import android.graphics.Color
@@ -15,11 +15,13 @@ fun Ui.badge(dot: Boolean = false) = text("", 14f, Color.WHITE, bold = true).app
     }
 }
 
-fun Ui.liveDot() = GradientDrawable().apply {
+fun Ui.dotDrawable(color: Int) = GradientDrawable().apply {
     shape = GradientDrawable.OVAL
-    setColor(live)
+    setColor(color)
     setSize(dp(8), dp(8))
 }
+
+fun Ui.liveDot() = dotDrawable(live)
 
 fun Ui.dot(color: Int) = View(ctx).apply {
     background = GradientDrawable().apply {

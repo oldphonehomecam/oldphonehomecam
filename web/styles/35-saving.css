@@ -29,11 +29,17 @@
   display: flex;
   align-items: flex-start;
   gap: var(--sp-2);
-  padding: var(--sp-3) 0;
+  padding: var(--sp-3) var(--sp-4);
+  margin: var(--sp-2) 0;
+  background: var(--bad-bg);
+  border-left: 4px solid var(--bad);
+  border-radius: var(--r-ctl);
   color: var(--text);
-  font-weight: 700;
+  font-size: var(--fs-sm);
+  font-weight: 600;
 }
 .set-off .i {
+  flex: none;
   color: var(--bad);
   margin-top: 1px;
 }

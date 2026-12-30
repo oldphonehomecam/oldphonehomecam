@@ -53,12 +53,16 @@ pub fn SettingsPage() -> impl IntoView {
             Callback::new(move |()| frame.guard(to_cameras)),
         )
     });
+    let owner_gate = Memo::new(move |_| !conn.need_login.get() && locked.get() && ctx.connected.get());
     view! {
         {move || deleted.get().map(|t| notice("ok", w().settings_page.your_account_was_deleted.into(), t, None))}
         <Show when=move || conn.need_login.get()>
             <LoginPage why=conn.why.into() on_done=logged_in />
         </Show>
-        <div class="set-page" style:display=move || if conn.need_login.get() { "none" } else { "" }>
+        <Show when=move || owner_gate.get()>
+            <OwnerPanel page=true on_done=Callback::new(move |()| { ctx.owner.set(true); frame.say(w().settings_page.logged_in_as_the_owner, false); focus_soon("#page-title"); }) on_cancel=Callback::new(move |()| to_cameras()) />
+        </Show>
+        <div class="set-page" style:display=move || if conn.need_login.get() || owner_gate.get() { "none" } else { "" }>
             <div style:display=list>
                 {match back {
                     Some(b) => view! { <Header back=b title=w().settings.title id="page-title" /> }.into_any(),
@@ -67,9 +71,6 @@ pub fn SettingsPage() -> impl IntoView {
                 {move || news.get().map(|(tone, l1, l2)| notice(tone, l1, l2, Some((w().shared.ok, Callback::new(move |()| news.set(None))))))}
                 <Show when=move || !conn.need_login.get() && (!ready.get() || locked.get() && !ctx.connected.get())>
                     <div class="acc-wait" role="status" aria-label=w().settings_page.loading_settings><div class="sk"></div><div class="sk"></div></div>
-                </Show>
-                <Show when=move || locked.get() && ctx.connected.get()>
-                    <OwnerPanel on_done=Callback::new(move |()| { ctx.owner.set(true); frame.say(w().settings_page.logged_in_as_the_owner, false); focus_soon("#page-title"); }) on_cancel=Callback::new(move |()| to_cameras()) />
                 </Show>
             </div>
             <Show when=move || main.get()>

@@ -1,4 +1,4 @@
-/* Starting the camera: the name, the permissions, the home, then the service that records. */
+/* Starting the camera: the name, permissions, cancellable LAN search, then the recording service. */
 package app.homecam.pages.setup
 
 import android.content.Intent
@@ -13,6 +13,7 @@ import app.homecam.pages.Screen
 import app.homecam.pages.askToBegin
 import app.homecam.services.addresses
 import app.homecam.services.secureFirst
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import org.json.JSONObject
 
@@ -25,53 +26,69 @@ class StartCamera(
     private val showRecording: () -> Unit
 ) {
     private val ctx = screen.activity
+    private var activeCancel: AtomicBoolean? = null
 
-    /** The home this phone was paired with before. */
     private class Before(val computer: String, val homeId: String, val home: String)
 
     fun begin() {
         val n = ready.name
         ready.showError(null)
+        local.showError(null)
         if (n.isEmpty() || n.length > 60) {
-            ready.showError(
-                ctx.getString(if (n.isEmpty()) R.string.camera_name_required else R.string.camera_name_too_long)
-            )
-            ready.askName()
-            return
+            val err = if (n.isEmpty()) R.string.camera_name_required else R.string.camera_name_too_long
+            ready.showError(ctx.getString(err))
+            return ready.askName().let {}
         }
         if (ctx.askToBegin()) return
-
-        // Fast path: already paired to Cloud -> start recording immediately (no 10s LAN scan!)
         val before = Before(screen.saved.text("computer"), screen.saved.text("home_id"), screen.saved.text("home"))
         if (!screen.editHome && before.homeId.isNotEmpty() && before.computer.contains("/ws/camera")) {
-            go(before.computer, before.homeId, before.home, "cloud")
-            return
+            return go(before.computer, before.homeId, before.home, "cloud")
         }
-
-        // Local Wi-Fi path: discover LAN home computer (10 s) or start with saved LAN home
         val a = local.address()
+        if (screen.look.homes.size > 1 && screen.look.found == null && a.isEmpty()) {
+            local.showError(ctx.getString(R.string.setup_pick_home_first))
+            return local.focusChoices()
+        }
+        val cancelFlag = AtomicBoolean(false)
+        activeCancel = cancelFlag
         ready.searching(true)
         thread {
-            val (home, address) = findHome(a) { screen.look.found?.url }
-            ctx.runOnUiThread { looked(home, address, before) }
+            val (home, address) = findHome(a, { cancelFlag.get() }) { screen.look.found?.url }
+            ctx.runOnUiThread {
+                if (cancelFlag.get()) return@runOnUiThread
+                activeCancel = null
+                looked(home, address, before)
+            }
         }
+    }
+
+    /** Aborts an in-flight LAN search immediately; false when none was running. */
+    fun cancelSearch(): Boolean {
+        val flag = activeCancel ?: return false
+        flag.set(true)
+        activeCancel = null
+        ready.searching(false)
+        return true
     }
 
     private fun looked(home: JSONObject?, address: String, before: Before) {
         ready.searching(false)
         when {
-            home != null -> {
-                val computers = secureFirst(home.optString("secure"), address)
-                go(computers, home.getString("id"), home.getString("name"), "local")
-            }
+            home != null -> go(
+                secureFirst(home.optString("secure"), address),
+                home.getString("id"),
+                home.getString("name"),
+                "local"
+            )
 
             before.homeId.isNotEmpty() && !screen.editHome ->
                 go(addresses(listOf(address, before.computer)), before.homeId, before.home, "local")
 
             else -> {
                 local.manual = true
-                ready.showError(ctx.getString(R.string.setup_home_unreachable))
+                local.showError(ctx.getString(R.string.setup_home_unreachable))
                 screen.refresh()
+                local.markInvalid()
             }
         }
     }
@@ -86,7 +103,7 @@ class StartCamera(
         screen.refresh()
     }
 
-    /** The server let this phone in as a camera of a home: start, once it has a name. */
+    /** The home accepted this phone: start right away if already named, else focus the name & chips. */
     fun paired(server: String, endpoint: String, homeId: String, homeName: String) {
         screen.saved.saveCloudPair(server, endpoint, homeId, homeName)
         screen.editHome = false

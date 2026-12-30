@@ -1,0 +1,98 @@
+/* home owner login, cloud authorize, and home linking (Cluster B) */
+.login-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  padding: var(--sp-4);
+}
+.login-box :is(button, a.button).secondary {
+  background: var(--bg);
+}
+.login-box .auth-notice.warn {
+  background: var(--bad-bg);
+  border-color: transparent;
+}
+.login-page :is(h1, h2)[tabindex="-1"]:is(:focus, :focus-visible) {
+  outline: none;
+}
+.auth-title {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+  margin: 0;
+}
+.home-badge {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: var(--r-full);
+  padding: 2px var(--sp-3);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  margin: 0 0 var(--sp-2);
+}
+.trust-badge {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+  max-width: 100%;
+  background: var(--surface-2);
+  color: var(--text);
+  border-radius: var(--r-ctl);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-xs);
+  margin: var(--sp-2) 0 0;
+}
+.trust-badge .email-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auth-notice-icon {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+.auth-notice-icon .notice-ico {
+  flex: none;
+  color: var(--bad);
+  margin-top: 2px;
+}
+.auth-notice-icon .notice-ico .i {
+  width: 20px;
+  height: 20px;
+}
+.notice-copy {
+  flex: 1;
+  min-width: 0;
+}
+.notice-copy p {
+  margin: 0;
+}
+.notice-copy .notice-title + p {
+  margin-top: var(--sp-1);
+}
+.email-wrap {
+  overflow-wrap: anywhere;
+}
+@media (max-height: 30rem) {
+  .login-box {
+    background: transparent;
+    border: 0;
+    padding: 0;
+  }
+}
+@media (min-width: 40rem) and (min-height: 30rem) {
+  .login-box {
+    padding: var(--sp-6);
+  }
+  .auth-title {
+    font-size: var(--fs-xl);
+  }
+}

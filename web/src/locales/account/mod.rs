@@ -50,4 +50,6 @@ pub struct Account {
     pub watched_from_outside_this_month: &'static str,
     pub wrong_current_password: &'static str,
     pub cancel_your_subscription_too: &'static str,
+    pub cloud_usage: &'static str,
+    pub log_out_others_chip: &'static str,
 }

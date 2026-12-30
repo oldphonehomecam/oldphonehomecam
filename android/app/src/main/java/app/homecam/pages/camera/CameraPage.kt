@@ -1,12 +1,10 @@
-/* The Camera tab: this phone's picture, and beside or below it the setup or what the camera does. */
+/* The Camera tab: live preview, 3-metre status band when running, setup or ready controls when off. */
 package app.homecam.pages.camera
 
 import android.content.Intent
 import androidx.core.content.edit
-import androidx.core.view.isVisible
 import app.homecam.actions.CameraService
 import app.homecam.actions.CameraWords
-import app.homecam.adapters.preferences.text
 import app.homecam.models.HomeLink
 import app.homecam.models.Stop
 import app.homecam.pages.BEGIN
@@ -20,45 +18,54 @@ import app.homecam.pages.setup.Setup
 class CameraPage(private val screen: Screen) {
     private val ctx = screen.activity
     private val heading = Heading(screen)
-    val setup: Setup = Setup(screen) { showRecording() }
+    private val stage: Stage = Stage(screen) { picture.switchLens() }
+    val setup: Setup = Setup(screen, { showRecording() }, { stage.hapticConfirm() })
     private val off = CameraOff(screen, setup)
     private val on = CameraOn(screen) { stopCamera() }
-    private val stage = Stage(screen) { picture.switchLens() }
     private val picture: IdlePicture = IdlePicture(screen, stage, setup.scan)
-    private val layout = CameraLayout(screen.ui, stage.view, listOf(heading.title, heading.lead, off.view, on.view))
+    private val layout = CameraLayout(screen.ui, stage.view, heading, off, on)
+    private var surfaceAttached = false
     val view = layout.view
 
-    /** The phone was turned: the picture goes beside the rest, or above it. */
-    fun arrange() = layout.arrange()
+    /** The phone was turned or keyboard state changed: rearrange layout cleanly. */
+    fun arrange() = layout.arrange(
+        running = CameraService.running != null,
+        qrActive = screen.scanningQr || screen.qrLocked,
+        showStartFooter = off.showStartFooter(),
+        overlayShown = stage.overlayShown
+    )
 
     fun start() = picture.followTurns()
 
     fun stop() {
         picture.stopFollowing()
+        surfaceAttached = false
         CameraService.running?.showOn(null)
     }
 
     /** Shows the running camera's picture here. */
     fun showRecording() {
-        CameraService.running?.showOn(stage.surface)
+        val svc = CameraService.running ?: return
+        svc.showOn(stage.surface)
+        surfaceAttached = true
     }
 
     /** Another tab opens. */
     fun leave() {
         setup.scan.stop()
+        surfaceAttached = false
         if (CameraService.running != null) CameraService.running?.showOn(null) else picture.release()
     }
 
     /** The notification asked for it: starts the camera, if it's off and has a home. */
     fun startAgain() {
-        if (CameraService.running == null &&
-            !screen.saved.getString("home_id", "").isNullOrEmpty()
-        ) {
+        if (CameraService.running == null && !screen.saved.getString("home_id", "").isNullOrEmpty()) {
             setup.starter.begin()
         }
     }
 
     private fun stopCamera() {
+        surfaceAttached = false
         CameraService.ended = Stop(Stop.Why.Person)
         ctx.stopService(Intent(ctx, CameraService::class.java))
         screen.refresh()
@@ -81,21 +88,23 @@ class CameraPage(private val screen: Screen) {
         val service = CameraService.running
         val running = service != null
         heading.announce(running, view)
-        off.view.isVisible = !running
-        on.view.isVisible = running
         ctx.keepScreenOn(running)
         heading.refresh(running)
-        if (service != null) return showOn(CameraWords(ctx, service.status, screen.saved.text("name")))
+        if (service != null) {
+            if (!surfaceAttached) showRecording()
+            layout.arrange(running = true, qrActive = false, showStartFooter = false)
+            return showOn(CameraWords(ctx, service.status))
+        }
+        surfaceAttached = false
         stage.hideWatching()
         off.refresh()
         picture.refresh()
+        arrange()
     }
 
     private fun showOn(words: CameraWords) {
         val link = words.link
-        if (link is HomeLink.In &&
-            link.home != screen.saved.getString("home", "")
-        ) {
+        if (link is HomeLink.In && link.home != screen.saved.getString("home", "")) {
             screen.saved.edit { putString("home", link.home) }
         }
         stage.showRecording(words.recording, words.live)

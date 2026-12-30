@@ -1,6 +1,8 @@
-/* The Camera tab while it records: the 3-metre state band, Stop, notices, and details. */
+/* The Camera tab while it records: top 3-metre Band, scrollable notices/Details, pinned Stop. */
 package app.homecam.pages.camera
 
+import android.view.View
+import android.widget.LinearLayout
 import androidx.core.app.NotificationManagerCompat
 import app.homecam.R
 import app.homecam.actions.CameraWords
@@ -14,25 +16,39 @@ import app.homecam.models.Tone
 import app.homecam.pages.Screen
 import app.homecam.pages.askToNotify
 
-/** Its button does [stop]. */
-class CameraOn(screen: Screen, stop: () -> Unit) {
+/** Its pinned footer button does [stop] in 1 tap with zero scrolling. */
+class CameraOn(private val screen: Screen, stop: () -> Unit) {
     private val ctx = screen.activity
     private val ui = screen.ui
     private val band = Band(ui)
+    private val privacy = ui.quiet("", 14f)
     private val notices = ui.column()
     private var noticesKey = ""
     private val details = Details(ui) { screen.refresh() }
-    val view = ui.column().apply {
-        addView(band)
-        addView(ui.button(ctx.getString(R.string.camera_stop), Kind.Danger) { stop() }, ui.gap(top = 12))
-        addView(ui.quiet(ctx.getString(R.string.camera_screen_off_help), 14f), ui.gap(top = 8))
+
+    val top: View = band
+    val leadPrivacy: View = privacy
+    val belowStage: View = ui.column().apply {
+        addView(ui.quiet(ctx.getString(R.string.camera_screen_off_help), 14f))
         addView(notices, ui.gap(top = 4))
-        addView(details.view, ui.gap(top = 16))
+        addView(details.view, ui.gap(top = 12))
+    }
+    val footer: View = ui.column().apply {
+        setBackgroundColor(ui.bg)
+        addView(ui.divider(), LinearLayout.LayoutParams(-1, ui.dp(1)))
+        addView(
+            ui.button(ctx.getString(R.string.camera_stop), Kind.Danger) { stop() },
+            LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(24))
+            }
+        )
     }
 
     fun show(words: CameraWords) {
+        val cloud = screen.saved.getString("mode", "local") == "cloud"
+        privacy.text = ctx.getString(if (cloud) R.string.camera_privacy_cloud else R.string.camera_privacy_local)
         val look = when {
-            words.blind -> Band.Look.Off
+            words.stopped -> Band.Look.Off
             words.recording -> Band.Look.Recording
             else -> Band.Look.On
         }

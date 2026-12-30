@@ -1,4 +1,4 @@
-//! What is under the cameras in Settings: times and emails, the account, and what is rarely needed.
+//! What is under the cameras in Settings: sharing, times and email, cloud usage, account, and rarely needed.
 
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::state::home_ctx::HomeCtx;
@@ -12,9 +12,11 @@ use crate::pages::settings::home_totp_row::HomeTotpRow;
 use crate::pages::settings::language::LanguageRow;
 use crate::pages::settings::rarely::Rarely;
 use crate::pages::settings::recap_row::RecapRow;
+use crate::pages::settings::space_rows::SpaceRows;
 use leptos::prelude::*;
+use protocol::answers::Plan;
 
-/// What is under the cameras: the times and emails, the account, and what is rarely needed.
+/// What is under the cameras: sharing, times and emails, cloud usage, account, and rarely needed.
 #[derive(Clone, Copy)]
 pub(crate) struct SettingsLists {
     pub(crate) conn: Connection,
@@ -28,16 +30,13 @@ pub(crate) struct SettingsLists {
 impl SettingsLists {
     pub(crate) fn new(conn: Connection, homes: Memo<Vec<String>>, deleted: RwSignal<Option<String>>) -> Self {
         let ctx = conn.ctx;
-        let cloud = Memo::new(move |_| !ctx.lan.get());
-        let several = Memo::new(move |_| homes.with(|v| v.len() > 1));
-        let no_homes = Memo::new(move |_| homes.with(Vec::is_empty));
         Self {
             conn,
             homes,
             deleted,
-            cloud,
-            several,
-            no_homes,
+            cloud: Memo::new(move |_| !ctx.lan.get()),
+            several: Memo::new(move |_| homes.with(|v| v.len() > 1)),
+            no_homes: Memo::new(move |_| homes.with(Vec::is_empty)),
         }
     }
 
@@ -46,8 +45,7 @@ impl SettingsLists {
         self,
         f: fn(HomeCtx, bool) -> AnyView,
     ) -> impl Fn() -> Vec<AnyView> + Copy + Send + Sync + 'static {
-        let Self { homes, several, .. } = self;
-        let ctx = self.conn.ctx;
+        let (homes, several, ctx) = (self.homes, self.several, self.conn.ctx);
         move || {
             homes
                 .get()
@@ -66,31 +64,38 @@ impl SettingsLists {
             several,
             no_homes,
         } = self;
+        let ctx = conn.ctx;
+        let has_family = Memo::new(move |_| {
+            !ctx.lan.get()
+                && ctx.account.with(|a| matches!(a.plan, Some(Plan::Basic | Plan::Plus)))
+                && ctx.home_rows.with(|m| m.values().any(|h| !h.family))
+        });
+        let has_usage = Memo::new(move |_| {
+            !ctx.lan.get()
+                && ctx.account.with(|a| {
+                    a.limits.storage_bytes > 0 || a.storage_used > 0 || a.limits.egress_bytes > 0 || a.egress_used > 0
+                })
+        });
         view! {
             <Show when=move || no_homes.get()>
-                <section class="set-part"><h2>{w().shared.cameras}</h2><p class="hint">{rich(w().settings_page.empty_cameras, |key| (key == "add").then(|| view! { <a href="/watch">{w().settings_page.add_the_first_one}</a> }.into_any()))}</p></section>
+                <section class="set-part"><h2>{w().shared.cameras}</h2><p class="hint">{rich(w().settings_page.empty_cameras, |k| (k == "add").then(|| view! { <a href="/watch">{w().settings_page.add_the_first_one}</a> }.into_any()))}</p></section>
             </Show>
             <Show when=move || cloud.get() fallback=move || view! {
-                <section class="set-part">
-                    {self.each(|h, _| view! { <ComputerRows home=h /> }.into_any())}
-                    <ul class="set-list"><HomeTotpRow /><LanguageRow /><li><LogOut conn=conn /></li></ul>
-                </section>
+                {self.each(|h, _| view! { <ComputerRows home=h /> }.into_any())}
+                <section class="set-part set-global"><h2>{w().settings_page.security_and_preferences}</h2><ul class="set-list"><HomeTotpRow /><LanguageRow /><li><LogOut conn=conn /></li></ul></section>
             }>
                 {self.each(|h, _| view! { <ComputerRows home=h /> }.into_any())}
-                <section class="set-part">
+                <Show when=move || has_family.get()>
+                    <section class="set-part set-global"><h2>{w().settings_page.people_and_sharing}</h2><ul class="set-list">{self.each(|h, many| view! { <FamilyRow home=h several=many /> }.into_any())}</ul></section>
+                </Show>
+                <section class="set-part set-global">
                     <h2>{w().settings_page.times_and_email}</h2>
-                    <ul class="set-list">
-                        {self.each(|h, many| view! { <RecapRow home=h several=many /> }.into_any())}
-                        {self.each(|h, many| view! { <FamilyRow home=h several=many /> }.into_any())}
-                        <ClockRow />
-                        {self.each(|h, many| view! { <ZoneRow home=h several=many /> }.into_any())}
-                        <LanguageRow />
-                    </ul>
+                    <ul class="set-list">{self.each(|h, many| view! { <RecapRow home=h several=many /> }.into_any())}<ClockRow />{self.each(|h, many| view! { <ZoneRow home=h several=many /> }.into_any())}<LanguageRow /></ul>
                 </section>
-                <section class="set-part">
-                    <h2>{w().settings_page.account}</h2>
-                    <AccountRows conn=conn />
-                </section>
+                <Show when=move || has_usage.get()>
+                    <section class="set-part set-global"><h2>{w().account.cloud_usage}</h2><ul class="set-list"><SpaceRows /></ul></section>
+                </Show>
+                <section class="set-part set-global"><h2>{w().settings_page.account}</h2><AccountRows conn=conn /></section>
                 <Rarely homes=homes several=several conn=conn deleted=deleted />
             </Show>
         }

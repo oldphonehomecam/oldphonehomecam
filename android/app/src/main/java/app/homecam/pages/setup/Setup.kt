@@ -7,17 +7,21 @@ import app.homecam.models.Mode
 import app.homecam.models.PairQr
 import app.homecam.pages.Screen
 
-/** Once the camera runs, it does [showRecording]. */
-class Setup(private val screen: Screen, showRecording: () -> Unit) {
-    val cloud: CloudBox = CloudBox(screen, { scan.start() }, { scan.stop() }, { signIn.start() })
-    val local = LocalBox(screen)
-    val ready: ReadyBox = ReadyBox(screen, { starter.begin() }, { switchHome() })
-    val scan: QrScan = QrScan(screen, cloud, ::paired)
+/** Once the camera runs, it does [showRecording]; on QR decode, [hapticConfirm]. */
+class Setup(private val screen: Screen, showRecording: () -> Unit, hapticConfirm: () -> Unit) {
+    val cloud: CloudBox = CloudBox(screen, { scan.start() }, { scan.stop() }, { signIn.start() }, { cancelSwitch() })
+    val local = LocalBox(screen) { cancelSwitch() }
+    val ready: ReadyBox = ReadyBox(screen, { starter.begin() }, { starter.cancelSearch() }, { switchHome() })
+    val scan: QrScan = QrScan(screen, cloud, hapticConfirm, ::paired)
     val signIn: SignIn = SignIn(screen, cloud, ::paired)
     val starter: StartCamera = StartCamera(screen, ready, local, { scan.stop() }, showRecording)
 
     fun selectMode(next: Mode) {
-        if (screen.mode != next) scan.stop()
+        if (screen.mode != next) {
+            scan.stop()
+            starter.cancelSearch()
+            if (next != Mode.Cloud) cloud.clearSecrets()
+        }
         screen.mode = next
         // a paired camera keeps the way it was paired until it's paired again
         if (!screen.saved.isPaired()) {
@@ -39,6 +43,8 @@ class Setup(private val screen: Screen, showRecording: () -> Unit) {
 
     fun cancelSwitch() {
         scan.stop()
+        starter.cancelSearch()
+        cloud.clearSecrets()
         screen.editHome = false
         cloud.showError(null)
         screen.refresh()
@@ -51,7 +57,9 @@ class Setup(private val screen: Screen, showRecording: () -> Unit) {
             true
         }
 
-        cloud.closeCustomServer() -> true
+        cloud.closeSubState() -> true
+
+        starter.cancelSearch() -> true
 
         local.closeManual() -> true
 

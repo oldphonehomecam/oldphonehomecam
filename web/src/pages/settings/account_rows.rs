@@ -1,10 +1,11 @@
-//! The account: who this is, the other devices, logging out.
+//! The account: identity header card, billing, password, passkeys, other devices, and logging out.
 
 use crate::actions::connection::start_stop::Connection;
 use crate::actions::settings::op::Op;
 use crate::actions::wording::account_answers::logged_out;
 use crate::actions::wording::reasons::reason;
 use crate::adapters::{android, http};
+use crate::components::icon;
 use crate::locales::{fill, w};
 use crate::pages::settings::billing_row::BillingRow;
 use crate::pages::settings::passkey_rows::PasskeyRow;
@@ -12,7 +13,7 @@ use crate::pages::settings::password_row::PasswordRow;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
-/// Who this is, the password, the other devices, and logging out.
+/// Who this is, billing, password, passkeys, other devices, and logging out.
 #[component]
 pub(crate) fn AccountRows(conn: Connection) -> impl IntoView {
     let ctx = conn.ctx;
@@ -25,11 +26,16 @@ pub(crate) fn AccountRows(conn: Connection) -> impl IntoView {
         };
         // no plans in the app
         let plan = (!android::in_app() && a.plan.is_some()).then(|| a.plan_title().to_string());
-        view! { <li><div class="srow"><span class="text"><span class="title">{email}</span>{plan.map(|p| view! { <span class="sub">{p}</span> })}</span></div></li> }
+        view! {
+            <div class="account-card">
+                <span class="account-email">{email}</span>
+                {plan.map(|p| view! { <span class="plan-pill">{p}</span> })}
+            </div>
+        }
     };
     view! {
+        {who}
         <ul class="set-list">
-            {who}
             <BillingRow />
             <PasswordRow />
             <PasskeyRow />
@@ -57,11 +63,12 @@ pub(crate) fn LogOut(conn: Connection) -> impl IntoView {
         });
     };
     view! {
-        <button type="button" class="bare srow" disabled=busy aria-busy=move || busy.get().to_string() on:click=click>
+        <button type="button" class="bare srow srow-action" disabled=busy aria-busy=move || busy.get().to_string() on:click=click>
             <span class="text">
                 <span class="title">{move || if busy.get() { w().account.logging_out } else { w().account.log_out }}</span>
                 <span class="sub">{move || if ctx.lan.get() { w().account.log_out_hint_home } else { w().account.log_out_hint }}</span>
             </span>
+            <span class="row-pill" aria-hidden="true">{icon::log_out()}{w().account.log_out}</span>
         </button>
         <p class="field-error" role="alert">{err}</p>
     }
@@ -80,11 +87,12 @@ pub(crate) fn OtherDevices() -> impl IntoView {
     };
     view! {
         <li>
-            <button type="button" class="bare srow" disabled=op.busy aria-busy=move || op.busy.get().to_string() on:click=click>
+            <button type="button" class="bare srow srow-action" disabled=op.busy aria-busy=move || op.busy.get().to_string() on:click=click>
                 <span class="text">
                     <span class="title">{move || if op.busy.get() { w().account.logging_out } else { w().account.log_out_other_devices }}</span>
                     <span class="sub" role="status">{move || if done.with(String::is_empty) { w().account.log_out_others_hint.to_string() } else { done.get() }}</span>
                 </span>
+                <span class="row-pill" aria-hidden="true">{w().account.log_out_others_chip}</span>
             </button>
             {op.error()}
         </li>

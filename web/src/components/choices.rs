@@ -60,6 +60,6 @@ pub(crate) fn off_line(words: Signal<Option<String>>) -> impl IntoView {
     move || {
         words
             .get()
-            .map(|w| view! { <p class="set-off">{icon::todo()}<span>{w}</span></p> })
+            .map(|w| view! { <p class="set-off" role="status">{icon::offline()}<span>{w}</span></p> })
     }
 }

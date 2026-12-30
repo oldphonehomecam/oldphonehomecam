@@ -10,37 +10,35 @@ import app.homecam.models.Notice
 import app.homecam.models.Outbox
 
 /** The status, read for people: the same states and words as the browser's camera page
- *  (docs/design/04-camera.md). */
-class CameraWords(ctx: Context, s: CameraStatus, name: String) {
+ *  (docs/design/04-camera.md). Band shows link/blind/refused states once; notices carry orthogonal alerts. */
+class CameraWords(ctx: Context, s: CameraStatus) {
     val link: HomeLink = s.link
     val recording = s.recording
     val live = s.live
     private val videos = s.recordings
 
-    /** another app holds the camera: nothing is recorded */
-    val blind = s.blind
-    val inTheWay = blind || link is HomeLink.Waiting || link is HomeLink.Away || link is HomeLink.Refused
+    /** another app holds the camera or the home refused it: nothing is kept */
+    val stopped = s.blind || s.link is HomeLink.Refused
+    val inTheWay = !stopped && (link is HomeLink.Waiting || link is HomeLink.Away)
     val headline: String = ctx.getString(
         when {
-            blind -> R.string.camera_paused
+            stopped -> R.string.camera_paused
             recording -> R.string.camera_recording_video
             else -> R.string.camera_on
         }
     )
-    val sub: String = ctx.getString(
-        when {
-            blind -> R.string.camera_in_use
-            link is HomeLink.Connecting -> R.string.camera_connecting
-            link is HomeLink.Waiting -> R.string.camera_waiting
-            link is HomeLink.Away || link is HomeLink.Refused -> R.string.camera_videos_wait
-            live -> R.string.camera_watching_live
-            recording -> R.string.camera_movement
-            else -> R.string.camera_waiting_for_movement
-        }
-    )
+    val sub: String = when {
+        s.blind -> ctx.getString(R.string.camera_in_use)
+        link is HomeLink.Refused -> reasonWords(ctx, link.reason)
+        link is HomeLink.Connecting -> ctx.getString(R.string.camera_connecting)
+        link is HomeLink.Waiting -> ctx.getString(R.string.camera_waiting)
+        link is HomeLink.Away -> ctx.getString(R.string.camera_videos_wait)
+        live -> ctx.getString(R.string.camera_watching_live)
+        recording -> ctx.getString(R.string.camera_movement)
+        else -> ctx.getString(R.string.camera_waiting_for_movement)
+    }
     val notices: List<Notice> = listOfNotNull(
-        if (blind) blindNotice(ctx) else null,
-        linkNotice(ctx, link, name),
+        outboxNotice(ctx, s.outbox),
         powerNotice(ctx, s.power)
     )
     val details: List<Pair<String, String>> = listOf(

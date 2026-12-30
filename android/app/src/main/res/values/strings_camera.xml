@@ -10,6 +10,13 @@
     <string name="camera_name_help">Where it is, like Front door. The family sees this name.</string>
     <string name="camera_start">Start camera</string>
     <string name="camera_switch_home">Switch home or account</string>
+    <string name="camera_filming_notice">People here will be filmed. Tell them.</string>
+    <string name="camera_privacy_cloud">Only people with the password can watch.</string>
+    <string name="camera_privacy_local">Anyone on this Wi-Fi can watch. From outside, nobody without the password.</string>
+    <string name="room_front_door">Front door</string>
+    <string name="room_living_room">Living room</string>
+    <string name="room_kitchen">Kitchen</string>
+    <string name="room_babys_room">Baby\'s room</string>
     <string name="camera_battery_optimization">Android may stop the camera to save battery.</string>
     <string name="camera_battery_optimization_help">In the list, choose Old Phone Home Cam, then Don\'t optimize (or Unrestricted), so it keeps recording.</string>
     <string name="camera_open_battery_settings">Open the battery list</string>
@@ -27,8 +34,8 @@
     <string name="camera_missing_help">This phone has no camera the app can use.</string>
     <string name="camera_busy">The camera is busy</string>
     <string name="camera_busy_help">Another app may be using it. Close that app, then try again.</string>
-    <string name="camera_name_required">⚠ Give this camera a name.</string>
-    <string name="camera_name_too_long">⚠ Use 60 characters or fewer.</string>
+    <string name="camera_name_required">Give this camera a name.</string>
+    <string name="camera_name_too_long">Use 60 characters or fewer.</string>
     <string name="camera_tip_bullet">"•  %1$s"</string>
     <string name="camera_for_cloud_home">For %1$s · Cloud</string>
     <string name="camera_for_wifi_home">For %1$s · Home Wi-Fi</string>
@@ -45,26 +52,23 @@
     <string name="camera_details_show">Show ▾</string>
     <string name="camera_details_hide">Hide ▴</string>
     <string name="camera_details">Details</string>
-    <string name="camera_off_notice">The camera is off.</string>
+    <string name="a11y_expanded">Expanded</string>
+    <string name="a11y_collapsed">Collapsed</string>
     <string name="camera_off_help">This phone isn\'t recording.</string>
     <string name="camera_stopped_notice">The camera stopped by itself.</string>
 
     <!-- Camera status messages -->
-    <string name="camera_paused">Camera paused</string>
-    <string name="camera_recording_video">Recording a video</string>
-    <string name="camera_in_use">Another app is using the camera.</string>
+    <string name="camera_paused">Not recording</string>
+    <string name="camera_recording_video">Recording</string>
+    <string name="camera_in_use">Another app is using the camera. It starts again by itself.</string>
     <string name="camera_connecting">Connecting…</string>
-    <string name="camera_waiting">Waiting for approval. It records here meanwhile.</string>
-    <string name="camera_videos_wait">Videos wait on this phone for now.</string>
+    <string name="camera_waiting">One step left: on your own phone, open Old Phone Home Cam and tap “Add it”. It records here until then.</string>
+    <string name="camera_videos_wait">Can\'t reach your home. Videos wait on this phone for now.</string>
     <string name="camera_watching_live">Someone is watching live.</string>
     <string name="camera_movement">Something moved. It records until things are still.</string>
     <string name="camera_waiting_for_movement">Records a video when something moves.</string>
-    <string name="camera_in_use_help">Nothing is recorded until it lets go. It starts again by itself.</string>
-    <string name="camera_waiting_help">The owner approves it on the home\'s page. Until then it records here and sends the videos later.</string>
-    <string name="camera_home_away">Can\'t reach your home.</string>
-    <string name="camera_home_away_help">It keeps recording here and sends the videos when it\'s back.</string>
-    <string name="camera_home_refused">Your home refused this camera.</string>
-    <string name="camera_waiting_for_owner">Waiting for the owner to approve %1$s.</string>
+    <string name="outbox_full">No room left here.</string>
+    <string name="outbox_full_help">The oldest videos that wait are being deleted.</string>
 
     <!-- Camera stopped -->
     <string name="camera_stopped_replaced">This camera was started again somewhere else. Start it again below.</string>
@@ -72,7 +76,7 @@
     <string name="camera_stopped_restart">It stopped when the phone restarted. Start it again below.</string>
     <string name="camera_stopped_android">Android stopped it. Start it again below.</string>
     <string name="camera_stopped_permission">Android stopped it and didn\'t let it use the camera again. Start it again below.</string>
-    <string name="camera_stopped_removed">The owner removed this camera from the home. Started again, it waits for the owner to approve it. Start it again below.</string>
+    <string name="camera_stopped_removed">The owner removed this camera from the home. Started again, it waits to be added again. Start it again below.</string>
     <string name="camera_stopped_storage">This phone couldn\'t save the videos (%1$s). Start it again below.</string>
     <string name="camera_stopped_encoder">This phone\'s video encoder didn\'t work. Start it again below.</string>
     <string name="camera_stopped_start">It couldn\'t start (%1$s). Start it again below.</string>

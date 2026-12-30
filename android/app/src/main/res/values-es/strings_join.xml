@@ -3,22 +3,33 @@
     <!-- Pairing and sign-in -->
     <string name="setup_cloud_account">Tengo una cuenta en la nube</string>
     <string name="setup_use_wifi">Usar la computadora de casa en este Wi-Fi</string>
+    <string name="setup_cloud_title">Conectar a tu cuenta en la nube</string>
     <string name="setup_scan_qr">Escanear código QR</string>
     <string name="setup_cancel_qr">Cancelar escaneo de QR</string>
-    <string name="setup_qr_help">Escanea el código QR desde Ver o Ajustes en tu otro dispositivo.</string>
-    <string name="setup_qr_aim">Apunta al código QR en Ver o en Ajustes</string>
-    <string name="setup_server_address">Dirección del servidor</string>
+    <string name="setup_qr_help">Escanea el código QR desde Ver o Ajustes en otro teléfono.</string>
+    <string name="setup_qr_aim">Apunta al código QR</string>
+    <string name="setup_qr_found">Código encontrado · Vinculando…</string>
+    <string name="setup_qr_announce_open">Escáner QR abierto. Apunta la cámara trasera al código QR.</string>
+    <string name="setup_qr_announce_found">Código QR encontrado. Vinculando…</string>
+    <string name="setup_password_toggle">O iniciar sesión con contraseña ▾</string>
+    <string name="setup_password_toggle_open">O iniciar sesión con contraseña ▴</string>
+    <string name="setup_show_password">Mostrar</string>
+    <string name="setup_hide_password">Ocultar</string>
+    <string name="setup_show_password_desc">Mostrar contraseña</string>
+    <string name="setup_hide_password_desc">Ocultar contraseña</string>
+    <string name="setup_server_address">Dirección personalizada</string>
     <string name="setup_owner_password">Contraseña del dueño</string>
-    <string name="setup_password_help">O inicia sesión con tu contraseña en lugar del código QR.</string>
+    <string name="setup_owner_password_help">Para una casa con contraseña, o usa Escanear código QR arriba.</string>
     <string name="setup_code">Código de 6 dígitos</string>
     <string name="setup_code_help">De tu app de autenticación.</string>
     <string name="setup_sign_in">Iniciar sesión y vincular</string>
-    <string name="setup_custom_server">Usar un servidor propio</string>
-    <string name="setup_hide_custom_server">Ocultar servidor propio</string>
+    <string name="setup_custom_server">Usar una dirección personalizada ▾</string>
+    <string name="setup_hide_custom_server">Ocultar dirección personalizada ▴</string>
     <string name="setup_pairing">Vinculando…</string>
     <string name="setup_signing_in">Iniciando sesión…</string>
-    <string name="setup_password_required">⚠ Escribe la contraseña del dueño.</string>
+    <string name="setup_password_required">Escribe la contraseña del dueño.</string>
     <string name="setup_choose_home">Elige una casa</string>
+    <string name="setup_choose_home_help">Elige a qué casa pertenece esta cámara.</string>
     <string name="setup_code_required">Escribe el código de 6 dígitos de tu app de autenticación.</string>
     <string name="setup_default_server">Predeterminado: %1$s</string>
 
@@ -29,21 +40,24 @@
     <string name="setup_hide_manual_address">Ocultar dirección</string>
     <string name="setup_which_home">¿Qué casa?</string>
     <string name="setup_home_computer">Configurar una computadora de casa (gratis)</string>
-    <string name="setup_computer_missing">No se encontró ninguna computadora de casa en este Wi-Fi. Toca abajo para escribir su dirección.</string>
+    <string name="setup_computer_missing">No se encontró una computadora de casa en este Wi-Fi</string>
+    <string name="setup_computer_missing_help">Escribe su dirección abajo o comprueba que esté encendida.</string>
     <string name="setup_searching_computer">Buscando una computadora de casa en este Wi-Fi…</string>
     <string name="setup_searching_home">Buscando tu casa…</string>
-    <string name="setup_home_unreachable">⚠ No se pudo conectar con una computadora de casa en este Wi-Fi. Comprueba su dirección y que esté encendida.</string>
-    <string name="setup_home_found">Se encontró %1$s en este Wi-Fi (%2$s).</string>
+    <string name="setup_home_unreachable">No se pudo conectar con una computadora de casa en este Wi-Fi. Comprueba su dirección y que esté encendida.</string>
+    <string name="setup_pick_home_first">Elige primero una casa arriba.</string>
+    <string name="setup_home_found">Se encontró %1$s</string>
+    <string name="setup_home_found_detail">En este Wi-Fi · %1$s</string>
 
     <!-- Sign-in and pairing errors -->
     <string name="setup_pair_failed">No se pudo vincular.</string>
     <string name="setup_sign_in_failed">No se pudo iniciar sesión.</string>
     <string name="setup_login_again">Vuelve a iniciar sesión con la contraseña del dueño.</string>
     <string name="setup_no_homes">Todavía no hay casas en esta cuenta. Crea una en Ajustes.</string>
-    <string name="setup_server_status">El servidor respondió %1$d.</string>
-    <string name="setup_server_https">La dirección del servidor empieza con https://.</string>
-    <string name="setup_server_login_failed">El servidor no inició tu sesión.</string>
-    <string name="setup_server_unreachable">No se puede conectar con el servidor: %1$s.</string>
-    <string name="setup_server_unreachable_no_detail">No se puede conectar con el servidor.</string>
-    <string name="setup_error_warning">⚠ %1$s</string>
+    <string name="setup_server_status">No se pudo conectar (error %1$d).</string>
+    <string name="setup_server_https">La dirección debe empezar con https://.</string>
+    <string name="setup_server_login_failed">No se pudo iniciar sesión ahora.</string>
+    <string name="setup_server_unreachable">No se puede conectar ahora: %1$s.</string>
+    <string name="setup_server_unreachable_no_detail">No se puede conectar ahora.</string>
+    <string name="setup_error_warning">%1$s</string>
 </resources>

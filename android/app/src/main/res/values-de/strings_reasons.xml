@@ -4,7 +4,7 @@
     <string name="reason_other_version">Diese App oder das Zuhause ist veraltet. Aktualisiere beide.</string>
     <string name="reason_own_password_needed">Wähle zuerst auf der Webseite dein eigenes Passwort.</string>
     <string name="reason_suspended">Dieses Konto ist gesperrt.</string>
-    <string name="reason_email_needed">Dieser Server hat mehrere Konten. Kopple stattdessen mit dem QR-Code.</string>
+    <string name="reason_email_needed">Diese Adresse hat mehrere Konten. Kopple stattdessen mit dem QR-Code.</string>
     <string name="reason_wrong_password">Dieses Passwort hat nicht funktioniert.</string>
     <string name="reason_wrong_code">Dieser Code hat nicht funktioniert.</string>
     <string name="reason_link_expired">Dieser Code ist abgelaufen oder wurde schon benutzt. Erzeuge einen neuen.</string>

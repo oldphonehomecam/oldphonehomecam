@@ -1,51 +1,106 @@
-//! The owner's log in: the page that stands in for `/watch` from outside when this browser has no login, and
-//! the same on the camera page. It checks the password the same way as the home's panel and says the same
-//! things when it doesn't work.
+//! The cloud login gate: exclusive in-place modes for Login (A1), Forgot (A2), Free signup (A3),
+//! and Temporary password replacement (A5).
 
 use crate::actions::frame::Frame;
 use crate::actions::login::replaced_password::NewPassword;
-use crate::actions::login::what_for::what_for;
-use crate::adapters::page;
+use crate::adapters::{address, page};
+use crate::components::login::auth_alts::google_enabled;
 use crate::components::login::choose_password::ChoosePassword;
 use crate::components::login::cloud_form::CloudForm;
+use crate::components::login::email_panel::{EmailPanel, EmailPanelKind};
 use crate::locales::w;
 use leptos::prelude::*;
 
-/// The login page from outside: it stands in for whatever the address asked for. `why`: what
-/// happened, when that brought the person here ("You logged out.", or the login ended).
+#[derive(Clone, PartialEq, Eq)]
+enum AuthMode {
+    Login(&'static str),
+    Forgot,
+    Signup,
+    Temporary { email: String, current: String },
+}
+
+fn set_title(page: bool, title: &str) {
+    if page && let Some(d) = page::window().document() {
+        d.set_title(title);
+    }
+}
+
+/// The login page from outside: stands in for whatever the address asked for.
 #[component]
 pub(crate) fn LoginPage(why: Signal<Option<&'static str>>, on_done: Callback<()>) -> impl IntoView {
-    if let Some(d) = page::window().document() {
-        d.set_title(w().page.title_login);
-    }
+    set_title(true, w().page.title_login);
     view! {
         <div class="login-page">
             <a class="mark" href="/"><img src="/icons/icon.svg" alt="" width="28" height="28" />"Old Phone Home Cam"</a>
-            <LoginForm on_done=on_done line=Signal::derive(move || why.get().map_or_else(what_for, String::from)) />
+            <div class="login-box"><LoginForm on_done=on_done why=why /></div>
         </div>
     }
 }
 
-/// The account's login, from outside: the email, the password, the code where two-step login is
-/// on, and passkeys; then, after a temporary password, the person's own. `line`: it is the page,
-/// with its heading and this line under it (else a part of another page).
+/// The account's login, from outside: switches cleanly between A1, A2, A3, and A5 inside one box.
 #[component]
-pub(crate) fn LoginForm(on_done: Callback<()>, #[prop(optional, into)] line: Option<Signal<String>>) -> impl IntoView {
-    // the temporary password just used, in memory only, while the new one is chosen (the form
-    // stays until the page that asked for the login replaces it)
-    let temporary = RwSignal::new(None::<String>);
-    let page = line.is_some();
+pub(crate) fn LoginForm(
+    on_done: Callback<()>,
+    #[prop(optional)] why: Option<Signal<Option<&'static str>>>,
+) -> impl IntoView {
+    let page = why.is_some();
     let frame = expect_context::<Frame>();
-    let got_temporary = Callback::new(move |password: String| {
-        temporary.set(Some(password));
-        frame.say(w().auth.choose_password, false);
+    let email = RwSignal::new(String::new());
+    let google = google_enabled();
+    let local_why = RwSignal::new(None::<&'static str>);
+    let mode = RwSignal::new(if page && address::hash() == "#forgot" {
+        set_title(true, w().login.title_reset_request);
+        AuthMode::Forgot
+    } else {
+        AuthMode::Login("#owner-email")
     });
+    let notice = Signal::derive(move || local_why.get().or_else(|| why.and_then(|s| s.get())));
+    let to_login = move |target: &'static str| {
+        set_title(page, w().page.title_login);
+        mode.set(AuthMode::Login(target));
+    };
+    let open = move |next: AuthMode, title: &'static str, announce: &'static str| {
+        Callback::new(move |()| {
+            set_title(page, title);
+            frame.say(announce, false);
+            mode.set(next.clone());
+        })
+    };
+    let got_temp = Callback::new(move |(who, current): (String, String)| {
+        frame.say(w().auth.choose_password, false);
+        mode.set(AuthMode::Temporary { email: who, current });
+    });
+    let logged_out = Callback::new(move |()| {
+        local_why.set(Some(w().watch.you_logged_out));
+        to_login("#owner-email");
+    });
+    let return_to = move |filled: &'static str| {
+        Callback::new(move |()| {
+            to_login(if email.with_untracked(|e| e.trim().is_empty()) {
+                "#owner-email"
+            } else {
+                filled
+            });
+        })
+    };
     move || {
-        match temporary.get() {
-        Some(current) => view! { <ChoosePassword kind=NewPassword::Temporary(current) page=page on_done=on_done /> }.into_any(),
-        None => view! {
-            {line.map(|l| view! { <h1 id="page-title" tabindex="-1">{w().shared.log_in}</h1><p id="login-line">{l}</p> })}
-            <CloudForm on_done=on_done temporary=got_temporary page=page />
+        match mode.get() {
+        AuthMode::Login(focus_target) => view! {
+            <CloudForm email=email focus_target=focus_target page=page notice=notice google=google on_done=on_done temporary=got_temp
+                on_forgot=open(AuthMode::Forgot, w().login.title_reset_request, w().login.reset_heading)
+                on_signup=open(AuthMode::Signup, w().login.title_signup, w().login.signup_heading) />
+        }
+        .into_any(),
+        AuthMode::Forgot => view! {
+            <EmailPanel kind=EmailPanelKind::Forgot email=email page=page on_back=return_to("#forgot-open") on_done=return_to("#owner-pw") />
+        }
+        .into_any(),
+        AuthMode::Signup => view! {
+            <EmailPanel kind=EmailPanelKind::Signup email=email page=page google=google.into() on_back=return_to("#signup-open") on_done=return_to("#owner-pw") />
+        }
+        .into_any(),
+        AuthMode::Temporary { email: who, current } => view! {
+            <ChoosePassword kind=NewPassword::Temporary { email: who, current } page=page on_done=on_done on_logged_out=logged_out />
         }
         .into_any(),
     }

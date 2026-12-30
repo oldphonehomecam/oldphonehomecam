@@ -9,7 +9,6 @@ import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.widget.FrameLayout
-import android.widget.ProgressBar
 import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import app.homecam.adapters.web.PageEvents
@@ -17,26 +16,25 @@ import app.homecam.adapters.web.WebBridge
 import app.homecam.adapters.web.showOurPages
 
 /**
- * Authenticated embedded WebView for the Watch and Account tabs: shares `hc_session` cookies
- * via Android's CookieManager, intercepts `/camera` links to jump to the native screen-off
- * Camera tab, and bridges `blob:` / JSON downloads directly into the phone's Downloads.
+ * Authenticated embedded WebView for the Watch and Account tabs: shares `hc_session` cookies,
+ * intercepts `/camera` links to jump to the native Camera tab, and bridges downloads.
  */
 class WebPanel(
     ctx: Activity,
     ui: Ui,
     private val onOpenCamera: (homeId: String?) -> Unit,
-    private val onRouteChanged: (path: String) -> Unit
+    private val onRouteChanged: (path: String) -> Unit,
+    private val onLocalWatch: () -> Unit = {},
+    private val isCloud: () -> Boolean = { false }
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private var allowedHost: String = ""
-    private var currentUrl: String = ""
-    private var clearNextHistory: Boolean = false
+    private var allowedHost = ""
+    private var currentUrl = ""
+    private var clearNextHistory = false
+    private var failed = false
 
-    private val progressBar = ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
-        isIndeterminate = true
-        visibility = View.GONE
-    }
-    private val problem = WebProblem(ctx, ui) { reload() }
+    private val progressBar = ui.warmProgress().apply { visibility = View.GONE }
+    private val problem = WebProblem(ctx, ui, { reload() }, onLocalWatch, { onOpenCamera(null) })
     private val events = object : PageEvents {
         override val allowedHost get() = this@WebPanel.allowedHost
 
@@ -46,6 +44,7 @@ class WebPanel(
 
         override fun loaded(path: String?) {
             progressBar.isVisible = false
+            if (!failed) problem.cover(webView, false)
             if (clearNextHistory) {
                 clearNextHistory = false
                 webView.clearHistory()
@@ -54,8 +53,10 @@ class WebPanel(
         }
 
         override fun notLoaded(why: CharSequence?) {
+            failed = true
             progressBar.isVisible = false
-            problem.notLoaded(why)
+            problem.notLoaded(why, showLocalEscape = isCloud())
+            problem.cover(webView, true)
         }
 
         override fun openCamera(homeId: String?) = onOpenCamera(homeId)
@@ -69,7 +70,6 @@ class WebPanel(
         showOurPages(ctx, events, WebBridge(ctx, main, { onRouteChanged(it) }, { reload() }))
     }
     private val fullVideo: FullVideo = FullVideo(ctx) { webView }
-
     val view: FrameLayout = FrameLayout(ctx).apply {
         setBackgroundColor(ui.bg)
         addView(webView, FrameLayout.LayoutParams(-1, -1))
@@ -77,7 +77,6 @@ class WebPanel(
         addView(progressBar, FrameLayout.LayoutParams(-1, ui.dp(3), Gravity.TOP))
     }
 
-    /** Back to the page. False: nothing was on full screen. */
     fun leaveFull(): Boolean = fullVideo.leave()
 
     /** Load [url] unless already showing that path on the same origin (unless [force] is set). */
@@ -85,15 +84,14 @@ class WebPanel(
         val target = url.toUri()
         allowedHost = target.host?.lowercase() ?: ""
         if (problem.tooOld()) {
-            progressBar.isVisible = false
-            return
+            problem.cover(webView, true)
+            return run { progressBar.isVisible = false }
         }
-        problem.hide()
         val cur = webView.url?.toUri()
-        val samePage = cur != null &&
-            cur.host?.equals(target.host, ignoreCase = true) == true &&
-            cur.path == target.path
-        if (!force && samePage) return
+        val same = !failed && cur != null && cur.host.equals(target.host, true) && cur.path == target.path
+        if (!force && same) return
+        if (failed) problem.setBusy(true) else problem.cover(webView, false)
+        failed = false
         clearNextHistory = resetHistory
         currentUrl = url
         progressBar.isVisible = true
@@ -101,11 +99,12 @@ class WebPanel(
     }
 
     private fun reload() {
-        problem.hide()
+        failed = false
+        problem.setBusy(true)
+        progressBar.isVisible = true
         if (webView.url.isNullOrEmpty() && currentUrl.isNotEmpty()) webView.loadUrl(currentUrl) else webView.reload()
     }
 
-    /** Back to the page before; false when there is none. */
     fun goBack(): Boolean = webView.canGoBack().also { if (it) webView.goBack() }
 
     fun onPause() = webView.onPause()

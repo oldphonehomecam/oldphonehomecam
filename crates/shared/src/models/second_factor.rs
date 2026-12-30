@@ -49,9 +49,13 @@ pub fn totp(secret: &str, unix: u64) -> Option<u32> {
     Some(v % 1_000_000)
 }
 
-/// Accepts the code of the current step or one step either side (clock drift).
+/// Accepts the code of the current step or one step either side (clock drift), ignoring spaces.
 pub fn verify_totp(secret: &str, code: &str, unix: u64) -> bool {
-    let Ok(code) = code.trim().parse::<u32>() else {
+    let digits: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+    if digits.len() != 6 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let Ok(code) = digits.parse::<u32>() else {
         return false;
     };
     [unix.saturating_sub(30), unix, unix + 30]

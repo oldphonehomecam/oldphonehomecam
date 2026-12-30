@@ -1,45 +1,50 @@
-/* The design system's colours, sizes and spaces, for the parts the screen is built from. */
+/* The design system's colours, sizes and spaces, matching web/styles/01-tokens.css. */
 package app.homecam.components
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import androidx.core.graphics.toColorInt
 
-/** The design system's tokens (docs/design/SYSTEM.md §1-§4). The few parts this app is built from are
- *  functions on it, in the files next to this one: the screen has no XML layouts. */
+/** The warm paper / ink / yellow design tokens (web/styles/01-tokens.css & docs/design/SYSTEM.md). */
 class Ui(val ctx: Context) {
     val dark =
         ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     private fun c(light: String, dark: String) = (if (this.dark) dark else light).toColorInt()
 
-    val bg = c("#ffffff", "#121418")
-    val surface = c("#f5f6f8", "#1b1e24")
-    val ink = c("#1b1f24", "#e7e9ec")
-    val muted = c("#58616c", "#a2aab4")
-    val border = c("#d6dbe1", "#323842")
-    val borderStrong = c("#7d8794", "#78828f")
-    val accent = c("#1d5fb4", "#7cb0ff")
-    val onAccent = c("#ffffff", "#0b1526")
-    val warn = c("#8f5200", "#f2b452")
-    val warnDot = c("#d08200", "#e9a43a")
-    val warnBg = c("#fff3dc", "#2e2312")
-    val danger = c("#b3261e", "#ff8b82")
-    val dangerBg = c("#fdecea", "#33191a")
+    val bg = c("#ffffff", "#131210")
+    val surface = c("#f4f3f0", "#211f1c")
+    val surface2 = c("#e6e4df", "#302d29")
+    val ink = c("#171613", "#f1eee6")
+    val onInk = c("#ffffff", "#131210")
+    val muted = c("#57544c", "#b3aea2")
+    val line = c("#dcd9d2", "#35322d")
+    val edge = c("#7a766c", "#8a8478")
     val here = c("#ffc91f", "#f5cd62")
     val onHere = "#171613".toColorInt()
+    val nightBand = c("#ffc91f", "#0b0a09")
+    val live = "#e3241b".toColorInt()
     val rec = c("#c21d15", "#a01a14")
     val bad = c("#a13f00", "#ff9d57")
-    val scrim = Color.argb(166, 0, 0, 0)
-    val live = "#e3241b".toColorInt()
+    val badBg = c("#fdeee2", "#2c2119")
+    val danger = c("#b3261e", "#ff8b82")
+    val ok = c("#1b6b38", "#74cf92")
+    val scrim = "#b812110e".toColorInt()
+    val shade = "#db12110e".toColorInt()
+    val rippleColor = c("#1f171613", "#29f1eee6")
+    val rippleOnInk = c("#33ffffff", "#33171613")
     val scale = ctx.resources.configuration.fontScale
 
     internal val semi: Typeface = if (Build.VERSION.SDK_INT >= 28) {
@@ -57,6 +62,14 @@ class Ui(val ctx: Context) {
         if (stroke > 0) setStroke(dp(stroke), strokeColor)
     }
 
+    fun ripple(content: Drawable?, radius: Int = 10, onInk: Boolean = false): Drawable = RippleDrawable(
+        ColorStateList.valueOf(if (onInk) rippleOnInk else rippleColor),
+        content,
+        round(Color.WHITE, radius)
+    )
+
+    fun divider() = View(ctx).apply { setBackgroundColor(line) }
+
     fun gap(top: Int = 0, bottom: Int = 0, w: Int = ViewGroup.LayoutParams.MATCH_PARENT) =
         LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(top)
@@ -71,9 +84,11 @@ class Ui(val ctx: Context) {
         gravity = Gravity.TOP
     }
 
-    /** A column on a panel of its own. */
+    /** A column on a warm surface card with a hairline border. */
     fun panel(padding: Int) = column().apply {
-        background = round(surface, 14)
+        background = round(surface, 12, 1, line)
         setPadding(dp(padding), dp(padding), dp(padding), dp(padding))
     }
 }
+
+enum class FieldKind { Text, Uri, Password, Number }

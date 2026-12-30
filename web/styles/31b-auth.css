@@ -1,0 +1,82 @@
+/* cloud auth controls: back button, method divider, alternatives, footer */
+.auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-height: var(--tap);
+  min-width: var(--tap);
+  padding: 0;
+  margin: -8px 0 var(--sp-3);
+  background: none;
+  border: 0;
+  color: var(--text);
+  font: 600 var(--fs-sm) / 1.25 var(--font);
+  text-decoration: underline 1.5px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.auth-back:hover {
+  color: var(--muted);
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.auth-alts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.auth-alts :is(button, a.button) {
+  width: 100%;
+  font-weight: 600;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 10px var(--sp-4);
+}
+.auth-alts :is(button, a.button).secondary {
+  background: var(--surface);
+  border-color: var(--edge);
+}
+a.button.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+.auth-stay {
+  margin: var(--sp-4) 0 0;
+}
+.login-foot {
+  margin-top: var(--sp-5);
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+.login-foot .at-home {
+  font-size: var(--fs-xs);
+  margin: 0;
+}
+.login-foot .quiet,
+.auth-retry {
+  text-align: left;
+  padding-left: 0;
+  padding-right: 0;
+  font-weight: 600;
+}
+.auth-retry {
+  margin-top: var(--sp-3);
+}

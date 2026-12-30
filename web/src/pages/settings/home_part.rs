@@ -13,7 +13,6 @@ use crate::pages::camera_settings::layout::CameraSettingsPage;
 use crate::pages::settings::camera_row::camera_row;
 use crate::pages::settings::camera_screen::CameraScreen;
 use crate::pages::settings::follow::News;
-use crate::pages::settings::space_rows::SpaceRows;
 use crate::pages::settings::video_kept::VideoKept;
 use domain::Camera;
 use leptos::prelude::*;
@@ -82,15 +81,14 @@ pub(crate) fn HomePart(id: String, screen: CameraScreen, news: News) -> impl Int
                 <h2>{w().settings_page.videos}</h2>
                 {off_line(why.into())}
                 <ul class="set-list">
-                    <li><VideoKept home=home /></li>
+                    <li class:srow-off=move || why.with(Option::is_some)><VideoKept home=home /></li>
                     {move || disk.get().map(|d| {
                         let (free, more) = space(&d, &home.tz());
-                        view! { <li><div class="srow"><span class="text"><span class="title">{free}</span><span class="sub">{more}</span></span></div></li> }
+                        view! { <li><div class="srow"><span class="text"><span class="title">{w().settings_page.home_computer_storage}</span><span class="sub">{format!("{free} · {more}")}</span></span></div></li> }
                     })}
                     <Show when=move || ctx.lan.get()>
-                        <li><a class="srow" href="/files/" target="_blank"><span class="text"><span class="title">{w().settings_page.open_video_folder}</span></span></a></li>
+                        <li><a class="srow" href="/files/" target="_blank"><span class="text"><span class="title">{w().settings_page.open_video_folder}</span></span><span class="chev muted-ico">{icon::external()}</span></a></li>
                     </Show>
-                    <Show when=move || !ctx.lan.get()><SpaceRows /></Show>
                 </ul>
             </section>
         </div>

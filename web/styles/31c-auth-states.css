@@ -1,0 +1,87 @@
+/* cloud auth notices, loading skeleton, and desktop card framing */
+.auth-notice {
+  margin: var(--sp-4) 0 0;
+  padding: var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.auth-notice.ok {
+  border-color: var(--ok);
+}
+.auth-notice.warn {
+  background: var(--bad-bg);
+  border-color: transparent;
+}
+.auth-notice.danger {
+  border-color: var(--danger);
+}
+.auth-notice .notice-title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  margin-bottom: var(--sp-1);
+}
+.auth-notice .ok-mark {
+  color: var(--ok);
+}
+.auth-notice.danger .notice-title {
+  color: var(--danger);
+}
+.auth-skeleton .sk-h1,
+.auth-skeleton .sk-lead {
+  border-radius: var(--r-pic);
+}
+.auth-skeleton .sk-h1 {
+  width: 65%;
+  height: 28px;
+}
+.auth-skeleton .sk-lead {
+  width: 85%;
+  height: 18px;
+  margin-top: var(--sp-2);
+}
+.auth-skeleton .sk-field,
+.auth-skeleton .sk-btn {
+  width: 100%;
+  border-radius: var(--r-ctl);
+  margin-top: var(--sp-5);
+}
+.auth-skeleton .sk-field {
+  height: 48px;
+}
+.auth-skeleton .sk-btn {
+  height: var(--tap);
+}
+@media (max-height: 30rem) {
+  .login-page {
+    margin-top: var(--sp-3);
+  }
+}
+@media (min-width: 40rem) and (min-height: 30rem) {
+  .login-page {
+    margin-top: var(--sp-7);
+  }
+  .login-page .mark {
+    margin-bottom: var(--sp-4);
+  }
+  .login-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-box);
+    padding: var(--sp-6);
+  }
+  .login-box :is(button, a.button).secondary {
+    background: var(--surface-2);
+  }
+  .login-box .auth-notice {
+    background: var(--surface-2);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .login-box :is(button, a.button).secondary:not(:disabled, .disabled):hover {
+    border-color: var(--text);
+    filter: var(--hover);
+  }
+}

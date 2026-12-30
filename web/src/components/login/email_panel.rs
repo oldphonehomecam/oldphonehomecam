@@ -1,86 +1,100 @@
-//! An email with a link, or with a new account's first password.
+//! Exclusive mode for requesting a password-reset link or a free account's temporary password.
 
-use crate::actions::wording::login_errors::login_failure;
-use crate::adapters::http;
+use crate::actions::frame::Frame;
+use crate::actions::login::recovery::send_recovery;
 use crate::adapters::page::focus_soon;
+use crate::components::login::auth_alts::GoogleAlt;
+use crate::components::login::email_sent::email_sent;
 use crate::locales::w;
-use crate::models::failure::Failure;
-use crate::services::login_refusals::email_of;
 use leptos::prelude::*;
-use leptos::task::spawn_local;
-use protocol::Reason;
 
-/// What the email line asks for.
+/// What the email request asks for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum EmailPanelKind {
-    /// a link to choose a new password
+    /// A2: a link to choose a new password (exclusive mode inside `LoginForm`)
     Forgot,
-    /// a new account, with a temporary password
+    /// A3: a free account with a 7-day temporary password (exclusive mode inside `LoginForm`)
     Signup,
+    /// A4 expired link: direct 1-step recovery form on /reset
+    Expired,
 }
 
-/// One line: the email address and "Send me a link" (or "Send my temporary password"), then what
-/// was sent. The server answers the same whether the address has an account or not.
 #[component]
-pub(crate) fn EmailPanel(kind: EmailPanelKind, email: String) -> impl IntoView {
+pub(crate) fn EmailPanel(
+    kind: EmailPanelKind,
+    email: RwSignal<String>,
+    page: bool,
+    #[prop(optional)] google: Option<Signal<bool>>,
+    #[prop(optional)] hide_heading: bool,
+    #[prop(optional)] email_hint: Option<&'static str>,
+    #[prop(optional)] on_back: Option<Callback<()>>,
+    #[prop(optional)] on_done: Option<Callback<()>>,
+) -> impl IntoView {
     let signup = kind == EmailPanelKind::Signup;
-    let typed = RwSignal::new(email);
-    let (busy, sent) = (RwSignal::new(false), RwSignal::new(false));
-    // the error, and whether it is about the address
+    let expired = kind == EmailPanelKind::Expired;
+    let (busy, sent) = (RwSignal::new(false), RwSignal::new(None::<String>));
     let err = RwSignal::new(None::<(&'static str, bool)>);
-    let fail = move |why: &'static str, field: bool| {
-        err.set(Some((why, field)));
-        focus_soon(if field { "#recovery-email" } else { "#recovery-go" });
-    };
+    let frame = expect_context::<Frame>();
+    focus_soon("#recovery-email");
     let submit = move |e: leptos::ev::SubmitEvent| {
         e.prevent_default();
-        if busy.get_untracked() {
-            return;
-        }
-        let email = email_of(&typed.get_untracked());
-        if email.is_empty() {
-            return fail(w().auth.email_needed, true);
-        }
-        err.set(None);
-        busy.set(true);
-        spawn_local(async move {
-            let url = if signup { "/api/signup" } else { "/api/password/forgot" };
-            let body = serde_json::json!({ "email": email, "lang": crate::locales::lang().code() });
-            let r = http::ask("POST", url, Some(body)).await;
-            if busy.try_set(false).is_some() {
-                return;
-            }
-            match r {
-                Ok(_) => {
-                    sent.set(true);
-                    focus_soon("#recovery-sent");
-                }
-                Err(Failure::Refused(Reason::BadEmail)) => fail(w().auth.email_invalid, true),
-                Err(e) => fail(login_failure(&e), false),
-            }
-        });
+        send_recovery(signup, email, busy, sent, err, frame);
     };
-    move || {
-        if sent.get() {
-            view! { <p class="hint" id="recovery-sent" tabindex="-1" role="status">{if signup { w().auth.signup_sent } else { w().auth.reset_sent }}</p> }.into_any()
-        } else {
-            view! {
-                <form class="login-form" novalidate on:submit=submit>
-                    <div class="field">
-                        <label for="recovery-email">{w().auth.email}</label>
-                        <input id="recovery-email" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false"
-                            readonly=busy aria-describedby="recovery-err" aria-invalid=move || err.with(|e| e.is_some_and(|e| e.1)).to_string()
-                            prop:value=move || typed.get() on:input=move |e| typed.set(event_target_value(&e)) />
-                    </div>
-                    <p class="field-error" id="recovery-err" role="alert">{move || err.get().map(|e| e.0)}</p>
-                    <div class="actions">
-                        <button type="submit" id="recovery-go" disabled=busy aria-busy=move || busy.get().to_string()>
-                            {move || if busy.get() { w().auth.sending } else if signup { w().auth.send_temporary } else { w().auth.send_link }}
-                        </button>
-                    </div>
-                </form>
-            }
-            .into_any()
+    let retry = Callback::new(move |()| {
+        sent.set(None);
+        err.set(None);
+        focus_soon("#recovery-email");
+    });
+    let keys = move |e: leptos::ev::KeyboardEvent| {
+        if e.key() == "Escape"
+            && let Some(back) = on_back
+        {
+            e.prevent_default();
+            back.run(());
         }
+    };
+    let heading = if signup {
+        w().login.signup_heading
+    } else {
+        w().login.reset_heading
+    };
+    let cta = match kind {
+        EmailPanelKind::Signup => w().auth.send_temporary,
+        EmailPanelKind::Expired => w().auth.send_new_link,
+        EmailPanelKind::Forgot => w().auth.send_link,
+    };
+    let show_head = !expired && !hide_heading;
+    view! {
+        <div on:keydown=keys>
+            {move || sent.with(Option::is_none).then(|| on_back.map(|back| view! {
+                <button type="button" class="auth-back" on:click=move |_| back.run(())>"‹ "{w().login.back_to_log_in}</button>
+            }))}
+            {show_head.then(|| if page { view! { <h1 id="page-title" tabindex="-1">{heading}</h1> }.into_any() }
+                else { view! { <h2 id="page-title" tabindex="-1">{heading}</h2> }.into_any() })}
+            {move || match sent.get() {
+                Some(addr) => email_sent(kind, &addr, on_done, retry).into_any(),
+                None => view! {
+                    {show_head.then(|| view! { <p class="lead" id="recovery-lead">{if signup { w().login.signup_lead } else { w().login.reset_lead }}</p> })}
+                    <form class="login-form" novalidate on:submit=submit>
+                        <div class="field">
+                            <label for="recovery-email">{w().auth.email}</label>
+                            <input id="recovery-email" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false"
+                                readonly=busy aria-describedby="recovery-lead recovery-err"
+                                aria-invalid=move || err.with(|e| e.is_some_and(|e| e.1)).to_string()
+                                prop:value=move || email.get() on:input=move |e| email.set(event_target_value(&e)) />
+                            {email_hint.map(|h| view! { <p class="hint" id="recovery-lead">{h}</p> })}
+                        </div>
+                        <p class="field-error" id="recovery-err" role="alert">{move || err.get().map(|e| e.0)}</p>
+                        <button type="submit" id="recovery-go" disabled=busy aria-busy=move || busy.get().to_string()>
+                            {move || if busy.get() { w().auth.sending } else { cta }}
+                        </button>
+                    </form>
+                    <Show when=move || signup && google.is_some_and(|g| g.get())>
+                        <GoogleAlt busy=busy />
+                    </Show>
+                }
+                .into_any(),
+            }}
+        </div>
     }
 }

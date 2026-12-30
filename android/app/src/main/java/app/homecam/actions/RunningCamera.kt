@@ -53,7 +53,7 @@ internal class RunningCamera(
         if (ticks % 10 == 0) tellPower(service, handle)
         camera.turn(fixed = s.orientation)
         camera.encodeAt(s.encode)
-        val words = CameraWords(service, s, sign.name)
+        val words = CameraWords(service, s)
         sign.say(words.headline, words.sub)
         ticks++
         main.postDelayed({ tick() }, 1000)

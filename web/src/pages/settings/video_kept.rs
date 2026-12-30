@@ -19,31 +19,26 @@ use leptos::prelude::*;
 #[component]
 pub(crate) fn VideoKept(home: HomeCtx) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
-    let s = Saver::new(HomeStore { ctx, home });
-    let q = Question::new();
-    let open = RwSignal::new(false);
+    let (s, q, open) = (
+        Saver::new(HomeStore { ctx, home }),
+        Question::new(),
+        RwSignal::new(false),
+    );
     let why = Memo::new(move |_| home_off(ctx, home));
-    let off = Signal::derive(move || why.with(Option::is_some));
-    let has_cloud = Memo::new(move |_| home.info.with(|s| s.cloud));
-    let cloud_only = Memo::new(move |_| home.cloud_only(ctx));
-    let keep = s.get(|k| *k);
     let k = Kept {
         ctx,
         home,
         s,
         q,
-        off,
-        has_cloud,
-        cloud_only,
-        keep,
+        off: Signal::derive(move || why.with(Option::is_some)),
+        has_cloud: Memo::new(move |_| home.info.with(|s| s.cloud)),
+        cloud_only: Memo::new(move |_| home.cloud_only(ctx)),
+        keep: s.get(|k| *k),
     };
     let line = Signal::derive(move || k.line());
     view! {
         <Fold title=Signal::stored(w().retention.how_long_theyre_kept.to_string()) line=line open=open id=format!("keep-{}", home.info.with_untracked(|s| s.id.clone()))>
-            {off_line(why.into())}
-            {k.place(1)}
-            {k.place(2)}
-            {k.place(0)}
+            {off_line(why.into())}{k.place(1)}{k.place(2)}{k.place(0)}
             <p class="hint">{w().retention.space_low_hint}</p>
         </Fold>
     }
@@ -65,9 +60,10 @@ pub(crate) struct Kept {
 impl Kept {
     /// camera 0, home 1, cloud 2: offered here
     pub(crate) fn offered(self, i: usize) -> bool {
-        match i {
-            0 | 1 => !self.cloud_only.get(),
-            _ => self.has_cloud.get(),
+        if i < 2 {
+            !self.cloud_only.get()
+        } else {
+            self.has_cloud.get()
         }
     }
 
@@ -89,20 +85,25 @@ impl Kept {
                 if i == 0 {
                     fill(
                         w().camera_settings.camera_max,
-                        &[("label", &(names[0])), ("size", &k.camera_gb)],
+                        &[("label", &names[0]), ("size", &k.camera_gb)],
                     )
                 } else {
                     fill(
                         w().retention.storage_duration,
-                        &[("name", &(names[i])), ("duration", &days_words(days[i], i == 2, false))],
+                        &[("name", &names[i]), ("duration", &days_words(days[i], i == 2, false))],
                     )
                 }
             })
             .collect();
-        if parts.is_empty() {
+        let base = if parts.is_empty() {
             w().retention.nowhere.into()
         } else {
             parts.join(" · ")
+        };
+        if self.off.get() {
+            format!("{base} · {}", w().settings_page.offline_read_only)
+        } else {
+            base
         }
     }
 }

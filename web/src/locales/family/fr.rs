@@ -1,0 +1,37 @@
+//! Family sharing management in French.
+
+use super::Family;
+
+pub const WORDS: Family = Family {
+    invite_label: "Inviter par e-mail",
+    invite_hint: "Ils peuvent regarder la vidéo en direct et enregistrée gratuitement.",
+    email_placeholder: "famille@exemple.fr",
+    slot_count: "{count} sur {max} personnes",
+    slot_full: "{max} sur {max} personnes (limite atteinte)",
+    limit_reached: "Cette maison a atteint la limite de 20 personnes. Retirez quelqu’un ou annulez une invitation pour ajouter une autre personne.",
+    self_invite: "⚠ C’est votre propre adresse e-mail. Vous avez déjà accès à cette maison.",
+    already_member: "⚠ {email} a déjà accès à cette maison.",
+    already_invited: "⚠ Une invitation est déjà en attente pour {email}.",
+    sent_to: "Invitation envoyée à {email}.",
+    empty: "Pas encore de proches. Saisissez un e-mail ci-dessus pour inviter quelqu’un.",
+    load_failed: "⚠ Impossible de charger la liste de famille.",
+    can_watch: "Peut regarder",
+    expires_days: "Expire dans {days} jours",
+    expires_one_day: "Expire dans 1 jour",
+    expires_today: "Expire aujourd’hui",
+    remove_confirm: "Retirer {email} de {home}\u{a0}? Son accès prendra fin tout de suite et ses appareils seront déconnectés.",
+    remove_aria: "Retirer {email} de {home}",
+    cancel_aria: "Annuler l’invitation pour {email}",
+    keep: "Garder",
+    removing: "Retrait…",
+    removed: "{email} a été retiré.",
+    remove_failed: "⚠ Impossible de retirer {email}\u{a0}: {reason}. Réessayez.",
+    cancelling: "Annulation…",
+    cancelled: "Invitation pour {email} annulée.",
+    cancel_failed: "⚠ Impossible d’annuler l’invitation\u{a0}: {reason}. Réessayez.",
+    member_one: "1 membre",
+    member_many: "{n} membres",
+    waiting_one: "1 en attente",
+    waiting_many: "{n} en attente",
+    no_one_yet: "Inviter vos proches à regarder",
+};

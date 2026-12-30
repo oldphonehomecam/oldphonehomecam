@@ -3,22 +3,33 @@
     <!-- Pairing and sign-in -->
     <string name="setup_cloud_account">I have a cloud account</string>
     <string name="setup_use_wifi">Use the home computer on this Wi-Fi</string>
+    <string name="setup_cloud_title">Connect to your cloud account</string>
     <string name="setup_scan_qr">Scan QR code</string>
     <string name="setup_cancel_qr">Cancel QR scan</string>
-    <string name="setup_qr_help">Scan the QR code from Watch or Settings on your other device.</string>
-    <string name="setup_qr_aim">Point at the QR code on Watch or in Settings</string>
-    <string name="setup_server_address">Server address</string>
+    <string name="setup_qr_help">Scan the QR code on Watch or in Settings on another phone.</string>
+    <string name="setup_qr_aim">Point at the QR code</string>
+    <string name="setup_qr_found">Code found · Pairing…</string>
+    <string name="setup_qr_announce_open">QR scanner open. Point the back camera at the QR code.</string>
+    <string name="setup_qr_announce_found">QR code found. Pairing…</string>
+    <string name="setup_password_toggle">Or sign in with password ▾</string>
+    <string name="setup_password_toggle_open">Or sign in with password ▴</string>
+    <string name="setup_show_password">Show</string>
+    <string name="setup_hide_password">Hide</string>
+    <string name="setup_show_password_desc">Show password</string>
+    <string name="setup_hide_password_desc">Hide password</string>
+    <string name="setup_server_address">Custom address</string>
     <string name="setup_owner_password">Owner password</string>
-    <string name="setup_password_help">Or sign in with your password instead of QR.</string>
+    <string name="setup_owner_password_help">For a home with a password, or use Scan QR code above.</string>
     <string name="setup_code">6-digit code</string>
     <string name="setup_code_help">From your authenticator app.</string>
     <string name="setup_sign_in">Sign in and pair</string>
-    <string name="setup_custom_server">Use a custom server</string>
-    <string name="setup_hide_custom_server">Hide custom server</string>
+    <string name="setup_custom_server">Use a custom address ▾</string>
+    <string name="setup_hide_custom_server">Hide custom address ▴</string>
     <string name="setup_pairing">Pairing…</string>
     <string name="setup_signing_in">Signing in…</string>
-    <string name="setup_password_required">⚠ Type the owner password.</string>
+    <string name="setup_password_required">Type the owner password.</string>
     <string name="setup_choose_home">Choose a home</string>
+    <string name="setup_choose_home_help">Pick which home this camera belongs to.</string>
     <string name="setup_code_required">Enter the 6-digit code from your authenticator app.</string>
     <string name="setup_default_server">Default: %1$s</string>
 
@@ -29,21 +40,24 @@
     <string name="setup_hide_manual_address">Hide address</string>
     <string name="setup_which_home">Which home?</string>
     <string name="setup_home_computer">Set up a home computer (free)</string>
-    <string name="setup_computer_missing">Couldn\'t find a home computer on this Wi-Fi. Tap below to enter its address.</string>
+    <string name="setup_computer_missing">No home computer found on this Wi-Fi</string>
+    <string name="setup_computer_missing_help">Enter its address below, or check that it\'s on.</string>
     <string name="setup_searching_computer">Looking for a home computer on this Wi-Fi…</string>
     <string name="setup_searching_home">Looking for your home…</string>
-    <string name="setup_home_unreachable">⚠ Couldn\'t reach a home computer on this Wi-Fi. Check its address, and that the home computer is on.</string>
-    <string name="setup_home_found">Found %1$s on this Wi-Fi (%2$s).</string>
+    <string name="setup_home_unreachable">Couldn\'t reach a home computer on this Wi-Fi. Check its address, and that the home computer is on.</string>
+    <string name="setup_pick_home_first">Choose a home above first.</string>
+    <string name="setup_home_found">Found %1$s</string>
+    <string name="setup_home_found_detail">On this Wi-Fi · %1$s</string>
 
     <!-- Sign-in and pairing errors -->
     <string name="setup_pair_failed">Pairing failed.</string>
     <string name="setup_sign_in_failed">Sign-in failed.</string>
     <string name="setup_login_again">Log in again with the owner password.</string>
     <string name="setup_no_homes">No homes on this account yet. Create one in Settings.</string>
-    <string name="setup_server_status">The server answered %1$d.</string>
-    <string name="setup_server_https">The server\'s address starts with https://.</string>
-    <string name="setup_server_login_failed">The server didn\'t log you in.</string>
-    <string name="setup_server_unreachable">Can\'t reach the server: %1$s.</string>
-    <string name="setup_server_unreachable_no_detail">Can\'t reach the server.</string>
-    <string name="setup_error_warning">⚠ %1$s</string>
+    <string name="setup_server_status">Couldn\'t connect (error %1$d).</string>
+    <string name="setup_server_https">Address must start with https://.</string>
+    <string name="setup_server_login_failed">Couldn\'t sign you in right now.</string>
+    <string name="setup_server_unreachable">Can\'t connect right now: %1$s.</string>
+    <string name="setup_server_unreachable_no_detail">Can\'t connect right now.</string>
+    <string name="setup_error_warning">%1$s</string>
 </resources>

@@ -1,37 +1,20 @@
-/* What is wrong with a running camera, as notices for its screen. */
+/* Orthogonal alerts for a running camera (Band already shows blind, refused, waiting, and away). */
 package app.homecam.actions
 
 import android.content.Context
 import app.homecam.R
-import app.homecam.models.HomeLink
 import app.homecam.models.Notice
+import app.homecam.models.Outbox
 import app.homecam.models.Power
 import app.homecam.models.Tone
 
-internal fun blindNotice(ctx: Context) =
-    Notice(Tone.Warn, ctx.getString(R.string.camera_in_use), ctx.getString(R.string.camera_in_use_help))
+private const val OUTBOX_FULL_BYTES = 2_000_000_000L
 
-/** About the link to the home; null when it's there, or being made. */
-internal fun linkNotice(ctx: Context, link: HomeLink, name: String): Notice? = when (link) {
-    HomeLink.Waiting -> Notice(
-        Tone.Warn,
-        ctx.getString(R.string.camera_waiting_for_owner, name),
-        ctx.getString(R.string.camera_waiting_help)
-    )
-
-    HomeLink.Away -> Notice(
-        Tone.Warn,
-        ctx.getString(R.string.camera_home_away),
-        ctx.getString(R.string.camera_home_away_help)
-    )
-
-    is HomeLink.Refused -> Notice(
-        Tone.Danger,
-        ctx.getString(R.string.camera_home_refused),
-        reasonWords(ctx, link.reason)
-    )
-
-    else -> null
+/** Warns once waiting videos reach 2 GB and the oldest ones begin to be dropped (10-redesign §7). */
+internal fun outboxNotice(ctx: Context, o: Outbox): Notice? = if (o.bytes >= OUTBOX_FULL_BYTES) {
+    Notice(Tone.Warn, ctx.getString(R.string.outbox_full), ctx.getString(R.string.outbox_full_help))
+} else {
+    null
 }
 
 /** One power notice at a time: low battery, then heat, then on battery. */

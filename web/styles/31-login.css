@@ -1,101 +1,99 @@
-/* the login page (docs/design/03-login.md) */
+/* the login page shell and form rhythm (docs/design/03-login.md) */
 .login-page {
-  max-width: 24rem;
+  width: 100%;
+  max-width: 26rem;
   margin: var(--sp-5) auto 0;
 }
-.login-page > .notice {
-  margin: 0 0 var(--sp-4);
-}
-.login-page h1 {
-  font-size: var(--fs-xl);
-  margin: 0 0 var(--sp-1);
-}
-.login-page .lead {
-  color: var(--muted);
-  margin: 0;
-}
-.login-page form .lead {
-  color: var(--text);
-  margin: 0 0 var(--sp-2);
-}
-.login-page .host {
-  font-size: var(--fs-sm);
-  color: var(--muted);
-  overflow-wrap: anywhere;
-  margin: 0 0 var(--sp-5);
-}
-.login-page .field:first-of-type {
-  margin-top: 0;
-}
-.login-page #owner-go {
-  width: 100%;
+.camera-login.login-page {
   margin-top: var(--sp-4);
 }
-.login-page #passkey-go {
-  width: 100%;
+.login-page :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
-/* the product's name over the form, its icon beside it */
+.login-page .pw-box input:focus-visible {
+  outline: none;
+}
+.login-page .pw-toggle:focus-visible {
+  outline-offset: -4px;
+}
 .login-page .mark {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  margin-bottom: var(--sp-4);
-  color: inherit;
+  margin-bottom: var(--sp-5);
+  color: var(--text);
+  font-family: var(--head);
+  font-weight: 700;
+  font-size: var(--fs-md);
+  text-decoration: none;
+}
+.login-page .mark:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .login-page .mark img {
   display: block;
-  border-radius: 6px;
+  border-radius: var(--r-pic);
+  border: 1px solid var(--line);
 }
-.login-page form > .quiet {
-  margin-top: var(--sp-2);
-}
-.login-page input.code {
-  width: 9rem;
-  font-size: var(--fs-lg);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.1em;
-}
-.login-foot {
-  margin-top: var(--sp-6);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--sp-3);
-}
-.login-foot .hint {
+.login-page h1 {
+  font-size: var(--fs-xl);
   margin: 0;
 }
-.login-foot .quiet {
-  text-align: left;
+.login-page .lead {
+  color: var(--muted);
+  margin: var(--sp-2) 0 0;
 }
-/* quiet buttons in the column line up with its text */
-.login-page .quiet {
-  padding-left: 0;
-  padding-right: 0;
+.auth-who {
+  margin: var(--sp-3) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
-/* a phone on its side: the keyboard takes half the height, so the form starts high, and the
-   browser's scroll to the focused field keeps the button under it in view */
+.auth-who strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.login-form {
+  margin-top: 20px;
+}
+.login-form .field {
+  margin-top: var(--sp-4);
+}
+.login-form .field:first-child {
+  margin-top: 0;
+}
+.login-form .field label {
+  margin: 0 0 6px;
+}
+.login-form .field-head label {
+  margin: 0;
+}
+.login-form .field-error {
+  margin: 10px 0 0;
+}
+.login-form button[type="submit"],
+.auth-full {
+  width: 100%;
+  margin-top: var(--sp-5);
+  font-weight: 600;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 10px var(--sp-4);
+}
+.login-page input.code {
+  width: 11rem;
+  font-size: var(--fs-lg);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.14em;
+}
+#owner-email,
 #owner-pw,
-#owner-code {
-  scroll-margin-bottom: calc(var(--tap) + var(--sp-5));
-}
-@media (max-height: 30rem) {
-  .login-page {
-    margin-top: var(--sp-3);
-  }
-}
-@media (min-width: 40rem) and (min-height: 30rem) {
-  .login-page {
-    margin-top: var(--sp-7);
-  }
-  .login-box {
-    background: var(--surface);
-    border-radius: var(--r-box);
-    padding: var(--sp-5);
-  }
-  .login-foot {
-    margin-top: var(--sp-5);
-    padding-top: var(--sp-5);
-    border-top: 1px solid var(--line);
-  }
+#owner-code,
+#recovery-email,
+#pw-choose,
+#pw-again {
+  scroll-margin-bottom: 72px;
 }

@@ -1,0 +1,37 @@
+//! Family sharing management in Spanish.
+
+use super::Family;
+
+pub const WORDS: Family = Family {
+    invite_label: "Invitar por correo",
+    invite_hint: "Pueden ver el video en vivo y guardado gratis.",
+    email_placeholder: "familia@ejemplo.com",
+    slot_count: "{count} de {max} personas",
+    slot_full: "{max} de {max} personas (límite alcanzado)",
+    limit_reached: "Este hogar llegó al límite de 20 personas. Quita a alguien o cancela una invitación para agregar a otra persona.",
+    self_invite: "⚠ Ese es tu propio correo. Ya tienes acceso a este hogar.",
+    already_member: "⚠ {email} ya tiene acceso a este hogar.",
+    already_invited: "⚠ Ya hay una invitación esperando para {email}.",
+    sent_to: "Invitación enviada a {email}.",
+    empty: "Todavía no hay familiares. Escribe un correo arriba para invitar a alguien.",
+    load_failed: "⚠ No se pudo cargar la lista de familia.",
+    can_watch: "Puede ver",
+    expires_days: "Vence en {days} días",
+    expires_one_day: "Vence en 1 día",
+    expires_today: "Vence hoy",
+    remove_confirm: "¿Quitar a {email} de {home}? Perderá el acceso de inmediato y se cerrará su sesión en sus dispositivos.",
+    remove_aria: "Quitar a {email} de {home}",
+    cancel_aria: "Cancelar invitación para {email}",
+    keep: "Mantener",
+    removing: "Quitando…",
+    removed: "Se quitó a {email}.",
+    remove_failed: "⚠ No se pudo quitar a {email}: {reason}. Intenta de nuevo.",
+    cancelling: "Cancelando…",
+    cancelled: "Invitación para {email} cancelada.",
+    cancel_failed: "⚠ No se pudo cancelar la invitación: {reason}. Intenta de nuevo.",
+    member_one: "1 miembro",
+    member_many: "{n} miembros",
+    waiting_one: "1 esperando",
+    waiting_many: "{n} esperando",
+    no_one_yet: "Invita a familiares a ver",
+};

@@ -1,14 +1,21 @@
-/* Why there is no picture, said in its place. */
+/* Stage helper messages (missing/busy camera, permissions) and QR lock-on haptic feedback. */
 package app.homecam.pages.camera
 
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import androidx.core.net.toUri
 import app.homecam.R
 import app.homecam.pages.askToShowCamera
 import app.homecam.pages.cameraRefusedForGood
+
+fun Stage.hapticConfirm() {
+    val flag = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+    view.performHapticFeedback(flag)
+}
 
 fun Stage.sayMissing(ctx: Context) =
     say(ctx.getString(R.string.camera_missing), ctx.getString(R.string.camera_missing_help), null) {}

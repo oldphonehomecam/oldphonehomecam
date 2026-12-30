@@ -10,6 +10,7 @@ import app.homecam.actions.CameraService
 import app.homecam.components.Ui
 import app.homecam.components.WebPanel
 import app.homecam.components.matchBars
+import app.homecam.models.Mode
 import app.homecam.models.Tab
 import app.homecam.pages.camera.CameraPage
 
@@ -33,7 +34,9 @@ class MainActivity : AppCompatActivity() {
             this,
             ui,
             onOpenCamera = { homeId -> runOnUiThread { tabs.openCameraFor(homeId) } },
-            onRouteChanged = { path -> tabs.follow(path) }
+            onRouteChanged = { path -> tabs.follow(path) },
+            onLocalWatch = { runOnUiThread { tabs.watchLocal() } },
+            isCloud = { screen.mode == Mode.Cloud }
         )
         tabs = Tabs(screen, web, camera)
         screen.refresh = { tabs.refresh() }

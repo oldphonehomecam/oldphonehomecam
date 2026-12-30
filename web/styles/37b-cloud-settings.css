@@ -1,0 +1,93 @@
+/* C4 family panel and member/invite cards */
+.family-head {
+  display: grid;
+  gap: var(--sp-1);
+}
+.family-head label {
+  font-weight: 700;
+  font-size: var(--fs-sm);
+}
+.family-head .hint {
+  margin: 0;
+}
+.family-form {
+  display: grid;
+  gap: var(--sp-2);
+}
+.family-form input {
+  width: 100%;
+  max-width: none;
+  background: var(--bg);
+}
+.family-form button {
+  width: 100%;
+}
+@media (min-width: 40rem) {
+  .family-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+  .family-form button {
+    width: auto;
+    white-space: nowrap;
+  }
+}
+.family-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.family-card {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  padding: var(--sp-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-3);
+}
+.family-info {
+  min-width: min(12rem, 100%);
+  flex: 1 1 auto;
+}
+.family-email {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.family-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.family-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-weight: 600;
+}
+.family-pill {
+  display: inline-flex;
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 600;
+}
+.family-card > button {
+  margin-inline-start: auto;
+  flex: none;
+}
+.family-sk {
+  height: 56px;
+  border-radius: var(--r-ctl);
+}

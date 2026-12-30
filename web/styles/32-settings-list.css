@@ -13,6 +13,16 @@
   margin: 0;
   padding-bottom: var(--sp-1);
 }
+.set-part.set-global {
+  margin-top: var(--sp-6);
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--line);
+}
+.set-part.set-global > h2 {
+  font-size: var(--fs-lg);
+  color: var(--text);
+  padding-bottom: var(--sp-2);
+}
 h2.set-home {
   margin-top: var(--sp-6);
   font-size: var(--fs-lg);

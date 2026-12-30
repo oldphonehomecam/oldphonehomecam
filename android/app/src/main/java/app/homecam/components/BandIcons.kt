@@ -25,13 +25,13 @@ internal fun eyeDrawable(color: Int, pupil: Int, watching: Boolean, size: Int): 
     }
 }
 
-internal fun offlineDrawable(color: Int, size: Int): Drawable = VectorMark(size) { c, s ->
+fun offlineDrawable(color: Int, size: Int): Drawable = VectorMark(size) { c, s ->
     val p = strokePaint(color, s * 0.085f)
     c.drawCircle(s * 0.5f, s * 0.5f, s * 0.38f, p)
     c.drawLine(s * 0.23f, s * 0.23f, s * 0.77f, s * 0.77f, p)
 }
 
-internal fun todoDrawable(color: Int, size: Int): Drawable = VectorMark(size) { c, s ->
+fun todoDrawable(color: Int, size: Int): Drawable = VectorMark(size) { c, s ->
     val p = strokePaint(color, s * 0.09f)
     val tri = Path().apply {
         moveTo(s * 0.5f, s * 0.12f)
@@ -45,7 +45,7 @@ internal fun todoDrawable(color: Int, size: Int): Drawable = VectorMark(size) { 
     c.drawCircle(s * 0.5f, s * 0.72f, s * 0.055f, dot)
 }
 
-private fun strokePaint(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+internal fun strokePaint(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
     this.color = color
     style = Paint.Style.STROKE
     strokeWidth = width
@@ -53,7 +53,7 @@ private fun strokePaint(color: Int, width: Float) = Paint(Paint.ANTI_ALIAS_FLAG)
     strokeJoin = Paint.Join.ROUND
 }
 
-private class VectorMark(private val size: Int, private val render: (Canvas, Float) -> Unit) : Drawable() {
+internal class VectorMark(private val size: Int, private val render: (Canvas, Float) -> Unit) : Drawable() {
     override fun getIntrinsicWidth(): Int = size
 
     override fun getIntrinsicHeight(): Int = size

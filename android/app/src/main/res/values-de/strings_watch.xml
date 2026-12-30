@@ -3,21 +3,26 @@
     <!-- Navigation and watching -->
     <string name="tab_watch">Ansehen</string>
     <string name="tab_camera">Kamera</string>
-    <string name="tab_camera_active">● Kamera</string>
+    <string name="tab_camera_on_desc">Kamera, an</string>
+    <string name="tab_camera_recording_desc">Kamera, Aufnahme</string>
     <string name="tab_settings">Einstellungen</string>
     <string name="watch_searching">Suche nach deinem Zuhause in diesem WLAN…</string>
     <string name="watch_check_wifi">Prüfe, ob du im WLAN zu Hause bist und der Computer zu Hause eingeschaltet ist.</string>
     <string name="try_again">Erneut versuchen</string>
     <string name="cancel">Abbrechen</string>
     <string name="watch_switch_home">Anderes Zuhause wählen</string>
+    <string name="watch_pick_home">Wähle ein Zuhause zum Ansehen.</string>
+    <string name="watch_connect_manual">Verbinden</string>
     <string name="watch_open_in_browser">Lokale Seite im Browser öffnen</string>
     <string name="watch_home_missing">Dein Zuhause wird in diesem WLAN nicht gefunden</string>
     <string name="watch_home_title">%1$s im WLAN zu Hause ansehen</string>
-    <string name="watch_local_address">Dieser Computer zu Hause nutzt eine lokale WLAN-Adresse (%1$s). Öffne sie im Browser, um in diesem WLAN zuzusehen.</string>
+    <string name="watch_local_address">Öffnet im Browser (%1$s).</string>
 
     <!-- Web viewer and downloads -->
-    <string name="web_load_failed">Seite kann nicht geladen werden</string>
-    <string name="web_server_unreachable">Server nicht erreichbar.</string>
+    <string name="web_load_failed">Verbindung gerade nicht möglich</string>
+    <string name="web_server_unreachable">Prüfe deine Internetverbindung und versuche es erneut.</string>
+    <string name="web_watch_local_instead">Stattdessen im Heim-WLAN ansehen</string>
+    <string name="web_go_to_camera">Zur Kamera</string>
     <string name="web_update_title">WebView dieses Handys aktualisieren</string>
     <string name="web_update_action">Aktualisieren</string>
     <string name="web_share_failed">Video konnte nicht geteilt werden</string>

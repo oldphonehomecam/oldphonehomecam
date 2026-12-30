@@ -39,7 +39,7 @@ class Heading(private val screen: Screen) {
         val saved = screen.saved
         val home = saved.text("home")
         title.text = if (on) saved.getString("name", "") else ctx.getString(R.string.camera_setup_title)
-        lead.text = if (home.isNotEmpty() && saved.isPaired()) {
+        lead.text = if (home.isNotEmpty() && saved.isPaired() && !screen.editHome) {
             val label = if (saved.getString("mode", "local") ==
                 "cloud"
             ) {

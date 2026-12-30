@@ -18,3 +18,11 @@ pub(crate) fn link_token(hash: &str) -> Option<String> {
 pub(crate) fn login_too_old(failure: &Failure) -> bool {
     *failure == Failure::Refused(Reason::FreshLoginNeeded)
 }
+
+/// Basic client-side check before posting an email address.
+pub(crate) fn valid_email(s: &str) -> bool {
+    let Some((local, domain)) = s.split_once('@') else {
+        return false;
+    };
+    !local.is_empty() && domain.contains('.') && !domain.starts_with('.') && !domain.ends_with('.')
+}

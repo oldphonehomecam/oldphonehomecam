@@ -1,0 +1,37 @@
+//! Family sharing management in German.
+
+use super::Family;
+
+pub const WORDS: Family = Family {
+    invite_label: "Per E-Mail einladen",
+    invite_hint: "Sie können Live- und gespeicherte Videos kostenlos ansehen.",
+    email_placeholder: "familie@beispiel.de",
+    slot_count: "{count} von {max} Personen",
+    slot_full: "{max} von {max} Personen (Limit erreicht)",
+    limit_reached: "Dieses Zuhause hat das Limit von 20 Personen erreicht. Entferne jemanden oder brich eine Einladung ab, um weitere einzuladen.",
+    self_invite: "⚠ Das ist deine eigene E-Mail-Adresse. Du hast bereits Zugriff auf dieses Zuhause.",
+    already_member: "⚠ {email} hat bereits Zugriff auf dieses Zuhause.",
+    already_invited: "⚠ Für {email} wartet bereits eine Einladung.",
+    sent_to: "Einladung an {email} gesendet.",
+    empty: "Noch keine Familienmitglieder. Gib oben eine E-Mail-Adresse ein, um jemanden einzuladen.",
+    load_failed: "⚠ Die Familienliste konnte nicht geladen werden.",
+    can_watch: "Kann zusehen",
+    expires_days: "Läuft in {days} Tagen ab",
+    expires_one_day: "Läuft in 1 Tag ab",
+    expires_today: "Läuft heute ab",
+    remove_confirm: "{email} aus {home} entfernen? Der Zugriff endet sofort und alle Geräte werden abgemeldet.",
+    remove_aria: "{email} aus {home} entfernen",
+    cancel_aria: "Einladung für {email} abbrechen",
+    keep: "Behalten",
+    removing: "Wird entfernt…",
+    removed: "{email} wurde entfernt.",
+    remove_failed: "⚠ {email} konnte nicht entfernt werden: {reason}. Versuche es noch einmal.",
+    cancelling: "Wird abgebrochen…",
+    cancelled: "Einladung für {email} abgebrochen.",
+    cancel_failed: "⚠ Einladung konnte nicht abgebrochen werden: {reason}. Versuche es noch einmal.",
+    member_one: "1 Mitglied",
+    member_many: "{n} Mitglieder",
+    waiting_one: "1 wartet",
+    waiting_many: "{n} warten",
+    no_one_yet: "Familie zum Zusehen einladen",
+};

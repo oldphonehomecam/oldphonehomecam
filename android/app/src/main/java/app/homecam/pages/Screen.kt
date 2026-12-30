@@ -13,7 +13,7 @@ import app.homecam.models.Mode
 import app.homecam.models.Tab
 
 /** The activity, its look, what is chosen now, and how to show it all again. Main thread only,
- *  but for [scanningQr]. */
+ *  but for [scanningQr] and [qrLocked]. */
 class Screen(val activity: AppCompatActivity, val ui: Ui) {
     val main = Handler(Looper.getMainLooper())
     val saved: SharedPreferences get() = activity.saved
@@ -24,6 +24,12 @@ class Screen(val activity: AppCompatActivity, val ui: Ui) {
     var editHome = false
 
     @Volatile var scanningQr = false
+
+    /** a QR code was just decoded and /api/pair is in flight (keeps viewfinder locked green) */
+    @Volatile var qrLocked = false
+
+    /** the soft keyboard is open: hide pinned footers so the active field stays clear */
+    var imeOpen = false
 
     /** the camera's picture shows (or is about to) while nothing records */
     var previewOn = false

@@ -51,6 +51,11 @@ pub(crate) fn tab_set(key: &str, value: &str) {
     }
 }
 
+/// Read what this tab keeps under `key`, without removing it.
+pub(crate) fn tab_get(key: &str) -> Option<String> {
+    tab_storage()?.get_item(key).ok().flatten()
+}
+
 pub(crate) fn tab_remove(key: &str) {
     if let Some(s) = tab_storage() {
         let _ = s.remove_item(key);

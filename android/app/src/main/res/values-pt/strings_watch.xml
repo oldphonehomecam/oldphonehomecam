@@ -3,21 +3,26 @@
     <!-- Navigation and watching -->
     <string name="tab_watch">Ver</string>
     <string name="tab_camera">Câmera</string>
-    <string name="tab_camera_active">● Câmera</string>
+    <string name="tab_camera_on_desc">Câmera, ligada</string>
+    <string name="tab_camera_recording_desc">Câmera, gravando</string>
     <string name="tab_settings">Ajustes</string>
     <string name="watch_searching">Procurando sua casa neste Wi-Fi…</string>
     <string name="watch_check_wifi">Confira se você está no Wi-Fi de casa e se o computador de casa está ligado.</string>
     <string name="try_again">Tentar de novo</string>
     <string name="cancel">Cancelar</string>
     <string name="watch_switch_home">Escolher outra casa</string>
+    <string name="watch_pick_home">Escolha uma casa para assistir.</string>
+    <string name="watch_connect_manual">Conectar</string>
     <string name="watch_open_in_browser">Abrir página local no navegador</string>
     <string name="watch_home_missing">Não encontramos sua casa neste Wi-Fi</string>
     <string name="watch_home_title">Ver %1$s no Wi-Fi de casa</string>
-    <string name="watch_local_address">Este computador de casa usa um endereço Wi-Fi local (%1$s). Abra no navegador para ver neste Wi-Fi.</string>
+    <string name="watch_local_address">Abre no seu navegador (%1$s).</string>
 
     <!-- Web viewer and downloads -->
-    <string name="web_load_failed">Não foi possível carregar a página</string>
-    <string name="web_server_unreachable">Não foi possível conectar ao servidor.</string>
+    <string name="web_load_failed">Não é possível conectar agora</string>
+    <string name="web_server_unreachable">Verifique sua conexão com a internet e tente novamente.</string>
+    <string name="web_watch_local_instead">Ver no Wi-Fi de casa</string>
+    <string name="web_go_to_camera">Ir para Câmera</string>
     <string name="web_update_title">Atualize a visualização da web deste celular</string>
     <string name="web_update_action">Atualizar</string>
     <string name="web_share_failed">Não foi possível compartilhar o vídeo</string>

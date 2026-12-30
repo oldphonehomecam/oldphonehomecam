@@ -66,9 +66,21 @@
   font-weight: 700;
 }
 .fold-body {
-  padding: 0 0 var(--sp-4);
+  padding: var(--sp-4);
+  margin: var(--sp-1) 0 var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
   display: grid;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
+}
+.fold-body :is(.code-box, button.secondary, a.button.secondary) {
+  background: var(--bg);
+}
+.fold-body > p.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 .fold-body > .field:first-child {
   margin-top: 0;

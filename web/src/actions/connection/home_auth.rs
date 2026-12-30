@@ -22,10 +22,15 @@ pub(crate) async fn finish_home_auth(client: &Client) {
     let clean = path();
     replace_url(if clean.is_empty() { "/" } else { &clean });
     let Some((payload, signature)) = raw.split_once('.') else {
+        storage::tab_set("hc_home_auth_err", "1");
         return;
     };
     let body = serde_json::json!({ "payload": payload, "signature": signature });
-    if let Ok(done) = http::read::<Finished>("POST", "/api/owner/account/finish", Some(body)).await {
-        storage::local_set(&lan_login_key(client), &done.token);
+    match http::read::<Finished>("POST", "/api/owner/account/finish", Some(body)).await {
+        Ok(done) => {
+            storage::tab_remove("hc_home_auth_err");
+            storage::local_set(&lan_login_key(client), &done.token);
+        }
+        Err(_) => storage::tab_set("hc_home_auth_err", "1"),
     }
 }

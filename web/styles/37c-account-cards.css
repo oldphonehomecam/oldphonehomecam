@@ -1,0 +1,59 @@
+/* C4 account identity card, interactive action chips, and offline read-only row */
+.account-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  margin: var(--sp-2) 0 var(--sp-3);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.account-email {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.plan-pill {
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+.srow-action {
+  flex-wrap: wrap;
+}
+.row-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  margin-inline-start: auto;
+}
+.row-pill .i {
+  width: 16px;
+  height: 16px;
+}
+.srow-off > button.srow {
+  opacity: 0.7;
+}
+.srow-off > button.srow .chev {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.srow:not(:disabled):hover .row-pill {
+    background: var(--surface-2);
+    border-color: var(--text);
+  }
+}
