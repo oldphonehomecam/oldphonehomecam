@@ -3,8 +3,8 @@
 use super::{
     account::Account, auth::Auth, billing::Billing, camera_health::CameraHealth, camera_page::CameraPage,
     camera_settings::CameraSettings, camera_trouble::CameraTrouble, computers::Computers, dates::Dates, day::Day,
-    errors::Errors, family::Family, health::Health, invite::Invite, link::Link, login::Login, page::Page, pair::Pair,
-    place::Place, playback::Playback, reasons::Reasons, recap::Recap, retention::Retention, saved::Saved,
+    errors::Errors, family::Family, health::Health, invite::Invite, link::Link, login::Login, mcp::Mcp, page::Page,
+    pair::Pair, place::Place, playback::Playback, reasons::Reasons, recap::Recap, retention::Retention, saved::Saved,
     settings::Settings, settings_page::SettingsPage, setup::Setup, shared::Shared, start::Start, talk::Talk,
     tiles::Tiles, video_file::VideoFile, view::View, watch::Watch, wifi::Wifi,
 };
@@ -40,6 +40,7 @@ pub struct Words {
     pub talk: Talk,
     pub link: Link,
     pub login: Login,
+    pub mcp: Mcp,
     pub auth: Auth,
     pub dates: Dates,
     pub errors: Errors,

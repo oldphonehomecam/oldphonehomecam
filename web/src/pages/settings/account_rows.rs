@@ -8,6 +8,7 @@ use crate::adapters::{android, http};
 use crate::components::icon;
 use crate::locales::{fill, w};
 use crate::pages::settings::billing_row::BillingRow;
+use crate::pages::settings::mcp_row::McpRow;
 use crate::pages::settings::passkey_rows::PasskeyRow;
 use crate::pages::settings::password_row::PasswordRow;
 use leptos::prelude::*;
@@ -39,6 +40,7 @@ pub(crate) fn AccountRows(conn: Connection) -> impl IntoView {
             <BillingRow />
             <PasswordRow />
             <PasskeyRow />
+            <McpRow />
             <OtherDevices />
             <li><LogOut conn=conn /></li>
         </ul>

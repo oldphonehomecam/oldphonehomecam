@@ -29,6 +29,7 @@ pub mod language;
 mod language_tests;
 pub mod link;
 pub mod login;
+pub mod mcp;
 pub mod page;
 pub mod pair;
 pub mod place;
