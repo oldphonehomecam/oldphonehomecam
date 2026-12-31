@@ -6,6 +6,7 @@ use crate::adapters::page::focus_soon;
 use crate::adapters::{android, clock, http};
 use crate::components::header::Header;
 use crate::components::home_control::HomeControl;
+use crate::components::setup_paths::{PathKind, SetupPaths};
 use crate::locales::w;
 use leptos::prelude::*;
 use leptos_router::components::A;
@@ -18,7 +19,8 @@ pub(crate) fn NoCloud() -> impl IntoView {
     view! {
         <Header title=Signal::stored(w().watch.watch_at_home.to_string()) id="page-title"><HomeControl /></Header>
         <p class="lead">{w().watch.nothing_in_cloud}</p>
-        <A href=android::settings_url() attr:class="button secondary">{w().settings.title}</A>
+        <SetupPaths kind=PathKind::NoHome hide_hint=true />
+        <div class="actions"><A href=android::settings_url() attr:class="button quiet">{w().settings.title}</A></div>
     }
 }
 
@@ -38,7 +40,13 @@ pub(crate) fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
     };
     move || {
         if !ctx.lan.get() && ctx.is_read_only() {
-            view! { <div class="empty"><h2>{w().watch.no_cameras}</h2><p>{w().watch.this_account_cant_add_any}</p></div> }.into_any()
+            view! {
+                <div class="empty">
+                    <h2>{w().watch.no_cameras}</h2>
+                    <SetupPaths kind=PathKind::NoHome read_only=true />
+                </div>
+            }
+            .into_any()
         } else if !ctx.lan.get() && ctx.account.with(|a| a.limits.cloud_enabled) {
             view! {
                 <div class="empty">
@@ -51,13 +59,20 @@ pub(crate) fn NoHome(on_made: Callback<(String, String)>) -> impl IntoView {
                 </div>
             }
             .into_any()
+        } else if !ctx.lan.get() {
+            let can_link = ctx.account.with(|a| a.limits.live_enabled);
+            view! {
+                <div class="empty">
+                    <h2>{w().watch.no_cameras_yet}</h2>
+                    <SetupPaths kind=PathKind::NoHome can_link=can_link />
+                </div>
+            }
+            .into_any()
         } else {
-            let can_link = !ctx.lan.get() && ctx.account.with(|a| a.limits.live_enabled);
             view! {
                 <div class="empty">
                     <h2>{w().watch.no_cameras_yet}</h2>
                     <p>{w().watch.install_home_computer_hint}</p>
-                    {can_link.then(|| view! { <div class="actions"><A href="/link" attr:class="button">{w().link.link_home}</A></div> })}
                 </div>
             }
             .into_any()

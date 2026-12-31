@@ -44,7 +44,7 @@ pub(crate) fn now_part(p: NowPart) -> impl IntoView {
         let (sid, sname) = home.info.with_untracked(|s| (s.id.clone(), s.name.clone()));
         on_add_camera.run((sid, sname, format!("#{}", add_btn_id.get_value())));
     };
-    let can_add = move || ctx.owner.get() && !ctx.is_read_only();
+    let can_add = move || ctx.owner.get();
     view! {
         <div class="now">
             <div class="sec-head"><h2>{w().watch.now}</h2><Show when=move || several.get() fallback=move || view! { <span class="hint">{move || clock_there(ctx, home)}</span> }>""</Show></div>

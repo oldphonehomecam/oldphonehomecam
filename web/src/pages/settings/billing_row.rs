@@ -9,6 +9,7 @@ use crate::locales::w;
 use crate::models::failure::Failure;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos_router::components::A;
 use protocol::Reason;
 use protocol::answers::Plan;
 use serde::Deserialize;
@@ -23,7 +24,9 @@ pub(crate) fn BillingRow() -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let busy = RwSignal::new(false);
     let err = RwSignal::new(None::<String>);
-    let show = move || {
+    let show_upgrade =
+        move || !android::in_app() && !ctx.lan.get() && ctx.account.with(|a| matches!(a.plan, Some(Plan::Free)));
+    let show_portal = move || {
         !android::in_app()
             && !ctx.lan.get()
             && ctx
@@ -51,7 +54,18 @@ pub(crate) fn BillingRow() -> impl IntoView {
         });
     };
     view! {
-        <Show when=show>
+        <Show when=show_upgrade>
+            <li>
+                <A href="/signup" attr:class="srow">
+                    <span class="text">
+                        <span class="title">{w().billing.upgrade_plan}</span>
+                        <span class="sub">{w().billing.upgrade_plan_hint}</span>
+                    </span>
+                    <span class="chev muted-ico">{icon::next()}</span>
+                </A>
+            </li>
+        </Show>
+        <Show when=show_portal>
             <li>
                 <button type="button" class="bare srow" disabled=busy aria-busy=move || busy.get().to_string() on:click=open>
                     <span class="text">

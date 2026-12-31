@@ -42,7 +42,6 @@ pub const WORDS: Watch = Watch {
     start_it_again: "Redémarrer",
     the_camera_on_this_device: "La caméra de cet appareil est éteinte.",
     the_home_computer_isnt_answering: "L’ordinateur de la maison ne répond pas. Nouvel essai…",
-    this_account_cant_add_any: "Ce compte ne peut pas en ajouter pour le moment.",
     title_watch_at_home: "Voir sur votre Wi-Fi · Old Phone Home Cam",
     title_your_cameras: "Vos caméras · Old Phone Home Cam",
     waits_for_you: "{name} attend que vous l’ajoutiez.",

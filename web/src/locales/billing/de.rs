@@ -51,4 +51,6 @@ pub const WORDS: Billing = Billing {
     manage_billing: "Abrechnungsportal",
     manage_billing_hint: "Rechnungen, Zahlungskarte oder Abo kündigen",
     opening_billing: "Abrechnung wird geöffnet…",
+    upgrade_plan: "Cloud-Abo starten",
+    upgrade_plan_hint: "Erster Monat gratis · Kameras überall koppeln und Videos in der Cloud sichern",
 };

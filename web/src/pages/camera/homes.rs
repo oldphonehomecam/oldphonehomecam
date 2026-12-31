@@ -2,6 +2,7 @@
 
 use crate::components::icon;
 use crate::components::login::whole_page::LoginForm;
+use crate::components::setup_paths::{PathKind, SetupPaths};
 use crate::locales::{rich, w};
 use crate::models::camera_page::Lacks;
 use leptos::prelude::*;
@@ -48,9 +49,13 @@ pub(crate) fn no_home_yet(
         .into_any(),
         Lacks::Pick => view! { <h2>{w().camera_page.where_is_this_device}</h2>{pick_home(homes.get())} }.into_any(),
         Lacks::Foreign => view! { <h2>{w().camera_trouble.home_not_in_account}</h2><p>{w().camera_page.home_not_in_account_hint}</p>{pick_home(homes.get())} }.into_any(),
-        Lacks::NoHome => {
-            view! { <h2>{w().camera_page.first_camera_hint}</h2><p>{w().camera_page.first_camera_detail}</p><a class="button" href="/watch">{w().shared.your_cameras}</a> }.into_any()
+        Lacks::NoHome => view! {
+            <h2>{w().camera_page.first_camera_hint}</h2>
+            <p>{w().camera_page.first_camera_detail}</p>
+            <SetupPaths kind=PathKind::NoHome hide_hint=true />
+            <div class="actions"><a class="button quiet" href="/watch">{w().shared.your_cameras}</a></div>
         }
+        .into_any(),
         Lacks::NotFound => view! { <h2>{w().camera_trouble.home_not_found}</h2><p>{w().camera_page.home_not_found_hint}</p> }.into_any(),
     })
 }

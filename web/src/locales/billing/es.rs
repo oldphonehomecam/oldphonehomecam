@@ -51,4 +51,6 @@ pub const WORDS: Billing = Billing {
     manage_billing: "Portal de facturación",
     manage_billing_hint: "Facturas, tarjeta de pago o cancelar tu plan",
     opening_billing: "Abriendo facturación…",
+    upgrade_plan: "Empezar plan en la nube",
+    upgrade_plan_hint: "Primer mes gratis · empareja cámaras desde cualquier lugar y guarda videos en la nube",
 };

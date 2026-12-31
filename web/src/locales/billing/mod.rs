@@ -55,4 +55,6 @@ pub struct Billing {
     pub manage_billing: &'static str,
     pub manage_billing_hint: &'static str,
     pub opening_billing: &'static str,
+    pub upgrade_plan: &'static str,
+    pub upgrade_plan_hint: &'static str,
 }

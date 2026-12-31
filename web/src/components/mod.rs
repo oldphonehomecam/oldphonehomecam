@@ -20,6 +20,7 @@ pub(crate) mod question;
 pub(crate) mod recap;
 pub(crate) mod route_sync;
 pub(crate) mod saved_note;
+pub(crate) mod setup_paths;
 pub(crate) mod sign;
 pub(crate) mod switch;
 pub(crate) mod talk;

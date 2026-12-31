@@ -2,6 +2,7 @@
 
 use crate::actions::adding::pair_code::PairCode;
 use crate::actions::state::home_ctx::HomeCtx;
+use crate::components::setup_paths::{PathKind, SetupPaths};
 use crate::locales::{fill, w};
 use crate::models::pair_code::Code;
 use crate::services::qr_path::qr_path;
@@ -37,7 +38,11 @@ pub(crate) fn code_card(p: PairCode, code: Code) -> AnyView {
             }
             .into_any()
         }
-        Code::Forbidden => view! { <p class="field-error" role="alert">{w().pair.this_account_cant_add_cameras}</p> }.into_any(),
+        Code::Forbidden => view! {
+            <p class="field-error" role="alert">{w().pair.this_account_cant_add_cameras}</p>
+            <SetupPaths kind=PathKind::AddCamera hide_hint=true />
+        }
+        .into_any(),
         Code::Failed(why) => view! {
             <p class="field-error" role="alert">{fill(w().pair.the_code_didnt_come, &[("why", &why)])}</p>
             <div class="actions"><button type="button" class="secondary" on:click=move |_| { p.code.set(Code::Loading); p.ask(); }>{w().shared.try_again}</button></div>

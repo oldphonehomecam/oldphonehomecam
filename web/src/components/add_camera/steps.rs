@@ -7,6 +7,7 @@ use crate::adapters::page;
 use crate::components::add_camera::cloud_steps::CloudSteps;
 use crate::components::icon;
 use crate::components::join_request::JoinRequest;
+use crate::components::setup_paths::{PathKind, SetupPaths, home_lan_url};
 use crate::locales::{rich, w};
 use leptos::prelude::*;
 
@@ -15,6 +16,12 @@ use leptos::prelude::*;
 pub(crate) fn Steps(home: HomeCtx, wifi: Callback<()>) -> impl IntoView {
     let ctx = expect_context::<Ctx>();
     let at_home = ctx.lan.get_untracked();
+    if !at_home && !ctx.account.with_untracked(|a| a.limits.cloud_enabled) {
+        return view! {
+            <SetupPaths kind=PathKind::AddCamera read_only=ctx.is_read_only() lan_url=home_lan_url(home) />
+        }
+        .into_any();
+    }
     look_out(ctx);
     let here = this_device(ctx, &home.info.with_untracked(|s| s.id.clone()));
     // "open https://… on a laptop": of the address, only what has to be typed
@@ -37,6 +44,7 @@ pub(crate) fn Steps(home: HomeCtx, wifi: Callback<()>) -> impl IntoView {
             {move || here.get().map(|h| view! { <a class="button quiet" rel="external" href=h>{w().pair.use_this_device_instead}</a> })}
         </div>
     }
+    .into_any()
 }
 
 #[component]

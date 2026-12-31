@@ -20,7 +20,7 @@ pub(crate) fn FirstCamera(home: HomeCtx, id: String) -> impl IntoView {
     let (home_id, name) = home
         .info
         .with_untracked(|s| (StoredValue::new(s.id.clone()), StoredValue::new(s.name.clone())));
-    let steps = Memo::new(move |_| ctx.owner.get() && !ctx.is_read_only());
+    let steps = Memo::new(move |_| ctx.owner.get());
     let title = move || {
         if several() {
             w().pair.no_cameras_here_yet

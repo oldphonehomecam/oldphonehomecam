@@ -46,7 +46,6 @@ pub struct Watch {
     pub start_it_again: &'static str,
     pub the_camera_on_this_device: &'static str,
     pub the_home_computer_isnt_answering: &'static str,
-    pub this_account_cant_add_any: &'static str,
     pub title_watch_at_home: &'static str,
     pub title_your_cameras: &'static str,
     pub waits_for_you: &'static str,

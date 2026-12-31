@@ -51,4 +51,6 @@ pub const WORDS: Billing = Billing {
     manage_billing: "Billing portal",
     manage_billing_hint: "Invoices, payment card, or cancel your plan",
     opening_billing: "Opening billing…",
+    upgrade_plan: "Start cloud plan",
+    upgrade_plan_hint: "First month free · pair cameras from anywhere and keep video in the cloud",
 };
