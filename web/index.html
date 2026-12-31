@@ -15,6 +15,26 @@
 <link rel="modulepreload" href="/app.js">
 <link rel="preload" href="/app_bg.wasm" as="fetch" type="application/wasm" crossorigin>
 <script type="module">import init from '/app.js'; init('/app_bg.wasm');</script>
+<script>
+if (location.hostname === 'app.oldphonehomecam.com'
+    && !window.AndroidHomecam
+    && !/[?&]embedded=android(?:&|$)/.test(location.search)
+    && (function () { try { return sessionStorage.getItem('hc_embedded') !== 'android'; } catch (e) { return true; } })()
+    && !(navigator.globalPrivacyControl === true || navigator.doNotTrack === '1' || window.doNotTrack === '1')) {
+  window.hcBeforeStats = function (_, p) { if (p) { p.title = ''; } return p; };
+  var u = document.createElement('script');
+  u.defer = true;
+  u.src = '/stats/script.js';
+  u.setAttribute('data-website-id', 'df38ba25-9a4e-4017-be8f-d866cb8ae535');
+  u.setAttribute('data-host-url', location.origin + '/stats');
+  u.setAttribute('data-domains', 'app.oldphonehomecam.com');
+  u.setAttribute('data-do-not-track', 'true');
+  u.setAttribute('data-exclude-search', 'true');
+  u.setAttribute('data-exclude-hash', 'true');
+  u.setAttribute('data-before-send', 'hcBeforeStats');
+  document.head.appendChild(u);
+}
+</script>
 </head>
 <body>
 <div id="boot" class="skeleton" aria-hidden="true"><div class="sk sk-title"></div><div class="tiles"><div class="tile sk"></div><div class="tile sk"></div></div></div>

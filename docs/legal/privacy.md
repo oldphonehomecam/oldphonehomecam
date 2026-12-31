@@ -127,14 +127,18 @@ for. Stripe uses data for its own purposes too, such as fraud checks, under
 
 ## 6. The website, the app and support
 
-**The website** sets no cookies and has no analytics, ads or trackers. It and the app download
-are served by [WEBSITE HOST], which keeps standard web logs (internet address, page, time,
-browser) for [WEB LOG DAYS] days.
+**The website** sets no cookies and has no ads or trackers. It counts visits with Umami on my
+own server, without keeping your internet address, and respects Global Privacy Control and Do
+Not Track.
 
 **The cloud web app** sets one cookie, `__Host-hc_session`, to keep you logged in for 30 days. To open
 faster, it also keeps what you last saw in your browser's storage on your device: your account's
 email and plan, your homes' and cameras' names and settings, and lists of videos and recaps. No
 pictures or video. Logging out deletes it, and opening the app deletes what is over 7 days old.
+When used in a browser at `app.oldphonehomecam.com`, it counts screen visits with the same
+self-hosted Umami (only the screen path—never query strings, links, tokens, or your home or
+camera names; never on your home computer or in the Android app; off when Global Privacy Control
+or Do Not Track is set).
 
 **Your voice.** When you talk through a camera, what you said goes from your browser to that camera
 and plays there. From outside your home it passes through my server. It isn't kept anywhere.
