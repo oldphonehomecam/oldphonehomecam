@@ -3,6 +3,7 @@
 #![allow(clippy::struct_field_names)]
 
 pub mod account;
+pub mod alerts;
 pub mod auth;
 pub mod billing;
 pub mod camera_health;

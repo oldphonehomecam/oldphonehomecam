@@ -38,6 +38,8 @@
                 <data android:host="api.oldphonehomecam.com" />
                 <data android:host="demo.oldphonehomecam.com" />
                 <data android:path="/camera" />
+                <data android:path="/watch" />
+                <data android:path="/alerts" />
             </intent-filter>
         </activity>
         <receiver
@@ -52,6 +54,20 @@
             android:name=".actions.CameraService"
             android:exported="false"
             android:foregroundServiceType="camera" />
+        <service
+            android:name=".actions.AlertMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".actions.AlertSnoozeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="app.homecam.ACTION_ALERT_SNOOZE" />
+            </intent-filter>
+        </receiver>
         <!-- persists AppCompatDelegate.setApplicationLocales on Android 12 and earlier -->
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"

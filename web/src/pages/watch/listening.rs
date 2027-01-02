@@ -2,7 +2,7 @@
 
 use crate::actions::recap::recaps::Recaps;
 use crate::actions::state::ctx::Ctx;
-use crate::adapters::address::{address, param};
+use crate::adapters::address::{address, go, hash, param, uri_part};
 use crate::adapters::interval::Interval;
 use crate::adapters::page::visible;
 use crate::adapters::scroll::scroll_to;
@@ -63,6 +63,11 @@ impl Listening {
 
 /// An address with a home in it (the daily email's, an older link's): down to that home.
 pub(crate) fn scroll_to_home(ctx: Ctx, several: Memo<bool>) {
+    let h = hash();
+    if let Some(rest) = h.strip_prefix("#alerts") {
+        let hid = rest.split('&').find_map(|p| p.strip_prefix("home="));
+        go(&hid.map_or_else(|| "/alerts".into(), |id| format!("/alerts?home_id={}", uri_part(id))));
+    }
     let to_home = StoredValue::new(param("home_id").filter(|_| address().is_none()));
     Effect::new(move |_| {
         if !ctx.loaded.get() || !several.get() {

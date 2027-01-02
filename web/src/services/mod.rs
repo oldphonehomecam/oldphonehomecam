@@ -3,6 +3,8 @@
 pub(crate) mod account_answers;
 #[cfg(test)]
 mod account_answers_tests;
+pub(crate) mod alerts_form;
+pub(crate) mod alerts_payload;
 pub(crate) mod base64url;
 #[cfg(test)]
 mod base64url_tests;

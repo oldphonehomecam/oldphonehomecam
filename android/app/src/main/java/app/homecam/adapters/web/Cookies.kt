@@ -16,3 +16,7 @@ fun syncCookie(serverOrigin: String, cookiePair: String, maxAgeS: Long? = null) 
 /** This phone's device cookie for the server, from an earlier login here or in the WebView. */
 fun deviceCookie(serverOrigin: String): String? =
     CookieManager.getInstance().getCookie(serverOrigin)?.let { cookieNamed(it.split(';'), "hc_device") }
+
+/** This phone's cloud login cookie for the server, from a login in the WebView or the app. */
+fun loginCookie(serverOrigin: String): String? =
+    CookieManager.getInstance().getCookie(serverOrigin)?.let { cookieNamed(it.split(';'), "hc_session") }

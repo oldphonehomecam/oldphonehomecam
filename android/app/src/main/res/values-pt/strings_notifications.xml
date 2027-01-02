@@ -11,4 +11,11 @@
     <string name="notification_connecting">Conectando ao computador de casa…</string>
     <string name="notification_camera_channel_description">Aparece enquanto este celular funciona como câmera, com um botão para parar.</string>
     <string name="notification_named_camera">%1$s · %2$s</string>
+    <!-- Alert notifications -->
+    <string name="notification_alerts_normal_channel">Alertas</string>
+    <string name="notification_alerts_normal_description">Alertas de atividade, inatividade e saúde das suas casas.</string>
+    <string name="notification_alerts_urgent_channel">Alertas urgentes</string>
+    <string name="notification_alerts_urgent_description">Alertas de alta prioridade, como movimento à noite ou câmera desconectada.</string>
+    <string name="notification_alert_watch">Ver</string>
+    <string name="notification_alert_snooze_1h">Adiar 1 h</string>
 </resources>

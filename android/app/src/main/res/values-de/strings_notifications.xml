@@ -11,4 +11,11 @@
     <string name="notification_connecting">Verbinde mit dem Computer zu Hause…</string>
     <string name="notification_camera_channel_description">Wird angezeigt, solange dieses Handy als Kamera läuft, mit einem Knopf zum Stoppen.</string>
     <string name="notification_named_camera">%1$s · %2$s</string>
+    <!-- Alert notifications -->
+    <string name="notification_alerts_normal_channel">Warnungen</string>
+    <string name="notification_alerts_normal_description">Aktivitäts-, Inaktivitäts- und Zustandsmeldungen für deine Häuser.</string>
+    <string name="notification_alerts_urgent_channel">Dringende Warnungen</string>
+    <string name="notification_alerts_urgent_description">Wichtige Meldungen wie Bewegung in der Nacht oder getrennte Kameras.</string>
+    <string name="notification_alert_watch">Ansehen</string>
+    <string name="notification_alert_snooze_1h">1 Std. pausieren</string>
 </resources>

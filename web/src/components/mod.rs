@@ -1,6 +1,7 @@
 //! Parts that pages share.
 
 pub(crate) mod add_camera;
+pub(crate) mod alerts_entry;
 pub(crate) mod ask;
 pub(crate) mod checks;
 pub(crate) mod choices;

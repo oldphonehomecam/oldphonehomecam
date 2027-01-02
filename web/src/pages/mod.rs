@@ -1,5 +1,6 @@
 //! The pages, one folder each.
 
+pub(crate) mod alerts;
 pub(crate) mod authorize;
 pub(crate) mod authorize_error;
 pub(crate) mod camera;

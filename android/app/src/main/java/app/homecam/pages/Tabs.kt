@@ -63,7 +63,7 @@ class Tabs(private val screen: Screen, private val web: WebPanel, private val ca
     /** Escapes from an unreachable Cloud WebPanel straight into Local Wi-Fi Watch. */
     fun watchLocal() = camera.setup.selectMode(Mode.Local).also { select(Tab.Watch, save = false) }
 
-    private fun openPage(path: String, force: Boolean = false, resetHistory: Boolean = false) {
+    internal fun openPage(path: String, force: Boolean = false, resetHistory: Boolean = false) {
         watch.view.isVisible = false
         web.view.isVisible = true
         web.open("${screen.saved.serverOrigin()}$path", force = force, resetHistory = resetHistory)
@@ -94,7 +94,7 @@ class Tabs(private val screen: Screen, private val web: WebPanel, private val ca
     fun follow(path: String) {
         val next = when {
             screen.tab == Tab.Camera -> null
-            path == "/watch" -> Tab.Watch
+            path == "/watch" || path == "/alerts" -> Tab.Watch
             (path == "/account" || path == "/settings") && screen.mode == Mode.Cloud -> Tab.Account
             else -> null
         } ?: return

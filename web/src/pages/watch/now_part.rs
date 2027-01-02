@@ -4,6 +4,7 @@
 use crate::actions::day::day_videos::DayVideos;
 use crate::actions::state::ctx::Ctx;
 use crate::actions::state::home_ctx::HomeCtx;
+use crate::components::alerts_entry::AlertsLine;
 use crate::components::icon;
 use crate::components::tile::Tile;
 use crate::locales::{fill, w};
@@ -65,6 +66,7 @@ pub(crate) fn now_part(p: NowPart) -> impl IntoView {
                 </Show>
             </Show>
             <RecapLine home=home />
+            <AlertsLine home=home />
         </div>
     }
 }

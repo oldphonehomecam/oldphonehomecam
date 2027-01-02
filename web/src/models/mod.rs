@@ -1,6 +1,8 @@
 //! What the pages talk about.
 
 pub(crate) mod account_info;
+pub(crate) mod alerts;
+pub(crate) mod alerts_form;
 pub(crate) mod camera_page;
 pub(crate) mod day_list;
 pub(crate) mod failure;

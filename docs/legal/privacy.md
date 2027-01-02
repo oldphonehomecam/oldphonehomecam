@@ -90,7 +90,10 @@ straight to my server). Either way, my server keeps:
 - **video records:** when each video started and ended, and which camera took it;
 - **day recaps:** a picture of the day's moments and a video of up to 45 seconds. The daily summary
   email has that picture in it, never the video. You can turn the email off in Settings
-  or with the link in it. Deleting a video can't take its picture back from an email already sent.
+  or with the link in it. Deleting a video can't take its picture back from an email already sent;
+- **alerts:** alert rules you create for your home, and a 30-day log of alerts that fired. Alert
+  emails may include one picture from the event, never video. Deleting a video can't take its
+  picture back from an email already sent.
 
 If you keep a copy of your own home, it sends my server the pictures, records and recaps even
 when you keep video only at home. That way you can browse your history from anywhere. Full
@@ -111,6 +114,7 @@ computer, it doesn't reach me at all.
 | Your cameras: ids, names, settings, when each was last seen, whether you approved it | To list and manage them |
 | Your home's health: disk space, its addresses on your Wi-Fi, each camera's battery and heat | To show you Health, and to help a phone that's away find its home |
 | Your storage choices, approvals waiting for your home, and videos you deleted | To apply them, at home too |
+| Your alert rules, notification choices, snoozes, and Android push tokens | To evaluate your rules and deliver alert emails or Android push notifications. Each push token is bound to its login and deleted when you log out or leave a home |
 | Failed logins per internet address, in memory only | To slow down password guessing |
 
 **Server logs.** When your home computer links to my server, the log gets your home's id, its
@@ -149,7 +153,12 @@ your device.
 **The Android app** has no analytics, ads or crash reporting. It doesn't ask for the microphone
 or your location. It sends video to your home computer, or to my server if I run your home. It
 contacts my server only when you choose "I have a cloud account": to log in, watch, manage your
-account or add a camera.
+account, receive alerts or add a camera. When you log into a paid cloud account (or a family
+account invited to one) on a phone with Google Play Services, the app registers a push token with
+my server so Google Firebase Cloud Messaging can wake your phone for alerts. Only minimal text
+metadata (home name, rule name, and summary) goes through Firebase—never pictures or video; the
+app fetches any alert picture directly from my server over HTTPS. Phones without Google Play
+Services skip push registration and receive alerts by email only.
 
 **Support on GitHub is public.** Anyone can read what you write in a GitHub issue, and GitHub's
 privacy policy applies. Never post video, pictures, passwords or personal details there. If you
@@ -183,7 +192,8 @@ Without a home name, your home still works, with a browser warning.
 | [HOSTING PROVIDER], [HOSTING COUNTRY] | The server: everything in sections 3 and 4 |
 | Stripe (United States) | Payments |
 | GitHub (United States) | Code and public support |
-| [EMAIL PROVIDER] | Email with you, with the picture in the daily summary |
+| [EMAIL PROVIDER] | Email with you, including the daily summary and alert emails (with a picture) |
+| Google Firebase Cloud Messaging (United States) | Waking your Android phone for cloud alerts (minimal text metadata only; never pictures or video) |
 
 I share data with others only if the law requires it, such as a valid court order. When the law
 allows, I tell you first. Your home deals with Let's Encrypt directly, not through me.
@@ -201,6 +211,8 @@ adequacy decision, the EU-US Data Privacy Framework, or standard contractual cla
 | Free home name | 12 months after the last renewal, or until you ask |
 | Everything a cloud home stores: video, pictures, records, recaps | Up to 180 days, within your plan's storage limit; day recaps, 30 days. Older footage is deleted automatically. When the limit is reached, the oldest footage goes first |
 | Notes of deleted videos | 7 days |
+| Alert history | 30 days, then deleted automatically |
+| Android push tokens | Until you log out, are removed from a home, uninstall the app, or Firebase reports the token invalid |
 | Login sessions | 30 days, or until you log out |
 | Your cloud account after your subscription ends | Read-only for 30 days, then deleted for good. While it's read-only, nothing is deleted for age |
 | Server logs | 14 days |

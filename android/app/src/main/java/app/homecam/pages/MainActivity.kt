@@ -34,7 +34,10 @@ class MainActivity : AppCompatActivity() {
             this,
             ui,
             onOpenCamera = { homeId -> runOnUiThread { tabs.openCameraFor(homeId) } },
-            onRouteChanged = { path -> tabs.follow(path) },
+            onRouteChanged = { path ->
+                tabs.follow(path)
+                if (path == "/watch" || path == "/alerts") syncCloudPush(screen.mode)
+            },
             onLocalWatch = { runOnUiThread { tabs.watchLocal() } },
             isCloud = { screen.mode == Mode.Cloud }
         )
@@ -82,6 +85,7 @@ class MainActivity : AppCompatActivity() {
         }
         camera.start()
         screen.look.start()
+        syncCloudPush(screen.mode)
         loop()
     }
 

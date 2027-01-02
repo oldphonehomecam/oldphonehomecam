@@ -10,6 +10,7 @@ use crate::components::route_sync::RouteSync;
 use crate::components::top_bar::TopBar;
 use crate::components::unsaved::UnsavedDialog;
 use crate::locales::w;
+use crate::pages::alerts::page::AlertsPage;
 use crate::pages::authorize::AuthorizePage;
 use crate::pages::camera::page::CameraPage;
 use crate::pages::invite::InvitePage;
@@ -59,6 +60,7 @@ fn main() {
                         <Route path=path!("/signup/done") view=SignupDonePage/>
                         <Route path=path!("/reset") view=ResetPage/>
                         <Route path=path!("/watch") view=Watch/>
+                        <Route path=path!("/alerts") view=AlertsPage/>
                         <Route path=path!("/settings") view=SettingsPage/>
                         // what the Android app's tab opens, and older links
                         <Route path=path!("/account") view=SettingsPage/>

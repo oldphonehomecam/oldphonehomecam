@@ -2,9 +2,9 @@
 
 use super::words::Words;
 use super::{
-    account, auth, billing, camera_health, camera_page, camera_settings, camera_trouble, computers, dates, day, errors,
-    family, health, invite, link, login, mcp, page, pair, place, playback, reasons, recap, retention, saved, settings,
-    settings_page, setup, shared, start, talk, tiles, video_file, view, watch, wifi,
+    account, alerts, auth, billing, camera_health, camera_page, camera_settings, camera_trouble, computers, dates, day,
+    errors, family, health, invite, link, login, mcp, page, pair, place, playback, reasons, recap, retention, saved,
+    settings, settings_page, setup, shared, start, talk, tiles, video_file, view, watch, wifi,
 };
 
 pub const WORDS: Words = Words {
@@ -26,6 +26,7 @@ pub const WORDS: Words = Words {
     retention: retention::en::WORDS,
     settings: settings::en::WORDS,
     account: account::en::WORDS,
+    alerts: alerts::en::WORDS,
     billing: billing::en::WORDS,
     family: family::en::WORDS,
     invite: invite::en::WORDS,

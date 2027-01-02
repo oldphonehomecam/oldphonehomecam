@@ -9,7 +9,9 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import app.homecam.actions.PushRegistration
 import app.homecam.adapters.preferences.saved
+import app.homecam.models.Mode
 
 /** What was asked for, by the number Android answers with. */
 const val BEGIN = 1
@@ -49,6 +51,19 @@ fun Activity.askToNotify() {
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
         )
     }
+}
+
+/** Ask once for Android 13+ notification permission on viewer-only phones receiving alert pushes. */
+fun Activity.askToNotifyIfNeeded() {
+    if (mayAskToNotify() && !allows(Manifest.permission.POST_NOTIFICATIONS)) {
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFY)
+    }
+}
+
+/** Register for cloud push alerts when in Cloud mode, then prompt once for notification permission on Android 13+. */
+fun Activity.syncCloudPush(mode: Mode) {
+    if (mode != Mode.Cloud) return
+    PushRegistration.sync(this) { runOnUiThread { if (!isFinishing && !isDestroyed) askToNotifyIfNeeded() } }
 }
 
 /** Remembers each no. */

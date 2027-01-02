@@ -1,6 +1,7 @@
 //! What a tap does, and the long loops.
 
 pub(crate) mod adding;
+pub(crate) mod alerts_api;
 pub(crate) mod checks;
 pub(crate) mod connection;
 pub(crate) mod day;

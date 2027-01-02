@@ -1,0 +1,59 @@
+/* Alerts rule form, day chips, camera checkboxes, and Watch entry line */
+.alert-form {
+  background: var(--surface);
+  border-radius: var(--r-box);
+  padding: var(--sp-4);
+  margin-bottom: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.alert-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-3);
+}
+.alert-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.alert-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.alert-days button {
+  min-width: 40px;
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: var(--fs-xs);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+.alert-days button.on {
+  background: var(--here);
+  color: var(--on-here);
+  border-color: var(--ring);
+}
+.alert-row-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--sp-2);
+}
+.alerts-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--sp-3);
+  margin-top: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  color: var(--text);
+  text-decoration: none;
+  background: var(--surface);
+  font-weight: 600;
+}
