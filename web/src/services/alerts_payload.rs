@@ -32,7 +32,7 @@ pub(crate) fn to_payload(f: &RuleFormState) -> Option<Value> {
         }),
         _ => json!({ "kind": "movement", "cameras": f.cameras, "labels": f.labels }),
     };
-    let schedule = if f.use_schedule {
+    let schedule = if f.use_schedule && !f.only_when_away {
         let (start_min, end_min) = (parse_hhmm(&f.start_hhmm)?, parse_hhmm(&f.end_hhmm)?);
         Some(AlertSchedule {
             days: f.days,
@@ -48,7 +48,8 @@ pub(crate) fn to_payload(f: &RuleFormState) -> Option<Value> {
         "urgency": f.urgency,
         "trigger": trigger,
         "schedule": schedule,
-        "active_when_away": f.active_when_away,
+        "active_when_away": f.active_when_away || f.only_when_away,
+        "only_when_away": f.only_when_away,
         "cooldown_secs": f.cooldown_secs,
         "recipients": { "kind": f.recipients },
         "channel_push": f.channel_push,

@@ -57,3 +57,43 @@
   background: var(--surface);
   font-weight: 600;
 }
+.alert-presets-box {
+  margin-bottom: var(--sp-3);
+}
+.alert-presets-box h3 {
+  margin: 0 0 4px;
+  font-size: var(--fs-md);
+}
+.alert-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.alert-preset-card {
+  text-align: left;
+  padding: var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-box);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.alert-preset-card:hover {
+  border-color: var(--ring);
+}
+.alert-preset-card p {
+  margin: 4px 0 0;
+  font-weight: 400;
+}
+.alert-preset-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.alert-preset-strip button {
+  padding: 4px 10px;
+  min-height: 32px;
+  font-size: var(--fs-xs);
+}

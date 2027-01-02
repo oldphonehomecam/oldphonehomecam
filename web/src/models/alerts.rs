@@ -24,6 +24,8 @@ pub(crate) struct AlertRuleItem {
     pub trigger: Value,
     pub schedule: Option<AlertSchedule>,
     pub active_when_away: bool,
+    #[serde(default)]
+    pub only_when_away: bool,
     pub cooldown_secs: u32,
     pub recipients: Value,
     pub channel_push: bool,
@@ -42,6 +44,8 @@ pub(crate) struct MyAlertPrefs {
 pub(crate) struct AlertsOverview {
     pub is_owner: bool,
     pub read_only: bool,
+    #[serde(default)]
+    pub is_cloud_only: bool,
     pub mode: String,
     pub snoozed_until: u64,
     pub rules: Vec<AlertRuleItem>,

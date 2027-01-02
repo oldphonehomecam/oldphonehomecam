@@ -4,6 +4,7 @@ pub(crate) mod history;
 pub(crate) mod mode_bar;
 pub(crate) mod my_prefs;
 pub(crate) mod page;
+pub(crate) mod presets;
 pub(crate) mod rule_form;
 pub(crate) mod rules;
 pub(crate) mod schedule_fields;

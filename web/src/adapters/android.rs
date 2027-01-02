@@ -1,8 +1,9 @@
 //! The Android app around this page, when there is one.
 
-use crate::adapters::address::param;
+use crate::adapters::address::{param, path};
 use crate::adapters::js::{call, get};
 use crate::adapters::page::window;
+use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
@@ -32,6 +33,15 @@ pub fn android_route_changed(path: &str) {
     if !bridge.is_undefined() && !bridge.is_null() {
         let _ = call(&bridge, "onRouteChanged", &JsValue::from_str(path));
     }
+}
+
+/// `on_done`, after telling the Android app that someone logged in here: a login stays on its page,
+/// and the app registers the phone for alerts when it hears of a page.
+pub fn tell_app_first(on_done: Callback<()>) -> Callback<()> {
+    Callback::new(move |()| {
+        android_route_changed(&path());
+        on_done.run(());
+    })
 }
 
 /// The Android app's chosen per-app language tags (empty when following the phone), or `None` outside the app.

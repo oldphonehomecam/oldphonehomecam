@@ -3,7 +3,7 @@
 
 use crate::actions::frame::Frame;
 use crate::actions::login::replaced_password::NewPassword;
-use crate::adapters::{address, page};
+use crate::adapters::{address, android::tell_app_first, page};
 use crate::components::login::auth_alts::google_enabled;
 use crate::components::login::choose_password::ChoosePassword;
 use crate::components::login::cloud_form::CloudForm;
@@ -43,6 +43,7 @@ pub(crate) fn LoginForm(
     on_done: Callback<()>,
     #[prop(optional)] why: Option<Signal<Option<&'static str>>>,
 ) -> impl IntoView {
+    let on_done = tell_app_first(on_done);
     let page = why.is_some();
     let frame = expect_context::<Frame>();
     let email = RwSignal::new(String::new());

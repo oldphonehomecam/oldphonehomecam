@@ -5,6 +5,9 @@ pub(crate) mod account_answers;
 mod account_answers_tests;
 pub(crate) mod alerts_form;
 pub(crate) mod alerts_payload;
+pub(crate) mod alerts_presets;
+#[cfg(test)]
+mod alerts_presets_tests;
 pub(crate) mod base64url;
 #[cfg(test)]
 mod base64url_tests;
